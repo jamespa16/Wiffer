@@ -1738,7 +1738,9 @@ if let body = sema.checkBody(of: function) { body.nodes; body.children(body.root
 `checkRawValues(of:)`, `checkTopLevel(_:in:)` each give a `SwlBody?`: one flat array of
 `SwlNode`, described kind by kind in `swl_expr_tree.swift`. A node has its kind, flags, type,
 source range and, for a reference, the declaration (`decl`, an index into `sema.decls`) and
-its generic arguments. Every implicit conversion, load and default argument is a node.
+its generic arguments. Every implicit conversion, load and default argument is a node, and
+so is every component of a key path. What a node makes available to the expressions in it (an
+opened existential, a collection's element) is an `openedValue` there.
 Conformances aren't stored: `sema.conformance(of:to:)`. `body.closures` has the captures,
 `body.loops` what a `for` calls, `body.nested` the bodies of local functions.
 `expressionFacts(of:_:body:)` prints a tree. The solver's design notes and limits are at the
@@ -1853,10 +1855,14 @@ The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit
 roots, and what other objects may have a copy of is weak.
 Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
 - `silroute layouts|object|missing|ops|check`. `object` takes `kernel`, `--verify`
-  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`), `--separate` and `--decls <module.sil>`. `check <sil>
+  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`), `--outline <file>`,
+  `--inline` (the back end's inliner), `--separate` and `--decls <module.sil>`. `check <sil>
   <program> [entry]` looks for functions the program uses that aren't in it.
 - `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program
-  in the x86 interpreter.
+  in the x86 interpreter; `--profile <file>` counts instructions, and `run/profile.py` compares
+  the counts of two builds by function.
+- `boxes.py`: what each box and closure has to release (`SILROUTE_BOXES=<file> silroute object`)
+  against the code of its destroyer.
 - `layout_oracle.py` (layouts against `swiftc`), `answers.sh` (programs built both ways).
 
 `tools/swallow/embedded/run.py <workdir> [--update] [--onone] [name...]` does the same for
@@ -1899,10 +1905,18 @@ try m.compile(f); let elf = try m.finish()      // m.trapSites, m.stats; throws(
   stack: begin and end must nest.
 - `cgVerify` checks IR, `cgDump` prints it, `cgClassifyC` is SysV's struct
   classification. An independent checker (`check`, on in the tests) proves each
-  register allocation. No debug or unwind info, no IR optimisation.
+  register allocation. No debug or unwind info.
+- **Optimiser:** on by default. `CgOptions`: `optimize` (values, branches, slots, loads and
+  stores), `mergeTails` (equal ends of blocks), `mergeFunctions` (equal functions share one
+  address), `frameBaseUses`; `inline` with `inlineLimits` is off, and compiles nothing
+  before `finish()`. `m.unreached` lists the references that were proved unreachable.
+- Hints for it: `f.store(..., padding: n)` may also write the `n` bytes behind (nobody may
+  read them until they are written again), `f.assumeNonNegative(v)`,
+  `f.slot(..., temporary: true)`.
+- Each instruction owns its operands in the pool; `cgVerify` refuses shared ones.
 - `lib/asm`'s `AsmEmitter` and object writer (`emit.swift`, `objwriter.swift`) are
-  the binary encoder under it.
-- Tests: `CG_SEED CG_COUNT CG_SIZE CG_DUMP CG_TRACE CG_QEMU CG_DAMAGE`;
+  the binary encoder under it; `mergeTails()`, then `threadJumps()`, before its `finish()`.
+- Tests: `CG_SEED CG_COUNT CG_SIZE CG_DUMP CG_TRACE CG_QEMU CG_NOQEMU CG_DAMAGE`;
   `fixtures/src/gen.sh` rebuilds the clang fixtures.
 
 ---

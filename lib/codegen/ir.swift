@@ -144,6 +144,16 @@ enum CgOp: UInt8 {
 enum CgCC: UInt8 {
     case ult = 2, uge = 3, eq = 4, ne = 5, ule = 6, ugt = 7, slt = 12, sge = 13, sle = 14, sgt = 15
     var inverted: CgCC { CgCC(rawValue: rawValue ^ 1)! }
+    /// The same for operands that aren't negative.
+    var unsigned: CgCC {
+        switch self {
+        case .slt: return .ult
+        case .sge: return .uge
+        case .sle: return .ule
+        case .sgt: return .ugt
+        default: return self
+        }
+    }
     /// The condition for swapped operands.
     var swapped: CgCC {
         switch self {
@@ -257,7 +267,11 @@ struct CgBlock {
     var cold = false              // error paths: laid out after everything else
 }
 
-struct CgSlot { var size: Int32; var align: Int32 }
+struct CgSlot {
+    var size: Int32, align: Int32
+    /// It may share its memory (slots.swift).
+    var temporary = false
+}
 
 struct CgValue {
     var type: CgType
@@ -274,12 +288,12 @@ final class CgFunction {
     private(set) var symbol: Int32 = -1
     private(set) var sig: Int32 = -1
 
-    let insts = CgVec<CgInst>(capacity: 1024)
-    let blocks = CgVec<CgBlock>(capacity: 64)
-    let values = CgVec<CgValue>(capacity: 1024)
-    let pool = CgVec<Int32>(capacity: 1024)
+    let insts: CgVec<CgInst>
+    let blocks: CgVec<CgBlock>
+    let values: CgVec<CgValue>
+    let pool: CgVec<Int32>
     let cases = CgVec<Int64>()
-    let slots = CgVec<CgSlot>()
+    let slots = CgVec<CgSlot>(capacity: 4)
 
     /// No %xmm register anywhere (code that runs before SSE is on), and no
     /// jump tables, so that wld's SIMD check can walk the function.
@@ -292,11 +306,17 @@ final class CgFunction {
     /// For a `.swallow` function that doesn't throw: return with carry clear all the same,
     /// so that its address can be used as that of one that does.
     var clearsCarry = false
+    /// The inliner leaves calls of it alone.
+    var noInline = false
 
     private(set) var current: CgBlockID = -1
     let verifierBlockOf = CgVec<Int32>()
 
-    init(_ module: CgModule) { self.module = module }
+    init(_ module: CgModule, capacity: Int = 1024) {
+        self.module = module
+        insts = CgVec(capacity: capacity); values = CgVec(capacity: capacity); pool = CgVec(capacity: capacity)
+        blocks = CgVec(capacity: min(64, capacity))
+    }
 
     /// Start a function. Its entry block is block 0, already started, with
     /// one parameter per signature parameter.
@@ -304,12 +324,31 @@ final class CgFunction {
         self.symbol = symbol
         self.sig = sig
         insts.removeAll(); blocks.removeAll(); values.removeAll(); pool.removeAll(); cases.removeAll(); slots.removeAll(); verifierBlockOf.removeAll()
-        noSSE = false; section = nil; align = 16; retain = false; clearsCarry = false
+        noSSE = false; section = nil; align = 16; retain = false; clearsCarry = false; noInline = false
         current = -1
         let s = module.signatures[Int(sig)]
         let entry = block()
         for p in s.params { _ = param(entry, p.type) }
         start(entry)
+    }
+
+    /// Nothing but what `o` is called and how it is compiled.
+    func begin(like o: CgFunction) {
+        symbol = o.symbol; sig = o.sig
+        noSSE = o.noSSE; section = o.section; align = o.align; retain = o.retain; clearsCarry = o.clearsCarry; noInline = o.noInline
+        current = -1
+        insts.removeAll(); blocks.removeAll(); values.removeAll(); pool.removeAll(); cases.removeAll(); slots.removeAll(); verifierBlockOf.removeAll()
+    }
+    /// Become a copy of `o`.
+    func copy(_ o: CgFunction) {
+        begin(like: o)
+        current = o.current
+        insts.removeAll(); insts.append(o.insts.base, o.insts.count)
+        blocks.removeAll(); blocks.append(o.blocks.base, o.blocks.count)
+        values.removeAll(); values.append(o.values.base, o.values.count)
+        pool.removeAll(); pool.append(o.pool.base, o.pool.count)
+        cases.removeAll(); cases.append(o.cases.base, o.cases.count)
+        slots.removeAll(); slots.append(o.slots.base, o.slots.count)
     }
 
     var signature: CgSignature { module.signatures[Int(sig)] }
@@ -397,8 +436,10 @@ final class CgFunction {
         appendInst(CgInst(op: .symabs, type: .i64, sym: sym, imm: addend), 1, .i64)
     }
     /// A fixed stack slot (alloc_stack); align is a power of two.
-    func slot(size: Int, align: Int) -> Int32 {
-        slots.append(CgSlot(size: Int32(max(size, 1)), align: Int32(max(align, 1))))
+    /// `temporary`: what is in it means nothing until its slotaddr, there is only one, was
+    /// executed, each time that it is; and no call keeps the address.
+    func slot(size: Int, align: Int, temporary: Bool = false) -> Int32 {
+        slots.append(CgSlot(size: Int32(max(size, 1)), align: Int32(max(align, 1)), temporary: temporary))
         return Int32(slots.count - 1)
     }
     func slotaddr(_ slot: Int32, _ offset: Int64 = 0) -> Int32 {
@@ -456,8 +497,20 @@ final class CgFunction {
     func load(_ type: CgType, _ addr: Int32, _ offset: Int64 = 0, volatile: Bool = false) -> Int32 {
         appendInst(CgInst(op: .load, type: type, volatile: volatile, a: addr, imm: offset), 1, type)
     }
-    func store(_ v: Int32, _ addr: Int32, _ offset: Int64 = 0, volatile: Bool = false) {
-        appendInst(CgInst(op: .store, type: values[v].type, volatile: volatile, a: addr, b: v, imm: offset), 0, .void)
+    /// `v` isn't negative here. Remembered (in `aux`) of a load that nothing with an effect
+    /// comes after, so that wherever the load is executed, this is, too.
+    func assumeNonNegative(_ v: Int32) {
+        let d = values[v].def
+        guard current >= 0, d >= blocks[current].first, d < insts.count, insts.count - Int(d) <= 32, insts[d].op == .load, insts[d].type.isInt else { return }
+        for k in Int(d) + 1 ..< max(Int(d) + 1, insts.count) {
+            let x = insts[k]
+            if x.resultCount == 0 || CgSelector.hasEffect(x) { return }
+        }
+        insts[d].aux = 1
+    }
+    /// `padding`: so many bytes after it belong to nothing: they may be written, too.
+    func store(_ v: Int32, _ addr: Int32, _ offset: Int64 = 0, volatile: Bool = false, padding: Int = 0) {
+        appendInst(CgInst(op: .store, type: values[v].type, aux: UInt8(max(0, min(padding, 15))), volatile: volatile, a: addr, b: v, imm: offset), 0, .void)
     }
     /// base + index * scale + offset. Scales other than 1, 2, 4, 8 multiply.
     func ptradd(_ base: Int32, _ index: Int32 = -1, scale: Int64 = 1, _ offset: Int64 = 0) -> Int32 {

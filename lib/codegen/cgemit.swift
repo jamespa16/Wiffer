@@ -21,6 +21,7 @@ final class CgCompiler {
     private unowned(unsafe) let module: CgModule
     private let mir = CgMIR()
     private let alloc: CgAllocator
+    private let forwarder: CgForwarder
     private var selector: CgSelector? = nil
     private let emitter: CgCodeEmitter
 
@@ -30,6 +31,7 @@ final class CgCompiler {
     init(_ module: CgModule) {
         self.module = module
         alloc = CgAllocator(mir)
+        forwarder = CgForwarder(mir)
         emitter = CgCodeEmitter(module, mir)
     }
 
@@ -38,8 +40,15 @@ final class CgCompiler {
         selector = s
         do throws(CgError) {
             try s.select(f)
-            let rbp = module.options.framePointers || mir.dynamicStack
+            var rbp = module.options.framePointers || mir.dynamicStack
             try alloc.run(noSSE: f.noSSE, framePointer: rbp)
+            if !rbp && module.options.optimize && alloc.usedCalleeSaved & (1 << 5) != 0 && frameUses() > module.options.frameBaseUses {
+                // Its frame is worth a register: once more without rbp, for the emitter.
+                try s.select(f)
+                rbp = true
+                try alloc.run(noSSE: f.noSSE, framePointer: true)
+            }
+            if module.options.optimize { forwarder.run(alloc.moves, slots: alloc.slotSizes, place: { alloc.parameterLocation($0) }, home: { alloc.slot(of: $0) }) }
             inspect?(f, mir, alloc.moves)
             if module.options.check {
                 let c = CgChecker(mir)
@@ -52,6 +61,15 @@ final class CgCompiler {
         }
     }
 
+    /// How many operands are in the frame.
+    private func frameUses() -> Int {
+        var n = 0
+        for i in 0..<mir.insts.count where mir.insts[i].memKind == .slot { n += 1 }
+        for k in 0..<mir.operands.count where mir.operands[k].loc >= cgSlotBase { n += 1 }
+        for k in 0..<alloc.moves.count { if alloc.moves[k].src >= cgSlotBase { n += 1 }; if alloc.moves[k].dst >= cgSlotBase { n += 1 } }
+        return n
+    }
+
     /// Bytes of working storage, for the tests.
     var bytesReserved: Int { mir.bytesReserved + alloc.bytesReserved }
 }
@@ -61,18 +79,24 @@ final class CgCodeEmitter {
     private let m: CgMIR
     private let e = AsmEmitter()
     private let resolver = CgMoveResolver()
+    private let placer: CgPlacer
     private let slotOffset = CgVec<Int32>(), spillOffset = CgVec<Int32>()
-    private let thread = CgVec<Int32>(), moveAt = CgVec<Int32>()
+    /// Per block: where jumps to it go, its first move, and whether it has any.
+    private let thread = CgVec<Int32>(), moveAt = CgVec<Int32>(), hasMoves = CgVec<Bool>()
     private var frameSize: Int32 = 0        // what the prologue subtracts from rsp
     private var pushed: Int32 = 0           // bytes of pushes, with rbp
     private var saved: [Int] = []
     private var usesRBP = false, dynamic = false
+    /// rbp is `bias` bytes above rsp and the frame is addressed from it.
+    private var basedOnRBP = false, bias: Int32 = 0
+    private var carry = false
+    private let slotUses = CgVec<Int32>()
     private var adjust: Int32 = 0           // bytes pushed at the moment
     private var trapLabel: Int32 = -1
     private var traps: [(label: Int32, inst: Int32)] = []
     private var moves: CgVec<CgMove>
 
-    init(_ module: CgModule, _ m: CgMIR) { self.module = module; self.m = m; moves = CgVec<CgMove>() }
+    init(_ module: CgModule, _ m: CgMIR) { self.module = module; self.m = m; moves = CgVec<CgMove>(); placer = CgPlacer(m) }
 
     // MARK: The function
 
@@ -86,33 +110,35 @@ final class CgCodeEmitter {
         e.newLabels(nb)
         threadJumps()
 
-        var mv = 0, i: Int32 = 0
-        var next = [Int32](repeating: -1, count: 0)
-        next.removeAll()
+        placer.run(thread)
+
         prologue()
-        for b in 0..<nb {
-            let blk = m.blocks[b]
-            if thread[b] != Int32(b) {
-                // Empty: everyone jumps past it. Nothing falls into it either,
-                // since every block ends in a jump.
-                continue
-            }
-            e.bind(Int32(b))
-            var follower = b + 1
-            while follower < nb && thread[follower] != Int32(follower) { follower += 1 }
+        for k in 0..<placer.sequence.count {
+            let b = placer.sequence[k], blk = m.blocks[b]
+            e.bind(b)
+            let follower = k + 1 < placer.sequence.count ? placer.sequence[k + 1] : -1
             let end = blk.first + blk.count
-            i = blk.first
-            while mv < moves.count && moves[mv].gap < 2 * i { mv += 1 }
+            var i = blk.first, mv = Int(moveAt[b])
             while i < end {
                 let x = m.insts[i]
-                if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags) }
-                if x.op == .jcc && i + 2 == end && thread[Int32(x.imm)] == Int32(follower) {
+                e.mark()
+                addSource = -1
+                if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags || (x.op == .head && x.keepFlags), addAt: isPlainAdd(i) ? i : -1); e.mark() }
+                if x.op == .jcc && i + 2 == end && thread[Int32(x.imm)] == follower {
                     // The taken side comes next: test the opposite.
                     e.jcc(x.cc ^ 1, thread[Int32(m.insts[i + 1].imm)])
                     break
                 }
-                inst(x)
+                carry = (x.op == .aluRI) && readsCarry(after: i)
+                switch x.op {
+                case .jmp where i + 1 == end:
+                    let to = thread[Int32(x.imm)]
+                    e.endWithJump(to, isNext: to == follower)
+                case .ret, .tail, .tailR, .trap: inst(x); e.end()
+                default: inst(x)
+                }
                 if mv < moves.count && moves[mv].gap == 2 * i + 1 {
+                    e.mark()
                     mv = gap(mv, flags: x.keepFlags || (i + 1 < end && m.insts[i + 1].readsFlags))
                 }
                 i += 1
@@ -122,6 +148,7 @@ final class CgCodeEmitter {
         for b in 0..<nb where thread[b] != Int32(b) { e.bind(Int32(b)) }
         if trapLabel >= 0 { e.bind(trapLabel); e.ud2() }
         for t in traps { e.bind(t.label); e.ud2() }
+        if module.options.mergeTails { e.mergeTails(); e.threadJumps() }
         if !e.finish() { throw CgError("a label was never placed, or the function is over 1 GiB") }
         for t in traps { module.trapSites.append(CgTrapSite(symbol: f.symbol, offset: Int32(e.offset(of: t.label)), inst: t.inst)) }
         try write(f)
@@ -139,9 +166,29 @@ final class CgCodeEmitter {
         module.stats.frameBytes += Int(frameSize + pushed)
     }
 
+    /// inc and dec leave the carry flag as it was: whether somebody wants what `add` puts there.
+    private func readsCarry(after i: Int32) -> Bool {
+        var j = i + 1, some = false
+        let n = Int32(m.insts.count)
+        while j < n && m.insts[j].op == .head && m.insts[j].keepFlags { j += 1 }
+        while j < n && m.insts[j].readsFlags {
+            let y = m.insts[j]
+            some = true
+            if y.op == .aluRR || y.op == .aluRI || (y.cc & 15) >> 1 == 1 || (y.cc & 15) >> 1 == 3 { return true }
+            j += 1
+        }
+        return !some && m.insts[i].keepFlags
+    }
+
     private func write(_ f: CgFunction) throws(CgError) {
         try module.markDefined(f.symbol)
         let o = module.object
+        let canMerge = module.options.mergeFunctions && module.options.optimize && f.section == nil && !f.retain
+        if canMerge, let s = same(f) {
+            o.define(module.symbols[Int(f.symbol)].object, section: s, value: 0, size: UInt64(e.code.count), type: asmSTT_FUNC)
+            module.stats.mergedFunctions += 1; module.stats.mergedBytes += e.code.count
+            return
+        }
         let name = module.symbols[Int(f.symbol)].name, obj = module.symbols[Int(f.symbol)].object
         let flags = asmSHF_ALLOC | asmSHF_EXECINSTR | (f.retain ? asmSHF_GNU_RETAIN : 0)
         let s: Int32
@@ -153,25 +200,67 @@ final class CgCodeEmitter {
             o.reloc(s, offset: Int(r.offset), type: r.type, symbol: module.symbols[Int(r.symbol)].object, addend: r.addend)
         }
         o.define(obj, section: s, value: 0, size: UInt64(e.code.count), type: asmSTT_FUNC)
+        if canMerge { remember(f, s) }
+    }
+
+    // MARK: Functions that are the same
+
+    private struct Written { var section: Int32, symbol: Int32, align: Int32, firstReloc: Int32, relocCount: Int32, next: Int32 }
+    private var written: [Written] = [], writtenRelocs: [AsmEmitReloc] = []
+    /// By hash, the last one written; and what a merged function's symbol is the same as.
+    private var writtenAt: [UInt64: Int32] = [:], sameAs: [Int32: Int32] = [:]
+    private var codeHash: UInt64 = 0
+
+    /// A relocation in terms of functions that are left: -7 is the function itself.
+    private func canonical(_ r: AsmEmitReloc, _ f: CgFunction) -> AsmEmitReloc {
+        var x = r
+        x.symbol = r.symbol == f.symbol ? -7 : sameAs[r.symbol] ?? r.symbol
+        return x
+    }
+    private func same(_ f: CgFunction) -> Int32? {
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        func add(_ v: UInt64) { h = (h ^ v) &* 0x100_0000_01b3; h ^= h >> 29 }
+        for k in 0..<e.code.count { add(UInt64(e.code[k])) }
+        for k in 0..<e.relocs.count { let r = canonical(e.relocs[k], f); add(UInt64(UInt32(bitPattern: r.symbol))); add(UInt64(bitPattern: r.addend)) }
+        codeHash = h
+        var at = writtenAt[h] ?? -1, steps = 0
+        while at >= 0 && steps < 16 {
+            let w = written[Int(at)]
+            steps += 1; at = w.next
+            if Int(w.relocCount) != e.relocs.count || Int(w.align) < f.align || !module.object.isSection(w.section, e.code.base, e.code.count) { continue }
+            var isSame = true
+            for k in 0..<e.relocs.count {
+                let p = writtenRelocs[Int(w.firstReloc) + k], q = canonical(e.relocs[k], f)
+                if p.offset != q.offset || p.type != q.type || p.symbol != q.symbol || p.addend != q.addend { isSame = false; break }
+            }
+            if isSame { sameAs[f.symbol] = w.symbol; return w.section }
+        }
+        return nil
+    }
+    private func remember(_ f: CgFunction, _ s: Int32) {
+        written.append(Written(section: s, symbol: f.symbol, align: Int32(f.align), firstReloc: Int32(writtenRelocs.count),
+                               relocCount: Int32(e.relocs.count), next: writtenAt[codeHash] ?? -1))
+        writtenAt[codeHash] = Int32(written.count - 1)
+        for k in 0..<e.relocs.count { writtenRelocs.append(canonical(e.relocs[k], f)) }
     }
 
     /// Where jumps to each block really go: past blocks that only jump on.
     private func threadJumps() {
         let nb = m.blocks.count
         thread.fill(-1, nb)
-        moveAt.fill(0, nb)
+        moveAt.fill(0, nb); hasMoves.fill(false, nb)
         var mv = 0
         for b in 0..<nb {
             let x = m.blocks[b], end = 2 * (x.first + x.count)
             let from = mv
             while mv < moves.count && moves[mv].gap < end { mv += 1 }
-            moveAt[b] = Int32(mv - from)
+            moveAt[b] = Int32(from); hasMoves[b] = mv > from
         }
         for b in 0..<nb where thread[b] < 0 {
             var at = Int32(b), steps = 0
             while true {
                 let x = m.blocks[at]
-                let empty = at != 0 && x.count == 2 && moveAt[at] == 0 && m.insts[x.first + 1].op == .jmp
+                let empty = at != 0 && x.count == 2 && !hasMoves[at] && m.insts[x.first + 1].op == .jmp
                 if !empty || steps > 16 { break }
                 at = Int32(m.insts[x.first + 1].imm)
                 steps += 1
@@ -192,18 +281,48 @@ final class CgCodeEmitter {
         for r in [3, 5, 12, 13, 14, 15] where alloc.usedCalleeSaved & (1 << UInt32(r)) != 0 && !(r == 5 && usesRBP) { saved.append(r) }
         pushed = Int32(saved.count * 8 + (usesRBP ? 8 : 0))
         var at: Int32 = dynamic ? 0 : m.outgoingBytes
-        // Spill slots first (short displacements), then the big ones.
-        spillOffset.removeAll(); slotOffset.removeAll()
-        for k in 0..<alloc.slotSizes.count { spillOffset.append(alloc.slotSizes[k] == 2 ? -1 : at); if alloc.slotSizes[k] == 1 { at += 8 } }
-        for k in 0..<alloc.slotSizes.count where alloc.slotSizes[k] == 2 { at = (at + 15) & ~15; spillOffset[k] = at; at += 16 }
-        for k in 0..<f.slots.count {
-            let s = f.slots[k]
-            // More than 16 is made up inside the slot (select's slotaddr).
-            let align = min(s.align, 16), size = s.align > 16 ? s.size + s.align : s.size
-            at = (at + align - 1) & ~(align - 1)
-            slotOffset.append(at)
-            at += size
+        // What is used most for its size comes first: short displacements.
+        let spills = alloc.slotSizes.count
+        spillOffset.fill(-1, spills); slotOffset.fill(-1, f.slots.count)
+        slotUses.fill(0, spills + f.slots.count)
+        var uses = 0
+        for i in 0..<m.insts.count {
+            let x = m.insts[i]
+            if x.memKind == .slot { slotUses[spills + Int(x.ref)] += 1; uses += 1 }
+            for k in x.opStart..<(x.opStart + Int32(x.opCount)) where m.operands[k].loc >= cgSlotBase {
+                slotUses[m.operands[k].loc - cgSlotBase] += 1; uses += 1
+            }
         }
+        for k in 0..<moves.count {
+            let v = moves[k]
+            if v.src >= cgSlotBase { slotUses[v.src - cgSlotBase] += 1; uses += 1 }
+            if v.dst >= cgSlotBase { slotUses[v.dst - cgSlotBase] += 1; uses += 1 }
+            let r = m.vregs[v.vreg].remat
+            if v.src < 0 && r >= 0 && m.remats[r].kind == .slot { slotUses[spills + Int(m.remats[r].sym)] += 1; uses += 1 }
+        }
+        var order: [Int32] = []
+        for k in 0..<Int32(spills) where alloc.slotSizes[k] != 0 { order.append(k) }
+        for k in 0..<Int32(f.slots.count) where slotUses[Int32(spills) + k] > 0 { order.append(Int32(spills) + k) }
+        func shape(_ k: Int32) -> (size: Int32, align: Int32) {
+            if k < Int32(spills) { return alloc.slotSizes[k] == 2 ? (16, 16) : (8, 8) }
+            // More than 16 is made up inside the slot (select's slotaddr).
+            let s = f.slots[k - Int32(spills)]
+            return (s.align > 16 ? s.size + s.align : s.size, min(s.align, 16))
+        }
+        func weight(_ k: Int32) -> Int64 { (Int64(slotUses[k]) << 20) / Int64(max(8, shape(k).size)) }
+        order.sort { let a = weight($0), b = weight($1); return a != b ? a > b : $0 < $1 }
+        // From an rbp above the frame, what is highest is nearest.
+        if dynamic { order.reverse() }
+        for k in order {
+            let s = shape(k)
+            at = (at + s.align - 1) & ~(s.align - 1)
+            if k < Int32(spills) { spillOffset[k] = at } else { slotOffset[k - Int32(spills)] = at }
+            at += s.size
+        }
+        // rbp, if nothing else is in it, makes each of these a byte shorter, and reaches twice as far.
+        basedOnRBP = !usesRBP && alloc.usedCalleeSaved & (1 << 5) == 0 && uses > 12 && module.options.optimize
+        bias = at > 128 ? 120 : 0
+        if basedOnRBP { pushed += 8 }
         var calls = dynamic
         if !calls { for i in 0..<m.insts.count { switch m.insts[i].op { case .call, .callR, .callM: calls = true; default: break }; if calls { break } } }
         if at > 0 || calls {
@@ -216,8 +335,10 @@ final class CgCodeEmitter {
 
     private func prologue() {
         if usesRBP { e.push(5); e.mov(8, .reg(5), 4) }
+        if basedOnRBP { e.push(5) }
         for r in saved { e.push(r) }
         if frameSize == 8 { e.push(0) } else { addSP(-frameSize, flags: false) }
+        if basedOnRBP { if bias == 0 { e.mov(8, .reg(5), 4) } else { e.lea(8, 5, .mem(4, bias)) } }
     }
     private func addSP(_ n: Int32, flags: Bool) {
         if n == 0 { return }
@@ -234,14 +355,15 @@ final class CgCodeEmitter {
         } else {
             if frameSize == 8 && !r11 { e.pop(11) }
             else if frameSize != 0 { e.aluImm(0, 8, .reg(4), frameSize) }
-            for r in saved.reversed() { e.pop(r) }
+            for r in saved.reversed() { e.mark(); e.pop(r) }
         }
-        if usesRBP { e.pop(5) }
+        if usesRBP || basedOnRBP { e.mark(); e.pop(5) }
+        e.mark()
     }
 
     /// A frame offset (from rsp after the prologue) as an address.
     private func frame(_ off: Int32) -> AsmRM {
-        dynamic ? .mem(5, off - frameSize - pushed + 8) : .mem(4, off + adjust)
+        dynamic ? .mem(5, off - frameSize - pushed + 8) : basedOnRBP ? .mem(5, off - bias) : .mem(4, off + adjust)
     }
     private func incoming(_ off: Int32) -> AsmRM {
         dynamic ? .mem(5, 16 + off) : .mem(4, frameSize + pushed + 8 + off + adjust)
@@ -251,13 +373,43 @@ final class CgCodeEmitter {
 
     // MARK: Moves
 
-    private func gap(_ from: Int, flags: Bool) -> Int {
+    /// Where the operand of an addition still is, instead of in its result: lea. Or -1.
+    private var addSource = -1
+    private func isPlainAdd(_ i: Int32) -> Bool {
+        let x = m.insts[i]
+        guard module.options.optimize, x.size >= 4, !x.keepFlags, i + 1 >= Int32(m.insts.count) || !m.insts[i + 1].readsFlags else { return false }
+        switch x.op {
+        case .aluRI: return (x.sub == 0 && x.imm == Int64(Int32(truncatingIfNeeded: x.imm))) || (x.sub == 5 && x.imm > -0x7fff_ffff && x.imm < 0x7fff_ffff)
+        case .aluRR: return x.sub == 0 && loc(x, 2) < 16 && loc(x, 2) != loc(x, 0)
+        default: return false
+        }
+    }
+
+    /// `addAt`: the instruction there is an addition that can be a lea instead of a copy
+    /// and an addition: then the copy is left out and `addSource` says where it is from.
+    private func gap(_ from: Int, flags: Bool, addAt: Int32 = -1) -> Int {
         var to = from + 1
         let g = moves[from].gap
         while to < moves.count && moves[to].gap == g { to += 1 }
         resolver.resolve(moves, from, to)
-        for k in 0..<resolver.steps.count {
+        var skip = -1
+        if addAt >= 0 {
+            // The last copy to the register that is added to, if nothing touches both after it
+            let d = loc(m.insts[addAt], 0)
+            var k = resolver.steps.count - 1
+            while k >= 0 {
+                let s = resolver.steps[k]
+                if s.dst == d && s.kind == .move { if s.src < 16 { skip = k; addSource = Int(s.src) }; break }
+                if s.kind != .move && s.kind != .remat || s.dst == d || s.src == d { break }
+                k -= 1
+            }
+            if skip >= 0 {
+                for j in (skip + 1)..<max(skip + 1, resolver.steps.count) where resolver.steps[j].dst == resolver.steps[skip].src { skip = -1; addSource = -1; break }
+            }
+        }
+        for k in 0..<resolver.steps.count where k != skip {
             let s = resolver.steps[k]
+            e.mark()
             let t = m.vregs[s.vreg].type
             switch s.kind {
             case .move: move(s.dst, s.src, t, wide: m.vregs[s.vreg].wide)
@@ -391,15 +543,22 @@ final class CgCodeEmitter {
         case .movsx: e.movsx(from: size, to: Int(sub), r(x, 0), x.memKind == .none ? rm(x, 1) : mem(x))
         case .store: e.mov(size, mem(x), r(x, 0))
         case .storeImm: e.movImm(size, mem(x), imm)
-        case .lea: e.lea(size, r(x, 0), mem(x))
+        case .lea:
+            let a = mem(x)
+            if a.base >= 0 && a.index < 0 && a.disp == 0 { e.mov(size, .reg(r(x, 0)), Int(a.base)) } else { e.lea(size, r(x, 0), a) }
+        case .aluRR where addSource >= 0: e.lea(size, r(x, 0), .mem(addSource, index: r(x, 2), scale: 0))
         case .aluRR:
             let s = rm(x, 2)
             if s.isReg { e.alu(sub, size, .reg(r(x, 0)), Int(s.base)) } else { e.aluLoad(sub, size, r(x, 0), s) }
-        case .aluRI: e.aluImm(sub, size, .reg(r(x, 0)), imm)
+        case .aluRI where addSource >= 0: e.lea(size, r(x, 0), .mem(addSource, sub == 0 ? imm : -imm))
+        case .aluRI:
+            if imm == 1 || imm == -1, sub == 0 || sub == 5, !carry { e.incdec(dec: (sub == 5) == (imm == 1), size, .reg(r(x, 0))) }
+            else { e.aluImm(sub, size, .reg(r(x, 0)), imm) }
         case .aluRM: e.aluLoad(sub, size, r(x, 0), mem(x))
         case .aluSelf: e.alu(sub, size, .reg(r(x, 0)), r(x, 0))
         case .aluMR: e.alu(sub, size, mem(x), r(x, 0))
-        case .aluMI: e.aluImm(sub, size, mem(x), imm)
+        case .aluMI:
+            if imm == 1 || imm == -1, sub == 0 || sub == 5 { e.incdec(dec: (sub == 5) == (imm == 1), size, mem(x)) } else { e.aluImm(sub, size, mem(x), imm) }
         case .cmpRR: e.alu(7, size, rm(x, 0), r(x, 1))
         case .cmpRI:
             if imm == 0 && loc(x, 0) < 16 { e.test(size, .reg(r(x, 0)), r(x, 0)) } else { e.aluImm(7, size, rm(x, 0), imm) }
@@ -409,6 +568,7 @@ final class CgCodeEmitter {
         case .testRR: e.test(size, rm(x, 0), r(x, 1))
         case .testRI: e.testImm(size, rm(x, 0), imm)
         case .btRI: e.btImm(size, rm(x, 0), UInt8(truncatingIfNeeded: x.imm))
+        case .bitRI: e.btImm(size, .reg(r(x, 0)), UInt8(truncatingIfNeeded: x.imm), digit: Int(sub))
         case .unary:
             switch sub {
             case 8: e.bswap(size, r(x, 0))
@@ -448,7 +608,9 @@ final class CgCodeEmitter {
         case .tailR: epilogue(r11: true); e.jmp(.reg(11))
         case .ret:
             epilogue(r11: x.cc == 3)
-            if x.cc == 1 { e.byte(0xf8) } else if x.cc == 2 { e.byte(0xf9) } else if x.cc == 3 { e.shiftImm(5, 4, .reg(11), 1) }
+            // The carry flag is cleared by `testl %eax, %eax`: for a clc alone QEMU works
+            // out all the other flags, on every return.
+            if x.cc == 1 { e.bytes(0x85, 0xc0) } else if x.cc == 2 { e.byte(0xf9) } else if x.cc == 3 { e.shiftImm(5, 4, .reg(11), 1) }
             e.ret()
         case .fload: fload(size, r(x, 0), mem(x))
         case .fstore: fstore(size, mem(x), r(x, 0))

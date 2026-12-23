@@ -23,6 +23,9 @@ extension SwlExprChecker {
             var up = last.parent
             while let next = up, !next.is(StringLiteralExprSyntax.self), !next.is(SimpleStringLiteralExprSyntax.self) { up = next.parent }
             if let up { return SwlRange(start, offset(up.positionAfterSkippingLeadingTrivia)) }
+        case .identifier:
+            // `#function` is one token too.
+            if let macro = last.parent?.as(MacroExpansionExprSyntax.self), macro.macroName.id == last.id { return SwlRange(start, offset(macro.positionAfterSkippingLeadingTrivia)) }
         default: break
         }
         return SwlRange(start, offset(last.positionAfterSkippingLeadingTrivia))
@@ -73,10 +76,12 @@ extension SwlExprChecker {
         }
         if decl.kind == .variable, !decl.isLocal, !decl.isInTypeContext, Int(decl.file) == file.index { use(decl, in: closure) }
         guard decl.kind == .variable || decl === selfDecl else { return false }
-        guard outer.contains(decl.id) || home[decl.id] != nil else { return false }
+        // What isn't declared in here is from a function around it.
+        let isOuter = home[decl.id] == nil
+        if isOuter, decl !== selfDecl, !decl.isLocal || decl.isInTypeContext { return false }
         if !isSettling { use(decl, in: closure) }
         var isNew = false
-        if outer.contains(decl.id), !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl); isNew = true }
+        if isOuter, !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl); isNew = true }
         let from = home[decl.id] ?? -1
         var at = closure
         while at >= 0, at != from {
@@ -134,12 +139,17 @@ extension SwlExprChecker {
 
     func typeNode(_ type: SwlType, _ range: SwlRange, _ flags: SwlNodeFlags = []) -> Int32 {
         let id = body.add(.typeRef, range, [], flags)
-        body[id].type = types.metatype(type)
+        body[id].type = types.metatype(reduce(type))
         return id
     }
 
     /// `self`, not written.
-    func implicitSelf(_ range: SwlRange) -> Int32? { selfDecl.map { declRef($0, SwlRange(range.start, range.start), .implicit) } }
+    func implicitSelf(_ range: SwlRange) -> Int32? {
+        guard let selfDecl else { return nil }
+        // Or what `[self]` calls so; not what `let self` does.
+        let captured = scopes.last { $0.name == selfDecl.name && captureNames.contains($0.decl.id) }?.decl
+        return declRef(captured ?? selfDecl, SwlRange(range.start, range.start), .implicit)
+    }
 
     func unresolved(_ kind: SwlNodeKind, _ name: SwlName, _ range: SwlRange, _ children: [Int32] = [], _ flags: SwlNodeFlags = []) -> Int32 {
         let id = body.add(kind, range, children, flags)
@@ -172,15 +182,23 @@ extension SwlExprChecker {
         case .identifier, .keyword: name = sema.name(token)
         default: name = types.name(token.text)
         }
-        for entry in scopes.reversed() where entry.name == name {
-            if entry.decl.kind.isType { return typeNode(declaredLocal(entry.decl, syntax), range) }
-            if entry.decl.kind == .function {
+        var near = scopes.lastIndex { $0.name == name }.map { scopes[$0].decl }
+        if near == nil { near = later.firstIndex { $0.name == name && canUse(later: $0.decl) }.map { later[$0].decl } }
+        if let local = near, !isHidden(local, name) {
+            if local.kind.isType { return typeNode(declaredLocal(local, syntax), range) }
+            if local.kind == .function {
                 let all = scopes.filter { $0.name == name && $0.decl.kind == .function }.map(\.decl)
                 if all.count > 1 { return named(name, all, range, labels) }
             }
-            return declRef(entry.decl, range)
+            return declRef(local, range)
         }
         if let type = typeNamed(syntax, nil) { return typeNode(type, range) }
+        if let param = namedValue {
+            let id = body.add(.typeValue, range)
+            body[id].type = known("Int")
+            body[id].subs = reduce(sema.type(of: param))
+            return id
+        }
         let isOperator = sema.isOperatorName(name)
         if isOperator { return named(name, operators(name), range, nil) }
         var (found, base) = lookup(name)
@@ -203,16 +221,36 @@ extension SwlExprChecker {
                 guard let nominal = base.selfNominal else { return error(syntax, "cannot find '\(types.text(name))' in scope") }
                 target = typeNode(sema.selfType(of: nominal), SwlRange(range.start, range.start), .implicit)
             }
-            if found.allSatisfy({ $0.kind == .enumElement || $0.isStatic || $0.kind == .initializer }), let me = selfDecl, !context.isStatic, body[target].kind == .declRef, body[target].decl == me.id {
+            if found.allSatisfy({ $0.kind == .enumElement || $0.isStatic || $0.kind == .initializer }), let me = selfDecl, types.kind(me.type) != .metatype, body[target].kind == .declRef {
                 return error(syntax, "static member '\(types.text(name))' cannot be used on instance of type '\(types.text(base.selfNominal!.name))'")
             }
             target = unresolved(.unresolvedDot, name, range, [target], labels == nil ? [] : .compound)
-            body.alternatives.append(sema.lookupInModules(name, from: context).filter { $0.kind == .function && sema.isUsable($0, from: context) })
-            body[target].decl = Int32(body.alternatives.count - 1)
+            // Only `min` and `max`, and then only if every member is there on conditions.
+            if ["min", "max"].contains(types.text(name)) {
+                body.alternatives.append(sema.lookupInModules(name, from: context).filter { $0.kind == .function && sema.isUsable($0, from: context) })
+                body[target].decl = Int32(body.alternatives.count - 1)
+            }
             return target
         }
         return named(name, found, range, labels)
     }
+    /// Whether a type between here and a local declaration has a member of its name.
+    private func isHidden(_ decl: SwlDecl, _ name: SwlName) -> Bool {
+        var at: SwlDecl? = context, hasType = false
+        while let next = at, next !== decl.parent, next.kind != .module {
+            if next.selfNominal != nil { hasType = true }
+            at = next.parent
+        }
+        guard hasType, at === decl.parent, let base = lookup(name).base else { return false }
+        at = context
+        while let next = at, next !== decl.parent {
+            if next === base || next.selfNominal != nil && next.selfNominal === base.selfNominal { return true }
+            at = next.parent
+        }
+        return false
+    }
+    /// A variable of the function around this one: not in its closures, only in functions.
+    private func canUse(later decl: SwlDecl) -> Bool { decl.parent !== context }
     private func isSelf(_ scope: SwlDecl) -> Bool {
         var at: SwlDecl? = context
         while let next = at {
@@ -229,6 +267,7 @@ extension SwlExprChecker {
             return id
         }
         let id = unresolved(.unresolvedName, name, range, [], labels == nil ? [] : .compound)
+        if found.contains(where: \.isLocal) { overloadHome[id] = closure }
         body.alternatives.append(found)
         body[id].decl = Int32(body.alternatives.count - 1)
         return id
@@ -243,7 +282,17 @@ extension SwlExprChecker {
 
     /// An operator's functions, wherever they are declared: at the top level and in
     /// types, whether or not they are seen from here.
-    func operators(_ name: SwlName) -> [SwlDecl] { sema.operatorFunctions(name).filter { !$0.modifiers.contains(.implicit) && sema.isUsable($0, from: context) } }
+    /// Not those of a protocol's extension that only refine a protocol's requirement, as
+    /// upstream (generateOverloadConstraints): a chain of `<<` would try both each time.
+    func operators(_ name: SwlName) -> [SwlDecl] {
+        let all = sema.operatorFunctions(name).filter { !$0.modifiers.contains(.implicit) && sema.isUsable($0, from: context) }
+        let required = all.filter { $0.parent?.kind == .protocol && !sema.isUnavailable($0, from: context) }
+        if required.isEmpty { return all }
+        return all.filter { d in
+            guard let ext = d.parent, ext.kind == .extension, ext.extended?.kind == .protocol else { return true }
+            return !required.contains { sema.isRefinement(d, of: $0) }
+        }
+    }
 
     /// `$0`
     private func anonymous(_ text: String, _ syntax: DeclReferenceExprSyntax) -> Int32 {
@@ -270,6 +319,7 @@ extension SwlExprChecker {
 
     /// The type that a plain name means, unless a value is found first.
     private func typeNamed(_ syntax: DeclReferenceExprSyntax, _ args: GenericArgumentClauseSyntax?) -> SwlType? {
+        namedValue = nil
         if syntax.argumentNames != nil { return nil }
         let token = syntax.baseName
         if token.tokenKind == .keyword(.Self) { return sema.contextSelf(typeScope).map { $0 } }
@@ -283,6 +333,7 @@ extension SwlExprChecker {
         let (found, _) = sema.lookupUnqualified(name, from: context)
         if let first = found.first, !first.kind.isType, !found.contains(where: { $0.kind.isType }) { return nil }
         guard let type = sema.lookupType(name, from: context) else { return nil }
+        if type.decl.kind == .genericParam, type.decl.modifiers.contains(.value) { namedValue = type.decl; return nil }
         var list: [SwlType]?
         if let args {
             list = sema.resolve(arguments: args, typeScope)
@@ -292,8 +343,30 @@ extension SwlExprChecker {
         return result
     }
 
-    /// The type that an expression names, or nil if it is a value.
+    /// The type that an expression names, or nil if it is a value. `a.b.c` from its start.
     func type(of expr: ExprSyntax) -> SwlType? {
+        var chain: [ExprSyntax] = [], next = Optional(expr)
+        while let e = next, namedTypes[e.id] == nil {
+            chain.append(e)
+            next = typeBase(e)
+        }
+        for e in chain.reversed() { namedTypes[e.id] = findType(of: e) ?? SwlType.none }
+        let found = namedTypes[expr.id] ?? SwlType.none
+        return found.isNone ? nil : found
+    }
+    /// What has to name a type for the expression around it to name one.
+    private func typeBase(_ expr: ExprSyntax) -> ExprSyntax? {
+        switch expr.as(ExprSyntaxEnum.self) {
+        case .genericSpecializationExpr(let e): return e.expression.as(MemberAccessExprSyntax.self)?.base
+        case .memberAccessExpr(let e):
+            guard let base = e.base, e.declName.argumentNames == nil, e.declName.baseName.tokenKind != .keyword(.self), e.declName.baseName.tokenKind != .keyword(.`init`) else { return nil }
+            return moduleNamed(base) == nil ? base : nil
+        case .optionalChainingExpr(let e): return e.expression
+        case .infixOperatorExpr(let e): return e.operator.is(ArrowExprSyntax.self) ? e.rightOperand : nil
+        default: return nil
+        }
+    }
+    private func findType(of expr: ExprSyntax) -> SwlType? {
         switch expr.as(ExprSyntaxEnum.self) {
         case .declReferenceExpr(let e): return typeNamed(e, nil)
         case .genericSpecializationExpr(let e):
@@ -312,10 +385,18 @@ extension SwlExprChecker {
                 return sema.use(SwlSema.FoundType(decl: decl), nil, e, typeScope)
             }
             guard let type = type(of: base), !type.isError else { return nil }
+            let word = e.declName.baseName.text
+            if word == "Type", types.kind(type) == .existential { return types.make(.existentialMetatype, 0, [type.id]) }
+            if word == "Type" || word == "Protocol" && types.kind(type) == .existential { return types.metatype(type) }
             if types.isTypeParameter(type) { return sema.memberType(named: name, ofParameter: type, signature, from: context) }
             guard types.kind(type) == .nominal || types.kind(type) == .existential || types.kind(type) == .dynamicSelf else { return nil }
+            if types.kind(type) == .nominal, let found = sema.lookupMemberType(name, in: decl(type), from: context), found.decl.kind.isNominal, found.decl.kind != .protocol, isUnbound(type) || !sema.genericParams(of: found.decl).isEmpty {
+                // `Box.Inner(x)`: what isn't written is found by the solver.
+                guard found.decl.parent.map({ sema.contextParams(of: $0).count == sema.contextParams(of: decl(type)).count }) == true else { return nil }
+                return types.nominal(found.decl, (0..<types.operandCount(type)).map { types.typeOperand(type, $0) })
+            }
             // Without the arguments that `Array.Index` leaves out there is nothing to say.
-            if types.kind(type) == .nominal, types.operandCount(type) != sema.contextParams(of: decl(type)).count { return nil }
+            if isUnbound(type) { return nil }
             return sema.memberType(named: name, of: type, from: context)
         case .arrayExpr(let e):
             guard e.elements.count == 1, let only = e.elements.first, let element = type(of: only.expression), let decl = arrayDecl else { return nil }
@@ -334,6 +415,25 @@ extension SwlExprChecker {
             }
             return types.tuple(out)
         case .typeExpr(let e): return sema.resolve(e.type, typeScope)
+        case .infixOperatorExpr(let e):
+            // `(Int, inout T) throws(E) -> Void`
+            guard let arrow = e.operator.as(ArrowExprSyntax.self), let list = e.leftOperand.as(TupleExprSyntax.self) else { return nil }
+            var params: [SwlParam] = [], thrown = SwlType.none
+            for element in list.elements {
+                var flags: SwlParamFlags = [], type: SwlType
+                if let written = element.expression.as(TypeExprSyntax.self) { (type, flags) = sema.resolveParameter(written.type, typeScope) }
+                else if let named = self.type(of: element.expression) { type = sema.settingEscaping(named, false) } else { return nil }
+                if type.isError { return .error }
+                params.append(SwlParam(type: type, flags: flags))
+            }
+            guard let result = type(of: e.rightOperand) else { return nil }
+            var flags = SwlFunctionFlags.escaping
+            if let clause = arrow.effectSpecifiers?.throwsClause {
+                flags.insert(.throwing)
+                if let type = clause.type { thrown = sema.resolve(type, typeScope) }
+            }
+            if arrow.effectSpecifiers?.asyncSpecifier != nil { flags.insert(.async) }
+            return result.isError || thrown.isError ? .error : types.function(params, result, throwing: thrown, flags)
         default: return nil
         }
     }
@@ -343,7 +443,7 @@ extension SwlExprChecker {
         let name = sema.name(e.baseName)
         if scopes.contains(where: { $0.name == name }) { return nil }
         guard let module = sema.module(named: name), lookup(name).found.isEmpty else { return nil }
-        return module
+        return module !== sema.builtin || sema.seesBuiltin(from: context) ? module : nil
     }
 
     /// The arguments that a generic type is used without become variables: `Array(x)`.
@@ -353,16 +453,60 @@ extension SwlExprChecker {
 
     // MARK: Expressions
 
+    /// What is in the expression without brackets around it is made first, from left to
+    /// right, and waits in `premade` for what it belongs to: `a + b + c` and `a.b().c()`
+    /// are as deep as they are long. Brackets nest only as far as the front end allows.
     func make(_ expr: ExprSyntax) -> Int32 {
-        let id = made(expr)
-        return context.kind == .initializer && isDelegation(expr) ? body.add(.rebindSelf, span(expr), [id]) : id
+        if let done = premade.removeValue(forKey: expr.id) { return done }
+        var order: [ExprSyntax] = [], stack = [expr]
+        while let e = stack.popLast() {
+            order.append(e)
+            stack += operands(e)
+        }
+        for e in order.reversed() where e.id != expr.id { premade[e.id] = makeOne(e) }
+        return makeOne(expr)
     }
-    /// What may be around `self.init()`: `(...)`, `!` and `try`.
+    /// The parts of an expression that aren't in brackets.
+    private func operands(_ expr: ExprSyntax) -> [ExprSyntax] {
+        switch expr.as(ExprSyntaxEnum.self) {
+        case .memberAccessExpr(let e):
+            guard let base = e.base, type(of: expr) == nil else { return [] }
+            return e.declName.baseName.tokenKind != .keyword(.self) && moduleNamed(base) != nil ? [] : [base]
+        case .genericSpecializationExpr(let e): return type(of: expr) == nil ? [e.expression] : []
+        case .optionalChainingExpr(let e): return type(of: expr) == nil ? [e.expression] : []
+        case .functionCallExpr(let e): return type(of: e.calledExpression) == nil ? [e.calledExpression] : []
+        case .subscriptCallExpr(let e): return [e.calledExpression]
+        case .infixOperatorExpr(let e): return e.operator.is(AssignmentExprSyntax.self) || e.operator.is(BinaryOperatorExprSyntax.self) ? [e.leftOperand, e.rightOperand] : []
+        case .prefixOperatorExpr(let e): return [e.expression]
+        case .postfixOperatorExpr(let e): return [e.expression]
+        case .ternaryExpr(let e): return [e.condition, e.thenExpression, e.elseExpression]
+        case .inOutExpr(let e): return [e.expression]
+        case .forceUnwrapExpr(let e): return [e.expression]
+        case .tryExpr(let e): return [e.expression]
+        case .asExpr(let e): return [e.expression]
+        case .isExpr(let e): return [e.expression]
+        case .consumeExpr(let e): return [e.expression]
+        case .copyExpr(let e): return [e.expression]
+        case .borrowExpr(let e): return [e.expression]
+        case .unsafeExpr(let e): return [e.expression]
+        default: return []
+        }
+    }
+    private func makeOne(_ expr: ExprSyntax) -> Int32 {
+        let id = made(expr)
+        guard context.kind == .initializer, isDelegation(expr) else { return id }
+        var at = expr
+        while let inner = insideDelegation(at) { at = inner }
+        if at.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self)?.base?.is(SuperExprSyntax.self) != true { delegates = true }
+        return body.add(.rebindSelf, span(expr), [id])
+    }
+    /// What may be around `self.init()`: `(...)`, `!`, `try` and `unsafe`.
     private func insideDelegation(_ expr: ExprSyntax) -> ExprSyntax? {
         switch expr.as(ExprSyntaxEnum.self) {
         case .tupleExpr(let e): return e.elements.count == 1 && e.elements.first?.label == nil ? e.elements.first?.expression : nil
         case .forceUnwrapExpr(let e): return e.expression
         case .tryExpr(let e): return e.expression
+        case .unsafeExpr(let e): return e.expression
         default: return nil
         }
     }
@@ -382,7 +526,8 @@ extension SwlExprChecker {
         if body.nodes.count > SwlBody.maxNodes { return body.add(.error, span(expr)) }
         // Only what can name a type: the search is over the names in it.
         switch expr.as(ExprSyntaxEnum.self) {
-        case .genericSpecializationExpr, .memberAccessExpr, .typeExpr, .arrayExpr, .dictionaryExpr, .optionalChainingExpr:
+        case .genericSpecializationExpr, .memberAccessExpr, .typeExpr, .arrayExpr, .dictionaryExpr, .optionalChainingExpr, .tupleExpr, .infixOperatorExpr:
+            if let e = expr.as(TupleExprSyntax.self), e.elements.count < 2 { break }
             if let type = type(of: expr) { return type.isError ? body.add(.error, span(expr)) : typeNode(type, span(expr)) }
         default: break
         }
@@ -436,7 +581,10 @@ extension SwlExprChecker {
             let operand = make(e.expression)
             return body.add(.postfixUnary, span(e), [operatorRef(e.operator, .postfix), operand])
         case .infixOperatorExpr(let e): return make(infix: e)
-        case .ternaryExpr(let e): return body.add(.ternary, span(e), [make(e.condition), make(e.thenExpression), make(e.elseExpression)])
+        case .ternaryExpr(let e):
+            let id = body.add(.ternary, span(e), [make(e.condition), make(e.thenExpression), make(e.elseExpression)])
+            body[id].value = Int32(offset(e.questionMark.positionAfterSkippingLeadingTrivia))
+            return id
         case .inOutExpr(let e): return body.add(.inoutRef, span(e), [make(e.expression)], .explicit)
         case .forceUnwrapExpr(let e): return chain(body.add(.forceValue, span(e), [make(e.expression)]), e)
         case .optionalChainingExpr(let e): return chain(body.add(.bindOptional, span(e), [make(e.expression)]), e)
@@ -448,13 +596,13 @@ extension SwlExprChecker {
             let id = body.add(kind, span(e), [make(e.expression)])
             let type = sema.resolve(e.type, typeScope)
             if type.isError { hasErrors = true }
-            body[id].type = sema.settingEscaping(type, true)
+            body[id].type = reduce(sema.settingEscaping(type, true))
             return id
         case .isExpr(let e):
             let id = body.add(.isCast, span(e), [make(e.expression)])
             let type = sema.resolve(e.type, typeScope)
             if type.isError { hasErrors = true }
-            body[id].thrown = type
+            body[id].thrown = reduce(type)
             return id
         case .closureExpr(let e): return make(closure: e)
         case .consumeExpr(let e): return body.add(.consume, span(e), [make(e.expression)])
@@ -478,7 +626,7 @@ extension SwlExprChecker {
             return type.isError ? body.add(.error, span(e)) : typeNode(type, span(e))
         case .awaitExpr(let e): return error(e, "'await' is not supported: Wiffer has no concurrency")
         case .regexLiteralExpr(let e): return error(e, "regular expression literals are not supported")
-        case .keyPathExpr(let e): return error(e, "key paths are not supported yet")
+        case .keyPathExpr(let e): return make(keyPath: e)
         case .patternExpr(let e): return error(e, "'\(e.pattern.trimmedDescription)' is a pattern, which can only appear in 'case' and bindings")
         case .editorPlaceholderExpr(let e): return error(e, "editor placeholder in source file")
         case .missingExpr(let e): return error(e, "expected an expression")
@@ -553,10 +701,25 @@ extension SwlExprChecker {
             return hasOpenBind(place) ? body.add(.optionalEvaluation, at: id, [id]) : id
         }
         guard let op = e.operator.as(BinaryOperatorExprSyntax.self) else { return error(e, "unexpected operator") }
+        if let word = effect(e.rightOperand), !isAssignment(types.name(op.operator.text)) {
+            fail(span(e.rightOperand), "'\(word)' cannot appear to the right of a non-assignment operator")
+        }
+        // With an operator that binds less than `=` or `? :`.
+        let last = e.leftOperand.as(TernaryExprSyntax.self)?.elseExpression ?? e.leftOperand.as(InfixOperatorExprSyntax.self).flatMap { left in
+            left.operator.is(AssignmentExprSyntax.self) || left.operator.as(BinaryOperatorExprSyntax.self).map { isAssignment(types.name($0.operator.text)) } == true ? left.rightOperand : nil
+        }
+        if let last, let word = effect(last) {
+            fail(span(last), "'\(word)' following \(e.leftOperand.is(TernaryExprSyntax.self) ? "conditional" : "assignment") operator does not cover everything to its right")
+        }
         let left = make(e.leftOperand)
         let function = operatorRef(op.operator, [])
         let id = body.add(.binary, span(e), [function, left, make(e.rightOperand)])
         return isAssignment(types.name(op.operator.text)) && hasOpenBind(left) ? body.add(.optionalEvaluation, at: id, [id]) : id
+    }
+    /// `try` and the like, which cover everything to the right of them.
+    private func effect(_ e: ExprSyntax) -> String? {
+        if let e = e.as(TryExprSyntax.self) { return e.questionOrExclamationMark.map { "try" + $0.text } ?? "try" }
+        return e.is(AwaitExprSyntax.self) ? "await" : e.is(UnsafeExprSyntax.self) ? "unsafe" : nil
     }
     private func hasOpenBind(_ id: Int32) -> Bool {
         var at = id
@@ -580,7 +743,8 @@ extension SwlExprChecker {
         if token.tokenKind == .keyword(.self) { return body.add(.dotSelf, range, [make(base)]) }
         if let module = moduleNamed(base) {
             let name = sema.name(token)
-            let found = sema.lookup(name, inModule: module, from: context)
+            if module === sema.builtin, let type = sema.builtinType(types.text(name), []) { return chain(typeNode(type, range), e) }
+            let found = module === sema.builtin ? sema.builtinFunction(name).map { [$0] } ?? [] : sema.lookup(name, inModule: module, from: context)
             if found.isEmpty { return error(e, "module '\(types.text(module.name))' has no member named '\(types.text(name))'") }
             return named(name, found, span(token), nil)
         }
@@ -629,7 +793,7 @@ extension SwlExprChecker {
         body[function].flags.insert(.applied)
         let id = body.add(.call, span(e), [function] + args, trailing)
         // Where arguments that aren't written are.
-        body[id].value = Int32(e.leftParen.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? span(e).end)
+        body[id].value = Int32(e.leftParen.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? args.first.map { Int(body[$0].start) } ?? span(e).end)
         return chain(id, e)
     }
 
@@ -653,6 +817,8 @@ extension SwlExprChecker {
             body[id].value = body.text(text)
             return id
         }
+        // What the parser found wrong in a segment has no value.
+        for case .stringSegment(let s) in e.segments where s.hasError { return error(e, "invalid escape sequence in literal") }
         // A `tap`: the call that makes the interpolation, then its appending calls.
         let variable = makeLocal(types.name("$interpolation"), range.start, isLet: false)
         declare(variable)
@@ -665,7 +831,7 @@ extension SwlExprChecker {
         for (i, segment) in segments.enumerated() {
             switch segment {
             case .stringSegment(let s):
-                if !hasText { text = ""; hasText = true; start = offset(s.content.positionAfterSkippingLeadingTrivia) }
+                if !hasText { text = ""; hasText = true; start = i == 0 ? offset(e.openingQuote.endPositionBeforeTrailingTrivia) : offset(s.content.positionAfterSkippingLeadingTrivia) }
                 s.appendUnescapedLiteralValue(stringLiteralKind: e.stringLiteralKind ?? .singleLine, delimiterLength: e.delimiterLength, to: &text)
                 if i + 1 < segments.count, case .stringSegment = segments[i + 1] { continue }
                 hasText = false
@@ -707,13 +873,14 @@ extension SwlExprChecker {
     }
 
     private func make(macro e: MacroExpansionExprSyntax) -> Int32 {
-        let id = body.add(.magicLiteral, span(e))
+        let place = span(e)
+        let id = body.add(.magicLiteral, SwlRange(Int(place.start), Int(place.start)))
         let location = file.location(offset(e.positionAfterSkippingLeadingTrivia))
         switch e.macroName.text {
         case "line": body[id].value = body.text("\(location.line)"); body[id].decl = 1
         case "column": body[id].value = body.text("\(location.column)"); body[id].decl = 1
         case "file", "fileID", "filePath": body[id].value = body.text(file.path)
-        case "function": body[id].value = body.text(sema.fullName(context))
+        case "function": body[id].value = body.text(sema.fullName(context.storage ?? context))
         default: return error(e, "no macro named '\(e.macroName.text)'")
         }
         return id
@@ -739,6 +906,7 @@ extension SwlExprChecker {
                     else { decl.modifiers.insert(specifier.detail?.tokenKind == .keyword(.unsafe) ? .unmanaged : .unowned) }
                 }
                 captured.append((decl, value))
+                captureNames.insert(decl.id)
             }
         }
         let outer = closure, wasInDefer = isInDefer
@@ -753,13 +921,15 @@ extension SwlExprChecker {
                 var params: [SwlDecl] = []
                 func param(_ token: TokenSyntax, _ type: TypeSyntax?) {
                     let decl = makeLocal(token.tokenKind == .wildcard ? .empty : sema.name(token), offset(token.positionAfterSkippingLeadingTrivia), isLet: true)
-                    var written = SwlType.none
+                    var written = SwlType.none, ownership: SwlParamFlags = []
                     if let type {
                         let (resolved, flags) = sema.resolveParameter(type, typeScope)
                         written = flags.contains(.inout) ? inout_(resolved) : resolved
                         if resolved.isError { hasErrors = true }
-                        if flags.contains(.inout) { decl.modifiers.remove(.let) }
+                        if swlIsChangeable(flags) { decl.modifiers.remove(.let) }
+                        ownership = flags.intersection([.owned, .shared, .noImplicitCopy])
                     }
+                    body.closures[Int(index)].paramFlags.append(ownership)
                     params.append(decl)
                     body.closures[Int(index)].paramTypes.append(written)
                     declare(decl)
@@ -783,14 +953,18 @@ extension SwlExprChecker {
             // One expression is what the closure returns.
             if statements.count == 1, !body[statements[0]].kind.isStatement {
                 let value = body.wrap(statements[0], .returnStmt, .none)
-                body[value].flags.insert(.impliedResult)
+                body[value].flags.formUnion([.impliedResult, .onlyResult])
                 body[statements[0]].flags = [.implicit, .single]
                 body[id].flags.insert(.single)
-            } else if statements.count == 1, body[statements[0]].kind == .returnStmt { body[id].flags.insert(.single) }
+            } else if statements.count == 1, body[statements[0]].kind == .returnStmt {
+                body[id].flags.insert(.single)
+                if let value = body.children(statements[0]).first { body[value].flags.insert(.onlyResult) }
+            }
             else if statements.count == 1, body[statements[0]].kind == .ifStmt || body[statements[0]].kind == .switchStmt, canBeValue(statements[0]) {
                 let statement = body.wrap(statements[0], .returnStmt, .none)
                 let value = whole(statement, SwlRange(Int(body[statement].start), Int(body[statement].end)))
                 body[value].flags.insert(.impliedResult)
+                markResults(value)
                 body.setChildren(statements[0], [value])
                 body[statements[0]].flags = [.implicit, .single]
             }
@@ -798,6 +972,7 @@ extension SwlExprChecker {
         body.closures[Int(index)].captureList = captured
         if body.closures[Int(index)].paramTypes.count < body.closures[Int(index)].params.count {
             body.closures[Int(index)].paramTypes = body.closures[Int(index)].params.map { _ in .none }
+            body.closures[Int(index)].paramFlags = body.closures[Int(index)].params.map { _ in [] }
         }
         return id
     }

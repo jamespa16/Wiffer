@@ -92,6 +92,7 @@ extension SwlSema {
     /// All parameters in scope in a declaration, outermost first.
     func contextParams(of decl: SwlDecl) -> [SwlDecl] {
         if decl.kind == .extension { return decl.extended.map { contextParams(of: $0) } ?? [] }
+        if decl.kind == .accessor, let storage = decl.storage { return contextParams(of: storage) }
         let own = genericParams(of: decl)
         guard let parent = decl.parent, parent.kind != .module else { return own }
         let outer = contextParams(of: parent)
@@ -204,7 +205,11 @@ extension SwlSema {
     func memberType(_ assoc: SwlDecl, of base: SwlType) -> SwlType {
         switch types.kind(base) {
         case .error: return .error
-        case .param, .member, .variable, .nameMember: return member(base, assoc)
+        case .param, .variable, .nameMember: return member(base, assoc)
+        case .member:
+            var root = base
+            while types.kind(root) == .member { root = types.typeOperand(root, 0) }
+            return types.kind(root) == .opaque || types.kind(root) == .opened ? memberOfOpaque(base, assoc) : member(base, assoc)
         default: break
         }
         guard let proto = assoc.parent, let conformance = conformance(of: base, to: proto) else { return .error }
@@ -231,8 +236,8 @@ extension SwlSema {
                     return (params, (0..<params.count).map { types.typeOperand(base, $0) })
                 }
                 base = superclassType(of: base)
-            case .dynamicSelf: base = types.typeOperand(base, 0)
-            case .existential: base = SwlType(id: types.operand(base, 0))
+            case .dynamicSelf, .opened: base = types.typeOperand(base, 0)
+            case .existential: base = superclass(ofExistential: base)
             default: return ([], [])
             }
         }
@@ -247,6 +252,21 @@ extension SwlSema {
         return false
     }
 
+    /// The class that a value in an existential has: written, or from `protocol P: C`.
+    func superclass(ofExistential t: SwlType) -> SwlType {
+        let written = SwlType(id: types.operand(t, 0))
+        if !written.isNone { return written }
+        for id in types.existentialProtocols(t) {
+            let up: SwlType
+            if let known = protocolSuperclasses[id] { up = known } else {
+                let found = signature(of: decls[Int(id)])?.superclass(of: types.param(0, 0)) ?? .none
+                up = types.kind(found) == .nominal ? found : .none
+                protocolSuperclasses[id] = up
+            }
+            if !up.isNone { return up }
+        }
+        return .none
+    }
     /// The superclass of a class type, with its arguments put in.
     func superclassType(of type: SwlType) -> SwlType {
         guard types.kind(type) == .nominal else { return .none }
@@ -390,9 +410,6 @@ extension SwlSema {
         case .namedOpaqueReturnType, .missingType:
             fail("type is not supported", syntax, scope)
             return .error
-        default:
-            fail("type is not supported", syntax, scope)
-            return .error
         }
     }
 
@@ -454,6 +471,7 @@ extension SwlSema {
         let name = self.name(t.name)
         let args = resolve(arguments: t.genericArgumentClause, scope)
         if let args, args.contains(where: \.isError) { return .error }
+        if case .wildcard = t.name.tokenKind, scope.allowsUnbound, args == nil { return types.nominal(placeholder) }
         if case .wildcard = t.name.tokenKind { fail("a type placeholder is not allowed here", t, scope); return .error }
         if let selector = t.moduleSelector {
             guard let module = module(named: self.name(selector.moduleName)) else {
@@ -471,7 +489,7 @@ extension SwlSema {
             // A clause sees the declaration's own parameters, not its members.
             for param in genericParams(of: scope.decl) where param.name == name { return type(of: param) }
         }
-        guard let found = lookupType(name, from: start) else {
+        guard let found = lookupType(name, from: start, for: scope.decl) else {
             fail("cannot find type '\(types.text(name))' in scope", t, scope, id: "unknownType")
             return .error
         }
@@ -561,6 +579,13 @@ extension SwlSema {
         if !ownArgs.isEmpty { note(decl, outer + ownArgs, syntax, scope) }
         if decl.kind == .typealias {
             let underlying = underlyingType(of: decl, silently: scope.isSilent)
+            if own.isEmpty, !scope.allowsUnbound, types.kind(underlying) == .nominal {
+                let target = decls[Int(types.payload(underlying))]
+                if types.operandCount(underlying) < contextParams(of: target).count {
+                    fail("reference to generic type '\(types.text(decl.name))' requires arguments in <...>", syntax, scope)
+                    return .error
+                }
+            }
             return reduce(substitute(underlying, params + own, outer + ownArgs), scope)
         }
         // Local types keep the parameters of the functions around them.
@@ -620,7 +645,7 @@ extension SwlSema {
         let args = resolve(arguments: t.genericArgumentClause, scope)
         if let args, args.contains(where: \.isError) { return .error }
         if let base = t.baseType.as(IdentifierTypeSyntax.self), base.genericArgumentClause == nil, let module = module(named: self.name(base.name)),
-           lookupType(self.name(base.name), from: scope.isClause ? clauseContext(scope.decl) : scope.decl) == nil {
+           lookupType(self.name(base.name), from: scope.isClause ? clauseContext(scope.decl) : scope.decl, for: scope.decl) == nil {
             return member(name, ofModule: module, args, t, scope)
         }
         let base = resolve(t.baseType, scope)
@@ -745,7 +770,8 @@ extension SwlSema {
     func settingEscaping(_ type: SwlType, _ escaping: Bool) -> SwlType {
         guard types.kind(type) == .function else { return type }
         var flags = SwlFunctionFlags(rawValue: types.payload(type))
-        if escaping { flags.insert(.escaping) } else { flags.remove(.escaping) }
+        // A C function has no context that could go away.
+        if escaping || !flags.isDisjoint(with: [.conventionC, .thin]) { flags.insert(.escaping) } else { flags.remove(.escaping) }
         return types.make(.function, flags.rawValue, types.allOperands(type))
     }
 
@@ -806,7 +832,14 @@ extension SwlSema {
         }
         guard let syntax = decl.typeSyntax else { return decl.type.isNone ? .error : decl.type }
         decl.typeState = .running
-        decl.type = enter(decl, .error) { self.resolve(syntax, SwlTypeScope(decl: decl)) }
+        decl.type = enter(decl, .error) { 
+            // `typealias A = Array` stands for the type without its arguments.
+            var scope = SwlTypeScope(decl: decl)
+            if decl.kind == .typealias, genericParams(of: decl).isEmpty {
+                scope.allowsUnbound = syntax.as(IdentifierTypeSyntax.self).map { $0.genericArgumentClause == nil } ?? syntax.as(MemberTypeSyntax.self).map { $0.genericArgumentClause == nil } ?? false
+            }
+            return self.resolve(syntax, scope)
+        }
         decl.typeState = .done
         return decl.type
     }

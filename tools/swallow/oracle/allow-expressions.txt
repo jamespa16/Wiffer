@@ -1,1 +1,7 @@
 # Differences that are known and right: kind<TAB>regular expression over the report<TAB>reason.
+string_literal	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+macro_expansion	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+nil_literal	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+dictionary	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+boolean_literal	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+function_conversion	ArrayShared.swift:9974-.*\n    swiftc:  \(\) -> Swift.Bool\n    swallow: -	swiftc converts an autoclosure to its own type in this one place

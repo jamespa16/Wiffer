@@ -33,7 +33,7 @@ func swlSema(_ stdlib: [SwlSource], _ programs: [SwlSource]) -> SwlSema {
 }
 
 func swlErrors(_ sema: SwlSema) -> String {
-    sema.diagnostics.prefix(20).map { sema.front.format($0) }.joined(separator: "\n")
+    (sema.front.diagnostics + sema.diagnostics).prefix(20).map { sema.front.format($0) }.joined(separator: "\n")
 }
 
 /// Every declaration of the vendored stdlib: a count and a hash of its facts, by file.
@@ -90,7 +90,7 @@ func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource], _ path: String = swlSemaCa
     check(sema)
     let file = sema.front.modules[2].files[0]
     var got: [Int: [String]] = [:]
-    for d in sema.diagnostics { got[file.location(d.range.start).line, default: []].append(d.message) }
+    for d in sema.front.diagnostics + sema.diagnostics { got[file.location(d.range.start).line, default: []].append(d.message) }
     for (i, line) in bytes.split(separator: 10, omittingEmptySubsequences: false).enumerated() where i > 2 {
         let mark = Array("// ! ".utf8)
         var want = ""

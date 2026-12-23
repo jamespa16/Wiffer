@@ -456,7 +456,11 @@ extension OperatorTable {
     }
 
     mutating func override(with other: OperatorTable) {
-        for (name, group) in other.precedenceGraph.precedenceGroups { precedenceGraph.precedenceGroups[name] = group }
+        var groups = precedenceGraph.precedenceGroups
+        for (name, group) in other.precedenceGraph.precedenceGroups { groups[name] = group }
+        // One by one, because the graph also keeps who says `lowerThan` of whom.
+        precedenceGraph = PrecedenceGraph()
+        for name in groups.keys.sorted() { precedenceGraph.add(groups[name]!) { _ in } }
         for (name, op) in other.infixOperators { infixOperators[name] = op }
         for (name, op) in other.prefixOperators { prefixOperators[name] = op }
         for (name, op) in other.postfixOperators { postfixOperators[name] = op }

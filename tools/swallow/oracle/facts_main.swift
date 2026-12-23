@@ -56,7 +56,9 @@ func megabytes() -> Int {
             case "--time": time = true
             case "--conformances": tables = true
             case "--expressions": expressions = true
+            #if SWL_TRACE
             case "--trace": swlTracedPlace = Int(args.removeFirst()) ?? -1
+            #endif
             case "--quiet": quiet = true
             case "--module": modules.append((args.removeFirst(), []))
             default:
@@ -100,9 +102,9 @@ func megabytes() -> Int {
                 if tables { sema.conformanceList(of: module) { print($0) } } else { sema.facts(of: module) { print($0) } }
             }
         }
-        for d in sema.diagnostics { fputs(front.format(d) + "\n", stderr) }
+        for d in front.diagnostics + sema.diagnostics { fputs(front.format(d) + "\n", stderr) }
         for d in sema.needsExpressionChecker { fputs("needs-SH8 \(sema.key(d)) \(sema.describe(d))\n", stderr) }
-        fputs("\(sema.diagnostics.count) errors, \(sema.needsExpressionChecker.count) types need the expression checker, \(sema.types.count) types, \(sema.decls.count) declarations, \(sema.protocolRules.rules.count) protocol rules, request depth \(sema.deepestRequest), rule work \(sema.ruleWork) (at most \(sema.mostMinimizing))\n", stderr)
+        fputs("\(front.diagnostics.count + sema.diagnostics.count) errors, \(sema.needsExpressionChecker.count) types need the expression checker, \(sema.types.count) types, \(sema.decls.count) declarations, \(sema.protocolRules.rules.count) protocol rules, request depth \(sema.deepestRequest), rule work \(sema.ruleWork) (at most \(sema.mostMinimizing))\n", stderr)
         lap("facts")
     }
 }

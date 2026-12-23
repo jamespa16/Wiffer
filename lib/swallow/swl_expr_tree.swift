@@ -64,6 +64,9 @@ public enum SwlNodeKind: UInt8 {
     case superRef
     /// `type` is a metatype.
     case typeRef
+    /// The value of a generic parameter `let n: Int`; `subs`: the parameter, or the number
+    /// that it is known to be.
+    case typeValue
     case tuple
     /// Elements. `decl`: `init(arrayLiteral:)`.
     case array
@@ -83,6 +86,9 @@ public enum SwlNodeKind: UInt8 {
     case coerce
     /// `x is T`, `x as! T`, `x as? T`. `value`: SwlCastKind.
     case isCast, forcedCast, conditionalCast
+    /// Whether an optional has a value: `x is T` where `x` has more or fewer `?` than `T`,
+    /// or is a collection, asks that of an implicit `x as? T`.
+    case enumIsCase
     /// `T.self`, `x.self`
     case dotSelf
     /// `type(of: x)`
@@ -92,12 +98,19 @@ public enum SwlNodeKind: UInt8 {
     /// Values for a `T...` parameter; the type is the array.
     case varargs
     case ifExpr, switchExpr
+    /// `\A.b[0]?.c`: a node for each component, whose type is what the path gives up to
+    /// there. A member's or subscript's is `decl`, a subscript's children are the arguments;
+    /// a tuple's element is `value`. A path with `?` ends with a keyPathWrap.
     case keyPath
+    case keyPathMember, keyPathSubscript, keyPathTuple, keyPathChain, keyPathForce, keyPathWrap, keyPathSelf
+    /// `a[keyPath: k]`: both.
+    case keyPathApplication
     /// `consume x`, `copy x`, `borrow x`
     case consume, copy, borrow
     /// `unsafe x`
     case unsafeExpr
-    /// `withoutActuallyEscaping(f) { ... }`: function, body closure's parameter, body.
+    /// `withoutActuallyEscaping(f) { ... }`: the function, then the call of the body, whose
+    /// argument is an openedValue that stands for the function as an escaping one.
     case makeTemporarilyEscapable
     /// `repeat e`, `each e`
     case packExpansion, packElement
@@ -109,16 +122,28 @@ public enum SwlNodeKind: UInt8 {
     case injectIntoOptional
     /// Another function type with the same representation or a thunk's.
     case functionConversion
+    /// What a member of a class gave as `Self` of that class, as the type it was asked of.
+    case covariantReturnConversion
+    /// The same for a method that gives `Self`, where it isn't called.
+    case covariantFunctionConversion
     case metatypeConversion
+    /// Any value `as AnyObject`: only in what can't be used in Embedded Swift.
+    case bridgeToObjC
     case erasure
     case derivedToBase, archetypeToSuper
+    /// A value as the `some P` that it is behind, where that is defined; also in a type
+    /// made of it: `(some P)?`.
+    case underlyingToOpaque
     case arrayToPointer, stringToPointer, inoutToPointer, pointerToPointer
     case destructureTuple
-    /// `[T]` to `[U]` element by element.
+    /// `[T]` to `[U]` element by element: the collection, then what an element converts to,
+    /// of an openedValue that stands for it; of a dictionary a key and a value.
     case collectionUpcast
     case anyHashableErasure
-    /// `value` 0: an opened existential's value, whose existential is the enclosing
-    /// openExistential's first child.
+    /// An existential, then the expression that it is open in. In that an openedValue stands
+    /// for what is in the existential of the innermost openExistential around it; its type,
+    /// `opened`, is its own for each place. It also stands for the first child of a
+    /// destructureTuple, element by element, and of a makeTemporarilyEscapable.
     case openExistential, openedValue
     case unreachable
 
@@ -220,6 +245,8 @@ public struct SwlNodeFlags: OptionSet {
     static let explicit = SwlNodeFlags(rawValue: 4096)
     /// What a closure or a branch with one expression gives, without a `return`.
     static let impliedResult = SwlNodeFlags(rawValue: 8192)
+    /// `x` of `{ return x }`; with `impliedResult` of `{ x }`, or a branch of such an `if`.
+    static let onlyResult = SwlNodeFlags(rawValue: 32768)
     /// What an assignment changes.
     static let assigned = SwlNodeFlags(rawValue: 16384)
 }
@@ -258,6 +285,8 @@ public struct SwlClosure {
     /// `[weak x = y]`: the variable and its initial value.
     public internal(set) var captureList: [(decl: SwlDecl, value: Int32)] = []
     var paramTypes: [SwlType] = []
+    /// `consuming` and the like, where a type is written.
+    var paramFlags: [SwlParamFlags] = []
     var resultType = SwlType.none
     var throwsClause = SwlType.none
     /// Contains `throw` or `try` that nothing inside catches, or says `throws`.
@@ -293,13 +322,19 @@ public final class SwlBody {
     /// What an unresolved name can be.
     var alternatives: [[SwlDecl]] = []
     public internal(set) var root: Int32 = -1
-    /// Bodies of local functions, and of the members of local types.
+    /// Bodies of local functions, of their default arguments, and of the members of local
+    /// types.
     public internal(set) var nested: [SwlBody] = []
+    /// Of a default argument: which parameter of `owner` it is for.
+    public internal(set) var parameter: Int32 = -1
     /// Where the name of a member with labels starts, `init(side:)`.
     var nameStarts: [Int32: Int32] = [:]
     /// A local function's: what it uses of the functions around it.
     public internal(set) var captures: [SwlDecl] = []
     var uses: [SwlDecl] = []
+    /// `self` and the parameters that have a name, `newValue` included, as the body has them.
+    public internal(set) var selfDecl: SwlDecl?
+    public internal(set) var params: [SwlDecl] = []
     public internal(set) var hasErrors = false
     /// A body with more nodes than this is an error.
     static let maxNodes = 4_000_000
