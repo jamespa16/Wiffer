@@ -113,7 +113,7 @@ extension SlwModule {
         let key: SlwBoxKey = l.isTrivial ? .plain(l.size, l.align) : .layout(ObjectIdentifier(l))
         if let s = boxMetadata[key] { return s }
         let n = boxMetadata.count, s = module.symbol(".Lslw.box.\(n)", .internal), d = module.symbol(".Lslw.unbox.\(n)", .internal)
-        boxMetadata[key] = s
+        boxMetadata[key] = s; keyLayouts.append(l)
         helpers.append((d, .destroyer(l)))
         try cg { () throws(CgError) in try self.module.define(CgData(symbol: s, size: 32, relocs: [CgDataReloc(offset: 16, symbol: d)], writable: false)) }
         return s
@@ -269,18 +269,27 @@ extension SlwFunctionLowering {
         try define(i, f.load(.i64, metadata, try m.methodOffset(i.member.bridged, in: c.node.kind == .dynamicSelf ? c.node.children[0] : c)))
     }
 
-    /// Whether the reference is the only one: `begin_cow_mutation` and `is_unique`.
-    func isUnique(_ v: Int32, _ r: SlwRef) throws(SlwError) -> Int32 {
+    /// Whether the reference is the only one: `begin_cow_mutation` and `is_unique`. This is
+    /// swift_isUniquelyReferenced_native, in place: the low half of the second word is the
+    /// count (EmbeddedRuntime.swift).
+    func isUnique(_ v: Int32, _ r: SlwRef, _ l: SlwLayout) throws(SlwError) -> Int32 {
         var v = v
         // The bits of a native object's address in a bridge object.
         if r == .bridge { v = f.bin(.and, v, f.iconst(.i64, 0x0FFF_FFFF_FFFF_FFF8)) }
-        return f.conv(.trunc, try runtimeCall("swift_isUniquelyReferenced_native", [v], returns: [.i8]), to: .i1)
+        guard case .enumeration = l.shape else { return f.icmp(.eq, f.load(.i32, v, 8), f.iconst(.i32, 1)) }
+        // Null isn't unique.
+        let some = f.block(), end = f.block(), u = f.param(end, .i1)
+        f.br(f.icmp(.eq, v, f.iconst(.i64, 0)), end, [f.iconst(.i1, 0)], some)
+        f.start(some)
+        f.jump(end, [f.icmp(.eq, f.load(.i32, v, 8), f.iconst(.i32, 1))])
+        f.start(end)
+        return u
     }
 
     func beginCOW(_ i: BeginCOWMutationInst) throws(SlwError) {
         let l = try layout(i.instance.type), v = try value(i, 0)
         guard let x = l.leaves, x.count == 1, x[0].ref != .none else { throw SlwError("not one reference") }
-        let u = try isUnique(try scalar(v), x[0].ref)
+        let u = try isUnique(try scalar(v), x[0].ref, l)
         try bind(i.uniquenessResult, value([u]))
         try bind(i.instanceResult, v)
     }

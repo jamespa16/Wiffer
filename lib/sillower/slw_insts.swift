@@ -69,7 +69,7 @@ extension SlwFunctionLowering {
         case .isUniqueInst:
             let l = try layout(try operand(i, 0).type.objectType), a = try address(i, 0)
             guard let r = l.plainReferences(), r.count == 1 else { throw SlwError("not one reference") }
-            try define(i, try isUnique(f.load(.i64, a, Int64(r[0].offset)), r[0].ref))
+            try define(i, try isUnique(f.load(.i64, a, Int64(r[0].offset)), r[0].ref, l))
         case .beginCOWMutationInst:
             guard let b = i as? BeginCOWMutationInst else { throw SlwError("no results") }
             try beginCOW(b)
@@ -174,7 +174,7 @@ extension SlwFunctionLowering {
         case .deallocStackInst: _ = try endDynamicStorage(i)
         case .allocStackInst:
             guard let v = i as? AllocStackInst else { throw SlwError("no type") }
-            if v.type.bridged.ast.node.kind == .archetype, try layouts.layout(v.type.objectType.bridged).isDynamic { try dynamicStorage(i, v.type.bridged.ast) } else if let at = stackOffsets[SwiftObject(i)] { try define(i, f.slotaddr(stackSlot, Int64(at))) } else { try define(i, try storage(try layout(v.type.objectType))) }
+            if v.type.bridged.ast.node.kind == .archetype, try layouts.layout(v.type.objectType.bridged).isDynamic { try dynamicStorage(i, v.type.bridged.ast) } else if let at = stackOffsets[SwiftObject(i)] { try define(i, f.slotaddr(stackSlot, Int64(at))) } else { try define(i, try storage(try layout(v.type.objectType), kept: true)) }
         case .loadInst:
             guard let v = i as? LoadInst else { throw SlwError("no type") }
             let l = try layout(v.type)
@@ -213,7 +213,7 @@ extension SlwFunctionLowering {
             guard let a = i as? ApplyInst else { throw SlwError("no callee") }
             let c = try call(a)
             // `apply [nothrow]` of a function that could throw.
-            try define(i, c.result)
+            try define(i, try result(c))
         case .builtinInst:
             guard let b = i as? BuiltinInst else { throw SlwError("no name") }
             let name = b.name.string
@@ -365,6 +365,29 @@ extension SlwFunctionLowering {
         guard n == cases.count || n == cases.count + 1, n > 0 else { throw SlwError("as many values as cases were expected") }
         // Without a default the last case is what is left.
         var out = scalars(try value(i, n))
+        if n > 4 {
+            // Many cases that are constants (a raw value): a switch, which codegen makes
+            // arithmetic or a table.
+            var all: [[Int32]] = [], isConstant = out.count == list.count && !out.isEmpty
+            for x in out where f.constant(x) == nil { isConstant = false }
+            for k in 0 ..< n - 1 where isConstant {
+                let x = scalars(try value(i, k + 1))
+                if x.count != list.count { throw SlwError("a value of another type") }
+                for v in x where f.constant(v) == nil { isConstant = false }
+                all.append(x)
+            }
+            if isConstant {
+                let end = f.block(), params = list.map { f.param(end, $0.type) }, other = f.block()
+                var targets: [(Int, CgBlockID)] = []
+                for k in 0 ..< n - 1 { targets.append((cases[k], f.block())) }
+                try dispatch(l, &s, targets, other: other)
+                for (k, t) in targets.enumerated() { f.start(t.1); f.jump(end, all[k]) }
+                f.start(other); f.jump(end, out)
+                f.start(end)
+                try define(i, value(params))
+                return
+            }
+        }
         for (k, c) in cases.enumerated() where k + 1 < n {
             let test = try isCase(l, c, &s), x = scalars(try value(i, k + 1))
             guard x.count == list.count, out.count == list.count else { throw SlwError("a value of another type") }
@@ -569,8 +592,12 @@ extension SlwFunctionLowering {
             }
             return
         }
-        let size = f.bin(.mul, n, f.iconst(.i64, Int64(l.stride)))
         let overlaps = name.hasSuffix("BackToFront") || name.hasSuffix("FrontToBack")
+        if let c = f.constant(n), c >= 0, c <= 128 {
+            try cg { () throws(CgError) in try f.copyMemory(to, from, size: Int(c) * l.stride, overlapping: overlaps) }
+            return
+        }
+        let size = f.bin(.mul, n, f.iconst(.i64, Int64(l.stride)))
         try cg { () throws(CgError) in try f.libcall(overlaps ? "memmove" : "memcpy", [to, from, size]) }
     }
 }

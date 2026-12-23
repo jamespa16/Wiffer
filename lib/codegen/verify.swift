@@ -25,6 +25,25 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
             if bad { throw fail(b, i, "bad successor (the entry block can't be one)") }
         }
     }
+    // Operands in the pool belong to one instruction: the optimizer writes them in place.
+    let owner = CgVec<Bool>()
+    owner.fill(false, f.pool.count)
+    for b in 0..<Int(nb) {
+        let blk = f.blocks[b]
+        for i in Int(blk.first)..<Int(blk.first + blk.count) where f.insts[i].poolCount > 0 {
+            let x = f.insts[i]
+            var n = x.poolCount
+            if x.op == .jump { n = 2 + f.pool[x.poolStart + 1] } else if x.op == .br {
+                n = 2 + f.pool[x.poolStart + 1]
+                n += 2 + f.pool[x.poolStart + n + 1]
+            } else if x.op == .switch_ { n = 2 + f.pool[x.poolStart + 1] }
+            if n != x.poolCount { throw fail(b, i, "the operands have another count") }
+            for k in x.poolStart..<(x.poolStart + n) {
+                if owner[k] { throw fail(b, i, "shares operands with another instruction") }
+                owner[k] = true
+            }
+        }
+    }
 
     for b in 0..<Int(nb) {
         let blk = f.blocks[b]
@@ -151,42 +170,8 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
     // Dominators (Cooper, Harvey, Kennedy), then every use.
     let cfg = CgCFG()
     cfg.build(f, layout: false)
-    let order = cfg.order, pos = cfg.position, preds = cfg.preds, predStart = cfg.predStart
-    let idom = CgVec<Int32>()
-    idom.fill(-1, Int(nb))
-    idom[0] = 0
-    var changed = true
-    while changed {
-        changed = false
-        for k in 1..<max(1, order.count) {
-            let b = order[k]
-            var new: Int32 = -1
-            for p in Int(predStart[b])..<Int(predStart[b + 1]) {
-                let q = preds[p]
-                if idom[q] < 0 { continue }
-                if new < 0 { new = q; continue }
-                var x = q, y = new
-                while x != y {
-                    while pos[x] > pos[y] { x = idom[x] }
-                    while pos[y] > pos[x] { y = idom[y] }
-                }
-                new = x
-            }
-            if new != idom[b] { idom[b] = new; changed = true }
-        }
-    }
-    // Dominator tree intervals, so each check is constant time.
-    let childHead = CgVec<Int32>(), childNext = CgVec<Int32>(), enter = CgVec<Int32>(), leave = CgVec<Int32>()
-    childHead.fill(-1, Int(nb)); childNext.fill(-1, Int(nb)); enter.fill(-1, Int(nb)); leave.fill(-1, Int(nb))
-    for k in 1..<max(1, order.count) { let b = order[k]; childNext[b] = childHead[idom[b]]; childHead[idom[b]] = b }
-    let stack = CgVec<Int32>()
-    var clock: Int32 = 0
-    stack.append(0); enter[0] = 0
-    while stack.count > 0 {
-        let b = stack[stack.count - 1], c = childHead[b]
-        clock += 1
-        if c >= 0 { childHead[b] = childNext[c]; enter[c] = clock; stack.append(c) } else { leave[b] = clock; stack.removeLast() }
-    }
+    let order = cfg.order, dom = CgDominators()
+    dom.build(cfg, Int(nb))
     for k in 0..<order.count {
         let b = order[k], blk = f.blocks[b]
         for i in blk.first..<(blk.first + blk.count) {
@@ -195,7 +180,7 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
                 let d = f.values[v].def
                 if d >= blk.first && d < blk.first + blk.count { if d >= i { bad = v }; return }
                 let db = d < 0 ? -1 - d : cgBlockOf(f, d)
-                if !(enter[db] >= 0 && enter[db] <= enter[b] && leave[b] <= leave[db]) { bad = v }
+                if !dom.dominates(db, b) { bad = v }
             }
             if bad >= 0 { throw fail(Int(b), Int(i), "v\(bad) is used where its definition doesn't dominate") }
         }

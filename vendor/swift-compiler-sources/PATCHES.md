@@ -98,4 +98,13 @@ within a module.
   text, without a cast to `CustomStringConvertible`.
 - **user-twice** (SimplifyGlobalValue): a debug_value of an object and of its
   upcast is one user found twice. Upstream erases it twice.
+- **fast** (AliasAnalysis, RedundantLoadElimination, OptUtils,
+  CommonSubexpressionElimination): questions that most
+  instructions answer in the same way go to `lib/silopt/sopt_fast.swift` first,
+  before a chain of casts or a lazy sequence. The results are the same.
+- **debug-share** (RedundantLoadElimination): the limit counts debug_values, about every other
+  instruction. Without them (NsilModule.eraseDebugInfo) it is lower, so that the same loads go:
+  every load that goes in a block with many predecessors is an argument from each of them.
+- **call-log** (OptUtils): erasing the instructions of a block that nothing reaches is no loss of
+  calls (lib/nativesil/nsil_calls.swift).
 - **reflection**, **short-description**, **print**, **test-registry**: as above.

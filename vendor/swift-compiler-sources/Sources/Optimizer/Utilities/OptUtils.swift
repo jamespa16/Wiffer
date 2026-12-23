@@ -485,14 +485,14 @@ extension Instruction {
   }
 
   var isTriviallyDead: Bool {
-    if results.contains(where: { !$0.uses.isEmpty }) {
+    if nsilInst(SwiftObject(self)).isUsed(ignoringDebugUses: false) {
       return false
     }
     return self.canBeRemovedIfNotUsed
   }
 
   var isTriviallyDeadIgnoringDebugUses: Bool {
-    if results.contains(where: { !$0.uses.ignoreDebugUses.isEmpty }) {
+    if nsilInst(SwiftObject(self)).isUsed(ignoringDebugUses: true) {
       return false
     }
     return self.canBeRemovedIfNotUsed
@@ -909,10 +909,12 @@ extension BasicBlock {
       arg.uses.replaceAll(with: Undef.get(type: arg.type, context), context)
     }
     for inst in instructions.reversed() {
+      context._bridged.erasesUnreachable(true)
       for result in inst.results {
         result.uses.replaceAll(with: Undef.get(type: result.type, context), context)
       }
       context.erase(instruction: inst)
+      context._bridged.erasesUnreachable(false)
     }
   }
 }

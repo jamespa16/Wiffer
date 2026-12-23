@@ -317,9 +317,11 @@ private final class GraphMutator {
         switch what {
         case 0, 1, 2:
             if n.numOperands == 0 || values.isEmpty { return }
-            let o = n.nsilOperands! + rng.below(Int(n.numOperands)), old = o.pointee.value!
-            o.unlink(); o.link(to: values[rng.below(values.count)])
-            undo.append { o.unlink(); o.link(to: old) }
+            // By its index: setOperands gives the instruction another array.
+            let k = rng.below(Int(n.numOperands)), old = n.nsilOperands![k].value!
+            func set(_ v: SwiftObject) { let o = n.nsilOperands! + k; o.unlink(); o.link(to: v) }
+            set(values[rng.below(values.count)])
+            undo.append { set(old) }
         case 3, 4:
             if values.isEmpty || types.isEmpty { return }
             let v = values[rng.below(values.count)].getAs(NsilValueNode.self), old = v.nsilValueType

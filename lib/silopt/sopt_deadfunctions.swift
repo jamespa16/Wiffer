@@ -271,9 +271,16 @@ extension SoptPassManager {
   /// function its body. Only the functions that something can call get theirs, and the others
   /// go. A large program's don't all fit into memory.
   public func loadReachable(_ load: @escaping (Function) -> Bool) {
-    var live = SoptLiveness(module, late: false, load: load)
+    let m = module, drops = options.dropsDebugInfo
+    if drops { for f in m.functions where f.isDefinition { m.eraseDebugInfo(f) } }
+    var live = SoptLiveness(m, late: false, load: { f in
+      if !load(f) { return false }
+      if drops { m.eraseDebugInfo(f) }
+      return true
+    })
     live.run()
     eraseDead(live)
+    if drops { m.flushDeleted() }
   }
 
   func eraseDead(_ live: SoptLiveness) {

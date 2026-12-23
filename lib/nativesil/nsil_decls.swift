@@ -309,6 +309,7 @@ final class NsilNominalInfo {
   var declaredType = BridgedASTType(type: nil)
 }
 
+@_semantics("arc.immortal")
 public class NsilDeclNode: NsilObject {
   fileprivate(set) final var nsilContext: Unmanaged<NsilASTContext>! = nil
   final var nsilNameIdentifier = swift.Identifier()
@@ -650,7 +651,6 @@ public struct BridgedDiagnosticFixIt {
   }
 }
 
-/// A diagnostic as a pass gave it: upstream's identifier and the arguments as text.
 /// An expression or statement, for diagnostics.
 public struct NsilSourceNode {
   public enum Kind {
@@ -679,6 +679,7 @@ public struct NsilSourceNode {
   public init(_ k: Kind, type: String = "") { kind = k; self.type = type }
 }
 
+/// A diagnostic as a pass gave it: upstream's identifier and the arguments as text.
 public struct NsilDiagnostic {
   public let id: NsilDiagID
   public let arguments: [String]

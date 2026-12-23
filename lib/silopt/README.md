@@ -27,6 +27,9 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_performance_inliner.swift`, `sopt_shortest_paths.swift` | the performance inliner with swiftc's cost model |
 | `sopt_combine.swift`, `sopt_combine_visitors.swift` | `sil-combine`: worklist, canonical loads, stores and borrows; what is done per instruction |
 | `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned); `copy-propagation` |
+| `sopt_semantic_arc.swift` | `semantic-arc-opts`: copies of a guaranteed argument that only meet in phis and aggregates |
+| `sopt_cow.swift` | `cow-opts`: a buffer that nobody can have retained since its last mutation is unique without a check |
+| `sopt_fast.swift` | quick answers to what passes ask about most instructions |
 | `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
 | `sopt_sroa.swift`, `sopt_dce.swift` | `sroa`, `early-sroa`, `lower-aggregate-instrs`; `dce` with control dependence |
 | `sopt_arc_sequence.swift`, `sopt_arc_effects.swift`, `sopt_rc_identity.swift` | `arc-sequence-opts`: pairs of retains and releases; what may take a reference away or need one; which values count the same thing |
@@ -211,6 +214,10 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   with a cycle that is no loop.
 - Retains and releases don't move in a function with critical edges.
 - `copy-propagation` leaves borrow scopes as they are.
+- `semantic-arc-opts` does only what `copy-propagation` and `copy-to-borrow-optimization` don't: it
+  converts owned phis and aggregates to guaranteed ones, in whole webs, also around loops, where
+  upstream needs a copy on every edge. In `fetch` that is 248 of 4734 instructions that count
+  references; upstream's pass saves swiftc 84 of 4700 there.
 - A class's destructors, as callees of a release, include those of its subclasses.
 - Which node LLVM picks as the post-dominator tree's root in an endless loop can differ.
 - With one file at a time, a witness of a private protocol is only known if the conforming type
@@ -261,7 +268,9 @@ pipeline; `<Swift.sil>` is the library as for SILOPT_STDLIB. `OPTS=Silgen STDLIB
 answers.sh` compares answers.
 `OPTS=Ours tools/swallow/silroute/answers.sh` compares what programs answer, and
 `WIFFER_COMPILER=sil-route WIFFER_SILOPT=1 ./build.sh` builds /bin like that,
-`WIFFER_SILOPT=all` the kernel as well.
+`WIFFER_SILOPT=all` the kernel as well (`wbuild --compiler sil-route --silopt 1|all`). After
+linking, `silroute check` looks whether all that the optimized functions use is in the program:
+`--outline` writes what that is after the passes, before the lowering sees the module.
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
 toolchain's sil-opt with the same passes and compares function by function, with the types and

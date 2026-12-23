@@ -469,7 +469,10 @@ func ntTestErasingMany(_ t: Tests, _ w: NtWorld) {
     w.module.flushDeleted()
 
     for n in ["eg", "eh", "ek"] { _ = w.module.makeGlobal(n, w.int.bridged) }
+    let gone = w.module.global(named: "eh").map { SwiftObject($0) }
     w.module.eraseGlobals { $0.name.string == "eh" }
+    // Addresses are keys in clients' tables.
+    t.check((0 ..< 50).allSatisfy { w.module.makeGlobal("em\($0)", w.int.bridged).map { SwiftObject($0) } != gone }, "no new global where an erased one was")
     t.check(w.module.global(named: "eg")!.bridged.node.nextInModule == w.module.global(named: "ek").map { SwiftObject($0) }
             && w.module.global(named: "eh") == nil, "globals")
 }
@@ -574,6 +577,34 @@ func ntTestClients(_ t: Tests, _ w: NtWorld) {
     let z = c.context.createBlock(after: c.entry)
     t.check(nsilBlock(z.bridged.obj).nsilNumber == 3 && nc.blockNumbers == 4, "a new block has a new number")
     c.context.erase(block: z)
+
+    // An operand that a pass still holds when its instruction gets others: nobody else's.
+    do {
+        let f = w.function("operands", [(w.i64, .Direct_Unowned)]), next = f.block()
+        _ = next.addArgument(type: w.i64, ownership: .none, f.context)
+        let br = f.b.createBranch(to: next, arguments: [f.args(0)]), old = br.operands[0].bridged.op
+        br.bridged.node.module!.setOperands(SwiftObject(br), [], typeDependent: [])
+        let s = f.at(next).createStruct(type: w.int, elements: [f.args(0)])
+        t.check(s.operands[0].bridged.op != old && old.pointee.value == nil, "the memory of an operand isn't used again in a pass")
+    }
+
+    // A function that takes another one's body: the marks of old sets don't count in its sets.
+    do {
+        let from = w.function("from", [(w.i64, .Direct_Unowned)]), to = w.module.makeFunction("to", w.functionType([], []))!
+        _ = from.b.createReturn(of: from.b.createStruct(type: w.int, elements: [from.args(0)]))
+        for _ in 0 ..< 5 {
+            var blocks = BasicBlockSet(from.context), values = ValueSet(from.context), instructions = InstructionSet(from.context)
+            _ = blocks.insert(from.entry); _ = values.insert(from.args(0))
+            for i in from.entry.instructions { _ = instructions.insert(i) }
+            instructions.deinitialize(); values.deinitialize(); blocks.deinitialize()
+        }
+        w.module.moveBody(from.f.bridged.node, to.bridged.node)
+        let context = NsilPassContext(NsilContext(w.module, function: to))
+        var blocks = BasicBlockSet(context), values = ValueSet(context), instructions = InstructionSet(context)
+        let b = to.entryBlock
+        t.check(!blocks.contains(b) && !values.contains(b.arguments[0]) && !b.instructions.contains { instructions.contains($0) }, "new sets are empty")
+        instructions.deinitialize(); values.deinitialize(); blocks.deinitialize()
+    }
 
     // Cloning blocks into another function: the clones' scopes are inlined at the call.
     let inner = w.module.makeScope(loc: w.module.fileLocation("x.swift", line: 1, column: 1), parent: nil, function: c.f)

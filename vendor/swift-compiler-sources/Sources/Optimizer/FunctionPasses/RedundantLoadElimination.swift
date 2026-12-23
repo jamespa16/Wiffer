@@ -96,7 +96,7 @@ func eliminateRedundantLoads(in function: Function,
 
   // Avoid quadratic complexity by limiting the number of visited instructions.
   // This limit is sufficient for most "real-world" functions, by far.
-  var complexityBudget = 50_000
+  var complexityBudget = function.lacksDebugInfo ? 27_000 : 50_000
   var changed = false
 
   for block in function.blocks.reversed() {
@@ -616,6 +616,7 @@ private struct InstructionScanner {
   }
 
   private mutating func visit(instruction: Instruction) -> ScanResult {
+    if instruction.bridged.kind.hasNoEffectOnMemory { return .transparent }
     switch instruction {
     case is FixLifetimeInst, is BeginAccessInst, is EndAccessInst, is EndBorrowInst:
       // Those scope-ending instructions are only irrelevant if the preceding load is not changed.

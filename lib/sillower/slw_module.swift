@@ -13,7 +13,8 @@ struct SlwOptions {
     /// their uses.
     /// What is added to the addresses of string literals and static objects: the kernel's
     /// are used through another mapping of its image, because Swift keeps tags in the high
-    /// bits (build.sh, FrameAllocator.mapLowerHalf).
+    /// bits (build.sh, FrameAllocator.mapLowerHalf). Metadata and witness tables aren't: what
+    /// would keep a tag in their addresses is an error (SlwLayouts.metadataIsHigh).
     var dataAlias: Int64 = 0
     /// Symbols of functions that run before SSE is on, or without saving it: a name, or
     /// `*part*` for all that have it in them. wld checks the same list (`--no-simd`).
@@ -24,6 +25,8 @@ struct SlwOptions {
     /// The program has other objects with Swift code: what is public is lowered and can be
     /// called from them, and what they may have a copy of is weak.
     var separate = false
+    /// Fill `SlwModule.boxes`.
+    var listsBoxes = false
     init() { codegen.check = true }
 
     /// What Wiffer's kernel needs. Its entry points are build.sh's.
@@ -68,6 +71,13 @@ final class SlwModule {
     private var strings: [[UInt8]: Int32] = [:]
     /// Code that belongs to no SIL function.
     var helpers: [(symbol: Int32, helper: SlwHelper)] = []
+    /// The layouts whose identity is a key in `counters`, `boxMetadata` or `witnessesByLayout`:
+    /// if one went away, another one could be at its address and get its functions.
+    var keyLayouts: [SlwLayout] = []
+    let listsBoxes: Bool
+    /// Each allocation of a box or a closure's context: function, metadata, size, and what
+    /// has to be released (tools/swallow/silroute/boxes.py compares that with the code).
+    var boxes: [String] = []
     var counters: [SlwCountKey: Int32] = [:]
     var forwarders: [SlwForwarderKey: Int32] = [:]
     var vtables: [UInt: NsilVTable]? = nil
@@ -101,12 +111,15 @@ final class SlwModule {
     init(_ sil: NsilModule, _ layouts: SlwLayouts, _ options: SlwOptions = SlwOptions(), defined: [Function]? = nil) {
         self.sil = sil; self.layouts = layouts
         dataAlias = options.dataAlias
+        layouts.metadataIsHigh = options.dataAlias != 0
+        listsBoxes = options.listsBoxes
         noSIMD = options.noSIMD.map { Array($0.utf8) }
         copiesWords = options.copiesWords
         separate = options.separate
         module = CgModule(options.codegen)
         code = CgFunction(module)
         for f in defined ?? sil.functions.filter({ slwHasBody($0) }) { bodies[SlwModule.symbolName(f)] = f }
+        module.emitted = { [unowned(unsafe) self] in self.note($0) }
     }
 
     func body(ofSymbol name: String) -> Function? { bodies[name] }
@@ -207,15 +220,19 @@ final class SlwModule {
         }
     }
 
-    private func compile() throws(SlwError) {
-        let before = module.stats.frameBytes
-        try cg { () throws(CgError) in try module.compile(code) }
-        let bytes = module.stats.frameBytes - before
+    private func note(_ f: CgFunction) {
+        let bytes = module.stats.frameBytes - frameBytes
+        frameBytes += bytes
         if largestFrames.count < 12 || bytes > largestFrames.last!.bytes {
             let k = largestFrames.firstIndex { $0.bytes < bytes } ?? largestFrames.count
-            largestFrames.insert((bytes, module.symbols[Int(code.symbol)].name), at: k)
+            largestFrames.insert((bytes, module.symbols[Int(f.symbol)].name), at: k)
             if largestFrames.count > 12 { largestFrames.removeLast() }
         }
+    }
+    private var frameBytes = 0
+
+    private func compile() throws(SlwError) {
+        try cg { () throws(CgError) in try module.compile(code) }
     }
 
     /// What a program is linked from: `main`, whatever has a C name, and what is `@used`.
@@ -272,6 +289,15 @@ final class SlwModule {
         if let p = problems.first { throw SlwError(p.item + ": " + p.message) }
         return try cg { () throws(CgError) in try module.finish() }
     }
+    /// After finish(): functions that are in the object only as parts of their callers.
+    /// References in code that the back end proved unreachable: caller, tab, what it referred to.
+    var unreached: [String] {
+        module.unreached.compactMap { r in
+            let to = module.symbols[Int(r.to)].name
+            return to.hasPrefix(".L") ? nil : module.symbols[Int(r.from)].name + "\t" + to
+        }
+    }
+    var inlinedAway: [String] { module.inliner.dropped.map { module.symbols[Int($0)].name } }
 }
 
 func slwHasBody(_ f: Function) -> Bool { f.firstBlock != nil }

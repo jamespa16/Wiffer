@@ -90,6 +90,13 @@ final class AsmObjectWriter {
                                 start: blob.count, size: 0, relocStart: relocs.count, relocCount: 0))
         return Int32(sections.count - 1)
     }
+    /// Whether these are the bytes of a section.
+    func isSection(_ s: Int32, _ p: UnsafePointer<UInt8>, _ n: Int) -> Bool {
+        let x = sections[s]
+        if x.size != n || x.type == asmSHT_NOBITS { return false }
+        for k in 0..<n where blob[x.start + k] != p[k] { return false }
+        return true
+    }
     func append(_ s: Int32, _ p: UnsafePointer<UInt8>, _ n: Int) {
         precondition(Int(s) == sections.count - 1)
         blob.append(p, n)

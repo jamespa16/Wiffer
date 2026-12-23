@@ -72,6 +72,7 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
         m.clearErrors()
         bodies?.attach(m, l)
         defer { bodies?.detach() }
+        m.watchesCalls = true
         var start = 0, changed: Set<String> = []
         r.before += stInstructions(l.module)
         m.willRun = { _, _ in start = Int(clock()) }
@@ -93,6 +94,11 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             r.bad += 1
             if r.example.isEmpty { r.example = "\(path.split(separator: "/").last!) @\(e.function): \(e.message)" }
             if getenv("SILOPT_VERBOSE") != nil { print("    \(e.pass) @\(e.function): \(e.message)") }
+        }
+        for e in m.lostCalls {
+            r.bad += 1
+            if r.example.isEmpty { r.example = "\(path.split(separator: "/").last!) @\(e.caller): lost a call of @\(e.callee)" }
+            if getenv("SILOPT_VERBOSE") != nil { print("    \(e.pass) @\(e.caller): lost a call of @\(e.callee)") }
         }
         if linked != nil { for f in l.module.functions { print("    \(f.isDefinition ? "has" : "declares") \(f.name.string)") } }
         if let out = getenv("SILOPT_OUT") {

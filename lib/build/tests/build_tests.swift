@@ -370,7 +370,7 @@ func buildKeyTests(_ t: Tests) {
               changing change: [(String, String?)] = []) -> [String: String] {
         let h = buildSmallTree()
         for f in ["cpu.S", "font.S", "linker.ld", "user/user.ld", "fonts/f", "lib/wld/w.swift", "lib/asm/a.swift", "tools/asm/m.swift", "lib/sillower/s.swift",
-                  "lib/codegen/s.swift", "lib/nativesil/s.swift", "lib/siltext/s.swift", "lib/silload/s.swift", "tools/swallow/silroute/m.swift",
+                  "lib/codegen/s.swift", "lib/nativesil/s.swift", "lib/siltext/s.swift", "lib/silload/s.swift", "lib/silopt/s.swift", "tools/swallow/silroute/m.swift", "tools/swallow/silroute/silopt/o.swift",
                   "build.sh", "user/libwiffer/start.S"] { h.files[f] = [] }
         for (p, c) in change { h.files[p] = c.map { Array($0.utf8) } }
         var up = BuildUpstream()
@@ -413,11 +413,18 @@ func buildKeyTests(_ t: Tests) {
     var plain = BuildModes(); plain.noLTO = true
     var asm = BuildModes(); asm.swallowAsm = true
     var route = BuildModes(); route.silRoute = true
-    let modes = [base, keys(.upstream, wld), keys(.upstream, plain), keys(.upstream, asm), keys(.upstream, route)].map { $0["kernel"] ?? "" }
-    t.check(Set(modes).count == 5, "every mode has its own keys")
+    var ours = route; ours.silOpt = .programs
+    var all = route; all.silOpt = .all
+    let modes = [base, keys(.upstream, wld), keys(.upstream, plain), keys(.upstream, asm), keys(.upstream, route), keys(.upstream, ours), keys(.upstream, all)].map { $0["kernel"] ?? "" }
+    t.check(Set(modes).count == 7, "every mode has its own keys")
     t.check(keys(.upstream, wld, changing: [("lib/wld/w.swift", "x")])["hi"] != keys(.upstream, wld)["hi"], "the linker's sources")
     t.check(keys(.upstream, asm, changing: [("lib/asm/a.swift", "x")])["hi"] != keys(.upstream, asm)["hi"], "the assembler's sources")
     t.check(keys(.upstream, route, changing: [("lib/sillower/s.swift", "x")])["hi"] != keys(.upstream, route)["hi"], "the SIL route's sources")
+    t.check(keys(.upstream, all, changing: [("lib/silopt/s.swift", "x")])["hi"] != keys(.upstream, all)["hi"], "the passes' sources")
+    t.check(keys(.upstream, all, changing: [("lib/silopt/tests/silopt_library.swift", "x")])["hi"] != keys(.upstream, all)["hi"], "what of the passes' tests is in silroute")
+    t.check(keys(.upstream, all, changing: [("lib/silopt/tests/other.swift", "x")])["hi"] == keys(.upstream, all)["hi"], "but not the rest")
+    t.check(keys(.upstream, route, changing: [("lib/silopt/s.swift", "x")])["hi"] == keys(.upstream, route)["hi"], "which the route alone doesn't need")
+    t.check(keys(.upstream, all)["hi"] == keys(.upstream, ours)["hi"], "the programs are the same with 1 and all")
 
     // Against tools/build-key.py itself: links, modes, order, missing files.
     let host = BuildFixtureHost()
@@ -641,6 +648,9 @@ let buildModeList: [(String, [String])] = [
     ("WIFFER_ASM=swallow WIFFER_LINKER=wld", ["--asm", "swallow", "--linker", "wld"]),
     ("WIFFER_COMPILER=sil-route", ["--compiler", "sil-route"]),
     ("WIFFER_COMPILER=sil-route-verified", ["--compiler", "sil-route-verified"]),
+    ("WIFFER_COMPILER=sil-route WIFFER_SILOPT=1", ["--compiler", "sil-route", "--silopt", "1"]),
+    ("WIFFER_COMPILER=sil-route-verified WIFFER_SILOPT=all", ["--compiler", "sil-route-verified", "--silopt", "all"]),
+    ("WIFFER_SILOPT=all", ["--silopt", "all"]), // Without the SIL route it says nothing.
 ]
 
 /// This repository: build.sh's commands are wbuild's, in every mode.

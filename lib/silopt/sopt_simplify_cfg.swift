@@ -75,16 +75,22 @@ final class SoptCFG {
   }
 
   func run() {
+    if function.entryBlock.next == nil && function.entryBlock.predecessors.isEmpty {
+      if let x = function.entryBlock.terminator as? UnreachableInst { simplify(x) }
+      return
+    }
     _ = context.removeDeadBlocks(in: function)
     findLoopHeaders()
     splitArguments()
     simplifyBlocks()
-    simplifyByDominance()
-    simplifyBlocks()
+    if simplifyByDominance() { simplifyBlocks() }
     useCasesForDefaults()
   }
 
-  private func newDominators() -> SoptDomTree { SoptDomTree(dominatorsOf: function.bridged.node) }
+  private func newDominators() -> SoptDomTree {
+    if context.hasChanged(.Branches) { return SoptDomTree(dominatorsOf: function.bridged.node) }
+    return context.bridgedPassContext.manager.dominators(function)
+  }
 
   // MARK: The worklist
 
@@ -411,7 +417,8 @@ final class SoptCFG {
 
   private struct Thread { let from: BasicBlock, over: BasicBlock, known: Int }
 
-  private func simplifyByDominance() {
+  /// True if something changed.
+  private func simplifyByDominance() -> Bool {
     var rounds = 0, changed = true
     while changed && rounds < 10 {
       changed = false
@@ -424,10 +431,13 @@ final class SoptCFG {
       for t in threads where thread(t) { changed = true }
       if changed { simplifyKnownTerminators() }
     }
-    dominators = newDominators()
-    for b in function.blocks { _ = simplifyArguments(of: b) }
-    dominators = nil
+    if changed {
+      dominators = newDominators()
+      for b in function.blocks { _ = simplifyArguments(of: b) }
+      dominators = nil
+    }
     clearWorklist()
+    return rounds > 1
   }
 
   /// A block that is only reached if a condition has a certain value.

@@ -16,26 +16,6 @@ struct SlrTally {
     }
 }
 
-/// `@_rawLayout(like: T...) struct S<..., T, ...>` in a printed header, where siltext keeps
-/// only that there is a raw layout: T's number, by path.
-func slrRawLayouts(_ text: [UInt8], into out: inout [String: Int]) {
-    let mark = Array("@_rawLayout(like: ".utf8)
-    for line in text.split(separator: 10) where line.first == 0x40 && line.count > mark.count {
-        guard let at = (0 ... line.count - mark.count).first(where: { line[(line.startIndex + $0)...].starts(with: mark) }) else { continue }
-        let like = Array(line[(line.startIndex + at + mark.count)...].prefix { $0 != 0x2c && $0 != 0x29 })
-        let words = line.split(separator: 32)
-        guard let k = words.firstIndex(where: { $0.elementsEqual("struct".utf8) }), k + 1 < words.count, let open = words[k + 1].firstIndex(of: 0x3c) else { continue }
-        let name = Array(words[k + 1][..<open])
-        // `<A, B>`: the parameters, without what is said about them.
-        var rest = Array(line[open...].dropFirst().prefix { $0 != 0x3e }), n = 0
-        while !rest.isEmpty {
-            let p = rest.prefix { $0 != 0x2c }
-            if p.drop(while: { $0 == 0x20 }).prefix(while: { $0 != 0x20 && $0 != 0x3a }).elementsEqual(like) { out[String(decoding: name, as: UTF8.self)] = n }
-            rest.removeFirst(min(rest.count, p.count + 1)); n += 1
-        }
-    }
-}
-
 final class SlrProgram {
     let loader: SldLoader
     let layouts: SlwLayouts
@@ -54,20 +34,18 @@ final class SlrProgram {
         types.add(lib)
         types.addShims()
         types.endLibrary()
-        var rawLayouts: [String: Int] = [:]
-        slrRawLayouts(lib, into: &rawLayouts)
         for m in modules {
             guard let text = hostReadFile(m) else { print("can't read \(m)"); return nil }
             let r = StxReader(ctx, text, mode: .printed)
             do throws(StxError) {
-                while let i = try r.next() { if case .declaration(let d) = i { types.add(d); slrRawLayouts(d, into: &rawLayouts) } }
+                while let i = try r.next() { if case .declaration(let d) = i { types.add(d) } }
             } catch { print("\(m): \(error.message)"); return nil }
         }
         let reader = StxReader(ctx, mode: .printed) { Int(fread($0.baseAddress, 1, $0.count, file)) }
         var items: [StxItem] = []
         do throws(StxError) {
             while let i = try reader.next() {
-                if case .declaration(let d) = i { types.add(d); slrRawLayouts(d, into: &rawLayouts) } else { items.append(i) }
+                if case .declaration(let d) = i { types.add(d) } else { items.append(i) }
             }
         } catch {
             print("\(sil): \(error.message)")
@@ -82,7 +60,7 @@ final class SlrProgram {
         context = NsilContext(l.module)
         layouts.declInfo = { d in
             let path = slrPath(d)
-            return SlwDeclInfo(alignment: (d as? NominalTypeDecl)?.nsilAlignment ?? 0, isC: path == "_SwiftArrayBodyStorage" || path == "_SwiftHashingParameters", rawLayoutParameter: rawLayouts[path])
+            return SlwDeclInfo(alignment: (d as? NominalTypeDecl)?.nsilAlignment ?? 0, isC: path == "_SwiftArrayBodyStorage" || path == "_SwiftHashingParameters")
         }
         for phase in 0 ..< SldLoader.phases {
             for i in items where SldLoader.phase(i) == phase {
