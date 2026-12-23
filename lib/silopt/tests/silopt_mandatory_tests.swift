@@ -8,7 +8,7 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
     var items: [StxItem] = []
     let reader = StxReader(library.ctx, Array(sil.utf8), mode: .source)
     reader.recordsLines = true
-    do { while let i = try reader.next() { items.append(i) } } catch { t.check(false, passes[0], "line \(error.line): \(error.message)"); return }
+    do { while let i = try reader.next() { items.append(i) } } catch { t.check(false, passes.first ?? "no pass", "line \(error.line): \(error.message)"); return }
     var run = StUpstreamRun("", line: 0, [], nil)
     run.reason = nil
     run.wholeModule = true
@@ -16,7 +16,7 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
     run.declarationLines = reader.declarationLines
     change(&run.options)
     stLoadAll(library, items, run) { l, errors in
-        for e in errors { t.check(false, passes[0], e.message) }
+        for e in errors { t.check(false, passes.first ?? "no pass", e.message) }
         let m = SoptPassManager(l.module, run.options), other = bodies.map { StLibrary(Array($0.utf8)) }
         other?.attach(m, l)
         m.watchesCalls = true
@@ -24,7 +24,7 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
         prepare(l)
         if passes == ["@onone"] { _ = m.run(pipelines: SoptPipelines.diagnostic(optimizing: false)) }
         else { t.equal(m.run(named: passes), [], "passes") }
-        for e in other?.errors ?? [] { t.check(false, passes[0], e) }
+        for e in other?.errors ?? [] { t.check(false, passes.first ?? "no pass", e) }
         m.verifyModule()
         for e in m.errors { t.check(false, e.pass, e.message) }
         for e in m.lostCalls { t.check(false, e.pass, "lost a call of @\(e.callee) in @\(e.caller)") }
@@ -394,5 +394,41 @@ func stTestMandatory(_ t: Tests) {
         t.check(l.module.function(named: "plain")?.bridged.node.nsilLinkage == .PublicExternal, "a function of another module is external")
         t.check(l.module.function(named: "inlined") == nil, "and goes once it isn't used")
         t.check(l.module.functions.allSatisfy { !$0.shouldOptimize }, "-Onone optimises no function")
+    }
+
+    // A call that initialises nothing any more can go; one that runs an initialiser can't.
+    t.section("lost calls of globals' addressors")
+    let addressors = """
+    import Builtin
+    import Swift
+    sil @value : $@convention(thin) () -> Builtin.Int64
+
+    """ + global("data", "  %9 = integer_literal $Builtin.Int64, 100") + global("lazy", """
+          %3 = function_ref @value : $@convention(thin) () -> Builtin.Int64
+          %9 = apply %3() : $@convention(thin) () -> Builtin.Int64
+        """) + """
+    sil [ossa] @careless : $@convention(thin) () -> () {
+    bb0:
+      %0 = function_ref @data_address : $@convention(thin) () -> Builtin.RawPointer
+      %1 = apply %0() : $@convention(thin) () -> Builtin.RawPointer
+      %2 = function_ref @lazy_address : $@convention(thin) () -> Builtin.RawPointer
+      %3 = apply %2() : $@convention(thin) () -> Builtin.RawPointer
+      %4 = tuple ()
+      return %4 : $()
+    }
+    """
+    for isStatic in [false, true] {
+        stMandatory(t, library, addressors, isStatic ? ["initialize-static-globals"] : [], { $0.isEmbedded = true }) { l in
+            t.check((l.module.global(named: "data")?.staticInitValue != nil) == isStatic, "@data is static data only after the pass")
+            t.check(l.module.global(named: "lazy")?.staticInitValue == nil, "@lazy isn't")
+            guard let f = l.module.function(named: "careless") else { t.check(false, "@careless"); return }
+            let m = SoptPassManager(l.module, SoptOptions())
+            m.watchesCalls = true
+            m.runPass(FunctionPass(name: "forgets") { f, c in
+                for i in f.instructions where i is ApplyInst { c.erase(instruction: i) }
+            }, on: f)
+            t.equal(m.lostCalls.map { $0.callee }, isStatic ? ["lazy_address"] : ["data_address", "lazy_address"], "lost")
+            m.watchesCalls = false
+        }
     }
 }
