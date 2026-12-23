@@ -35,7 +35,7 @@ func VariableNameInferrer_inferNameAndRoot(_ value: BridgedValue) -> BridgedInfe
 
 extension Decl {
   /// `x` for an accessor of x.
-  fileprivate var soptUserFacingName: String? {
+  var soptUserFacingName: String? {
     var n = (self as? ValueDecl)?.userFacingName.string ?? ""
     if let i = n.utf8.firstIndex(of: 0x21) { n = String(n[..<i]) }    // `x!getter`
     return n.isEmpty ? nil : n

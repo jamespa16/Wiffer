@@ -330,24 +330,32 @@ private struct SoptExclusivity {
   }
 
   /// `swap(&a[i], &a[j])`. Upstream compares the source; here both elements come from
-  /// subscripts of a collection for the same `swap`.
+  /// subscripts of a variable that is a collection for the same `swap`. Not of a field:
+  /// there upstream says so for `self.a` twice, but not for `self.a` and `a`, which are the
+  /// same SIL.
   private func canSwapAt(_ first: Access, _ second: Access) -> Bool {
     guard let a = first.begin, let b = second.begin, a.accessKind == .modify, b.accessKind == .modify else { return false }
-    func subscripted(_ v: Value) -> (access: BeginAccessInst, callee: Function)? {
-      var v = v, callee: Function? = nil, steps = 0
+    func subscripted(_ v: Value) -> (access: BeginAccessInst, callee: Value)? {
+      var v = v, callee: Value? = nil, steps = 0
       while steps < 100 {
         steps += 1
         let i = v.definingInstruction
         if let x = i as? BeginAccessInst { if let callee { return (x, callee) }; v = x.address }
         else if let x = i as? SingleValueInstruction, x is PointerToAddressInst || x is StructExtractInst || x is MarkDependenceInst || x is SoptMark { v = x.operands[0].value }
-        else if let x = i?.nsilAsFullApplySite, let g = x.referencedFunction, g.convention.hasSelfParameter, let s = x.arguments.last { callee = g; v = s }
+        else if let x = i?.nsilAsFullApplySite, x.functionConvention.hasSelfParameter, let s = x.arguments.last { callee = x.callee; v = s }
         else { return nil }
       }
       return nil
     }
     for s in swaps where s.arguments.count == 2 {
-      guard let x = subscripted(s.arguments[0]), let y = subscripted(s.arguments[1]), x.access == a, y.access == b, x.callee == y.callee,
-            x.callee.soptUserFacingName == "subscript", let d = a.type.nominal else { continue }
+      guard let x = subscripted(s.arguments[0]), let y = subscripted(s.arguments[1]), x.access == a, y.access == b, x.access != y.access else { continue }
+      if let m = x.callee as? WitnessMethodInst, let n = y.callee as? WitnessMethodInst {
+        // Of a generic collection.
+        if m.member == n.member, m.member.decl.soptUserFacingName == "subscript", m.lookupProtocol.userFacingName.string == "MutableCollection" { return true }
+        continue
+      }
+      guard let g = (x.callee as? FunctionRefInst)?.referencedFunction, g == (y.callee as? FunctionRefInst)?.referencedFunction,
+            g.soptUserFacingName == "subscript", let d = a.type.nominal else { continue }
       let collections: [StaticString] = ["Array", "ContiguousArray", "ArraySlice", "UnsafeMutableBufferPointer", "UnsafeMutableRawBufferPointer", "InlineArray", "CollectionOfOne"]
       if collections.contains(where: { d.userFacingName.string == $0.description }) { return true }
     }
