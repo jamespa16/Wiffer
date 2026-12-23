@@ -132,6 +132,8 @@ extension SgnFunction {
                 if keeps, d.kind == .variable { out.insert(d.id) }
                 if d.kind == .function { for x in captures(ofFunction: d) { out.insert(x.decl.id) } }
                 for a in localAccessors(d) { for x in captures(ofFunction: a) { out.insert(x.decl.id) } }
+                // Those that nobody wrote take the storage's box.
+                if e.hasLocalAccessors(d) { for x in captures(ofFunction: e.accessor(d, e.isLocalLazy(d) ? .get : .set)) { out.insert(x.decl.id) } }
             case .closure, .autoclosure:
                 if id != root, types.kind(n.type) == .function, SwlFunctionFlags(rawValue: types.payload(n.type)).contains(.escaping) { keeps = true }
             default: break
