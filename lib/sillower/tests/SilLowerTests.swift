@@ -75,7 +75,7 @@ func runProgram(_ object: [UInt8]) -> (String, XStop) {
 
 func programTests(_ t: Tests, _ library: Library) {
     t.section("programs against swiftc")
-    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned), ("existentials", .returned)] {
+    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned), ("existentials", .returned), ("structs", .returned)] {
         guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
         for (level, words, inlines) in [("Onone", false, false), ("Onone", false, true), ("Osize", false, false), ("Osize", true, false), ("Osize", false, true)] {
             let what = name + " -" + level + (words ? ", copying words" : "") + (inlines ? ", inlining" : "")

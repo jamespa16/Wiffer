@@ -1,0 +1,3181 @@
+sil_stage canonical
+
+import Builtin
+import Swift
+import SwiftShims
+struct Log {
+  @_hasStorage var h: UInt64 { get set }
+  mutating func add(_ x: Int)
+  init()
+  init(h: UInt64 = 0xcbf2_9ce4_8422_2325)
+}
+@_hasStorage @_hasInitialValue nonisolated(unsafe) var log: Log { get set }
+@inline(never) func say(_ what: StaticString, _ x: UInt64)
+struct Grid {
+  @_hasStorage var a: Int { get set }
+  @_hasStorage var b: Int { get set }
+  @_hasStorage var c: Int { get set }
+  @_hasStorage var d: UInt8 { get set }
+  @_hasStorage var e: Int32 { get set }
+  @_hasStorage var f: Int { get set }
+  @_hasStorage var g: Int { get set }
+  @_hasStorage var h: Bool { get set }
+  @_hasStorage var i: Int { get set }
+  @_hasStorage var j: Int { get set }
+  @_hasStorage var k: Int { get set }
+  @_hasStorage var l: UInt16 { get set }
+  @_hasStorage var m: Int { get set }
+  @_hasStorage var n: Int { get set }
+  @_hasStorage var o: Int { get set }
+  @_hasStorage var p: Int { get set }
+  @_hasStorage var q: UInt8 { get set }
+  @_hasStorage var r: Int { get set }
+  @_hasStorage var s: Int { get set }
+  @_hasStorage var t: Int { get set }
+  init(a: Int, b: Int, c: Int, d: UInt8, e: Int32, f: Int, g: Int, h: Bool, i: Int, j: Int, k: Int, l: UInt16, m: Int, n: Int, o: Int, p: Int, q: UInt8, r: Int, s: Int, t: Int)
+}
+@inline(never) func grid(_ n: Int) -> Grid
+@inline(never) func add(_ x: Grid)
+@inline(never) func rotated(_ x: Grid, _ n: Int) -> Grid
+@inline(never) func swapped(_ x: Grid, _ y: Grid, _ n: Int) -> Grid
+@inline(never) func around(_ x: Grid, _ y: Grid, _ n: Int) -> Grid
+final class Named {
+  @_hasStorage final let n: Int { get }
+  init(_ n: Int)
+  deinit
+}
+@_hasStorage @_hasInitialValue nonisolated(unsafe) var order: Int { get set }
+struct Two {
+  @_hasStorage var x: Named { get set }
+  @_hasStorage var y: Named? { get set }
+  init(x: Named, y: Named?)
+}
+struct Many {
+  @_hasStorage var a: Named { get set }
+  @_hasStorage var n: Int { get set }
+  @_hasStorage var b: Named { get set }
+  @_hasStorage var c: Two { get set }
+  @_hasStorage var d: Named? { get set }
+  @_hasStorage var m: [Int] { get set }
+  @_hasStorage var e: Named { get set }
+  @_hasStorage var o: Int { get set }
+  @_hasStorage var p: Int { get set }
+  @_hasStorage var q: Int { get set }
+  @_hasStorage var r: Int { get set }
+  @_hasStorage var s: Int { get set }
+  @_hasStorage var t: Int { get set }
+  @_hasStorage var u: Int { get set }
+  @_hasStorage var v: Int { get set }
+  @_hasStorage var w: Int { get set }
+  @_hasStorage var x: Int { get set }
+  @_hasStorage var f: Named { get set }
+  init(a: Named, n: Int, b: Named, c: Two, d: Named?, m: [Int], e: Named, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int, u: Int, v: Int, w: Int, x: Int, f: Named)
+}
+enum Held {
+  case none, many(Many), one(Named)
+}
+final class Holder {
+  @_hasStorage final var v: Many { get set }
+  init(_ v: Many)
+  deinit
+}
+@inline(never) func many(_ d: Bool) -> Many
+@inline(never) func keep(_ x: inout Many?, _ d: Bool)
+@inline(never) func hold(_ x: inout Held, _ k: Int)
+@inline(never) func holder(_ x: inout Holder?, _ d: Bool)
+@inline(never) func digits(_ what: StaticString)
+@inline(never) func shared(_ x: Many) -> [Many]
+func run()
+@_hasStorage @_hasInitialValue let page: UnsafeMutablePointer<UInt64> { get }
+var wifferArgc: Int { get }
+@inline(never) func put(_ c: UInt8)
+func puts(_ s: StaticString)
+func newline()
+@inline(never) func printHex(_ v: UInt64)
+@_cdecl("memcpy")
+public func preludeCopy(_ to: UnsafeMutableRawPointer, _ from: UnsafeRawPointer, _ n: Int) -> UnsafeMutableRawPointer
+@_cdecl("memmove")
+public func preludeMove(_ to: UnsafeMutableRawPointer, _ from: UnsafeRawPointer, _ n: Int) -> UnsafeMutableRawPointer
+@_cdecl("memset")
+public func preludeFill(_ to: UnsafeMutableRawPointer, _ v: Int32, _ n: Int) -> UnsafeMutableRawPointer
+@_cdecl("trunc")
+public func preludeTrunc(_ x: Double) -> Double
+@_cdecl("_swift_reportErrorAt")
+public func preludeReport(_ a: UnsafePointer<UInt8>?, _ b: Int, _ c: UnsafePointer<UInt8>?, _ d: Int, _ e: Int, _ f: UInt64)
+@_cdecl("swift_once")
+public func preludeOnce(_ token: UnsafeMutablePointer<Int>, _ f: @convention(c) (UnsafeMutableRawPointer?) -> (), _ context: UnsafeMutableRawPointer?)
+struct PreludeHeap {
+  @_hasStorage var liveCount: Int { get set }
+  @_hasStorage var next: UInt { get set }
+  init()
+  init(liveCount: Int = 0, next: UInt = 0x1_0100_0000)
+}
+@_hasStorage @_hasInitialValue var heap: PreludeHeap { get set }
+@_cdecl("_swift_allocate")
+public func preludeAllocate(_ alignment: UInt, _ size: UInt, _ flags: UInt64) -> UnsafeMutableRawPointer?
+@_cdecl("_swift_deallocate")
+public func preludeDeallocate(_ p: UnsafeMutableRawPointer, _ alignment: UInt, _ size: UInt, _ flags: UInt64)
+@_cdecl("_swift_typedDeallocate")
+public func preludeTypedDeallocate(_ p: UnsafeMutableRawPointer, _ alignment: UInt, _ size: UInt, _ flags: UInt64, _ type: UInt64)
+@_cdecl("_swift_writeToStandardOutput")
+public func preludeWrite(_ p: UnsafePointer<UInt8>?, _ n: Int) -> Int32
+@_cdecl("_swift_lockStandardOutput")
+public func preludeLock()
+@_cdecl("_swift_unlockStandardOutput")
+public func preludeUnlock()
+
+sil_global [serialized] @$e7structs3logAA3LogVvp : $Log
+
+sil_global [serialized] @$e7structs5orderSivp : $Int
+
+sil_global [serialized] @$e7structs4heapAA11PreludeHeapVvp : $PreludeHeap = {
+  %0 = integer_literal $Builtin.Int64, 0
+  %1 = struct $Int (%0)
+  %2 = integer_literal $Builtin.Int64, 4311744512
+  %3 = struct $UInt (%2)
+  %initval = struct $PreludeHeap (%1, %3)
+}
+
+sil_global private [let] @$e7structs4manyyAA4ManyVSbFTv_ : $_ContiguousArrayStorage<Int> = {
+  %0 = integer_literal $Builtin.Int64, 2
+  %1 = struct $Int (%0)
+  %2 = integer_literal $Builtin.Int64, 4
+  %3 = struct $UInt (%2)
+  %4 = struct $_SwiftArrayBodyStorage (%1, %3)
+  %5 = struct $_ArrayBody (%4)
+  %6 = integer_literal $Builtin.Int64, 1
+  %7 = struct $Int (%6)
+  %initval = object $_ContiguousArrayStorage<Int> (%5, [tail_elems] %7, %1)
+}
+
+sil @main : $@convention(c) (Int32, UnsafeMutablePointer<Optional<UnsafeMutablePointer<Int8>>>) -> Int32 {
+[%1: noescape **]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Int32, %1 : $UnsafeMutablePointer<Optional<UnsafeMutablePointer<Int8>>>):
+  alloc_global @$e7structs3logAA3LogVvp
+  %3 = global_addr @$e7structs3logAA3LogVvp : $*Log
+  %4 = integer_literal $Builtin.Int64, -3750763034362895579
+  %5 = struct $UInt64 (%4)
+  %6 = struct $Log (%5)
+  store %6 to %3
+  alloc_global @$e7structs5orderSivp
+  %10 = global_addr @$e7structs5orderSivp : $*Int
+  %11 = integer_literal $Builtin.Int64, 0
+  %12 = struct $Int (%11)
+  store %12 to %10
+  %14 = function_ref @$e7structs3runyyF : $@convention(thin) () -> ()
+  %15 = apply %14() : $@convention(thin) () -> ()
+  %16 = integer_literal $Builtin.Int32, 0
+  %17 = struct $Int32 (%16)
+  return %17
+}
+
+sil @$e7structs3runyyF : $@convention(thin) () -> () {
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0:
+  %0 = global_addr @$e7structs3logAA3LogVvp : $*Log
+  %1 = integer_literal $Builtin.Int64, 0
+  %9 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
+  %10 = function_ref @$e7structs7rotatedyAA4GridVAD_SitF : $@convention(thin) (Grid, Int) -> Grid
+  %11 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %12 = struct $Int (%1)
+  %13 = integer_literal $Builtin.Int64, 1
+  %18 = apply %9(%12) : $@convention(thin) (Int) -> Grid
+  %19 = apply %10(%18, %12) : $@convention(thin) (Grid, Int) -> Grid
+  %21 = apply %11(%19) : $@convention(thin) (Grid) -> ()
+  %22 = struct $Int (%13)
+  %23 = integer_literal $Builtin.Int64, 2
+  %28 = integer_literal $Builtin.Int64, 77
+  %29 = struct $Int (%28)
+  %30 = apply %9(%29) : $@convention(thin) (Int) -> Grid
+  %31 = apply %10(%30, %22) : $@convention(thin) (Grid, Int) -> Grid
+  %33 = apply %11(%31) : $@convention(thin) (Grid) -> ()
+  %34 = struct $Int (%23)
+  %35 = integer_literal $Builtin.Int64, 3
+  %40 = integer_literal $Builtin.Int64, 154
+  %41 = struct $Int (%40)
+  %42 = apply %9(%41) : $@convention(thin) (Int) -> Grid
+  %43 = apply %10(%42, %34) : $@convention(thin) (Grid, Int) -> Grid
+  %45 = apply %11(%43) : $@convention(thin) (Grid) -> ()
+  %46 = struct $Int (%35)
+  %47 = integer_literal $Builtin.Int64, 4
+  %52 = integer_literal $Builtin.Int64, 231
+  %53 = struct $Int (%52)
+  %54 = apply %9(%53) : $@convention(thin) (Int) -> Grid
+  %55 = apply %10(%54, %46) : $@convention(thin) (Grid, Int) -> Grid
+  %57 = apply %11(%55) : $@convention(thin) (Grid) -> ()
+  %58 = struct $Int (%47)
+  %59 = integer_literal $Builtin.Int64, 5
+  %64 = integer_literal $Builtin.Int64, 308
+  %65 = struct $Int (%64)
+  %66 = apply %9(%65) : $@convention(thin) (Int) -> Grid
+  %67 = apply %10(%66, %58) : $@convention(thin) (Grid, Int) -> Grid
+  %69 = apply %11(%67) : $@convention(thin) (Grid) -> ()
+  %70 = struct $Int (%59)
+  %71 = integer_literal $Builtin.Int64, 6
+  %76 = integer_literal $Builtin.Int64, 385
+  %77 = struct $Int (%76)
+  %78 = apply %9(%77) : $@convention(thin) (Int) -> Grid
+  %79 = apply %10(%78, %70) : $@convention(thin) (Grid, Int) -> Grid
+  %81 = apply %11(%79) : $@convention(thin) (Grid) -> ()
+  %82 = struct $Int (%71)
+  %83 = integer_literal $Builtin.Int64, 7
+  %88 = integer_literal $Builtin.Int64, 462
+  %89 = struct $Int (%88)
+  %90 = apply %9(%89) : $@convention(thin) (Int) -> Grid
+  %91 = apply %10(%90, %82) : $@convention(thin) (Grid, Int) -> Grid
+  %93 = apply %11(%91) : $@convention(thin) (Grid) -> ()
+  %94 = struct $Int (%83)
+  %95 = integer_literal $Builtin.Int64, 8
+  %100 = integer_literal $Builtin.Int64, 539
+  %101 = struct $Int (%100)
+  %102 = apply %9(%101) : $@convention(thin) (Int) -> Grid
+  %103 = apply %10(%102, %94) : $@convention(thin) (Grid, Int) -> Grid
+  %105 = apply %11(%103) : $@convention(thin) (Grid) -> ()
+  %106 = struct $Int (%95)
+  %111 = integer_literal $Builtin.Int64, 616
+  %112 = struct $Int (%111)
+  %113 = apply %9(%112) : $@convention(thin) (Int) -> Grid
+  %114 = apply %10(%113, %106) : $@convention(thin) (Grid, Int) -> Grid
+  %116 = apply %11(%114) : $@convention(thin) (Grid) -> ()
+  %117 = string_literal utf8 "rotated"
+  %118 = integer_literal $Builtin.Word, 7
+  %119 = builtin "ptrtoint_Word"(%117) : $Builtin.Word
+  %120 = integer_literal $Builtin.Int8, 2
+  %121 = struct $StaticString (%119, %118, %120)
+  %122 = struct_element_addr %0, #Log.h
+  %123 = load %122
+  %124 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
+  %125 = apply %124(%121, %123) : $@convention(thin) (StaticString, UInt64) -> ()
+  %129 = function_ref @$e7structs7swappedyAA4GridVAD_ADSitF : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %133 = integer_literal $Builtin.Int64, 100
+  %134 = struct $Int (%133)
+  %135 = apply %9(%134) : $@convention(thin) (Int) -> Grid
+  %136 = apply %129(%18, %135, %12) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %138 = apply %11(%136) : $@convention(thin) (Grid) -> ()
+  %142 = apply %9(%22) : $@convention(thin) (Int) -> Grid
+  %143 = integer_literal $Builtin.Int64, 101
+  %144 = struct $Int (%143)
+  %145 = apply %9(%144) : $@convention(thin) (Int) -> Grid
+  %146 = apply %129(%142, %145, %22) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %148 = apply %11(%146) : $@convention(thin) (Grid) -> ()
+  %152 = apply %9(%34) : $@convention(thin) (Int) -> Grid
+  %153 = integer_literal $Builtin.Int64, 102
+  %154 = struct $Int (%153)
+  %155 = apply %9(%154) : $@convention(thin) (Int) -> Grid
+  %156 = apply %129(%152, %155, %34) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %158 = apply %11(%156) : $@convention(thin) (Grid) -> ()
+  %162 = apply %9(%46) : $@convention(thin) (Int) -> Grid
+  %163 = integer_literal $Builtin.Int64, 103
+  %164 = struct $Int (%163)
+  %165 = apply %9(%164) : $@convention(thin) (Int) -> Grid
+  %166 = apply %129(%162, %165, %46) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %168 = apply %11(%166) : $@convention(thin) (Grid) -> ()
+  %172 = apply %9(%58) : $@convention(thin) (Int) -> Grid
+  %173 = integer_literal $Builtin.Int64, 104
+  %174 = struct $Int (%173)
+  %175 = apply %9(%174) : $@convention(thin) (Int) -> Grid
+  %176 = apply %129(%172, %175, %58) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %178 = apply %11(%176) : $@convention(thin) (Grid) -> ()
+  %182 = apply %9(%70) : $@convention(thin) (Int) -> Grid
+  %183 = integer_literal $Builtin.Int64, 105
+  %184 = struct $Int (%183)
+  %185 = apply %9(%184) : $@convention(thin) (Int) -> Grid
+  %186 = apply %129(%182, %185, %70) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %188 = apply %11(%186) : $@convention(thin) (Grid) -> ()
+  %192 = apply %9(%82) : $@convention(thin) (Int) -> Grid
+  %193 = integer_literal $Builtin.Int64, 106
+  %194 = struct $Int (%193)
+  %195 = apply %9(%194) : $@convention(thin) (Int) -> Grid
+  %196 = apply %129(%192, %195, %82) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %198 = apply %11(%196) : $@convention(thin) (Grid) -> ()
+  %199 = string_literal utf8 "swapped"
+  %200 = builtin "ptrtoint_Word"(%199) : $Builtin.Word
+  %201 = struct $StaticString (%200, %118, %120)
+  %202 = load %122
+  %203 = apply %124(%201, %202) : $@convention(thin) (StaticString, UInt64) -> ()
+  %207 = function_ref @$e7structs6aroundyAA4GridVAD_ADSitF : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %211 = apply %207(%18, %142, %12) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %213 = apply %11(%211) : $@convention(thin) (Grid) -> ()
+  %217 = integer_literal $Builtin.Int64, 1001
+  %218 = struct $Int (%217)
+  %219 = apply %9(%218) : $@convention(thin) (Int) -> Grid
+  %220 = apply %207(%142, %219, %22) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %222 = apply %11(%220) : $@convention(thin) (Grid) -> ()
+  %226 = integer_literal $Builtin.Int64, 2001
+  %227 = struct $Int (%226)
+  %228 = apply %9(%227) : $@convention(thin) (Int) -> Grid
+  %229 = apply %207(%152, %228, %34) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %231 = apply %11(%229) : $@convention(thin) (Grid) -> ()
+  %235 = integer_literal $Builtin.Int64, 3001
+  %236 = struct $Int (%235)
+  %237 = apply %9(%236) : $@convention(thin) (Int) -> Grid
+  %238 = apply %207(%162, %237, %46) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %240 = apply %11(%238) : $@convention(thin) (Grid) -> ()
+  %244 = integer_literal $Builtin.Int64, 4001
+  %245 = struct $Int (%244)
+  %246 = apply %9(%245) : $@convention(thin) (Int) -> Grid
+  %247 = apply %207(%172, %246, %58) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %249 = apply %11(%247) : $@convention(thin) (Grid) -> ()
+  %253 = integer_literal $Builtin.Int64, 5001
+  %254 = struct $Int (%253)
+  %255 = apply %9(%254) : $@convention(thin) (Int) -> Grid
+  %256 = apply %207(%182, %255, %70) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %258 = apply %11(%256) : $@convention(thin) (Grid) -> ()
+  %262 = integer_literal $Builtin.Int64, 6001
+  %263 = struct $Int (%262)
+  %264 = apply %9(%263) : $@convention(thin) (Int) -> Grid
+  %265 = apply %207(%192, %264, %82) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %267 = apply %11(%265) : $@convention(thin) (Grid) -> ()
+  %271 = apply %9(%94) : $@convention(thin) (Int) -> Grid
+  %272 = integer_literal $Builtin.Int64, 7001
+  %273 = struct $Int (%272)
+  %274 = apply %9(%273) : $@convention(thin) (Int) -> Grid
+  %275 = apply %207(%271, %274, %94) : $@convention(thin) (Grid, Grid, Int) -> Grid
+  %277 = apply %11(%275) : $@convention(thin) (Grid) -> ()
+  %278 = string_literal utf8 "around"
+  %279 = integer_literal $Builtin.Word, 6
+  %280 = builtin "ptrtoint_Word"(%278) : $Builtin.Word
+  %281 = struct $StaticString (%280, %279, %120)
+  %282 = load %122
+  %283 = apply %124(%281, %282) : $@convention(thin) (StaticString, UInt64) -> ()
+  %284 = integer_literal $Builtin.Int1, -1
+  %285 = struct $Bool (%284)
+  %286 = integer_literal $Builtin.Int1, 0
+  %287 = struct $Bool (%286)
+  %290 = enum $Optional<Many>, #Optional.none!enumelt
+  %291 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %292 = string_literal utf8 "optional"
+  %293 = integer_literal $Builtin.Word, 8
+  %294 = builtin "ptrtoint_Word"(%292) : $Builtin.Word
+  %295 = struct $StaticString (%294, %293, %120)
+  %296 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %297 = string_literal utf8 "assigned"
+  %298 = builtin "ptrtoint_Word"(%297) : $Builtin.Word
+  %299 = struct $StaticString (%298, %293, %120)
+  %300 = string_literal utf8 "then"
+  %301 = integer_literal $Builtin.Word, 4
+  %302 = builtin "ptrtoint_Word"(%300) : $Builtin.Word
+  %303 = struct $StaticString (%302, %301, %120)
+  %304 = enum $Optional<Holder>, #Optional.none!enumelt
+  %305 = function_ref @$e7structs6holderyyAA6HolderCSgz_SbtF : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %306 = string_literal utf8 "in an object"
+  %307 = integer_literal $Builtin.Word, 12
+  %308 = builtin "ptrtoint_Word"(%306) : $Builtin.Word
+  %309 = struct $StaticString (%308, %307, %120)
+  %310 = function_ref @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many
+  %311 = function_ref @$e7structs6sharedySayAA4ManyVGADF : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
+  %312 = string_literal utf8 "two in an array"
+  %313 = integer_literal $Builtin.Word, 15
+  %314 = builtin "ptrtoint_Word"(%312) : $Builtin.Word
+  %315 = struct $StaticString (%314, %313, %120)
+  %317 = string_literal utf8 "array"
+  %318 = integer_literal $Builtin.Word, 5
+  %319 = builtin "ptrtoint_Word"(%317) : $Builtin.Word
+  %320 = struct $StaticString (%319, %318, %120)
+  %324 = alloc_stack [lexical] [var_decl] $Optional<Many>, var, name "x", type $Optional<Many>
+  store %290 to %324
+  %326 = apply %291(%324, %285) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %327 = load %324
+  release_value %327
+  store %290 to %324
+  %330 = apply %296(%295) : $@convention(thin) (StaticString) -> ()
+  %331 = apply %291(%324, %285) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %332 = apply %291(%324, %287) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %333 = apply %296(%299) : $@convention(thin) (StaticString) -> ()
+  %334 = load %324
+  release_value %334
+  store %290 to %324
+  %337 = apply %296(%303) : $@convention(thin) (StaticString) -> ()
+  %338 = alloc_stack [lexical] [var_decl] $Optional<Holder>, var, name "h", type $Optional<Holder>
+  store %304 to %338
+  %340 = apply %305(%338, %285) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %341 = apply %305(%338, %287) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %342 = apply %296(%309) : $@convention(thin) (StaticString) -> ()
+  %343 = apply %310(%285) : $@convention(thin) (Bool) -> @owned Many
+  %344 = apply %311(%343) : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
+  release_value %343
+  %347 = apply %296(%315) : $@convention(thin) (StaticString) -> ()
+  release_value %344
+  %349 = apply %296(%320) : $@convention(thin) (StaticString) -> ()
+  %350 = load %338
+  release_value %350
+  %352 = load %324
+  release_value %352
+  dealloc_stack %338
+  dealloc_stack %324
+  %359 = alloc_stack [lexical] [var_decl] $Optional<Many>, var, name "x"
+  store %290 to %359
+  %361 = apply %291(%359, %287) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %362 = load %359
+  release_value %362
+  store %290 to %359
+  %365 = apply %296(%295) : $@convention(thin) (StaticString) -> ()
+  %366 = apply %291(%359, %287) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %367 = apply %291(%359, %285) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %368 = apply %296(%299) : $@convention(thin) (StaticString) -> ()
+  %369 = load %359
+  release_value %369
+  store %290 to %359
+  %372 = apply %296(%303) : $@convention(thin) (StaticString) -> ()
+  %373 = alloc_stack [lexical] [var_decl] $Optional<Holder>, var, name "h"
+  store %304 to %373
+  %375 = apply %305(%373, %287) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %376 = apply %305(%373, %287) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %377 = apply %296(%309) : $@convention(thin) (StaticString) -> ()
+  %378 = apply %310(%287) : $@convention(thin) (Bool) -> @owned Many
+  %379 = apply %311(%378) : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
+  release_value %378
+  %382 = apply %296(%315) : $@convention(thin) (StaticString) -> ()
+  release_value %379
+  %384 = apply %296(%320) : $@convention(thin) (StaticString) -> ()
+  %385 = load %373
+  release_value %385
+  %387 = load %359
+  release_value %387
+  dealloc_stack %373
+  dealloc_stack %359
+  %391 = alloc_stack [lexical] [var_decl] $Held, var, name "h", type $Held
+  %392 = enum $Held, #Held.none!enumelt
+  store %392 to %391
+  %394 = integer_literal $Builtin.Word, 3
+  %397 = function_ref @$e7structs4holdyyAA4HeldOz_SitF : $@convention(thin) (@inout Held, Int) -> ()
+  %398 = string_literal utf8 "enum"
+  %399 = builtin "ptrtoint_Word"(%398) : $Builtin.Word
+  %400 = struct $StaticString (%399, %301, %120)
+  %404 = apply %397(%391, %22) : $@convention(thin) (@inout Held, Int) -> ()
+  %405 = apply %296(%400) : $@convention(thin) (StaticString) -> ()
+  %409 = apply %397(%391, %12) : $@convention(thin) (@inout Held, Int) -> ()
+  %410 = apply %296(%400) : $@convention(thin) (StaticString) -> ()
+  %414 = apply %397(%391, %34) : $@convention(thin) (@inout Held, Int) -> ()
+  %415 = apply %296(%400) : $@convention(thin) (StaticString) -> ()
+  %419 = apply %397(%391, %22) : $@convention(thin) (@inout Held, Int) -> ()
+  %420 = apply %296(%400) : $@convention(thin) (StaticString) -> ()
+  %424 = apply %397(%391, %22) : $@convention(thin) (@inout Held, Int) -> ()
+  %425 = apply %296(%400) : $@convention(thin) (StaticString) -> ()
+  %429 = apply %397(%391, %34) : $@convention(thin) (@inout Held, Int) -> ()
+  %430 = apply %296(%400) : $@convention(thin) (StaticString) -> ()
+  %434 = apply %397(%391, %12) : $@convention(thin) (@inout Held, Int) -> ()
+  %435 = apply %296(%400) : $@convention(thin) (StaticString) -> ()
+  %436 = string_literal utf8 "all"
+  %437 = builtin "ptrtoint_Word"(%436) : $Builtin.Word
+  %438 = struct $StaticString (%437, %394, %120)
+  %439 = load %122
+  %440 = apply %124(%438, %439) : $@convention(thin) (StaticString, UInt64) -> ()
+  %441 = load %391
+  release_value %441
+  dealloc_stack %391
+  %444 = tuple ()
+  return %444
+}
+
+sil [noinline] @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $StaticString, %1 : $UInt64):
+  %4 = function_ref @$e7structs4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %5 = apply %4(%0) : $@convention(thin) (StaticString) -> ()
+  %6 = string_literal utf8 " "
+  %12 = pointer_to_address %6 to [strict] $*UInt8
+  %13 = function_ref @$e7structs3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %17 = load %12
+  %18 = apply %13(%17) : $@convention(thin) (UInt8) -> ()
+  %19 = function_ref @$e7structs8printHexyys6UInt64VF : $@convention(thin) (UInt64) -> ()
+  %20 = apply %19(%1) : $@convention(thin) (UInt64) -> ()
+  %21 = integer_literal $Builtin.Int8, 10
+  %22 = struct $UInt8 (%21)
+  %23 = apply %13(%22) : $@convention(thin) (UInt8) -> ()
+  %24 = tuple ()
+  return %24
+}
+
+sil @$e7structs4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $StaticString):
+  %2 = struct_extract %0, #StaticString._flags
+  %3 = integer_literal $Builtin.Int8, 1
+  %4 = builtin "and_Int8"(%2, %3) : $Builtin.Int8
+  %5 = integer_literal $Builtin.Int8, 0
+  %6 = builtin "cmp_ne_Int8"(%4, %5) : $Builtin.Int1
+  cond_fail %6, "StaticString should have pointer representation"
+  %8 = struct_extract %0, #StaticString._startPtrOrData
+  %9 = builtin "zextOrBitCast_Word_Int64"(%8) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, 0
+  %11 = builtin "cmp_eq_Int64"(%9, %10) : $Builtin.Int1
+  cond_fail %11, "Unexpectedly found nil while unwrapping an Optional value"
+  %13 = builtin "inttoptr_Word"(%8) : $Builtin.RawPointer
+  %15 = struct_extract %0, #StaticString._utf8CodeUnitCount
+  %16 = builtin "sextOrBitCast_Word_Int64"(%15) : $Builtin.Int64
+  %17 = builtin "cmp_slt_Int64"(%16, %10) : $Builtin.Int1
+  cond_fail %17, "Range requires lowerBound <= upperBound"
+  %25 = builtin "cmp_eq_Int64"(%16, %10) : $Builtin.Int1
+  cond_br %25, bb2, bb1
+bb1:
+  %28 = integer_literal $Builtin.Int64, 1
+  %29 = integer_literal $Builtin.Int1, -1
+  %30 = pointer_to_address %13 to [strict] $*UInt8
+  %31 = function_ref @$e7structs3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %32 = builtin "cmp_sge_Int64"(%10, %16) : $Builtin.Int1
+  cond_fail %32, "loop induction variable overflowed"
+  br bb5(%10)
+bb2:
+  br bb6
+bb3:
+  br bb5(%40 : $Builtin.Int64)
+bb4:
+  br bb6
+bb5(%38 : $Builtin.Int64):
+  %39 = builtin "sadd_with_overflow_Int64"(%38, %28, %29) : $(Builtin.Int64, Builtin.Int1)
+  %40 = tuple_extract %39, 0
+  %45 = builtin "truncOrBitCast_Int64_Word"(%38) : $Builtin.Word
+  %46 = index_addr [stack_protection] %30, %45
+  %47 = load %46
+  %48 = apply %31(%47) : $@convention(thin) (UInt8) -> ()
+  %49 = builtin "cmp_eq_Int64"(%40, %16) : $Builtin.Int1
+  cond_br %49, bb4, bb3
+bb6:
+  %51 = tuple ()
+  return %51
+}
+
+sil [noinline] @$e7structs8printHexyys6UInt64VF : $@convention(thin) (UInt64) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $UInt64):
+  %2 = string_literal utf8 "0x"
+  %4 = integer_literal $Builtin.Int64, 0
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = integer_literal $Builtin.Int1, -1
+  %15 = pointer_to_address %2 to [strict] $*UInt8
+  %16 = function_ref @$e7structs3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %21 = load %15
+  %22 = apply %16(%21) : $@convention(thin) (UInt8) -> ()
+  %27 = integer_literal $Builtin.Word, 1
+  %28 = index_addr [stack_protection] %15, %27
+  %29 = load %28
+  %30 = apply %16(%29) : $@convention(thin) (UInt8) -> ()
+  %31 = integer_literal $Builtin.Int64, 16
+  %39 = struct_extract %0, #UInt64._value
+  %40 = integer_literal $Builtin.Int64, 60
+  %41 = integer_literal $Builtin.Int64, 4
+  %42 = integer_literal $Builtin.Int64, -64
+  %43 = integer_literal $Builtin.Int64, 64
+  %44 = integer_literal $Builtin.Int8, 15
+  %45 = integer_literal $Builtin.Int8, 10
+  br bb2(%4)
+bb1:
+  br bb2(%50 : $Builtin.Int64)
+bb2(%48 : $Builtin.Int64):
+  %49 = builtin "sadd_with_overflow_Int64"(%48, %13, %14) : $(Builtin.Int64, Builtin.Int1)
+  %50 = tuple_extract %49, 0
+  %55 = builtin "smul_with_overflow_Int64"(%41, %48, %14) : $(Builtin.Int64, Builtin.Int1)
+  %56 = tuple_extract %55, 0
+  %57 = tuple_extract %55, 1
+  cond_fail %57, "arithmetic overflow"
+  %59 = builtin "ssub_with_overflow_Int64"(%40, %56, %14) : $(Builtin.Int64, Builtin.Int1)
+  %60 = tuple_extract %59, 0
+  %61 = tuple_extract %59, 1
+  cond_fail %61, "arithmetic overflow"
+  %63 = builtin "cmp_slt_Int64"(%60, %4) : $Builtin.Int1
+  cond_fail %63, "Negative value is not representable"
+  %65 = builtin "cmp_ult_Int64"(%43, %60) : $Builtin.Int1
+  cond_br %65, bb3, bb4
+bb3:
+  br bb11(%4)
+bb4:
+  %68 = integer_literal $Builtin.Int64, 9223372036854775807
+  %69 = builtin "cmp_ult_Int64"(%68, %60) : $Builtin.Int1
+  cond_fail %69, "Not enough bits to represent the passed value"
+  %71 = builtin "cmp_sge_Int64"(%60, %4) : $Builtin.Int1
+  %72 = builtin "int_expect_Int1"(%71, %14) : $Builtin.Int1
+  cond_br %72, bb5, bb6
+bb5:
+  %74 = builtin "cmp_slt_Int64"(%60, %43) : $Builtin.Int1
+  %75 = builtin "int_expect_Int1"(%74, %14) : $Builtin.Int1
+  cond_br %75, bb7, bb8
+bb6:
+  %77 = builtin "cmp_sge_Int64"(%42, %60) : $Builtin.Int1
+  %78 = integer_literal $Builtin.Int1, 0
+  %79 = builtin "int_expect_Int1"(%77, %78) : $Builtin.Int1
+  cond_br %79, bb9, bb10
+bb7:
+  %81 = integer_literal $Builtin.Int64, 63
+  %82 = builtin "and_Int64"(%60, %81) : $Builtin.Int64
+  %83 = builtin "lshr_Int64"(%39, %82) : $Builtin.Int64
+  br bb11(%83)
+bb8:
+  br bb11(%4)
+bb9:
+  br bb11(%4)
+bb10:
+  %87 = builtin "ssub_with_overflow_Int64"(%4, %60, %14) : $(Builtin.Int64, Builtin.Int1)
+  %88 = tuple_extract %87, 0
+  %89 = tuple_extract %87, 1
+  cond_fail %89, "arithmetic overflow"
+  %91 = integer_literal $Builtin.Int64, 63
+  %92 = builtin "and_Int64"(%88, %91) : $Builtin.Int64
+  %93 = builtin "shl_Int64"(%39, %92) : $Builtin.Int64
+  br bb11(%93)
+bb11(%95 : $Builtin.Int64):
+  %96 = builtin "truncOrBitCast_Int64_Int8"(%95) : $Builtin.Int8
+  %97 = builtin "and_Int8"(%96, %44) : $Builtin.Int8
+  %99 = builtin "cmp_ult_Int8"(%97, %45) : $Builtin.Int1
+  cond_br %99, bb12, bb13
+bb12:
+  %101 = integer_literal $Builtin.Int8, 48
+  %102 = builtin "uadd_with_overflow_Int8"(%101, %97, %14) : $(Builtin.Int8, Builtin.Int1)
+  %103 = tuple_extract %102, 0
+  %104 = tuple_extract %102, 1
+  cond_fail %104, "arithmetic overflow"
+  br bb14(%103)
+bb13:
+  %107 = integer_literal $Builtin.Int8, 87
+  %108 = builtin "uadd_with_overflow_Int8"(%107, %97, %14) : $(Builtin.Int8, Builtin.Int1)
+  %109 = tuple_extract %108, 0
+  %110 = tuple_extract %108, 1
+  cond_fail %110, "arithmetic overflow"
+  br bb14(%109)
+bb14(%113 : $Builtin.Int8):
+  %114 = struct $UInt8 (%113)
+  %115 = apply %16(%114) : $@convention(thin) (UInt8) -> ()
+  %116 = builtin "cmp_eq_Int64"(%50, %31) : $Builtin.Int1
+  cond_br %116, bb15, bb1
+bb15:
+  %118 = tuple ()
+  return %118
+}
+
+sil [noinline] @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid {
+[global: ]
+bb0(%0 : $Int):
+  %2 = struct_extract %0, #Int._value
+  %3 = integer_literal $Builtin.Int64, 3
+  %4 = integer_literal $Builtin.Int1, 0
+  %5 = builtin "smul_with_overflow_Int64"(%3, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %6 = tuple_extract %5, 0
+  %7 = struct $Int (%6)
+  %8 = integer_literal $Builtin.Int64, 5
+  %9 = builtin "xor_Int64"(%2, %8) : $Builtin.Int64
+  %10 = struct $Int (%9)
+  %11 = builtin "truncOrBitCast_Int64_Int8"(%2) : $Builtin.Int8
+  %12 = struct $UInt8 (%11)
+  %13 = integer_literal $Builtin.Int64, 7
+  %14 = builtin "smul_with_overflow_Int64"(%13, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %15 = tuple_extract %14, 0
+  %16 = builtin "truncOrBitCast_Int64_Int32"(%15) : $Builtin.Int32
+  %17 = struct $Int32 (%16)
+  %18 = integer_literal $Builtin.Int64, 6
+  %19 = builtin "sadd_with_overflow_Int64"(%2, %18, %4) : $(Builtin.Int64, Builtin.Int1)
+  %20 = tuple_extract %19, 0
+  %21 = struct $Int (%20)
+  %22 = integer_literal $Builtin.Int64, 11
+  %23 = builtin "smul_with_overflow_Int64"(%22, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %24 = tuple_extract %23, 0
+  %25 = struct $Int (%24)
+  %26 = integer_literal $Builtin.Int64, 1
+  %27 = builtin "and_Int64"(%2, %26) : $Builtin.Int64
+  %28 = integer_literal $Builtin.Int64, 0
+  %29 = builtin "cmp_eq_Int64"(%27, %28) : $Builtin.Int1
+  %30 = struct $Bool (%29)
+  %31 = integer_literal $Builtin.Int64, 9
+  %32 = builtin "sadd_with_overflow_Int64"(%2, %31, %4) : $(Builtin.Int64, Builtin.Int1)
+  %33 = tuple_extract %32, 0
+  %34 = struct $Int (%33)
+  %35 = integer_literal $Builtin.Int64, 13
+  %36 = builtin "smul_with_overflow_Int64"(%35, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %37 = tuple_extract %36, 0
+  %38 = struct $Int (%37)
+  %39 = builtin "sadd_with_overflow_Int64"(%2, %22, %4) : $(Builtin.Int64, Builtin.Int1)
+  %40 = tuple_extract %39, 0
+  %41 = struct $Int (%40)
+  %42 = integer_literal $Builtin.Int64, 17
+  %43 = builtin "smul_with_overflow_Int64"(%42, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %44 = tuple_extract %43, 0
+  %45 = builtin "truncOrBitCast_Int64_Int16"(%44) : $Builtin.Int16
+  %46 = struct $UInt16 (%45)
+  %47 = builtin "sadd_with_overflow_Int64"(%2, %35, %4) : $(Builtin.Int64, Builtin.Int1)
+  %48 = tuple_extract %47, 0
+  %49 = struct $Int (%48)
+  %50 = integer_literal $Builtin.Int64, 19
+  %51 = builtin "smul_with_overflow_Int64"(%50, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %52 = tuple_extract %51, 0
+  %53 = struct $Int (%52)
+  %54 = integer_literal $Builtin.Int64, 15
+  %55 = builtin "sadd_with_overflow_Int64"(%2, %54, %4) : $(Builtin.Int64, Builtin.Int1)
+  %56 = tuple_extract %55, 0
+  %57 = struct $Int (%56)
+  %58 = integer_literal $Builtin.Int64, 23
+  %59 = builtin "smul_with_overflow_Int64"(%58, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %60 = tuple_extract %59, 0
+  %61 = struct $Int (%60)
+  %62 = builtin "smul_with_overflow_Int64"(%8, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %63 = tuple_extract %62, 0
+  %64 = builtin "truncOrBitCast_Int64_Int8"(%63) : $Builtin.Int8
+  %65 = struct $UInt8 (%64)
+  %66 = integer_literal $Builtin.Int64, 18
+  %67 = builtin "sadd_with_overflow_Int64"(%2, %66, %4) : $(Builtin.Int64, Builtin.Int1)
+  %68 = tuple_extract %67, 0
+  %69 = struct $Int (%68)
+  %70 = integer_literal $Builtin.Int64, 29
+  %71 = builtin "smul_with_overflow_Int64"(%70, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %72 = tuple_extract %71, 0
+  %73 = struct $Int (%72)
+  %74 = integer_literal $Builtin.Int64, 20
+  %75 = builtin "sadd_with_overflow_Int64"(%2, %74, %4) : $(Builtin.Int64, Builtin.Int1)
+  %76 = tuple_extract %75, 0
+  %77 = struct $Int (%76)
+  %78 = struct $Grid (%0, %7, %10, %12, %17, %21, %25, %30, %34, %38, %41, %46, %49, %53, %57, %61, %65, %69, %73, %77)
+  return %78
+}
+
+sil [noinline] @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $Grid):
+  %2 = struct_extract %0, #Grid.h
+  %3 = struct_extract %2, #Bool._value
+  cond_br %3, bb1, bb2
+bb1:
+  %5 = integer_literal $Builtin.Int64, 1
+  br bb3(%5)
+bb2:
+  %7 = integer_literal $Builtin.Int64, 2
+  br bb3(%7)
+bb3(%9 : $Builtin.Int64):
+  %10 = global_addr @$e7structs3logAA3LogVvp : $*Log
+  %11 = struct_extract %0, #Grid.a
+  %12 = struct_extract %11, #Int._value
+  %13 = struct_extract %0, #Grid.b
+  %14 = struct_extract %13, #Int._value
+  %15 = struct_extract %0, #Grid.c
+  %16 = struct_extract %15, #Int._value
+  %17 = struct_extract %0, #Grid.d
+  %18 = struct_extract %17, #UInt8._value
+  %19 = builtin "zextOrBitCast_Int8_Int64"(%18) : $Builtin.Int64
+  %20 = struct_extract %0, #Grid.e
+  %21 = struct_extract %20, #Int32._value
+  %22 = builtin "sextOrBitCast_Int32_Int64"(%21) : $Builtin.Int64
+  %23 = struct_extract %0, #Grid.f
+  %24 = struct_extract %23, #Int._value
+  %25 = struct_extract %0, #Grid.g
+  %26 = struct_extract %25, #Int._value
+  %27 = struct_extract %0, #Grid.i
+  %28 = struct_extract %27, #Int._value
+  %29 = struct_extract %0, #Grid.j
+  %30 = struct_extract %29, #Int._value
+  %31 = struct_extract %0, #Grid.k
+  %32 = struct_extract %31, #Int._value
+  %33 = struct_extract %0, #Grid.l
+  %34 = struct_extract %33, #UInt16._value
+  %35 = builtin "zextOrBitCast_Int16_Int64"(%34) : $Builtin.Int64
+  %36 = struct_extract %0, #Grid.m
+  %37 = struct_extract %36, #Int._value
+  %38 = struct_extract %0, #Grid.n
+  %39 = struct_extract %38, #Int._value
+  %40 = struct_extract %0, #Grid.o
+  %41 = struct_extract %40, #Int._value
+  %42 = struct_extract %0, #Grid.p
+  %43 = struct_extract %42, #Int._value
+  %44 = struct_extract %0, #Grid.q
+  %45 = struct_extract %44, #UInt8._value
+  %46 = builtin "zextOrBitCast_Int8_Int64"(%45) : $Builtin.Int64
+  %47 = struct_extract %0, #Grid.r
+  %48 = struct_extract %47, #Int._value
+  %49 = struct_extract %0, #Grid.s
+  %50 = struct_extract %49, #Int._value
+  %51 = struct_extract %0, #Grid.t
+  %52 = struct_extract %51, #Int._value
+  %56 = integer_literal $Builtin.Int64, 1099511628211
+  %57 = integer_literal $Builtin.Int1, 0
+  %58 = integer_literal $Builtin.Int64, 31
+  %59 = struct_element_addr %10, #Log.h
+  %60 = struct_element_addr %59, #UInt64._value
+  %61 = load %60
+  %64 = builtin "xor_Int64"(%61, %12) : $Builtin.Int64
+  %65 = builtin "umul_with_overflow_Int64"(%56, %64, %57) : $(Builtin.Int64, Builtin.Int1)
+  %66 = tuple_extract %65, 0
+  %67 = builtin "lshr_Int64"(%66, %58) : $Builtin.Int64
+  %68 = builtin "xor_Int64"(%66, %67) : $Builtin.Int64
+  %71 = builtin "xor_Int64"(%68, %14) : $Builtin.Int64
+  %72 = builtin "umul_with_overflow_Int64"(%56, %71, %57) : $(Builtin.Int64, Builtin.Int1)
+  %73 = tuple_extract %72, 0
+  %74 = builtin "lshr_Int64"(%73, %58) : $Builtin.Int64
+  %75 = builtin "xor_Int64"(%73, %74) : $Builtin.Int64
+  %78 = builtin "xor_Int64"(%75, %16) : $Builtin.Int64
+  %79 = builtin "umul_with_overflow_Int64"(%56, %78, %57) : $(Builtin.Int64, Builtin.Int1)
+  %80 = tuple_extract %79, 0
+  %81 = builtin "lshr_Int64"(%80, %58) : $Builtin.Int64
+  %82 = builtin "xor_Int64"(%80, %81) : $Builtin.Int64
+  %85 = builtin "xor_Int64"(%82, %19) : $Builtin.Int64
+  %86 = builtin "umul_with_overflow_Int64"(%56, %85, %57) : $(Builtin.Int64, Builtin.Int1)
+  %87 = tuple_extract %86, 0
+  %88 = builtin "lshr_Int64"(%87, %58) : $Builtin.Int64
+  %89 = builtin "xor_Int64"(%87, %88) : $Builtin.Int64
+  %92 = builtin "xor_Int64"(%89, %22) : $Builtin.Int64
+  %93 = builtin "umul_with_overflow_Int64"(%56, %92, %57) : $(Builtin.Int64, Builtin.Int1)
+  %94 = tuple_extract %93, 0
+  %95 = builtin "lshr_Int64"(%94, %58) : $Builtin.Int64
+  %96 = builtin "xor_Int64"(%94, %95) : $Builtin.Int64
+  %99 = builtin "xor_Int64"(%96, %24) : $Builtin.Int64
+  %100 = builtin "umul_with_overflow_Int64"(%56, %99, %57) : $(Builtin.Int64, Builtin.Int1)
+  %101 = tuple_extract %100, 0
+  %102 = builtin "lshr_Int64"(%101, %58) : $Builtin.Int64
+  %103 = builtin "xor_Int64"(%101, %102) : $Builtin.Int64
+  %106 = builtin "xor_Int64"(%103, %26) : $Builtin.Int64
+  %107 = builtin "umul_with_overflow_Int64"(%56, %106, %57) : $(Builtin.Int64, Builtin.Int1)
+  %108 = tuple_extract %107, 0
+  %109 = builtin "lshr_Int64"(%108, %58) : $Builtin.Int64
+  %110 = builtin "xor_Int64"(%108, %109) : $Builtin.Int64
+  %113 = builtin "xor_Int64"(%110, %9) : $Builtin.Int64
+  %114 = builtin "umul_with_overflow_Int64"(%56, %113, %57) : $(Builtin.Int64, Builtin.Int1)
+  %115 = tuple_extract %114, 0
+  %116 = builtin "lshr_Int64"(%115, %58) : $Builtin.Int64
+  %117 = builtin "xor_Int64"(%115, %116) : $Builtin.Int64
+  %120 = builtin "xor_Int64"(%117, %28) : $Builtin.Int64
+  %121 = builtin "umul_with_overflow_Int64"(%56, %120, %57) : $(Builtin.Int64, Builtin.Int1)
+  %122 = tuple_extract %121, 0
+  %123 = builtin "lshr_Int64"(%122, %58) : $Builtin.Int64
+  %124 = builtin "xor_Int64"(%122, %123) : $Builtin.Int64
+  %127 = builtin "xor_Int64"(%124, %30) : $Builtin.Int64
+  %128 = builtin "umul_with_overflow_Int64"(%56, %127, %57) : $(Builtin.Int64, Builtin.Int1)
+  %129 = tuple_extract %128, 0
+  %130 = builtin "lshr_Int64"(%129, %58) : $Builtin.Int64
+  %131 = builtin "xor_Int64"(%129, %130) : $Builtin.Int64
+  %134 = builtin "xor_Int64"(%131, %32) : $Builtin.Int64
+  %135 = builtin "umul_with_overflow_Int64"(%56, %134, %57) : $(Builtin.Int64, Builtin.Int1)
+  %136 = tuple_extract %135, 0
+  %137 = builtin "lshr_Int64"(%136, %58) : $Builtin.Int64
+  %138 = builtin "xor_Int64"(%136, %137) : $Builtin.Int64
+  %141 = builtin "xor_Int64"(%138, %35) : $Builtin.Int64
+  %142 = builtin "umul_with_overflow_Int64"(%56, %141, %57) : $(Builtin.Int64, Builtin.Int1)
+  %143 = tuple_extract %142, 0
+  %144 = builtin "lshr_Int64"(%143, %58) : $Builtin.Int64
+  %145 = builtin "xor_Int64"(%143, %144) : $Builtin.Int64
+  %148 = builtin "xor_Int64"(%145, %37) : $Builtin.Int64
+  %149 = builtin "umul_with_overflow_Int64"(%56, %148, %57) : $(Builtin.Int64, Builtin.Int1)
+  %150 = tuple_extract %149, 0
+  %151 = builtin "lshr_Int64"(%150, %58) : $Builtin.Int64
+  %152 = builtin "xor_Int64"(%150, %151) : $Builtin.Int64
+  %155 = builtin "xor_Int64"(%152, %39) : $Builtin.Int64
+  %156 = builtin "umul_with_overflow_Int64"(%56, %155, %57) : $(Builtin.Int64, Builtin.Int1)
+  %157 = tuple_extract %156, 0
+  %158 = builtin "lshr_Int64"(%157, %58) : $Builtin.Int64
+  %159 = builtin "xor_Int64"(%157, %158) : $Builtin.Int64
+  %162 = builtin "xor_Int64"(%159, %41) : $Builtin.Int64
+  %163 = builtin "umul_with_overflow_Int64"(%56, %162, %57) : $(Builtin.Int64, Builtin.Int1)
+  %164 = tuple_extract %163, 0
+  %165 = builtin "lshr_Int64"(%164, %58) : $Builtin.Int64
+  %166 = builtin "xor_Int64"(%164, %165) : $Builtin.Int64
+  %169 = builtin "xor_Int64"(%166, %43) : $Builtin.Int64
+  %170 = builtin "umul_with_overflow_Int64"(%56, %169, %57) : $(Builtin.Int64, Builtin.Int1)
+  %171 = tuple_extract %170, 0
+  %172 = builtin "lshr_Int64"(%171, %58) : $Builtin.Int64
+  %173 = builtin "xor_Int64"(%171, %172) : $Builtin.Int64
+  %176 = builtin "xor_Int64"(%173, %46) : $Builtin.Int64
+  %177 = builtin "umul_with_overflow_Int64"(%56, %176, %57) : $(Builtin.Int64, Builtin.Int1)
+  %178 = tuple_extract %177, 0
+  %179 = builtin "lshr_Int64"(%178, %58) : $Builtin.Int64
+  %180 = builtin "xor_Int64"(%178, %179) : $Builtin.Int64
+  %183 = builtin "xor_Int64"(%180, %48) : $Builtin.Int64
+  %184 = builtin "umul_with_overflow_Int64"(%56, %183, %57) : $(Builtin.Int64, Builtin.Int1)
+  %185 = tuple_extract %184, 0
+  %186 = builtin "lshr_Int64"(%185, %58) : $Builtin.Int64
+  %187 = builtin "xor_Int64"(%185, %186) : $Builtin.Int64
+  %190 = builtin "xor_Int64"(%187, %50) : $Builtin.Int64
+  %191 = builtin "umul_with_overflow_Int64"(%56, %190, %57) : $(Builtin.Int64, Builtin.Int1)
+  %192 = tuple_extract %191, 0
+  %193 = builtin "lshr_Int64"(%192, %58) : $Builtin.Int64
+  %194 = builtin "xor_Int64"(%192, %193) : $Builtin.Int64
+  %197 = builtin "xor_Int64"(%194, %52) : $Builtin.Int64
+  %198 = builtin "umul_with_overflow_Int64"(%56, %197, %57) : $(Builtin.Int64, Builtin.Int1)
+  %199 = tuple_extract %198, 0
+  %200 = builtin "lshr_Int64"(%199, %58) : $Builtin.Int64
+  %201 = builtin "xor_Int64"(%199, %200) : $Builtin.Int64
+  %202 = struct $UInt64 (%201)
+  %203 = struct $Log (%202)
+  store %203 to %10
+  %205 = tuple ()
+  return %205
+}
+
+sil [noinline] @$e7structs7rotatedyAA4GridVAD_SitF : $@convention(thin) (Grid, Int) -> Grid {
+[global: read,write,deinit_barrier]
+bb0(%0 : $Grid, %1 : $Int):
+  %5 = integer_literal $Builtin.Int64, 0
+  %6 = struct_extract %1, #Int._value
+  %7 = builtin "cmp_slt_Int64"(%6, %5) : $Builtin.Int1
+  cond_fail %7, "Range requires lowerBound <= upperBound"
+  %15 = builtin "cmp_eq_Int64"(%6, %5) : $Builtin.Int1
+  cond_br %15, bb2, bb1
+bb1:
+  %17 = struct_extract %0, #Grid.f
+  %18 = struct_extract %0, #Grid.t
+  %19 = struct_extract %0, #Grid.s
+  %20 = struct_extract %0, #Grid.d
+  %21 = struct_extract %0, #Grid.r
+  %22 = struct_extract %0, #Grid.p
+  %23 = struct_extract %0, #Grid.o
+  %24 = struct_extract %0, #Grid.n
+  %25 = struct_extract %0, #Grid.l
+  %26 = struct_extract %0, #Grid.m
+  %27 = struct_extract %0, #Grid.k
+  %28 = struct_extract %0, #Grid.j
+  %29 = struct_extract %0, #Grid.h
+  %30 = struct_extract %0, #Grid.i
+  %31 = struct_extract %0, #Grid.g
+  %32 = struct_extract %0, #Grid.e
+  %33 = struct_extract %0, #Grid.q
+  %34 = struct_extract %0, #Grid.a
+  %35 = struct_extract %0, #Grid.c
+  %36 = struct_extract %0, #Grid.b
+  %37 = struct_extract %17, #Int._value
+  %38 = struct_extract %29, #Bool._value
+  %40 = integer_literal $Builtin.Int64, 1
+  %41 = integer_literal $Builtin.Int1, -1
+  %42 = integer_literal $Builtin.Int1, 0
+  %43 = integer_literal $Builtin.Int64, 3
+  %44 = builtin "cmp_sge_Int64"(%5, %6) : $Builtin.Int1
+  cond_fail %44, "loop induction variable overflowed"
+  br bb5(%37, %18, %19, %20, %21, %22, %23, %24, %26, %27, %28, %38, %30, %31, %33, %34, %35, %36, %5)
+bb2:
+  br bb9(%0)
+bb3:
+  %48 = struct_extract %64 : $Int, #Int._value
+  br bb5(%48, %80 : $Int, %52 : $Int, %65 : $UInt8, %53 : $Int, %55 : $Int, %56 : $Int, %57 : $Int, %58 : $Int, %59 : $Int, %60 : $Int, %76 : $Builtin.Int1, %61 : $Int, %63 : $Int, %54 : $UInt8, %68 : $Int, %66 : $Int, %67 : $Int, %71 : $Builtin.Int64)
+bb4:
+  br bb9(%81 : $Grid)
+bb5(%51 : $Builtin.Int64, %52 : $Int, %53 : $Int, %54 : $UInt8, %55 : $Int, %56 : $Int, %57 : $Int, %58 : $Int, %59 : $Int, %60 : $Int, %61 : $Int, %62 : $Builtin.Int1, %63 : $Int, %64 : $Int, %65 : $UInt8, %66 : $Int, %67 : $Int, %68 : $Int, %69 : $Builtin.Int64):
+  %70 = builtin "sadd_with_overflow_Int64"(%69, %40, %41) : $(Builtin.Int64, Builtin.Int1)
+  %71 = tuple_extract %70, 0
+  %76 = builtin "xor_Int1"(%62, %41) : $Builtin.Int1
+  %77 = struct $Bool (%76)
+  %78 = builtin "sadd_with_overflow_Int64"(%51, %69, %42) : $(Builtin.Int64, Builtin.Int1)
+  %79 = tuple_extract %78, 0
+  %80 = struct $Int (%79)
+  %81 = struct $Grid (%68, %67, %66, %65, %32, %64, %63, %77, %61, %60, %59, %25, %58, %57, %56, %55, %54, %53, %52, %80)
+  %83 = struct_extract %68, #Int._value
+  %84 = builtin "and_Int64"(%83, %43) : $Builtin.Int64
+  %85 = builtin "cmp_eq_Int64"(%84, %40) : $Builtin.Int1
+  cond_br %85, bb6, bb7
+bb6:
+  %87 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %88 = apply %87(%81) : $@convention(thin) (Grid) -> ()
+  br bb8
+bb7:
+  br bb8
+bb8:
+  %91 = builtin "cmp_eq_Int64"(%71, %6) : $Builtin.Int1
+  cond_br %91, bb4, bb3
+bb9(%93 : $Grid):
+  return %93
+}
+
+sil [noinline] @$e7structs7swappedyAA4GridVAD_ADSitF : $@convention(thin) (Grid, Grid, Int) -> Grid {
+[global: read,write,deinit_barrier]
+bb0(%0 : $Grid, %1 : $Grid, %2 : $Int):
+  %8 = integer_literal $Builtin.Int64, 0
+  %9 = struct_extract %2, #Int._value
+  %10 = builtin "cmp_slt_Int64"(%9, %8) : $Builtin.Int1
+  cond_fail %10, "Range requires lowerBound <= upperBound"
+  %18 = builtin "cmp_eq_Int64"(%9, %8) : $Builtin.Int1
+  cond_br %18, bb2, bb1
+bb1:
+  %21 = integer_literal $Builtin.Int64, 1
+  %22 = integer_literal $Builtin.Int1, -1
+  %23 = integer_literal $Builtin.Int1, 0
+  %24 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %25 = builtin "cmp_sge_Int64"(%8, %9) : $Builtin.Int1
+  cond_fail %25, "loop induction variable overflowed"
+  br bb5(%0, %1, %8)
+bb2:
+  br bb9(%0, %1)
+bb3:
+  br bb5(%94 : $Grid, %95 : $Grid, %35 : $Builtin.Int64)
+bb4:
+  br bb9(%94 : $Grid, %95 : $Grid)
+bb5(%31 : $Grid, %32 : $Grid, %33 : $Builtin.Int64):
+  %34 = builtin "sadd_with_overflow_Int64"(%33, %21, %22) : $(Builtin.Int64, Builtin.Int1)
+  %35 = tuple_extract %34, 0
+  %43 = struct_extract %31, #Grid.g
+  %44 = struct_extract %32, #Grid.a
+  %45 = struct_extract %32, #Grid.b
+  %46 = struct_extract %32, #Grid.c
+  %47 = struct_extract %32, #Grid.d
+  %48 = struct_extract %32, #Grid.e
+  %49 = struct_extract %32, #Grid.g
+  %50 = struct_extract %32, #Grid.h
+  %51 = struct_extract %32, #Grid.j
+  %52 = struct_extract %32, #Grid.k
+  %53 = struct_extract %32, #Grid.l
+  %54 = struct_extract %32, #Grid.m
+  %55 = struct_extract %32, #Grid.n
+  %56 = struct_extract %32, #Grid.o
+  %57 = struct_extract %32, #Grid.p
+  %58 = struct_extract %32, #Grid.q
+  %59 = struct_extract %32, #Grid.r
+  %60 = struct_extract %32, #Grid.s
+  %61 = struct_extract %32, #Grid.t
+  %62 = struct_extract %31, #Grid.n
+  %63 = struct_extract %62, #Int._value
+  %64 = builtin "sadd_with_overflow_Int64"(%63, %33, %23) : $(Builtin.Int64, Builtin.Int1)
+  %65 = tuple_extract %64, 0
+  %66 = struct $Int (%65)
+  %67 = struct_extract %31, #Grid.a
+  %68 = struct_extract %31, #Grid.b
+  %69 = struct_extract %31, #Grid.c
+  %70 = struct_extract %31, #Grid.d
+  %71 = struct_extract %31, #Grid.e
+  %72 = struct_extract %31, #Grid.f
+  %73 = struct_extract %31, #Grid.h
+  %74 = struct_extract %31, #Grid.i
+  %75 = struct_extract %31, #Grid.j
+  %76 = struct_extract %31, #Grid.l
+  %77 = struct_extract %31, #Grid.o
+  %78 = struct_extract %31, #Grid.p
+  %79 = struct_extract %31, #Grid.q
+  %80 = struct_extract %31, #Grid.r
+  %81 = struct_extract %31, #Grid.s
+  %82 = struct_extract %31, #Grid.t
+  %83 = builtin "and_Int64"(%33, %21) : $Builtin.Int64
+  %84 = builtin "cmp_eq_Int64"(%83, %21) : $Builtin.Int1
+  cond_br %84, bb6, bb7
+bb6:
+  %86 = struct_extract %31, #Grid.k
+  %87 = struct $Grid (%67, %68, %69, %70, %71, %72, %43, %73, %74, %75, %86, %76, %66, %62, %77, %78, %79, %80, %81, %82)
+  %88 = struct $Grid (%44, %45, %46, %47, %48, %43, %49, %50, %75, %51, %52, %53, %54, %55, %56, %57, %58, %59, %60, %61)
+  br bb8(%88, %87)
+bb7:
+  %90 = struct_extract %32, #Grid.i
+  %91 = struct $Grid (%44, %45, %46, %47, %48, %43, %49, %50, %90, %51, %52, %53, %54, %55, %56, %57, %58, %59, %60, %61)
+  %92 = struct $Grid (%67, %68, %69, %70, %71, %72, %43, %73, %74, %75, %82, %76, %66, %62, %77, %78, %79, %80, %81, %82)
+  br bb8(%91, %92)
+bb8(%94 : $Grid, %95 : $Grid):
+  %96 = apply %24(%31) : $@convention(thin) (Grid) -> ()
+  %97 = builtin "cmp_eq_Int64"(%35, %9) : $Builtin.Int1
+  cond_br %97, bb4, bb3
+bb9(%99 : $Grid, %100 : $Grid):
+  %101 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %102 = apply %101(%100) : $@convention(thin) (Grid) -> ()
+  return %99
+}
+
+sil [noinline] @$e7structs6aroundyAA4GridVAD_ADSitF : $@convention(thin) (Grid, Grid, Int) -> Grid {
+[global: read,write,deinit_barrier]
+bb0(%0 : $Grid, %1 : $Grid, %2 : $Int):
+  %7 = integer_literal $Builtin.Int64, 0
+  %8 = struct_extract %2, #Int._value
+  %9 = builtin "cmp_slt_Int64"(%8, %7) : $Builtin.Int1
+  cond_fail %9, "Range requires lowerBound <= upperBound"
+  %17 = builtin "cmp_eq_Int64"(%8, %7) : $Builtin.Int1
+  cond_br %17, bb2, bb1
+bb1:
+  %19 = struct_extract %0, #Grid.a
+  %20 = struct_extract %0, #Grid.m
+  %21 = struct_extract %0, #Grid.j
+  %22 = struct_extract %0, #Grid.f
+  %23 = struct_extract %0, #Grid.b
+  %24 = struct_extract %22, #Int._value
+  %26 = integer_literal $Builtin.Int64, 1
+  %27 = integer_literal $Builtin.Int1, -1
+  %28 = integer_literal $Builtin.Int64, 3
+  %29 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %30 = builtin "cmp_sge_Int64"(%7, %8) : $Builtin.Int1
+  cond_fail %30, "loop induction variable overflowed"
+  br bb5(%19, %20, %21, %24, %23, %0, %7)
+bb2:
+  br bb11(%0)
+bb3:
+  %34 = struct_extract %107 : $Grid, #Grid.b
+  %35 = struct_extract %107 : $Grid, #Grid.f
+  %36 = struct_extract %107 : $Grid, #Grid.j
+  %37 = struct_extract %107 : $Grid, #Grid.m
+  %38 = struct_extract %107 : $Grid, #Grid.a
+  %39 = struct_extract %35, #Int._value
+  br bb5(%38, %37, %36, %39, %34, %107 : $Grid, %51 : $Builtin.Int64)
+bb4:
+  br bb11(%107 : $Grid)
+bb5(%42 : $Int, %43 : $Int, %44 : $Int, %45 : $Builtin.Int64, %46 : $Int, %47 : $Grid, %48 : $Builtin.Int64):
+  %49 = struct $Int (%48)
+  %50 = builtin "sadd_with_overflow_Int64"(%48, %26, %27) : $(Builtin.Int64, Builtin.Int1)
+  %51 = tuple_extract %50, 0
+  %57 = struct $Int (%45)
+  %61 = builtin "srem_Int64"(%48, %28) : $Builtin.Int64
+  %62 = builtin "cmp_eq_Int64"(%61, %26) : $Builtin.Int1
+  cond_br %62, bb6, bb7
+bb6:
+  %65 = struct_extract %1, #Grid.a
+  %66 = struct_extract %1, #Grid.c
+  %67 = struct_extract %1, #Grid.d
+  %68 = struct_extract %1, #Grid.e
+  %69 = struct_extract %1, #Grid.g
+  %70 = struct_extract %1, #Grid.h
+  %71 = struct_extract %1, #Grid.i
+  %72 = struct_extract %1, #Grid.k
+  %73 = struct_extract %1, #Grid.l
+  %74 = struct_extract %1, #Grid.n
+  %75 = struct_extract %1, #Grid.o
+  %76 = struct_extract %1, #Grid.p
+  %77 = struct_extract %1, #Grid.q
+  %78 = struct_extract %1, #Grid.r
+  %79 = struct_extract %1, #Grid.s
+  %80 = struct_extract %1, #Grid.t
+  %81 = struct $Grid (%65, %46, %66, %67, %68, %57, %69, %70, %71, %44, %72, %73, %43, %74, %75, %76, %77, %78, %79, %80)
+  br bb10(%81)
+bb7:
+  %83 = integer_literal $Builtin.Int64, 2
+  %84 = builtin "cmp_eq_Int64"(%61, %83) : $Builtin.Int1
+  cond_br %84, bb8, bb9
+bb8:
+  %86 = struct_extract %47, #Grid.a
+  %87 = struct_extract %47, #Grid.b
+  %88 = struct_extract %47, #Grid.d
+  %89 = struct_extract %47, #Grid.e
+  %90 = struct_extract %47, #Grid.f
+  %91 = struct_extract %47, #Grid.g
+  %92 = struct_extract %47, #Grid.h
+  %93 = struct_extract %47, #Grid.i
+  %94 = struct_extract %47, #Grid.j
+  %95 = struct_extract %47, #Grid.k
+  %96 = struct_extract %47, #Grid.l
+  %97 = struct_extract %47, #Grid.m
+  %98 = struct_extract %47, #Grid.n
+  %99 = struct_extract %47, #Grid.o
+  %100 = struct_extract %47, #Grid.p
+  %101 = struct_extract %47, #Grid.q
+  %102 = struct_extract %47, #Grid.s
+  %103 = struct_extract %47, #Grid.t
+  %104 = struct $Grid (%86, %87, %49, %88, %89, %90, %91, %92, %93, %94, %95, %96, %97, %98, %99, %100, %101, %42, %102, %103)
+  br bb10(%104)
+bb9:
+  br bb10(%47)
+bb10(%107 : $Grid):
+  %108 = apply %29(%107) : $@convention(thin) (Grid) -> ()
+  %109 = builtin "cmp_eq_Int64"(%51, %8) : $Builtin.Int1
+  cond_br %109, bb4, bb3
+bb11(%111 : $Grid):
+  return %111
+}
+
+sil @$e7structs5NamedCfd : $@convention(method) (@guaranteed Named) -> @owned Builtin.NativeObject {
+[%0: escape => %r, escape c*.v** => %r.c*.v**, read c0.s0.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $Named):
+  %1 = global_addr @$e7structs5orderSivp : $*Int
+  %2 = global_addr @$e7structs3logAA3LogVvp : $*Log
+  %4 = ref_element_addr %0, #Named.n
+  %5 = struct_element_addr %4, #Int._value
+  %6 = load %5
+  %9 = struct_element_addr %2, #Log.h
+  %10 = struct_element_addr %9, #UInt64._value
+  %11 = load %10
+  %12 = builtin "xor_Int64"(%11, %6) : $Builtin.Int64
+  %13 = integer_literal $Builtin.Int64, 1099511628211
+  %14 = integer_literal $Builtin.Int1, 0
+  %15 = builtin "umul_with_overflow_Int64"(%13, %12, %14) : $(Builtin.Int64, Builtin.Int1)
+  %16 = tuple_extract %15, 0
+  %17 = integer_literal $Builtin.Int64, 31
+  %18 = builtin "lshr_Int64"(%16, %17) : $Builtin.Int64
+  %19 = builtin "xor_Int64"(%16, %18) : $Builtin.Int64
+  %20 = struct $UInt64 (%19)
+  %21 = struct $Log (%20)
+  store %21 to %2
+  %23 = struct_element_addr %1, #Int._value
+  %24 = load %23
+  %25 = integer_literal $Builtin.Int64, 16
+  %26 = builtin "smul_with_overflow_Int64"(%25, %24, %14) : $(Builtin.Int64, Builtin.Int1)
+  %27 = tuple_extract %26, 0
+  %28 = builtin "sadd_with_overflow_Int64"(%27, %6, %14) : $(Builtin.Int64, Builtin.Int1)
+  %29 = tuple_extract %28, 0
+  %30 = struct $Int (%29)
+  store %30 to %1
+  %32 = unchecked_ref_cast %0 to $Builtin.NativeObject
+  return %32
+}
+
+sil @$e7structs5NamedCfD : $@convention(method) (@owned Named) -> () {
+[%0: noescape, noescape c*.v**, read c*.v**, write c*.v**, copy c*.v**]
+[global: read,write,copy,deinit_barrier]
+bb0(%0 : $Named):
+  %2 = function_ref @$e7structs5NamedCfd : $@convention(method) (@guaranteed Named) -> @owned Builtin.NativeObject
+  %3 = apply %2(%0) : $@convention(method) (@guaranteed Named) -> @owned Builtin.NativeObject
+  %4 = unchecked_ref_cast %3 to $Named
+  dealloc_ref %4
+  %6 = tuple ()
+  return %6
+}
+
+sil @$e7structs6HolderCfD : $@convention(method) (@owned Holder) -> () {
+[%0: noescape, noescape c*.v**, read c*.v**, write c*.v**, copy c*.v**, destroy c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Holder):
+  %3 = ref_element_addr %0, #Holder.v
+  %4 = load %3
+  release_value %4
+  dealloc_ref %0
+  %7 = tuple ()
+  return %7
+}
+
+sil [noinline] @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many {
+[global: allocate]
+bb0(%0 : $Bool):
+  %2 = integer_literal $Builtin.Int64, 1
+  %3 = struct $Int (%2)
+  %4 = alloc_ref $Named
+  %7 = ref_element_addr %4, #Named.n
+  store %3 to %7
+  %9 = integer_literal $Builtin.Int64, 2
+  %10 = struct $Int (%9)
+  %11 = alloc_ref $Named
+  %14 = ref_element_addr %11, #Named.n
+  store %10 to %14
+  %16 = integer_literal $Builtin.Int64, 3
+  %17 = struct $Int (%16)
+  %18 = alloc_ref $Named
+  %21 = ref_element_addr %18, #Named.n
+  store %17 to %21
+  %23 = integer_literal $Builtin.Int64, 4
+  %24 = struct $Int (%23)
+  %25 = alloc_ref $Named
+  %28 = ref_element_addr %25, #Named.n
+  store %24 to %28
+  %30 = struct_extract %0, #Bool._value
+  cond_br %30, bb1, bb2
+bb1:
+  %32 = integer_literal $Builtin.Int64, 5
+  %33 = struct $Int (%32)
+  %34 = alloc_ref $Named
+  %37 = ref_element_addr %34, #Named.n
+  store %33 to %37
+  %39 = end_init_let_ref %34
+  %40 = enum $Optional<Named>, #Optional.some!enumelt, %39
+  br bb3(%40)
+bb2:
+  %42 = enum $Optional<Named>, #Optional.none!enumelt
+  br bb3(%42)
+bb3(%44 : $Optional<Named>):
+  %45 = end_init_let_ref %4
+  %46 = end_init_let_ref %11
+  %47 = end_init_let_ref %18
+  %48 = end_init_let_ref %25
+  %49 = enum $Optional<Named>, #Optional.some!enumelt, %48
+  %50 = struct $Two (%47, %49)
+  %53 = global_value @$e7structs4manyyAA4ManyVSbFTv_ : $_ContiguousArrayStorage<Int>
+  %60 = upcast %53 to $__ContiguousArrayStorageBase
+  %63 = struct $_ContiguousArrayBuffer<Int> (%60)
+  %64 = struct $Array<Int> (%63)
+  %65 = integer_literal $Builtin.Int64, 6
+  %66 = struct $Int (%65)
+  %67 = alloc_ref $Named
+  %70 = ref_element_addr %67, #Named.n
+  store %66 to %70
+  %72 = end_init_let_ref %67
+  %73 = integer_literal $Builtin.Int64, 5
+  %74 = struct $Int (%73)
+  %75 = integer_literal $Builtin.Int64, 7
+  %76 = struct $Int (%75)
+  %77 = integer_literal $Builtin.Int64, 8
+  %78 = struct $Int (%77)
+  %79 = integer_literal $Builtin.Int64, 9
+  %80 = struct $Int (%79)
+  %81 = integer_literal $Builtin.Int64, 10
+  %82 = struct $Int (%81)
+  %83 = alloc_ref $Named
+  %86 = ref_element_addr %83, #Named.n
+  store %76 to %86
+  %88 = end_init_let_ref %83
+  %89 = struct $Many (%45, %3, %46, %50, %44, %64, %72, %3, %10, %17, %24, %74, %66, %76, %78, %80, %82, %88)
+  return %89
+}
+
+sil [noinline] @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> () {
+[%0: noescape v**, read v**, write v**, copy v**, destroy v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $*Optional<Many>, %1 : $Bool):
+  %2 = load %0
+  release_value %2
+  %6 = function_ref @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many
+  %7 = apply %6(%1) : $@convention(thin) (Bool) -> @owned Many
+  %8 = enum $Optional<Many>, #Optional.some!enumelt, %7
+  store %8 to %0
+  %10 = tuple ()
+  return %10
+}
+
+sil [noinline] @$e7structs4holdyyAA4HeldOz_SitF : $@convention(thin) (@inout Held, Int) -> () {
+[%0: noescape v**, read v**, write v**, copy v**, destroy v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $*Held, %1 : $Int):
+  %2 = load %0
+  release_value %2
+  %6 = integer_literal $Builtin.Int64, 0
+  %7 = struct_extract %1, #Int._value
+  %8 = builtin "cmp_eq_Int64"(%7, %6) : $Builtin.Int1
+  cond_br %8, bb1, bb2
+bb1:
+  %10 = enum $Held, #Held.none!enumelt
+  br bb5(%10)
+bb2:
+  %12 = integer_literal $Builtin.Int64, 1
+  %13 = builtin "cmp_eq_Int64"(%7, %12) : $Builtin.Int1
+  cond_br %13, bb3, bb4
+bb3:
+  %15 = integer_literal $Builtin.Int1, -1
+  %16 = struct $Bool (%15)
+  %17 = function_ref @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many
+  %18 = apply %17(%16) : $@convention(thin) (Bool) -> @owned Many
+  %19 = enum $Held, #Held.many!enumelt, %18
+  br bb5(%19)
+bb4:
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = alloc_ref $Named
+  %26 = ref_element_addr %23, #Named.n
+  store %22 to %26
+  %28 = end_init_let_ref %23
+  %29 = enum $Held, #Held.one!enumelt, %28
+  br bb5(%29)
+bb5(%31 : $Held):
+  store %31 to %0
+  %33 = tuple ()
+  return %33
+}
+
+sil [noinline] @$e7structs6holderyyAA6HolderCSgz_SbtF : $@convention(thin) (@inout Optional<Holder>, Bool) -> () {
+[%0: noescape v**, noescape v**.c*.v**, read v**, write v**, copy v**, destroy v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $*Optional<Holder>, %1 : $Bool):
+  %2 = load %0
+  release_value %2
+  %6 = struct_extract %1, #Bool._value
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = function_ref @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many
+  %9 = apply %8(%1) : $@convention(thin) (Bool) -> @owned Many
+  %10 = alloc_ref $Holder
+  %13 = end_init_let_ref %10
+  %14 = ref_element_addr %13, #Holder.v
+  store %9 to %14
+  %16 = enum $Optional<Holder>, #Optional.some!enumelt, %13
+  br bb3(%16)
+bb2:
+  %18 = enum $Optional<Holder>, #Optional.none!enumelt
+  br bb3(%18)
+bb3(%20 : $Optional<Holder>):
+  store %20 to %0
+  %22 = tuple ()
+  return %22
+}
+
+sil [noinline] @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $StaticString):
+  %1 = global_addr @$e7structs5orderSivp : $*Int
+  %3 = struct_element_addr %1, #Int._value
+  %4 = load %3
+  %5 = integer_literal $Builtin.Int64, 0
+  %6 = builtin "cmp_slt_Int64"(%4, %5) : $Builtin.Int1
+  cond_fail %6, "Negative value is not representable"
+  %8 = struct $UInt64 (%4)
+  %9 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
+  %10 = apply %9(%0, %8) : $@convention(thin) (StaticString, UInt64) -> ()
+  %11 = struct $Int (%5)
+  store %11 to %1
+  %13 = tuple ()
+  return %13
+}
+
+sil [noinline] @$e7structs6sharedySayAA4ManyVGADF : $@convention(thin) (@guaranteed Many) -> @owned Array<Many> {
+[%0: escape v** -> %r.s0.s0.ct.i*.v**, escape v**.c*.v** -> %r.s0.s0.ct.i*.v**.c*.v**, copy v**]
+[global: allocate]
+bb0(%0 : $Many):
+  %2 = integer_literal $Builtin.Word, 2
+  %4 = integer_literal $Builtin.Int64, 2
+  %5 = struct $Int (%4)
+  %7 = alloc_ref [tail_elems $Many * %2] $_ContiguousArrayStorage<Many>
+  %14 = upcast %7 to $__ContiguousArrayStorageBase
+  %23 = integer_literal $Builtin.Int64, 4
+  %24 = struct $UInt (%23)
+  %25 = struct $_SwiftArrayBodyStorage (%5, %24)
+  %28 = struct $_ArrayBody (%25)
+  %29 = ref_element_addr %14, #__ContiguousArrayStorageBase.countAndCapacity
+  store %28 to %29
+  %31 = ref_tail_addr %14, $Many
+  %32 = integer_literal $Builtin.Word, 0
+  %33 = index_addr [projection] %31, %32
+  store %0 to %33
+  %35 = integer_literal $Builtin.Word, 1
+  %36 = index_addr [projection] %31, %35
+  store %0 to %36
+  %41 = end_cow_mutation %14
+  %44 = struct $_ContiguousArrayBuffer<Many> (%41)
+  %45 = struct $Array<Many> (%44)
+  retain_value %0
+  retain_value %0
+  return %45
+}
+
+sil [noinline] @$e7structs3putyys5UInt8VF : $@convention(thin) (UInt8) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $UInt8):
+  %2 = integer_literal $Builtin.Word, 4303355904
+  %3 = builtin "inttoptr_Word"(%2) : $Builtin.RawPointer
+  %4 = pointer_to_address %3 to [strict] $*UInt64
+  %5 = struct_element_addr %4, #UInt64._value
+  %6 = load %5
+  %7 = integer_literal $Builtin.Int64, 9223372036854775807
+  %8 = builtin "cmp_ult_Int64"(%7, %6) : $Builtin.Int1
+  cond_fail %8, "Not enough bits to represent the passed value"
+  %11 = integer_literal $Builtin.Word, 4303355920
+  %12 = builtin "inttoptr_Word"(%11) : $Builtin.RawPointer
+  %13 = builtin "truncOrBitCast_Int64_Word"(%6) : $Builtin.Word
+  %14 = pointer_to_address %12 to [strict] $*UInt8
+  %15 = index_addr [stack_protection] %14, %13
+  store %0 to %15
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = integer_literal $Builtin.Int1, -1
+  %19 = builtin "sadd_with_overflow_Int64"(%6, %17, %18) : $(Builtin.Int64, Builtin.Int1)
+  %20 = tuple_extract %19, 0
+  %21 = integer_literal $Builtin.Int64, 0
+  %22 = builtin "cmp_slt_Int64"(%20, %21) : $Builtin.Int1
+  cond_fail %22, "Negative value is not representable"
+  %24 = struct $UInt64 (%20)
+  store %24 to %4
+  %26 = tuple ()
+  return %26
+}
+
+sil [thunk] [asmname "memcpy"] @$e7structs11preludeCopyyS2v_SVSitFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $Int):
+  %3 = function_ref @$e7structs11preludeCopyyS2v_SVSitF : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer
+  return %4
+}
+
+sil @$e7structs11preludeCopyyS2v_SVSitF : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $Int):
+  %6 = integer_literal $Builtin.Int64, 0
+  %8 = struct_extract %2, #Int._value
+  %9 = builtin "cmp_slt_Int64"(%6, %8) : $Builtin.Int1
+  cond_br %9, bb2, bb1
+bb1:
+  br bb6
+bb2:
+  %12 = struct_extract %1, #UnsafeRawPointer._rawValue
+  %13 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %14 = integer_literal $Builtin.Int64, 1
+  %15 = integer_literal $Builtin.Int1, -1
+  br bb5(%6)
+bb3:
+  br bb6
+bb4:
+  br bb5(%28 : $Builtin.Int64)
+bb5(%19 : $Builtin.Int64):
+  %20 = builtin "truncOrBitCast_Int64_Word"(%19) : $Builtin.Word
+  %21 = index_raw_pointer %12, %20
+  %22 = pointer_to_address %21 to $*UInt8
+  %23 = load %22
+  %24 = index_raw_pointer %13, %20
+  %25 = pointer_to_address %24 to [align=1] $*UInt8
+  store %23 to %25
+  %27 = builtin "sadd_with_overflow_Int64"(%19, %14, %15) : $(Builtin.Int64, Builtin.Int1)
+  %28 = tuple_extract %27, 0
+  %29 = tuple_extract %27, 1
+  cond_fail %29, "arithmetic overflow"
+  %32 = builtin "cmp_slt_Int64"(%28, %8) : $Builtin.Int1
+  cond_br %32, bb4, bb3
+bb6:
+  return %0
+}
+
+sil [thunk] [asmname "memmove"] @$e7structs11preludeMoveyS2v_SVSitFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $Int):
+  %3 = function_ref @$e7structs11preludeMoveyS2v_SVSitF : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer
+  return %4
+}
+
+sil @$e7structs11preludeMoveyS2v_SVSitF : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $Int):
+  %6 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %7 = builtin "ptrtoint_Word"(%6) : $Builtin.Word
+  %8 = struct_extract %1, #UnsafeRawPointer._rawValue
+  %9 = builtin "ptrtoint_Word"(%8) : $Builtin.Word
+  %10 = builtin "cmp_uge_Word"(%9, %7) : $Builtin.Int1
+  cond_br %10, bb1, bb7
+bb1:
+  %15 = integer_literal $Builtin.Int64, 0
+  %17 = struct_extract %2, #Int._value
+  %18 = builtin "cmp_slt_Int64"(%15, %17) : $Builtin.Int1
+  cond_br %18, bb2, bb6
+bb2:
+  %20 = integer_literal $Builtin.Int64, 1
+  %21 = integer_literal $Builtin.Int1, -1
+  br bb3(%15)
+bb3(%23 : $Builtin.Int64):
+  %24 = builtin "truncOrBitCast_Int64_Word"(%23) : $Builtin.Word
+  %25 = index_raw_pointer %8, %24
+  %26 = pointer_to_address %25 to $*UInt8
+  %27 = load %26
+  %28 = index_raw_pointer %6, %24
+  %29 = pointer_to_address %28 to [align=1] $*UInt8
+  store %27 to %29
+  %31 = builtin "sadd_with_overflow_Int64"(%23, %20, %21) : $(Builtin.Int64, Builtin.Int1)
+  %32 = tuple_extract %31, 0
+  %33 = tuple_extract %31, 1
+  cond_fail %33, "arithmetic overflow"
+  %36 = builtin "cmp_slt_Int64"(%32, %17) : $Builtin.Int1
+  cond_br %36, bb4, bb5
+bb4:
+  br bb3(%32)
+bb5:
+  br bb13
+bb6:
+  br bb13
+bb7:
+  %42 = struct_extract %2, #Int._value
+  %43 = integer_literal $Builtin.Int64, 0
+  %44 = builtin "cmp_slt_Int64"(%43, %42) : $Builtin.Int1
+  cond_br %44, bb8, bb12
+bb8:
+  %46 = integer_literal $Builtin.Int64, 1
+  %47 = integer_literal $Builtin.Int1, -1
+  br bb11(%42)
+bb9:
+  br bb13
+bb10:
+  br bb11(%53 : $Builtin.Int64)
+bb11(%51 : $Builtin.Int64):
+  %52 = builtin "ssub_with_overflow_Int64"(%51, %46, %47) : $(Builtin.Int64, Builtin.Int1)
+  %53 = tuple_extract %52, 0
+  %54 = tuple_extract %52, 1
+  cond_fail %54, "arithmetic overflow"
+  %57 = builtin "truncOrBitCast_Int64_Word"(%53) : $Builtin.Word
+  %58 = index_raw_pointer %8, %57
+  %59 = pointer_to_address %58 to $*UInt8
+  %60 = load %59
+  %61 = index_raw_pointer %6, %57
+  %62 = pointer_to_address %61 to [align=1] $*UInt8
+  store %60 to %62
+  %64 = builtin "cmp_slt_Int64"(%43, %53) : $Builtin.Int1
+  cond_br %64, bb10, bb9
+bb12:
+  br bb13
+bb13:
+  return %0
+}
+
+sil [thunk] [asmname "memset"] @$e7structs11preludeFillyS2v_s5Int32VSitFTo : $@convention(c) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer {
+[%0: write v**.c*.v**]
+[global: write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $Int32, %2 : $Int):
+  %3 = function_ref @$e7structs11preludeFillyS2v_s5Int32VSitF : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer
+  return %4
+}
+
+sil @$e7structs11preludeFillyS2v_s5Int32VSitF : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer {
+[%0: write v**.c*.v**]
+[global: write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $Int32, %2 : $Int):
+  %6 = integer_literal $Builtin.Int64, 0
+  %8 = struct_extract %2, #Int._value
+  %9 = builtin "cmp_slt_Int64"(%6, %8) : $Builtin.Int1
+  cond_br %9, bb2, bb1
+bb1:
+  br bb6
+bb2:
+  %12 = struct_extract %1, #Int32._value
+  %13 = builtin "sextOrBitCast_Int32_Int64"(%12) : $Builtin.Int64
+  %14 = builtin "truncOrBitCast_Int64_Int8"(%13) : $Builtin.Int8
+  %15 = struct $UInt8 (%14)
+  %16 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = integer_literal $Builtin.Int1, -1
+  br bb5(%6)
+bb3:
+  br bb6
+bb4:
+  br bb5(%28 : $Builtin.Int64)
+bb5(%22 : $Builtin.Int64):
+  %23 = builtin "truncOrBitCast_Int64_Word"(%22) : $Builtin.Word
+  %24 = index_raw_pointer %16, %23
+  %25 = pointer_to_address %24 to [align=1] $*UInt8
+  store %15 to %25
+  %27 = builtin "sadd_with_overflow_Int64"(%22, %17, %18) : $(Builtin.Int64, Builtin.Int1)
+  %28 = tuple_extract %27, 0
+  %29 = tuple_extract %27, 1
+  cond_fail %29, "arithmetic overflow"
+  %32 = builtin "cmp_slt_Int64"(%28, %8) : $Builtin.Int1
+  cond_br %32, bb4, bb3
+bb6:
+  return %0
+}
+
+sil [thunk] [asmname "trunc"] @$e7structs12preludeTruncyS2dFTo : $@convention(c) (Double) -> Double {
+[global: ]
+bb0(%0 : $Double):
+  %1 = function_ref @$e7structs12preludeTruncyS2dF : $@convention(thin) (Double) -> Double
+  %2 = apply %1(%0) : $@convention(thin) (Double) -> Double
+  return %2
+}
+
+sil @$e7structs12preludeTruncyS2dF : $@convention(thin) (Double) -> Double {
+[global: ]
+bb0(%0 : $Double):
+  %3 = struct_extract %0, #Double._value
+  %4 = builtin "int_fabs_FPIEEE64"(%3) : $Builtin.FPIEEE64
+  %5 = float_literal $Builtin.FPIEEE64, 0x4330000000000000
+  %6 = builtin "fcmp_olt_FPIEEE64"(%4, %5) : $Builtin.Int1
+  cond_br %6, bb2, bb1
+bb1:
+  br bb7(%0)
+bb2:
+  %9 = builtin "bitcast_FPIEEE64_Int64"(%3) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, 52
+  %11 = builtin "lshr_Int64"(%9, %10) : $Builtin.Int64
+  %12 = integer_literal $Builtin.Int64, 2047
+  %13 = builtin "and_Int64"(%11, %12) : $Builtin.Int64
+  %14 = builtin "cmp_uge_Int64"(%13, %12) : $Builtin.Int1
+  cond_fail %14, "Double value cannot be converted to Int64 because it is either infinite or NaN"
+  %16 = float_literal $Builtin.FPIEEE64, 0xC3E0000000000001
+  %17 = builtin "fcmp_olt_FPIEEE64"(%16, %3) : $Builtin.Int1
+  %18 = integer_literal $Builtin.Int1, -1
+  %19 = builtin "xor_Int1"(%17, %18) : $Builtin.Int1
+  cond_fail %19, "Double value cannot be converted to Int64 because the result would be less than Int64.min"
+  %21 = float_literal $Builtin.FPIEEE64, 0x43E0000000000000
+  %22 = builtin "fcmp_olt_FPIEEE64"(%3, %21) : $Builtin.Int1
+  %23 = builtin "xor_Int1"(%22, %18) : $Builtin.Int1
+  cond_fail %23, "Double value cannot be converted to Int64 because the result would be greater than Int64.max"
+  %25 = builtin "fptosi_FPIEEE64_Int64"(%3) : $Builtin.Int64
+  %28 = builtin "sitofp_Int64_FPIEEE64"(%25) : $Builtin.FPIEEE64
+  %30 = struct $Double (%28)
+  %32 = float_literal $Builtin.FPIEEE64, 0x0
+  %33 = builtin "fcmp_oeq_FPIEEE64"(%28, %32) : $Builtin.Int1
+  cond_br %33, bb3, bb6
+bb3:
+  %37 = integer_literal $Builtin.Int64, 63
+  %38 = builtin "lshr_Int64"(%9, %37) : $Builtin.Int64
+  %40 = integer_literal $Builtin.Int64, 0
+  %41 = builtin "cmp_eq_Int64"(%38, %40) : $Builtin.Int1
+  cond_br %41, bb5, bb4
+bb4:
+  %43 = integer_literal $Builtin.Int64, 1
+  %44 = builtin "cmp_ne_Int64"(%38, %43) : $Builtin.Int1
+  cond_fail %44, "Unexpectedly found nil while unwrapping an Optional value"
+  %47 = float_literal $Builtin.FPIEEE64, 0x8000000000000000
+  %48 = struct $Double (%47)
+  br bb7(%48)
+bb5:
+  br bb7(%30)
+bb6:
+  br bb7(%30)
+bb7(%53 : $Double):
+  return %53
+}
+
+sil [thunk] [asmname "_swift_reportErrorAt"] @$e7structs13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtFTo : $@convention(c) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> () {
+[%0: noescape **]
+[%2: noescape **]
+[global: ]
+bb0(%0 : $Optional<UnsafePointer<UInt8>>, %1 : $Int, %2 : $Optional<UnsafePointer<UInt8>>, %3 : $Int, %4 : $Int, %5 : $UInt64):
+  %6 = function_ref @$e7structs13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtF : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+  %7 = apply %6(%0, %1, %2, %3, %4, %5) : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+  return %7
+}
+
+sil @$e7structs13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtF : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> () {
+[%0: noescape **]
+[%2: noescape **]
+[global: ]
+bb0(%0 : $Optional<UnsafePointer<UInt8>>, %1 : $Int, %2 : $Optional<UnsafePointer<UInt8>>, %3 : $Int, %4 : $Int, %5 : $UInt64):
+  %12 = tuple ()
+  return %12
+}
+
+sil [thunk] [asmname "swift_once"] @$e7structs11preludeOnceyySpySiG_ySvSgXCADtFTo : $@convention(c) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> () {
+[%0: noescape **, read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%2: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutablePointer<Int>, %1 : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> (), %2 : $Optional<UnsafeMutableRawPointer>):
+  %3 = function_ref @$e7structs11preludeOnceyySpySiG_ySvSgXCADtF : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> ()
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> ()
+  return %4
+}
+
+sil @$e7structs11preludeOnceyySpySiG_ySvSgXCADtF : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> () {
+[%0: noescape **, read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%2: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutablePointer<Int>, %1 : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> (), %2 : $Optional<UnsafeMutableRawPointer>):
+  %6 = struct_extract %0, #UnsafeMutablePointer._rawValue
+  %7 = pointer_to_address %6 to [strict] $*Int
+  %8 = struct_element_addr %7, #Int._value
+  %9 = load %8
+  %10 = integer_literal $Builtin.Int64, -1
+  %11 = builtin "cmp_eq_Int64"(%9, %10) : $Builtin.Int1
+  cond_br %11, bb1, bb2
+bb1:
+  br bb3
+bb2:
+  %14 = apply %1(%2) : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> ()
+  %15 = struct $Int (%10)
+  store %15 to %7
+  br bb3
+bb3:
+  %18 = tuple ()
+  return %18
+}
+
+sil [thunk] [asmname "_swift_allocate"] @$e7structs15preludeAllocateySvSgSu_Sus6UInt64VtFTo : $@convention(c) (UInt, UInt, UInt64) -> Optional<UnsafeMutableRawPointer> {
+[global: read,write,deinit_barrier]
+bb0(%0 : $UInt, %1 : $UInt, %2 : $UInt64):
+  %3 = function_ref @$e7structs15preludeAllocateySvSgSu_Sus6UInt64VtF : $@convention(thin) (UInt, UInt, UInt64) -> Optional<UnsafeMutableRawPointer>
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UInt, UInt, UInt64) -> Optional<UnsafeMutableRawPointer>
+  return %4
+}
+
+sil @$e7structs15preludeAllocateySvSgSu_Sus6UInt64VtF : $@convention(thin) (UInt, UInt, UInt64) -> Optional<UnsafeMutableRawPointer> {
+[global: read,write,deinit_barrier]
+bb0(%0 : $UInt, %1 : $UInt, %2 : $UInt64):
+  %6 = global_addr @$e7structs4heapAA11PreludeHeapVvp : $*PreludeHeap
+  %7 = struct_element_addr %6, #PreludeHeap.next
+  %8 = struct_element_addr %7, #UInt._value
+  %9 = load %8
+  %10 = integer_literal $Builtin.Int64, 15
+  %11 = integer_literal $Builtin.Int1, -1
+  %12 = builtin "uadd_with_overflow_Int64"(%9, %10, %11) : $(Builtin.Int64, Builtin.Int1)
+  %13 = tuple_extract %12, 0
+  %14 = tuple_extract %12, 1
+  cond_fail %14, "arithmetic overflow"
+  %16 = integer_literal $Builtin.Int64, -16
+  %17 = builtin "and_Int64"(%13, %16) : $Builtin.Int64
+  %19 = struct_extract %1, #UInt._value
+  %20 = builtin "uadd_with_overflow_Int64"(%17, %19, %11) : $(Builtin.Int64, Builtin.Int1)
+  %21 = tuple_extract %20, 0
+  %22 = tuple_extract %20, 1
+  cond_fail %22, "arithmetic overflow"
+  %24 = struct $UInt (%21)
+  store %24 to %7
+  %26 = integer_literal $Builtin.Int64, 1
+  %27 = struct_element_addr %6, #PreludeHeap.liveCount
+  %28 = struct_element_addr %27, #Int._value
+  %29 = load %28
+  %30 = builtin "sadd_with_overflow_Int64"(%29, %26, %11) : $(Builtin.Int64, Builtin.Int1)
+  %31 = tuple_extract %30, 0
+  %32 = tuple_extract %30, 1
+  cond_fail %32, "arithmetic overflow"
+  %34 = struct $Int (%31)
+  store %34 to %27
+  %36 = integer_literal $Builtin.Int64, 0
+  %37 = builtin "cmp_eq_Int64"(%17, %36) : $Builtin.Int1
+  cond_br %37, bb1, bb2
+bb1:
+  %39 = enum $Optional<UnsafeMutableRawPointer>, #Optional.none!enumelt
+  br bb3(%39)
+bb2:
+  %41 = builtin "truncOrBitCast_Int64_Word"(%17) : $Builtin.Word
+  %42 = builtin "inttoptr_Word"(%41) : $Builtin.RawPointer
+  %43 = struct $UnsafeMutableRawPointer (%42)
+  %44 = enum $Optional<UnsafeMutableRawPointer>, #Optional.some!enumelt, %43
+  br bb3(%44)
+bb3(%46 : $Optional<UnsafeMutableRawPointer>):
+  return %46
+}
+
+sil [thunk] [asmname "_swift_deallocate"] @$e7structs17preludeDeallocateyySv_S2us6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, UInt, UInt, UInt64) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UInt, %2 : $UInt, %3 : $UInt64):
+  %4 = function_ref @$e7structs17preludeDeallocateyySv_S2us6UInt64VtF : $@convention(thin) (UnsafeMutableRawPointer, UInt, UInt, UInt64) -> ()
+  %5 = apply %4(%0, %1, %2, %3) : $@convention(thin) (UnsafeMutableRawPointer, UInt, UInt, UInt64) -> ()
+  return %5
+}
+
+sil @$e7structs17preludeDeallocateyySv_S2us6UInt64VtF : $@convention(thin) (UnsafeMutableRawPointer, UInt, UInt, UInt64) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UInt, %2 : $UInt, %3 : $UInt64):
+  %8 = global_addr @$e7structs4heapAA11PreludeHeapVvp : $*PreludeHeap
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct_element_addr %8, #PreludeHeap.liveCount
+  %11 = struct_element_addr %10, #Int._value
+  %12 = load %11
+  %13 = integer_literal $Builtin.Int1, -1
+  %14 = builtin "ssub_with_overflow_Int64"(%12, %9, %13) : $(Builtin.Int64, Builtin.Int1)
+  %15 = tuple_extract %14, 0
+  %16 = tuple_extract %14, 1
+  cond_fail %16, "arithmetic overflow"
+  %18 = struct $Int (%15)
+  store %18 to %10
+  %20 = integer_literal $Builtin.Int64, 0
+  %22 = struct_extract %2, #UInt._value
+  %23 = integer_literal $Builtin.Int64, 9223372036854775807
+  %24 = builtin "cmp_ult_Int64"(%23, %22) : $Builtin.Int1
+  cond_fail %24, "Not enough bits to represent the passed value"
+  %26 = builtin "cmp_slt_Int64"(%20, %22) : $Builtin.Int1
+  cond_br %26, bb2, bb1
+bb1:
+  br bb6
+bb2:
+  %29 = integer_literal $Builtin.Int8, -35
+  %30 = struct $UInt8 (%29)
+  %31 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  br bb5(%20)
+bb3:
+  br bb6
+bb4:
+  br bb5(%41 : $Builtin.Int64)
+bb5(%35 : $Builtin.Int64):
+  %36 = builtin "truncOrBitCast_Int64_Word"(%35) : $Builtin.Word
+  %37 = index_raw_pointer %31, %36
+  %38 = pointer_to_address %37 to [align=1] $*UInt8
+  store %30 to %38
+  %40 = builtin "sadd_with_overflow_Int64"(%35, %9, %13) : $(Builtin.Int64, Builtin.Int1)
+  %41 = tuple_extract %40, 0
+  %42 = tuple_extract %40, 1
+  cond_fail %42, "arithmetic overflow"
+  %45 = builtin "cmp_slt_Int64"(%41, %22) : $Builtin.Int1
+  cond_br %45, bb4, bb3
+bb6:
+  %47 = tuple ()
+  return %47
+}
+
+sil public_external [exact_self_class] @$es28__ContiguousArrayStorageBaseCABycfC : $@convention(method) (@thick __ContiguousArrayStorageBase.Type) -> @owned __ContiguousArrayStorageBase {
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $@thick __ContiguousArrayStorageBase.Type):
+  %2 = builtin "int_trap"() : $Never
+  unreachable
+}
+
+sil @$es23_ContiguousArrayStorageC16_doNotCallMeBaseAByxGyt_tcfC7structs4ManyV_Tgq5 : $@convention(method) (@thick _ContiguousArrayStorage<Many>.Type) -> @owned _ContiguousArrayStorage<Many> {
+[global: ]
+bb0(%0 : $@thick _ContiguousArrayStorage<Many>.Type):
+  unreachable
+}
+
+sil @$es23_ContiguousArrayStorageC16_doNotCallMeBaseAByxGyt_tcfCSi_Tgq5 : $@convention(method) (@thick _ContiguousArrayStorage<Int>.Type) -> @owned _ContiguousArrayStorage<Int> {
+[global: ]
+bb0(%0 : $@thick _ContiguousArrayStorage<Int>.Type):
+  unreachable
+}
+
+sil @$es23_ContiguousArrayStorageC16canStoreElements13ofDynamicTypeSbypXp_tF7structs4ManyV_Tgq5 : $@convention(method) (@thick any Any.Type, @guaranteed _ContiguousArrayStorage<Many>) -> Bool {
+[%1: noescape **]
+[global: ]
+bb0(%0 : $@thick any Any.Type, %1 : $_ContiguousArrayStorage<Many>):
+  %4 = integer_literal $Builtin.Int1, 0
+  %5 = struct $Bool (%4)
+  return %5
+}
+
+sil @$es23_ContiguousArrayStorageC16canStoreElements13ofDynamicTypeSbypXp_tFSi_Tgq5 : $@convention(method) (@thick any Any.Type, @guaranteed _ContiguousArrayStorage<Int>) -> Bool {
+[%1: noescape **]
+[global: ]
+bb0(%0 : $@thick any Any.Type, %1 : $_ContiguousArrayStorage<Int>):
+  %4 = integer_literal $Builtin.Int1, 0
+  %5 = struct $Bool (%4)
+  return %5
+}
+
+sil @$es23_ContiguousArrayStorageCfD7structs4ManyV_Tgq5 : $@convention(method) (@owned _ContiguousArrayStorage<Many>) -> () {
+[%0: noescape, noescape c*.v**, read c*.v**, write c*.v**, copy c*.v**, destroy c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $_ContiguousArrayStorage<Many>):
+  %4 = ref_tail_addr %0, $Many
+  %5 = address_to_pointer %4 to $Builtin.RawPointer
+  %6 = upcast %0 to $__ContiguousArrayStorageBase
+  %7 = ref_element_addr %6, #__ContiguousArrayStorageBase.countAndCapacity
+  %8 = struct_element_addr %7, #_ArrayBody._storage
+  %9 = struct_element_addr %8, #_SwiftArrayBodyStorage.count
+  %10 = struct_element_addr %9, #Int._value
+  %11 = load %10
+  %13 = builtin "assumeNonNegative_Int64"(%11) : $Builtin.Int64
+  %16 = builtin "truncOrBitCast_Int64_Word"(%13) : $Builtin.Word
+  %17 = metatype $@thin Many.Type
+  %18 = builtin "destroyArray"<Many>(%17, %5, %16) : $()
+  fix_lifetime %0
+  dealloc_ref %0
+  %21 = tuple ()
+  return %21
+}
+
+sil @$es23_ContiguousArrayStorageCfDSi_Tgq5 : $@convention(method) (@owned _ContiguousArrayStorage<Int>) -> () {
+[%0: noescape **, read c*.v**, write c*.v**, copy c*.v**]
+[global: read,write,copy]
+bb0(%0 : $_ContiguousArrayStorage<Int>):
+  fix_lifetime %0
+  dealloc_ref %0
+  %5 = tuple ()
+  return %5
+}
+
+sil public_external [exact_self_class] @$es28__ContiguousArrayStorageBaseC012_doNotCallMeD0AByt_tcfC : $@convention(method) (@thick __ContiguousArrayStorageBase.Type) -> @owned __ContiguousArrayStorageBase {
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $@thick __ContiguousArrayStorageBase.Type):
+  unreachable
+}
+
+sil public_external @$es28__ContiguousArrayStorageBaseC16canStoreElements13ofDynamicTypeSbypXp_tF : $@convention(method) (@thick any Any.Type, @guaranteed __ContiguousArrayStorageBase) -> Bool {
+[%1: noescape **]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $@thick any Any.Type, %1 : $__ContiguousArrayStorageBase):
+  unreachable
+}
+
+sil public_external @$es28__ContiguousArrayStorageBaseCfD : $@convention(method) (@owned __ContiguousArrayStorageBase) -> () {
+[%0: noescape **, read c*.v**, write c*.v**, copy c*.v**]
+[global: read,write,copy]
+bb0(%0 : $__ContiguousArrayStorageBase):
+  dealloc_ref %0
+  %3 = tuple ()
+  return %3
+}
+
+sil public_external [exact_self_class] @$es41__SwiftNativeNSArrayWithContiguousStorageCABycfC : $@convention(method) (@thick __SwiftNativeNSArrayWithContiguousStorage.Type) -> @owned __SwiftNativeNSArrayWithContiguousStorage {
+[global: allocate]
+bb0(%0 : $@thick __SwiftNativeNSArrayWithContiguousStorage.Type):
+  %1 = alloc_ref $__SwiftNativeNSArrayWithContiguousStorage
+  %3 = end_init_let_ref %1
+  return %3
+}
+
+sil public_external @$es41__SwiftNativeNSArrayWithContiguousStorageCfD : $@convention(method) (@owned __SwiftNativeNSArrayWithContiguousStorage) -> () {
+[%0: noescape **, read c*.v**, write c*.v**, copy c*.v**]
+[global: read,write,copy]
+bb0(%0 : $__SwiftNativeNSArrayWithContiguousStorage):
+  dealloc_ref %0
+  %3 = tuple ()
+  return %3
+}
+
+sil shared [export_interface] [asmname "_swift_embedded_metadata_get_align_mask"] [clang _swift_embedded_metadata_get_align_mask] @$eSo39_swift_embedded_metadata_get_align_maskySiSVFTo : $@convention(c) (UnsafeRawPointer) -> Int
+
+sil shared [export_interface] [asmname "_swift_embedded_metadata_get_size"] [clang _swift_embedded_metadata_get_size] @$eSo33_swift_embedded_metadata_get_sizeySiSVFTo : $@convention(c) (UnsafeRawPointer) -> Int
+
+sil [export_implementation] [asmname "_swift_allocate"] @$es15_swift_allocateySvSgSi_Sis6UInt64VtFTo : $@convention(c) (Int, Int, UInt64) -> Optional<UnsafeMutableRawPointer>
+
+sil shared [export_interface] [asmname "_swift_embedded_set_heap_object_metadata_pointer"] [clang _swift_embedded_set_heap_object_metadata_pointer] @$eSo48_swift_embedded_set_heap_object_metadata_pointeryySv_SVtFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+
+sil shared [export_interface] [asmname "_swift_embedded_invoke_heap_object_destroy"] [clang _swift_embedded_invoke_heap_object_destroy] @$eSo42_swift_embedded_invoke_heap_object_destroyyySvFTo : $@convention(c) (UnsafeMutableRawPointer) -> ()
+
+sil shared [export_interface] [asmname "_swift_embedded_get_heap_object_metadata_pointer"] [clang _swift_embedded_get_heap_object_metadata_pointer] @$eSo48_swift_embedded_get_heap_object_metadata_pointerySVSvFTo : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+
+sil [export_implementation] [asmname "_swift_deallocate"] @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+
+sil [export_implementation] [asmname "_swift_typedDeallocate"] @$es22_swift_typedDeallocateyySv_S2is6UInt64VACtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+
+sil [export_implementation] [asmname "swift_deallocBox"] @$es16swift_deallocBoxyySvFTo : $@convention(c) (UnsafeMutableRawPointer) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer):
+  %2 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %3 = integer_literal $Builtin.Word, 1
+  %4 = bind_memory %2, %3 to $*HeapObject
+  %6 = function_ref @$eSo48_swift_embedded_get_heap_object_metadata_pointerySVSvFTo : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %7 = apply %6(%0) : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %10 = function_ref @$eSo39_swift_embedded_metadata_get_align_maskySiSVFTo : $@convention(c) (UnsafeRawPointer) -> Int
+  %11 = apply %10(%7) : $@convention(c) (UnsafeRawPointer) -> Int
+  %12 = struct_extract %11, #Int._value
+  %14 = function_ref @$eSo33_swift_embedded_metadata_get_sizeySiSVFTo : $@convention(c) (UnsafeRawPointer) -> Int
+  %15 = apply %14(%7) : $@convention(c) (UnsafeRawPointer) -> Int
+  %16 = struct_extract %15, #Int._value
+  %18 = integer_literal $Builtin.Int64, 16
+  %20 = integer_literal $Builtin.Int64, 7
+  %22 = integer_literal $Builtin.Int1, -1
+  %23 = builtin "sadd_with_overflow_Int64"(%18, %12, %22) : $(Builtin.Int64, Builtin.Int1)
+  %24 = tuple_extract %23, 0
+  %25 = tuple_extract %23, 1
+  cond_fail %25, "arithmetic overflow"
+  %27 = integer_literal $Builtin.Int64, 0
+  %28 = integer_literal $Builtin.Int1, 0
+  %29 = builtin "ssub_with_overflow_Int64"(%27, %12, %28) : $(Builtin.Int64, Builtin.Int1)
+  %30 = tuple_extract %29, 0
+  %31 = integer_literal $Builtin.Int64, 1
+  %32 = builtin "ssub_with_overflow_Int64"(%30, %31, %28) : $(Builtin.Int64, Builtin.Int1)
+  %33 = tuple_extract %32, 0
+  %34 = builtin "and_Int64"(%24, %33) : $Builtin.Int64
+  %36 = builtin "sadd_with_overflow_Int64"(%34, %16, %22) : $(Builtin.Int64, Builtin.Int1)
+  %37 = tuple_extract %36, 0
+  %38 = tuple_extract %36, 1
+  cond_fail %38, "arithmetic overflow"
+  %40 = struct $Int (%37)
+  %41 = builtin "or_Int64"(%12, %20) : $Builtin.Int64
+  %46 = builtin "sadd_with_overflow_Int64"(%41, %31, %28) : $(Builtin.Int64, Builtin.Int1)
+  %47 = tuple_extract %46, 0
+  %48 = struct $Int (%47)
+  %49 = struct $UInt64 (%27)
+  %50 = function_ref @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %51 = apply %50(%0, %48, %40, %49) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %52 = tuple ()
+  return %52
+}
+
+sil [export_implementation] [asmname "swift_allocObject"] @$es17swift_allocObject8metadata12requiredSize0E13AlignmentMaskBpBp_S2itFTo : $@convention(c) (Builtin.RawPointer, Int, Int) -> Builtin.RawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Int, %2 : $Int):
+  %6 = struct $UnsafeMutablePointer<ClassMetadata> (%0)
+  %7 = function_ref @$es17swift_allocObject8metadata12requiredSize0E13AlignmentMaskSpys04HeapC0VGSpys13ClassMetadataVG_S2itF : $@convention(thin) (UnsafeMutablePointer<ClassMetadata>, Int, Int) -> UnsafeMutablePointer<HeapObject>
+  %8 = apply %7(%6, %1, %2) : $@convention(thin) (UnsafeMutablePointer<ClassMetadata>, Int, Int) -> UnsafeMutablePointer<HeapObject>
+  %9 = struct_extract %8, #UnsafeMutablePointer._rawValue
+  return %9
+}
+
+sil public_external [export_implementation] @$es17swift_allocObject8metadata12requiredSize0E13AlignmentMaskSpys04HeapC0VGSpys13ClassMetadataVG_S2itF : $@convention(thin) (UnsafeMutablePointer<ClassMetadata>, Int, Int) -> UnsafeMutablePointer<HeapObject> {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutablePointer<ClassMetadata>, %1 : $Int, %2 : $Int):
+  %8 = integer_literal $Builtin.Int64, -1
+  %9 = struct_extract %2, #Int._value
+  %10 = builtin "cmp_eq_Int64"(%9, %8) : $Builtin.Int1
+  cond_br %10, bb4, bb1
+bb1:
+  %12 = integer_literal $Builtin.Int64, 1
+  %13 = integer_literal $Builtin.Int1, -1
+  %14 = builtin "sadd_with_overflow_Int64"(%9, %12, %13) : $(Builtin.Int64, Builtin.Int1)
+  %15 = tuple_extract %14, 0
+  %16 = tuple_extract %14, 1
+  cond_fail %16, "arithmetic overflow"
+  %21 = integer_literal $Builtin.Int64, 8
+  %24 = builtin "cmp_sge_Int64"(%21, %15) : $Builtin.Int1
+  cond_br %24, bb3, bb2
+bb2:
+  br bb5(%15)
+bb3:
+  br bb5(%21)
+bb4:
+  %28 = integer_literal $Builtin.Int64, 16
+  br bb5(%28)
+bb5(%35 : $Builtin.Int64):
+  %36 = struct $Int (%35)
+  %38 = integer_literal $Builtin.Int64, 0
+  %39 = struct $UInt64 (%38)
+  %40 = function_ref @$es15_swift_allocateySvSgSi_Sis6UInt64VtFTo : $@convention(c) (Int, Int, UInt64) -> Optional<UnsafeMutableRawPointer>
+  %41 = apply %40(%36, %1, %39) : $@convention(c) (Int, Int, UInt64) -> Optional<UnsafeMutableRawPointer>
+  switch_enum %41, case #Optional.some!enumelt: bb7, case #Optional.none!enumelt: bb6
+bb6:
+  %43 = integer_literal $Builtin.Int1, -1
+  cond_fail %43, "Unexpectedly found nil while unwrapping an Optional value"
+  unreachable
+bb7(%46 : $UnsafeMutableRawPointer):
+  %48 = struct_extract %46, #UnsafeMutableRawPointer._rawValue
+  %49 = struct $UnsafeMutablePointer<HeapObject> (%48)
+  %51 = struct_extract %0, #UnsafeMutablePointer._rawValue
+  %52 = struct $UnsafeRawPointer (%51)
+  %53 = function_ref @$eSo48_swift_embedded_set_heap_object_metadata_pointeryySv_SVtFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+  %54 = apply %53(%46, %52) : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+  %55 = integer_literal $Builtin.Int64, 1
+  %56 = struct $Int (%55)
+  %57 = pointer_to_address %48 to [strict] $*HeapObject
+  %58 = struct_element_addr %57, #HeapObject.refcount
+  store %56 to %58
+  return %49
+}
+
+sil [export_implementation] [asmname "swift_initStackObject"] @$es21swift_initStackObject8metadata6objectBpBp_BptFTo : $@convention(c) (Builtin.RawPointer, Builtin.RawPointer) -> Builtin.RawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Builtin.RawPointer):
+  %6 = struct $UnsafeMutableRawPointer (%1)
+  %7 = struct $UnsafeRawPointer (%0)
+  %8 = function_ref @$eSo48_swift_embedded_set_heap_object_metadata_pointeryySv_SVtFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+  %9 = apply %8(%6, %7) : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+  %10 = integer_literal $Builtin.Int64, -9223372036854775807
+  %11 = struct $Int (%10)
+  %12 = pointer_to_address %1 to [strict] $*HeapObject
+  %13 = struct_element_addr %12, #HeapObject.refcount
+  store %11 to %13
+  return %1
+}
+
+sil [export_implementation] [asmname "swift_deallocObject"] @$es19swift_deallocObject6object13allocatedSize0E9AlignMaskyBp_S2itFTo : $@convention(c) (Builtin.RawPointer, Int, Int) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Int, %2 : $Int):
+  %9 = struct $UnsafeMutableRawPointer (%0)
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct_extract %2, #Int._value
+  %15 = integer_literal $Builtin.Int1, 0
+  %16 = builtin "sadd_with_overflow_Int64"(%14, %13, %15) : $(Builtin.Int64, Builtin.Int1)
+  %17 = tuple_extract %16, 0
+  %18 = struct $Int (%17)
+  %19 = integer_literal $Builtin.Int64, 0
+  %20 = struct $UInt64 (%19)
+  %21 = function_ref @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %22 = apply %21(%9, %18, %1, %20) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %23 = tuple ()
+  return %23
+}
+
+sil [export_implementation] [asmname "swift_deallocObjectTyped"] @$es24swift_deallocObjectTyped6object13allocatedSize0F9AlignMask6typeIdyBp_S2is6UInt64VtFTo : $@convention(c) (Builtin.RawPointer, Int, Int, UInt64) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Int, %2 : $Int, %3 : $UInt64):
+  %8 = struct $UnsafeMutableRawPointer (%0)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct_extract %2, #Int._value
+  %11 = integer_literal $Builtin.Int1, 0
+  %12 = builtin "sadd_with_overflow_Int64"(%10, %9, %11) : $(Builtin.Int64, Builtin.Int1)
+  %13 = tuple_extract %12, 0
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 0
+  %16 = struct $UInt64 (%15)
+  %17 = function_ref @$es22_swift_typedDeallocateyySv_S2is6UInt64VACtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  %18 = apply %17(%8, %1, %14, %16, %3) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  %19 = tuple ()
+  return %19
+}
+
+sil [export_implementation] [asmname "swift_deallocUninitializedObject"] @$es32swift_deallocUninitializedObject6object13allocatedSize0F9AlignMaskyBp_S2itFTo : $@convention(c) (Builtin.RawPointer, Int, Int) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Int, %2 : $Int):
+  %9 = struct $UnsafeMutableRawPointer (%0)
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct_extract %2, #Int._value
+  %15 = integer_literal $Builtin.Int1, 0
+  %16 = builtin "sadd_with_overflow_Int64"(%14, %13, %15) : $(Builtin.Int64, Builtin.Int1)
+  %17 = tuple_extract %16, 0
+  %18 = struct $Int (%17)
+  %19 = integer_literal $Builtin.Int64, 0
+  %20 = struct $UInt64 (%19)
+  %21 = function_ref @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %22 = apply %21(%9, %18, %1, %20) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %23 = tuple ()
+  return %23
+}
+
+sil [export_implementation] [asmname "swift_deallocUninitializedObjectTyped"] @$es37swift_deallocUninitializedObjectTyped6object13allocatedSize0G9AlignMask6typeIdyBp_S2is6UInt64VtFTo : $@convention(c) (Builtin.RawPointer, Int, Int, UInt64) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Int, %2 : $Int, %3 : $UInt64):
+  %12 = struct $UnsafeMutableRawPointer (%0)
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct_extract %2, #Int._value
+  %15 = integer_literal $Builtin.Int1, 0
+  %16 = builtin "sadd_with_overflow_Int64"(%14, %13, %15) : $(Builtin.Int64, Builtin.Int1)
+  %17 = tuple_extract %16, 0
+  %18 = struct $Int (%17)
+  %19 = integer_literal $Builtin.Int64, 0
+  %20 = struct $UInt64 (%19)
+  %21 = function_ref @$es22_swift_typedDeallocateyySv_S2is6UInt64VACtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  %22 = apply %21(%12, %1, %18, %20, %3) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  %23 = tuple ()
+  return %23
+}
+
+sil [export_implementation] [asmname "swift_deallocClassInstance"] @$es26swift_deallocClassInstance6object13allocatedSize0F9AlignMaskyBp_S2itFTo : $@convention(c) (Builtin.RawPointer, Int, Int) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Int, %2 : $Int):
+  %6 = struct $UnsafeMutablePointer<HeapObject> (%0)
+  %7 = function_ref @$es26swift_deallocClassInstance6object13allocatedSize0F9AlignMaskySpys10HeapObjectVG_S2itF : $@convention(thin) (UnsafeMutablePointer<HeapObject>, Int, Int) -> ()
+  %8 = apply %7(%6, %1, %2) : $@convention(thin) (UnsafeMutablePointer<HeapObject>, Int, Int) -> ()
+  %9 = tuple ()
+  return %9
+}
+
+sil public_external [export_implementation] @$es26swift_deallocClassInstance6object13allocatedSize0F9AlignMaskySpys10HeapObjectVG_S2itF : $@convention(thin) (UnsafeMutablePointer<HeapObject>, Int, Int) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutablePointer<HeapObject>, %1 : $Int, %2 : $Int):
+  %7 = struct_extract %0, #UnsafeMutablePointer._rawValue
+  %8 = pointer_to_address %7 to [strict] $*HeapObject
+  %9 = struct_element_addr %8, #HeapObject.refcount
+  %10 = struct_element_addr %9, #Int._value
+  %11 = load %10
+  %12 = integer_literal $Builtin.Int64, 4294967295
+  %13 = builtin "and_Int64"(%11, %12) : $Builtin.Int64
+  %14 = integer_literal $Builtin.Int64, 2147483648
+  %15 = builtin "cmp_ne_Int64"(%13, %14) : $Builtin.Int1
+  cond_fail %15, "object deallocated with non-zero retain count, deinit may have let self escape"
+  %17 = integer_literal $Builtin.Int64, -9223372036854775808
+  %18 = builtin "and_Int64"(%11, %17) : $Builtin.Int64
+  %19 = integer_literal $Builtin.Int64, 0
+  %20 = builtin "cmp_ne_Int64"(%18, %19) : $Builtin.Int1
+  cond_br %20, bb11, bb1
+bb1:
+  %28 = integer_literal $Builtin.Word, 8
+  %29 = index_raw_pointer %7, %28
+  %32 = builtin "atomicload_monotonic_Word"(%29) : $Builtin.Word
+  %33 = builtin "sextOrBitCast_Word_Int64"(%32) : $Builtin.Int64
+  %35 = builtin "and_Int64"(%33, %17) : $Builtin.Int64
+  %36 = builtin "cmp_ne_Int64"(%35, %19) : $Builtin.Int1
+  cond_br %36, bb10, bb2
+bb2:
+  %39 = integer_literal $Builtin.Int64, 9223372032559808512
+  %40 = builtin "and_Int64"(%33, %39) : $Builtin.Int64
+  %41 = builtin "cmp_eq_Int64"(%40, %19) : $Builtin.Int1
+  cond_br %41, bb9, bb3
+bb3:
+  %43 = integer_literal $Builtin.Int64, 32
+  %44 = struct_extract %1, #Int._value
+  %45 = builtin "shl_Int64"(%44, %43) : $Builtin.Int64
+  %46 = struct_extract %2, #Int._value
+  %47 = builtin "or_Int64"(%45, %46) : $Builtin.Int64
+  %49 = builtin "cmp_eq_Int64"(%47, %19) : $Builtin.Int1
+  cond_br %49, bb5, bb4
+bb4:
+  %51 = builtin "truncOrBitCast_Int64_Word"(%47) : $Builtin.Word
+  %52 = builtin "inttoptr_Word"(%51) : $Builtin.RawPointer
+  %53 = struct $UnsafeRawPointer (%52)
+  %54 = enum $Optional<UnsafeRawPointer>, #Optional.some!enumelt, %53
+  br bb6(%54)
+bb5:
+  %56 = enum $Optional<UnsafeRawPointer>, #Optional.none!enumelt
+  br bb6(%56)
+bb6(%58 : $Optional<UnsafeRawPointer>):
+  %59 = struct_element_addr %8, #HeapObject.metadata
+  store %58 to %59
+  %63 = integer_literal $Builtin.Word, -4294967296
+  %64 = builtin "atomicrmw_add_release_Word"(%29, %63) : $Builtin.Word
+  %65 = builtin "sextOrBitCast_Word_Int64"(%64) : $Builtin.Int64
+  %68 = builtin "and_Int64"(%65, %17) : $Builtin.Int64
+  %69 = builtin "cmp_ne_Int64"(%68, %19) : $Builtin.Int1
+  cond_fail %69, "weak reference count overflow"
+  %71 = builtin "and_Int64"(%65, %39) : $Builtin.Int64
+  %72 = builtin "cmp_eq_Int64"(%71, %19) : $Builtin.Int1
+  cond_br %72, bb8, bb7
+bb7:
+  br bb12
+bb8:
+  %79 = struct $UnsafeMutableRawPointer (%7)
+  %83 = integer_literal $Builtin.Int64, 1
+  %84 = integer_literal $Builtin.Int1, 0
+  %85 = builtin "sadd_with_overflow_Int64"(%46, %83, %84) : $(Builtin.Int64, Builtin.Int1)
+  %86 = tuple_extract %85, 0
+  %87 = struct $Int (%86)
+  %88 = struct $UInt64 (%19)
+  %89 = function_ref @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %90 = apply %89(%79, %87, %1, %88) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  br bb12
+bb9:
+  %95 = struct $UnsafeMutableRawPointer (%7)
+  %99 = integer_literal $Builtin.Int64, 1
+  %100 = struct_extract %2, #Int._value
+  %101 = integer_literal $Builtin.Int1, 0
+  %102 = builtin "sadd_with_overflow_Int64"(%100, %99, %101) : $(Builtin.Int64, Builtin.Int1)
+  %103 = tuple_extract %102, 0
+  %104 = struct $Int (%103)
+  %105 = struct $UInt64 (%19)
+  %106 = function_ref @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %107 = apply %106(%95, %104, %1, %105) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  br bb12
+bb10:
+  br bb12
+bb11:
+  br bb12
+bb12:
+  %111 = tuple ()
+  return %111
+}
+
+sil [export_implementation] [asmname "swift_deallocClassInstanceTyped"] @$es31swift_deallocClassInstanceTyped6object13allocatedSize0G9AlignMask6typeIdyBp_S2is6UInt64VtFTo : $@convention(c) (Builtin.RawPointer, Int, Int, UInt64) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Int, %2 : $Int, %3 : $UInt64):
+  %10 = pointer_to_address %0 to [strict] $*HeapObject
+  %11 = struct_element_addr %10, #HeapObject.refcount
+  %12 = struct_element_addr %11, #Int._value
+  %13 = load %12
+  %14 = integer_literal $Builtin.Int64, 4294967295
+  %15 = builtin "and_Int64"(%13, %14) : $Builtin.Int64
+  %16 = integer_literal $Builtin.Int64, 2147483648
+  %17 = builtin "cmp_ne_Int64"(%15, %16) : $Builtin.Int1
+  cond_fail %17, "object deallocated with non-zero retain count, deinit may have let self escape"
+  %19 = integer_literal $Builtin.Int64, -9223372036854775808
+  %20 = builtin "and_Int64"(%13, %19) : $Builtin.Int64
+  %21 = integer_literal $Builtin.Int64, 0
+  %22 = builtin "cmp_ne_Int64"(%20, %21) : $Builtin.Int1
+  cond_br %22, bb15, bb1
+bb1:
+  %30 = integer_literal $Builtin.Word, 8
+  %31 = index_raw_pointer %0, %30
+  %34 = builtin "atomicload_monotonic_Word"(%31) : $Builtin.Word
+  %35 = builtin "sextOrBitCast_Word_Int64"(%34) : $Builtin.Int64
+  %37 = builtin "and_Int64"(%35, %19) : $Builtin.Int64
+  %38 = builtin "cmp_ne_Int64"(%37, %21) : $Builtin.Int1
+  cond_br %38, bb2, bb3
+bb2:
+  br bb16
+bb3:
+  %42 = integer_literal $Builtin.Int64, 9223372032559808512
+  %43 = builtin "and_Int64"(%35, %42) : $Builtin.Int64
+  %44 = builtin "cmp_eq_Int64"(%43, %21) : $Builtin.Int1
+  cond_br %44, bb4, bb5
+bb4:
+  %46 = struct_extract %3, #UInt64._value
+  %47 = builtin "cmp_ne_Int64"(%46, %21) : $Builtin.Int1
+  cond_br %47, bb6, bb7
+bb5:
+  %49 = integer_literal $Builtin.Int64, 32
+  %50 = struct_extract %1, #Int._value
+  %51 = builtin "shl_Int64"(%50, %49) : $Builtin.Int64
+  %52 = struct_extract %2, #Int._value
+  %53 = builtin "or_Int64"(%51, %52) : $Builtin.Int64
+  %55 = builtin "cmp_eq_Int64"(%53, %21) : $Builtin.Int1
+  cond_br %55, bb8, bb9
+bb6:
+  %61 = struct $UnsafeMutableRawPointer (%0)
+  %62 = integer_literal $Builtin.Int64, 1
+  %63 = struct_extract %2, #Int._value
+  %64 = integer_literal $Builtin.Int1, 0
+  %65 = builtin "sadd_with_overflow_Int64"(%63, %62, %64) : $(Builtin.Int64, Builtin.Int1)
+  %66 = tuple_extract %65, 0
+  %67 = struct $Int (%66)
+  %68 = struct $UInt64 (%21)
+  %69 = function_ref @$es22_swift_typedDeallocateyySv_S2is6UInt64VACtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  %70 = apply %69(%61, %1, %67, %68, %3) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  br bb16
+bb7:
+  %75 = struct $UnsafeMutableRawPointer (%0)
+  %79 = integer_literal $Builtin.Int64, 1
+  %80 = struct_extract %2, #Int._value
+  %81 = integer_literal $Builtin.Int1, 0
+  %82 = builtin "sadd_with_overflow_Int64"(%80, %79, %81) : $(Builtin.Int64, Builtin.Int1)
+  %83 = tuple_extract %82, 0
+  %84 = struct $Int (%83)
+  %85 = struct $UInt64 (%21)
+  %86 = function_ref @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %87 = apply %86(%75, %84, %1, %85) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  br bb16
+bb8:
+  %89 = enum $Optional<UnsafeRawPointer>, #Optional.none!enumelt
+  br bb10(%89)
+bb9:
+  %91 = builtin "truncOrBitCast_Int64_Word"(%53) : $Builtin.Word
+  %92 = builtin "inttoptr_Word"(%91) : $Builtin.RawPointer
+  %93 = struct $UnsafeRawPointer (%92)
+  %94 = enum $Optional<UnsafeRawPointer>, #Optional.some!enumelt, %93
+  br bb10(%94)
+bb10(%96 : $Optional<UnsafeRawPointer>):
+  %97 = struct_element_addr %10, #HeapObject.metadata
+  store %96 to %97
+  %101 = integer_literal $Builtin.Word, -4294967296
+  %102 = builtin "atomicrmw_add_release_Word"(%31, %101) : $Builtin.Word
+  %103 = builtin "sextOrBitCast_Word_Int64"(%102) : $Builtin.Int64
+  %106 = builtin "and_Int64"(%103, %19) : $Builtin.Int64
+  %107 = builtin "cmp_ne_Int64"(%106, %21) : $Builtin.Int1
+  cond_fail %107, "weak reference count overflow"
+  %109 = builtin "and_Int64"(%103, %42) : $Builtin.Int64
+  %110 = builtin "cmp_eq_Int64"(%109, %21) : $Builtin.Int1
+  cond_br %110, bb12, bb11
+bb11:
+  br bb16
+bb12:
+  %114 = struct_extract %3, #UInt64._value
+  %115 = builtin "cmp_ne_Int64"(%114, %21) : $Builtin.Int1
+  cond_br %115, bb13, bb14
+bb13:
+  %121 = struct $UnsafeMutableRawPointer (%0)
+  %122 = integer_literal $Builtin.Int64, 1
+  %123 = integer_literal $Builtin.Int1, 0
+  %124 = builtin "sadd_with_overflow_Int64"(%52, %122, %123) : $(Builtin.Int64, Builtin.Int1)
+  %125 = tuple_extract %124, 0
+  %126 = struct $Int (%125)
+  %127 = struct $UInt64 (%21)
+  %128 = function_ref @$es22_swift_typedDeallocateyySv_S2is6UInt64VACtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  %129 = apply %128(%121, %1, %126, %127, %3) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  br bb16
+bb14:
+  %134 = struct $UnsafeMutableRawPointer (%0)
+  %138 = integer_literal $Builtin.Int64, 1
+  %139 = integer_literal $Builtin.Int1, 0
+  %140 = builtin "sadd_with_overflow_Int64"(%52, %138, %139) : $(Builtin.Int64, Builtin.Int1)
+  %141 = tuple_extract %140, 0
+  %142 = struct $Int (%141)
+  %143 = struct $UInt64 (%21)
+  %144 = function_ref @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %145 = apply %144(%134, %142, %1, %143) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  br bb16
+bb15:
+  br bb16
+bb16:
+  %148 = tuple ()
+  return %148
+}
+
+sil [export_implementation] [asmname "swift_deallocPartialClassInstance"] @$es33swift_deallocPartialClassInstance6object8metadata13allocatedSize0H9AlignMaskyBp_BpS2itFTo : $@convention(c) (Builtin.RawPointer, Builtin.RawPointer, Int, Int) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Builtin.RawPointer, %2 : $Int, %3 : $Int):
+  %12 = struct $UnsafeMutableRawPointer (%0)
+  %13 = function_ref @$eSo48_swift_embedded_get_heap_object_metadata_pointerySVSvFTo : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %14 = apply %13(%12) : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %15 = struct_extract %14, #UnsafeRawPointer._rawValue
+  br bb1(%15)
+bb1(%18 : $Builtin.RawPointer):
+  %19 = builtin "cmp_ne_RawPointer"(%18, %1) : $Builtin.Int1
+  cond_br %19, bb3, bb2
+bb2:
+  br bb5
+bb3:
+  %22 = struct $UnsafeRawPointer (%18)
+  %23 = function_ref @$eSo57_swift_embedded_invoke_heap_object_optional_ivardestroyeryySv_SVtFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+  %24 = apply %23(%12, %22) : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+  %25 = pointer_to_address %18 to [strict] $*ClassMetadata
+  %26 = struct_element_addr %25, #ClassMetadata.superclassMetadata
+  %27 = load %26
+  switch_enum %27, case #Optional.some!enumelt: bb6, case #Optional.none!enumelt: bb4
+bb4:
+  br bb5
+bb5:
+  %30 = tuple ()
+  return %30
+bb6(%32 : $UnsafePointer<ClassMetadata>):
+  %35 = struct_extract %32, #UnsafePointer._rawValue
+  br bb1(%35)
+}
+
+sil shared [export_interface] [asmname "_swift_embedded_invoke_heap_object_optional_ivardestroyer"] [clang _swift_embedded_invoke_heap_object_optional_ivardestroyer] @$eSo57_swift_embedded_invoke_heap_object_optional_ivardestroyeryySv_SVtFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+
+sil [export_implementation] [asmname "swift_deallocPartialClassInstanceTyped"] @$es38swift_deallocPartialClassInstanceTyped6object8metadata13allocatedSize0I9AlignMask6typeIdyBp_BpS2is6UInt64VtFTo : $@convention(c) (Builtin.RawPointer, Builtin.RawPointer, Int, Int, UInt64) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Builtin.RawPointer, %2 : $Int, %3 : $Int, %4 : $UInt64):
+  %14 = struct $UnsafeMutableRawPointer (%0)
+  %15 = function_ref @$eSo48_swift_embedded_get_heap_object_metadata_pointerySVSvFTo : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %16 = apply %15(%14) : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %17 = struct_extract %16, #UnsafeRawPointer._rawValue
+  br bb1(%17)
+bb1(%20 : $Builtin.RawPointer):
+  %21 = builtin "cmp_ne_RawPointer"(%20, %1) : $Builtin.Int1
+  cond_br %21, bb3, bb2
+bb2:
+  br bb5
+bb3:
+  %24 = struct $UnsafeRawPointer (%20)
+  %25 = function_ref @$eSo57_swift_embedded_invoke_heap_object_optional_ivardestroyeryySv_SVtFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+  %26 = apply %25(%14, %24) : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> ()
+  %27 = pointer_to_address %20 to [strict] $*ClassMetadata
+  %28 = struct_element_addr %27, #ClassMetadata.superclassMetadata
+  %29 = load %28
+  switch_enum %29, case #Optional.some!enumelt: bb6, case #Optional.none!enumelt: bb4
+bb4:
+  br bb5
+bb5:
+  %32 = tuple ()
+  return %32
+bb6(%34 : $UnsafePointer<ClassMetadata>):
+  %37 = struct_extract %34, #UnsafePointer._rawValue
+  br bb1(%37)
+}
+
+sil [export_implementation] [asmname "swift_slowAlloc"] @$es15swift_slowAllocySvSgSi_SitFTo : $@convention(c) (Int, Int) -> Optional<UnsafeMutableRawPointer> {
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Int, %1 : $Int):
+  %4 = integer_literal $Builtin.Int64, -1
+  %5 = struct_extract %1, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb4, bb1
+bb1:
+  %8 = integer_literal $Builtin.Int64, 1
+  %9 = integer_literal $Builtin.Int1, -1
+  %10 = builtin "sadd_with_overflow_Int64"(%5, %8, %9) : $(Builtin.Int64, Builtin.Int1)
+  %11 = tuple_extract %10, 0
+  %12 = tuple_extract %10, 1
+  cond_fail %12, "arithmetic overflow"
+  %17 = integer_literal $Builtin.Int64, 8
+  %20 = builtin "cmp_sge_Int64"(%17, %11) : $Builtin.Int1
+  cond_br %20, bb3, bb2
+bb2:
+  br bb5(%11)
+bb3:
+  br bb5(%17)
+bb4:
+  %24 = integer_literal $Builtin.Int64, 16
+  br bb5(%24)
+bb5(%31 : $Builtin.Int64):
+  %32 = struct $Int (%31)
+  %34 = integer_literal $Builtin.Int64, 0
+  %35 = struct $UInt64 (%34)
+  %36 = function_ref @$es15_swift_allocateySvSgSi_Sis6UInt64VtFTo : $@convention(c) (Int, Int, UInt64) -> Optional<UnsafeMutableRawPointer>
+  %37 = apply %36(%32, %0, %35) : $@convention(c) (Int, Int, UInt64) -> Optional<UnsafeMutableRawPointer>
+  return %37
+}
+
+sil [export_implementation] [asmname "swift_slowDealloc"] @$es17swift_slowDeallocyySv_S2itFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $Int, %2 : $Int):
+  %6 = integer_literal $Builtin.Int64, 1
+  %7 = struct_extract %2, #Int._value
+  %8 = integer_literal $Builtin.Int1, 0
+  %9 = builtin "sadd_with_overflow_Int64"(%7, %6, %8) : $(Builtin.Int64, Builtin.Int1)
+  %10 = tuple_extract %9, 0
+  %11 = struct $Int (%10)
+  %12 = integer_literal $Builtin.Int64, 0
+  %13 = struct $UInt64 (%12)
+  %14 = function_ref @$es17_swift_deallocateyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %15 = apply %14(%0, %11, %1, %13) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> ()
+  %16 = tuple ()
+  return %16
+}
+
+sil [export_implementation] [asmname "swift_deallocRawTyped"] @$es21swift_deallocRawTypedyySv_S2is6UInt64VtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $Int, %2 : $Int, %3 : $UInt64):
+  %8 = integer_literal $Builtin.Int64, 1
+  %9 = struct_extract %2, #Int._value
+  %10 = integer_literal $Builtin.Int1, 0
+  %11 = builtin "sadd_with_overflow_Int64"(%9, %8, %10) : $(Builtin.Int64, Builtin.Int1)
+  %12 = tuple_extract %11, 0
+  %13 = struct $Int (%12)
+  %14 = integer_literal $Builtin.Int64, 0
+  %15 = struct $UInt64 (%14)
+  %16 = function_ref @$es22_swift_typedDeallocateyySv_S2is6UInt64VACtFTo : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  %17 = apply %16(%0, %1, %13, %15, %3) : $@convention(c) (UnsafeMutableRawPointer, Int, Int, UInt64, UInt64) -> ()
+  %18 = tuple ()
+  return %18
+}
+
+sil [export_implementation] [asmname "swift_retain"] @$es12swift_retain6objectBpBp_tFTo : $@convention(c) (Builtin.RawPointer) -> Builtin.RawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer):
+  %3 = builtin "ptrtoint_Word"(%0) : $Builtin.Word
+  %4 = builtin "zextOrBitCast_Word_Int64"(%3) : $Builtin.Int64
+  %6 = integer_literal $Builtin.Int64, 0
+  %7 = builtin "cmp_eq_Int64"(%4, %6) : $Builtin.Int1
+  cond_br %7, bb6, bb1
+bb1:
+  %13 = integer_literal $Builtin.Word, 8
+  %14 = index_raw_pointer %0, %13
+  %17 = builtin "atomicload_monotonic_Word"(%14) : $Builtin.Word
+  %18 = builtin "sextOrBitCast_Word_Int64"(%17) : $Builtin.Int64
+  %19 = integer_literal $Builtin.Int64, 4294967295
+  %20 = builtin "and_Int64"(%18, %19) : $Builtin.Int64
+  %21 = builtin "cmp_eq_Int64"(%20, %19) : $Builtin.Int1
+  cond_br %21, bb5, bb2
+bb2:
+  %23 = integer_literal $Builtin.Int64, 1
+  %26 = integer_literal $Builtin.Word, 1
+  %27 = builtin "atomicrmw_add_monotonic_Word"(%14, %26) : $Builtin.Word
+  %28 = builtin "sextOrBitCast_Word_Int64"(%27) : $Builtin.Int64
+  %30 = integer_literal $Builtin.Int1, 0
+  %31 = builtin "sadd_with_overflow_Int64"(%28, %23, %30) : $(Builtin.Int64, Builtin.Int1)
+  %32 = tuple_extract %31, 0
+  %34 = integer_literal $Builtin.Int64, 2147483648
+  %35 = builtin "and_Int64"(%28, %34) : $Builtin.Int64
+  %36 = builtin "cmp_eq_Int64"(%35, %6) : $Builtin.Int1
+  cond_br %36, bb4, bb3
+bb3:
+  %38 = integer_literal $Builtin.Int64, 1073741824
+  %40 = builtin "and_Int64"(%32, %38) : $Builtin.Int64
+  %41 = builtin "cmp_ne_Int64"(%40, %6) : $Builtin.Int1
+  cond_fail %41, "reference count overflow"
+  br bb7
+bb4:
+  %45 = builtin "and_Int64"(%32, %34) : $Builtin.Int64
+  %46 = builtin "cmp_ne_Int64"(%45, %6) : $Builtin.Int1
+  cond_fail %46, "reference count overflow"
+  br bb7
+bb5:
+  br bb7
+bb6:
+  br bb7
+bb7:
+  return %0
+}
+
+sil [export_implementation] [asmname "swift_release"] @$es13swift_release6objectyBp_tFTo : $@convention(c) (Builtin.RawPointer) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer):
+  %3 = builtin "ptrtoint_Word"(%0) : $Builtin.Word
+  %4 = builtin "zextOrBitCast_Word_Int64"(%3) : $Builtin.Int64
+  %6 = integer_literal $Builtin.Int64, 0
+  %7 = builtin "cmp_eq_Int64"(%4, %6) : $Builtin.Int1
+  cond_br %7, bb14, bb1
+bb1:
+  %16 = integer_literal $Builtin.Word, 8
+  %17 = index_raw_pointer %0, %16
+  %20 = builtin "atomicload_monotonic_Word"(%17) : $Builtin.Word
+  %21 = builtin "sextOrBitCast_Word_Int64"(%20) : $Builtin.Int64
+  %22 = integer_literal $Builtin.Int64, 4294967295
+  %23 = builtin "and_Int64"(%21, %22) : $Builtin.Int64
+  %24 = builtin "cmp_eq_Int64"(%23, %22) : $Builtin.Int1
+  cond_br %24, bb13, bb2
+bb2:
+  %26 = integer_literal $Builtin.Int64, 1
+  %29 = integer_literal $Builtin.Word, 1
+  %30 = builtin "atomicrmw_sub_acqrel_Word"(%17, %29) : $Builtin.Word
+  %31 = builtin "sextOrBitCast_Word_Int64"(%30) : $Builtin.Int64
+  %33 = integer_literal $Builtin.Int1, 0
+  %34 = builtin "ssub_with_overflow_Int64"(%31, %26, %33) : $(Builtin.Int64, Builtin.Int1)
+  %35 = tuple_extract %34, 0
+  %37 = builtin "ssub_with_overflow_Int64"(%6, %35, %33) : $(Builtin.Int64, Builtin.Int1)
+  %38 = tuple_extract %37, 0
+  %39 = builtin "ssub_with_overflow_Int64"(%38, %26, %33) : $(Builtin.Int64, Builtin.Int1)
+  %40 = tuple_extract %39, 0
+  %41 = builtin "and_Int64"(%31, %40) : $Builtin.Int64
+  %42 = integer_literal $Builtin.Int64, 2147483648
+  %43 = builtin "and_Int64"(%41, %42) : $Builtin.Int64
+  %44 = builtin "cmp_ne_Int64"(%43, %6) : $Builtin.Int1
+  cond_fail %44, "reference count overflow or over-release"
+  %46 = builtin "and_Int64"(%35, %22) : $Builtin.Int64
+  %47 = builtin "cmp_eq_Int64"(%46, %6) : $Builtin.Int1
+  cond_br %47, bb4, bb3
+bb3:
+  br bb15
+bb4:
+  %50 = integer_literal $Builtin.Int64, 9223372032559808512
+  %51 = builtin "and_Int64"(%35, %50) : $Builtin.Int64
+  %52 = builtin "cmp_eq_Int64"(%51, %6) : $Builtin.Int1
+  cond_br %52, bb11, bb5
+bb5:
+  br bb6(%35, %33)
+bb6(%57 : $Builtin.Int64, %58 : $Builtin.Int1):
+  cond_br %58, bb10, bb7
+bb7:
+  %60 = builtin "and_Int64"(%57, %22) : $Builtin.Int64
+  %61 = builtin "cmp_ne_Int64"(%60, %6) : $Builtin.Int1
+  cond_br %61, bb9, bb8
+bb8:
+  %63 = builtin "or_Int64"(%57, %42) : $Builtin.Int64
+  %68 = builtin "truncOrBitCast_Int64_Word"(%57) : $Builtin.Word
+  %69 = builtin "truncOrBitCast_Int64_Word"(%63) : $Builtin.Word
+  %70 = builtin "cmpxchg_monotonic_monotonic_Word"(%17, %68, %69) : $(Builtin.Word, Builtin.Int1)
+  %71 = tuple_extract %70, 0
+  %72 = tuple_extract %70, 1
+  %75 = builtin "sextOrBitCast_Word_Int64"(%71) : $Builtin.Int64
+  br bb6(%75, %72)
+bb9:
+  br bb15
+bb10:
+  br bb12
+bb11:
+  %81 = builtin "or_Int64"(%35, %42) : $Builtin.Int64
+  %84 = builtin "truncOrBitCast_Int64_Word"(%81) : $Builtin.Word
+  %85 = builtin "atomicstore_monotonic_Word"(%17, %84) : $()
+  br bb12
+bb12:
+  %87 = struct $UnsafeMutableRawPointer (%0)
+  %88 = function_ref @$eSo42_swift_embedded_invoke_heap_object_destroyyySvFTo : $@convention(c) (UnsafeMutableRawPointer) -> ()
+  %89 = apply %88(%87) : $@convention(c) (UnsafeMutableRawPointer) -> ()
+  br bb15
+bb13:
+  br bb15
+bb14:
+  br bb15
+bb15:
+  %93 = tuple ()
+  return %93
+}
+
+sil [export_implementation] [asmname "swift_release_n"] @$es15swift_release_n6object1nyBp_s6UInt32VtFTo : $@convention(c) (Builtin.RawPointer, UInt32) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $UInt32):
+  %5 = builtin "ptrtoint_Word"(%0) : $Builtin.Word
+  %6 = builtin "zextOrBitCast_Word_Int64"(%5) : $Builtin.Int64
+  %8 = integer_literal $Builtin.Int64, 0
+  %9 = builtin "cmp_eq_Int64"(%6, %8) : $Builtin.Int1
+  cond_br %9, bb14, bb1
+bb1:
+  %18 = integer_literal $Builtin.Word, 8
+  %19 = index_raw_pointer %0, %18
+  %22 = builtin "atomicload_monotonic_Word"(%19) : $Builtin.Word
+  %23 = builtin "sextOrBitCast_Word_Int64"(%22) : $Builtin.Int64
+  %24 = integer_literal $Builtin.Int64, 4294967295
+  %25 = builtin "and_Int64"(%23, %24) : $Builtin.Int64
+  %26 = builtin "cmp_eq_Int64"(%25, %24) : $Builtin.Int1
+  cond_br %26, bb13, bb2
+bb2:
+  %28 = struct_extract %1, #UInt32._value
+  %29 = builtin "zextOrBitCast_Int32_Int64"(%28) : $Builtin.Int64
+  %32 = builtin "truncOrBitCast_Int64_Word"(%29) : $Builtin.Word
+  %33 = builtin "atomicrmw_sub_acqrel_Word"(%19, %32) : $Builtin.Word
+  %34 = builtin "sextOrBitCast_Word_Int64"(%33) : $Builtin.Int64
+  %36 = integer_literal $Builtin.Int1, 0
+  %37 = builtin "ssub_with_overflow_Int64"(%34, %29, %36) : $(Builtin.Int64, Builtin.Int1)
+  %38 = tuple_extract %37, 0
+  %40 = builtin "ssub_with_overflow_Int64"(%8, %38, %36) : $(Builtin.Int64, Builtin.Int1)
+  %41 = tuple_extract %40, 0
+  %42 = integer_literal $Builtin.Int64, 1
+  %43 = builtin "ssub_with_overflow_Int64"(%41, %42, %36) : $(Builtin.Int64, Builtin.Int1)
+  %44 = tuple_extract %43, 0
+  %45 = builtin "and_Int64"(%34, %44) : $Builtin.Int64
+  %46 = integer_literal $Builtin.Int64, 2147483648
+  %47 = builtin "and_Int64"(%45, %46) : $Builtin.Int64
+  %48 = builtin "cmp_ne_Int64"(%47, %8) : $Builtin.Int1
+  cond_fail %48, "reference count overflow or over-release"
+  %50 = builtin "and_Int64"(%38, %24) : $Builtin.Int64
+  %51 = builtin "cmp_eq_Int64"(%50, %8) : $Builtin.Int1
+  cond_br %51, bb4, bb3
+bb3:
+  br bb15
+bb4:
+  %54 = integer_literal $Builtin.Int64, 9223372032559808512
+  %55 = builtin "and_Int64"(%38, %54) : $Builtin.Int64
+  %56 = builtin "cmp_eq_Int64"(%55, %8) : $Builtin.Int1
+  cond_br %56, bb11, bb5
+bb5:
+  br bb6(%38, %36)
+bb6(%61 : $Builtin.Int64, %62 : $Builtin.Int1):
+  cond_br %62, bb10, bb7
+bb7:
+  %64 = builtin "and_Int64"(%61, %24) : $Builtin.Int64
+  %65 = builtin "cmp_ne_Int64"(%64, %8) : $Builtin.Int1
+  cond_br %65, bb9, bb8
+bb8:
+  %67 = builtin "or_Int64"(%61, %46) : $Builtin.Int64
+  %72 = builtin "truncOrBitCast_Int64_Word"(%61) : $Builtin.Word
+  %73 = builtin "truncOrBitCast_Int64_Word"(%67) : $Builtin.Word
+  %74 = builtin "cmpxchg_monotonic_monotonic_Word"(%19, %72, %73) : $(Builtin.Word, Builtin.Int1)
+  %75 = tuple_extract %74, 0
+  %76 = tuple_extract %74, 1
+  %79 = builtin "sextOrBitCast_Word_Int64"(%75) : $Builtin.Int64
+  br bb6(%79, %76)
+bb9:
+  br bb15
+bb10:
+  br bb12
+bb11:
+  %85 = builtin "or_Int64"(%38, %46) : $Builtin.Int64
+  %88 = builtin "truncOrBitCast_Int64_Word"(%85) : $Builtin.Word
+  %89 = builtin "atomicstore_monotonic_Word"(%19, %88) : $()
+  br bb12
+bb12:
+  %91 = struct $UnsafeMutableRawPointer (%0)
+  %92 = function_ref @$eSo42_swift_embedded_invoke_heap_object_destroyyySvFTo : $@convention(c) (UnsafeMutableRawPointer) -> ()
+  %93 = apply %92(%91) : $@convention(c) (UnsafeMutableRawPointer) -> ()
+  br bb15
+bb13:
+  br bb15
+bb14:
+  br bb15
+bb15:
+  %97 = tuple ()
+  return %97
+}
+
+sil [export_implementation] [asmname "swift_setDeallocating"] @$es21swift_setDeallocating6objectyBp_tFTo : $@convention(c) (Builtin.RawPointer) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer):
+  %3 = integer_literal $Builtin.Word, 8
+  %4 = index_raw_pointer %0, %3
+  %7 = builtin "atomicload_monotonic_Word"(%4) : $Builtin.Word
+  %8 = builtin "sextOrBitCast_Word_Int64"(%7) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, -4294967296
+  %11 = builtin "and_Int64"(%8, %10) : $Builtin.Int64
+  %12 = integer_literal $Builtin.Int64, 2147483648
+  %13 = builtin "or_Int64"(%11, %12) : $Builtin.Int64
+  %16 = builtin "truncOrBitCast_Int64_Word"(%13) : $Builtin.Word
+  %17 = builtin "atomicstore_monotonic_Word"(%4, %16) : $()
+  %18 = tuple ()
+  return %18
+}
+
+sil [export_implementation] [asmname "swift_bridgeObjectRetain_n"] @$es26swift_bridgeObjectRetain_n6object1nBpBp_s6UInt32VtFTo : $@convention(c) (Builtin.RawPointer, UInt32) -> Builtin.RawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $UInt32):
+  %7 = builtin "ptrtoint_Word"(%0) : $Builtin.Word
+  %8 = builtin "zextOrBitCast_Word_Int64"(%7) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, -9223372036854775808
+  %11 = builtin "and_Int64"(%8, %10) : $Builtin.Int64
+  %12 = integer_literal $Builtin.Int64, 0
+  %13 = builtin "cmp_ne_Int64"(%11, %12) : $Builtin.Int1
+  cond_br %13, bb11, bb1
+bb1:
+  %17 = integer_literal $Builtin.Int64, 1152921504606846968
+  %18 = builtin "and_Int64"(%8, %17) : $Builtin.Int64
+  %20 = builtin "cmp_eq_Int64"(%18, %12) : $Builtin.Int1
+  cond_br %20, bb3, bb2
+bb2:
+  %23 = builtin "truncOrBitCast_Int64_Word"(%18) : $Builtin.Word
+  %24 = builtin "inttoptr_Word"(%23) : $Builtin.RawPointer
+  br bb4(%24)
+bb3:
+  %26 = integer_literal $Builtin.Word, 0
+  %27 = builtin "inttoptr_Word"(%26) : $Builtin.RawPointer
+  br bb4(%27)
+bb4(%29 : $Builtin.RawPointer):
+  %33 = builtin "ptrtoint_Word"(%29) : $Builtin.Word
+  %34 = builtin "zextOrBitCast_Word_Int64"(%33) : $Builtin.Int64
+  %36 = builtin "cmp_eq_Int64"(%34, %12) : $Builtin.Int1
+  cond_br %36, bb10, bb5
+bb5:
+  %42 = integer_literal $Builtin.Word, 8
+  %43 = index_raw_pointer %29, %42
+  %46 = builtin "atomicload_monotonic_Word"(%43) : $Builtin.Word
+  %47 = builtin "sextOrBitCast_Word_Int64"(%46) : $Builtin.Int64
+  %48 = integer_literal $Builtin.Int64, 4294967295
+  %49 = builtin "and_Int64"(%47, %48) : $Builtin.Int64
+  %50 = builtin "cmp_eq_Int64"(%49, %48) : $Builtin.Int1
+  cond_br %50, bb9, bb6
+bb6:
+  %52 = struct_extract %1, #UInt32._value
+  %53 = builtin "zextOrBitCast_Int32_Int64"(%52) : $Builtin.Int64
+  %56 = builtin "truncOrBitCast_Int64_Word"(%53) : $Builtin.Word
+  %57 = builtin "atomicrmw_add_monotonic_Word"(%43, %56) : $Builtin.Word
+  %58 = builtin "sextOrBitCast_Word_Int64"(%57) : $Builtin.Int64
+  %60 = integer_literal $Builtin.Int1, 0
+  %61 = builtin "sadd_with_overflow_Int64"(%58, %53, %60) : $(Builtin.Int64, Builtin.Int1)
+  %62 = tuple_extract %61, 0
+  %64 = integer_literal $Builtin.Int64, 2147483648
+  %65 = builtin "and_Int64"(%58, %64) : $Builtin.Int64
+  %66 = builtin "cmp_eq_Int64"(%65, %12) : $Builtin.Int1
+  cond_br %66, bb8, bb7
+bb7:
+  %68 = integer_literal $Builtin.Int64, 1073741824
+  %70 = builtin "and_Int64"(%62, %68) : $Builtin.Int64
+  %71 = builtin "cmp_ne_Int64"(%70, %12) : $Builtin.Int1
+  cond_fail %71, "reference count overflow"
+  br bb12
+bb8:
+  %75 = builtin "and_Int64"(%62, %64) : $Builtin.Int64
+  %76 = builtin "cmp_ne_Int64"(%75, %12) : $Builtin.Int1
+  cond_fail %76, "reference count overflow"
+  br bb12
+bb9:
+  br bb12
+bb10:
+  br bb12
+bb11:
+  br bb12
+bb12:
+  return %0
+}
+
+sil [export_implementation] [asmname "swift_bridgeObjectRelease_n"] @$es27swift_bridgeObjectRelease_n6object1nyBp_s6UInt32VtFTo : $@convention(c) (Builtin.RawPointer, UInt32) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $UInt32):
+  %7 = builtin "ptrtoint_Word"(%0) : $Builtin.Word
+  %8 = builtin "zextOrBitCast_Word_Int64"(%7) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, -9223372036854775808
+  %11 = builtin "and_Int64"(%8, %10) : $Builtin.Int64
+  %12 = integer_literal $Builtin.Int64, 0
+  %13 = builtin "cmp_ne_Int64"(%11, %12) : $Builtin.Int1
+  cond_br %13, bb5, bb1
+bb1:
+  %17 = integer_literal $Builtin.Int64, 1152921504606846968
+  %18 = builtin "and_Int64"(%8, %17) : $Builtin.Int64
+  %20 = builtin "cmp_eq_Int64"(%18, %12) : $Builtin.Int1
+  cond_br %20, bb3, bb2
+bb2:
+  %23 = builtin "truncOrBitCast_Int64_Word"(%18) : $Builtin.Word
+  %24 = builtin "inttoptr_Word"(%23) : $Builtin.RawPointer
+  br bb4(%24)
+bb3:
+  %26 = integer_literal $Builtin.Word, 0
+  %27 = builtin "inttoptr_Word"(%26) : $Builtin.RawPointer
+  br bb4(%27)
+bb4(%29 : $Builtin.RawPointer):
+  %30 = function_ref @$es15swift_release_n6object1nyBp_s6UInt32VtFTo : $@convention(c) (Builtin.RawPointer, UInt32) -> ()
+  %31 = apply %30(%29, %1) : $@convention(c) (Builtin.RawPointer, UInt32) -> ()
+  br bb6
+bb5:
+  br bb6
+bb6:
+  %34 = tuple ()
+  return %34
+}
+
+sil [export_implementation] [asmname "swift_bridgeObjectRetain"] @$es24swift_bridgeObjectRetain6objectBpBp_tFTo : $@convention(c) (Builtin.RawPointer) -> Builtin.RawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer):
+  %5 = builtin "ptrtoint_Word"(%0) : $Builtin.Word
+  %6 = builtin "zextOrBitCast_Word_Int64"(%5) : $Builtin.Int64
+  %8 = integer_literal $Builtin.Int64, -9223372036854775808
+  %9 = builtin "and_Int64"(%6, %8) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, 0
+  %11 = builtin "cmp_ne_Int64"(%9, %10) : $Builtin.Int1
+  cond_br %11, bb11, bb1
+bb1:
+  %15 = integer_literal $Builtin.Int64, 1152921504606846968
+  %16 = builtin "and_Int64"(%6, %15) : $Builtin.Int64
+  %18 = builtin "cmp_eq_Int64"(%16, %10) : $Builtin.Int1
+  cond_br %18, bb3, bb2
+bb2:
+  %21 = builtin "truncOrBitCast_Int64_Word"(%16) : $Builtin.Word
+  %22 = builtin "inttoptr_Word"(%21) : $Builtin.RawPointer
+  br bb4(%22)
+bb3:
+  %24 = integer_literal $Builtin.Word, 0
+  %25 = builtin "inttoptr_Word"(%24) : $Builtin.RawPointer
+  br bb4(%25)
+bb4(%27 : $Builtin.RawPointer):
+  %31 = builtin "ptrtoint_Word"(%27) : $Builtin.Word
+  %32 = builtin "zextOrBitCast_Word_Int64"(%31) : $Builtin.Int64
+  %34 = builtin "cmp_eq_Int64"(%32, %10) : $Builtin.Int1
+  cond_br %34, bb10, bb5
+bb5:
+  %40 = integer_literal $Builtin.Word, 8
+  %41 = index_raw_pointer %27, %40
+  %44 = builtin "atomicload_monotonic_Word"(%41) : $Builtin.Word
+  %45 = builtin "sextOrBitCast_Word_Int64"(%44) : $Builtin.Int64
+  %46 = integer_literal $Builtin.Int64, 4294967295
+  %47 = builtin "and_Int64"(%45, %46) : $Builtin.Int64
+  %48 = builtin "cmp_eq_Int64"(%47, %46) : $Builtin.Int1
+  cond_br %48, bb9, bb6
+bb6:
+  %50 = integer_literal $Builtin.Int64, 1
+  %53 = integer_literal $Builtin.Word, 1
+  %54 = builtin "atomicrmw_add_monotonic_Word"(%41, %53) : $Builtin.Word
+  %55 = builtin "sextOrBitCast_Word_Int64"(%54) : $Builtin.Int64
+  %57 = integer_literal $Builtin.Int1, 0
+  %58 = builtin "sadd_with_overflow_Int64"(%55, %50, %57) : $(Builtin.Int64, Builtin.Int1)
+  %59 = tuple_extract %58, 0
+  %61 = integer_literal $Builtin.Int64, 2147483648
+  %62 = builtin "and_Int64"(%55, %61) : $Builtin.Int64
+  %63 = builtin "cmp_eq_Int64"(%62, %10) : $Builtin.Int1
+  cond_br %63, bb8, bb7
+bb7:
+  %65 = integer_literal $Builtin.Int64, 1073741824
+  %67 = builtin "and_Int64"(%59, %65) : $Builtin.Int64
+  %68 = builtin "cmp_ne_Int64"(%67, %10) : $Builtin.Int1
+  cond_fail %68, "reference count overflow"
+  br bb12
+bb8:
+  %72 = builtin "and_Int64"(%59, %61) : $Builtin.Int64
+  %73 = builtin "cmp_ne_Int64"(%72, %10) : $Builtin.Int1
+  cond_fail %73, "reference count overflow"
+  br bb12
+bb9:
+  br bb12
+bb10:
+  br bb12
+bb11:
+  br bb12
+bb12:
+  return %0
+}
+
+sil [export_implementation] [asmname "swift_bridgeObjectRelease"] @$es25swift_bridgeObjectRelease6objectyBp_tFTo : $@convention(c) (Builtin.RawPointer) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer):
+  %2 = integer_literal $Builtin.Int32, 1
+  %3 = struct $UInt32 (%2)
+  %7 = builtin "ptrtoint_Word"(%0) : $Builtin.Word
+  %8 = builtin "zextOrBitCast_Word_Int64"(%7) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, -9223372036854775808
+  %11 = builtin "and_Int64"(%8, %10) : $Builtin.Int64
+  %12 = integer_literal $Builtin.Int64, 0
+  %13 = builtin "cmp_ne_Int64"(%11, %12) : $Builtin.Int1
+  cond_br %13, bb5, bb1
+bb1:
+  %17 = integer_literal $Builtin.Int64, 1152921504606846968
+  %18 = builtin "and_Int64"(%8, %17) : $Builtin.Int64
+  %20 = builtin "cmp_eq_Int64"(%18, %12) : $Builtin.Int1
+  cond_br %20, bb3, bb2
+bb2:
+  %23 = builtin "truncOrBitCast_Int64_Word"(%18) : $Builtin.Word
+  %24 = builtin "inttoptr_Word"(%23) : $Builtin.RawPointer
+  br bb4(%24)
+bb3:
+  %26 = integer_literal $Builtin.Word, 0
+  %27 = builtin "inttoptr_Word"(%26) : $Builtin.RawPointer
+  br bb4(%27)
+bb4(%29 : $Builtin.RawPointer):
+  %30 = function_ref @$es15swift_release_n6object1nyBp_s6UInt32VtFTo : $@convention(c) (Builtin.RawPointer, UInt32) -> ()
+  %31 = apply %30(%29, %3) : $@convention(c) (Builtin.RawPointer, UInt32) -> ()
+  br bb6
+bb5:
+  br bb6
+bb6:
+  %34 = tuple ()
+  return %34
+}
+
+sil [export_implementation] [asmname "swift_isUniquelyReferenced_native"] @$es33swift_isUniquelyReferenced_native6objectSbBp_tFTo : $@convention(c) (Builtin.RawPointer) -> Bool {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer):
+  %3 = builtin "ptrtoint_Word"(%0) : $Builtin.Word
+  %4 = builtin "zextOrBitCast_Word_Int64"(%3) : $Builtin.Int64
+  %6 = integer_literal $Builtin.Int64, 0
+  %7 = builtin "cmp_eq_Int64"(%4, %6) : $Builtin.Int1
+  cond_br %7, bb2, bb1
+bb1:
+  %11 = integer_literal $Builtin.Word, 8
+  %12 = index_raw_pointer %0, %11
+  %15 = builtin "atomicload_acquire_Word"(%12) : $Builtin.Word
+  %16 = builtin "sextOrBitCast_Word_Int64"(%15) : $Builtin.Int64
+  %17 = integer_literal $Builtin.Int64, 4294967295
+  %18 = builtin "and_Int64"(%16, %17) : $Builtin.Int64
+  %19 = integer_literal $Builtin.Int64, 1
+  %20 = builtin "cmp_eq_Int64"(%18, %19) : $Builtin.Int1
+  br bb3(%20)
+bb2:
+  %22 = integer_literal $Builtin.Int1, 0
+  br bb3(%22)
+bb3(%24 : $Builtin.Int1):
+  %25 = struct $Bool (%24)
+  return %25
+}
+
+sil [export_implementation] [asmname "swift_isUniquelyReferenced_nonNull_native"] @$es41swift_isUniquelyReferenced_nonNull_native6objectSbBp_tFTo : $@convention(c) (Builtin.RawPointer) -> Bool {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer):
+  %4 = integer_literal $Builtin.Word, 8
+  %5 = index_raw_pointer %0, %4
+  %8 = builtin "atomicload_acquire_Word"(%5) : $Builtin.Word
+  %9 = builtin "sextOrBitCast_Word_Int64"(%8) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, 4294967295
+  %11 = builtin "and_Int64"(%9, %10) : $Builtin.Int64
+  %12 = integer_literal $Builtin.Int64, 1
+  %13 = builtin "cmp_eq_Int64"(%11, %12) : $Builtin.Int1
+  %14 = struct $Bool (%13)
+  return %14
+}
+
+sil [export_implementation] [asmname "swift_dynamicCastClass"] @$es22swift_dynamicCastClass6object14targetMetadataSVSgSV_SVtFTo : $@convention(c) (UnsafeRawPointer, UnsafeRawPointer) -> Optional<UnsafeRawPointer> {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeRawPointer, %1 : $UnsafeRawPointer):
+  %4 = struct_extract %0, #UnsafeRawPointer._rawValue
+  %6 = struct $UnsafeMutableRawPointer (%4)
+  %7 = function_ref @$eSo48_swift_embedded_get_heap_object_metadata_pointerySVSvFTo : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %8 = apply %7(%6) : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %9 = struct_extract %8, #UnsafeRawPointer._rawValue
+  %11 = struct_extract %1, #UnsafeRawPointer._rawValue
+  br bb1(%9)
+bb1(%14 : $Builtin.RawPointer):
+  %15 = builtin "cmp_ne_RawPointer"(%14, %11) : $Builtin.Int1
+  cond_br %15, bb3, bb2
+bb2:
+  %17 = enum $Optional<UnsafeRawPointer>, #Optional.some!enumelt, %0
+  br bb5(%17)
+bb3:
+  %19 = pointer_to_address %14 to [strict] $*ClassMetadata
+  %20 = struct_element_addr %19, #ClassMetadata.superclassMetadata
+  %21 = load %20
+  switch_enum %21, case #Optional.some!enumelt: bb6, case #Optional.none!enumelt: bb4
+bb4:
+  %23 = enum $Optional<UnsafeRawPointer>, #Optional.none!enumelt
+  br bb5(%23)
+bb5(%25 : $Optional<UnsafeRawPointer>):
+  return %25
+bb6(%27 : $UnsafePointer<ClassMetadata>):
+  %29 = struct_extract %27, #UnsafePointer._rawValue
+  br bb1(%29)
+}
+
+sil [export_implementation] [asmname "swift_dynamicCastClassUnconditional"] @$es35swift_dynamicCastClassUnconditional6object14targetMetadata4file4line6columnSVSv_SVSPys4Int8VGs6UInt32VAKtFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer, UnsafePointer<Int8>, UInt32, UInt32) -> UnsafeRawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%2: noescape **]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $UnsafePointer<Int8>, %3 : $UInt32, %4 : $UInt32):
+  %10 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %11 = struct $UnsafeRawPointer (%10)
+  %15 = function_ref @$eSo48_swift_embedded_get_heap_object_metadata_pointerySVSvFTo : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %16 = apply %15(%0) : $@convention(c) (UnsafeMutableRawPointer) -> UnsafeRawPointer
+  %17 = struct_extract %16, #UnsafeRawPointer._rawValue
+  %19 = struct_extract %1, #UnsafeRawPointer._rawValue
+  br bb1(%17)
+bb1(%22 : $Builtin.RawPointer):
+  %23 = builtin "cmp_ne_RawPointer"(%22, %19) : $Builtin.Int1
+  cond_br %23, bb3, bb2
+bb2:
+  return %11
+bb3:
+  %27 = pointer_to_address %22 to [strict] $*ClassMetadata
+  %28 = struct_element_addr %27, #ClassMetadata.superclassMetadata
+  %29 = load %28
+  switch_enum %29, case #Optional.some!enumelt: bb5, case #Optional.none!enumelt: bb4
+bb4:
+  %31 = integer_literal $Builtin.Int1, -1
+  cond_fail %31, "failed cast"
+  unreachable
+bb5(%34 : $UnsafePointer<ClassMetadata>):
+  %36 = struct_extract %34, #UnsafePointer._rawValue
+  br bb1(%36)
+}
+
+sil [export_implementation] [asmname "swift_deallocError"] @$es18swift_deallocErroryyBp_BptFTo : $@convention(c) (Builtin.RawPointer, Builtin.RawPointer) -> () {
+[%0: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer, %1 : $Builtin.RawPointer):
+  %4 = struct $UnsafeRawPointer (%1)
+  %6 = function_ref @$eSo39_swift_embedded_metadata_get_align_maskySiSVFTo : $@convention(c) (UnsafeRawPointer) -> Int
+  %7 = apply %6(%4) : $@convention(c) (UnsafeRawPointer) -> Int
+  %8 = struct_extract %7, #Int._value
+  %10 = function_ref @$eSo33_swift_embedded_metadata_get_sizeySiSVFTo : $@convention(c) (UnsafeRawPointer) -> Int
+  %11 = apply %10(%4) : $@convention(c) (UnsafeRawPointer) -> Int
+  %12 = struct_extract %11, #Int._value
+  %14 = integer_literal $Builtin.Int64, 32
+  %16 = integer_literal $Builtin.Int64, 7
+  %18 = integer_literal $Builtin.Int1, -1
+  %19 = builtin "sadd_with_overflow_Int64"(%14, %8, %18) : $(Builtin.Int64, Builtin.Int1)
+  %20 = tuple_extract %19, 0
+  %21 = tuple_extract %19, 1
+  cond_fail %21, "arithmetic overflow"
+  %23 = integer_literal $Builtin.Int64, 0
+  %24 = integer_literal $Builtin.Int1, 0
+  %25 = builtin "ssub_with_overflow_Int64"(%23, %8, %24) : $(Builtin.Int64, Builtin.Int1)
+  %26 = tuple_extract %25, 0
+  %27 = integer_literal $Builtin.Int64, 1
+  %28 = builtin "ssub_with_overflow_Int64"(%26, %27, %24) : $(Builtin.Int64, Builtin.Int1)
+  %29 = tuple_extract %28, 0
+  %30 = builtin "and_Int64"(%20, %29) : $Builtin.Int64
+  %32 = builtin "sadd_with_overflow_Int64"(%30, %12, %18) : $(Builtin.Int64, Builtin.Int1)
+  %33 = tuple_extract %32, 0
+  %34 = tuple_extract %32, 1
+  cond_fail %34, "arithmetic overflow"
+  %36 = builtin "or_Int64"(%8, %16) : $Builtin.Int64
+  %38 = builtin "truncOrBitCast_Int64_Word"(%33) : $Builtin.Word
+  %39 = builtin "truncOrBitCast_Int64_Word"(%36) : $Builtin.Word
+  %40 = builtin "deallocErrorBoxTyped"(%0, %38, %39) : $()
+  %41 = tuple ()
+  return %41
+}
+
+sil_vtable Named {
+  #Named.deinit!deallocator: @$e7structs5NamedCfD
+}
+
+sil_vtable Holder {
+  #Holder.deinit!deallocator: @$e7structs6HolderCfD
+}
+
+sil_vtable __ContiguousArrayStorageBase {
+  #__SwiftNativeNSArrayWithContiguousStorage.init!allocator: (__SwiftNativeNSArrayWithContiguousStorage.Type) -> () -> __SwiftNativeNSArrayWithContiguousStorage : @$es28__ContiguousArrayStorageBaseCABycfC [override]
+  #__ContiguousArrayStorageBase.init!allocator: (__ContiguousArrayStorageBase.Type) -> (()) -> __ContiguousArrayStorageBase : @$es28__ContiguousArrayStorageBaseC012_doNotCallMeD0AByt_tcfC
+  #__ContiguousArrayStorageBase.canStoreElements: (__ContiguousArrayStorageBase) -> (any Any.Type) -> Bool : @$es28__ContiguousArrayStorageBaseC16canStoreElements13ofDynamicTypeSbypXp_tF
+  #__ContiguousArrayStorageBase.deinit!deallocator: @$es28__ContiguousArrayStorageBaseCfD
+}
+
+sil_vtable __SwiftNativeNSArrayWithContiguousStorage {
+  #__SwiftNativeNSArrayWithContiguousStorage.init!allocator: (__SwiftNativeNSArrayWithContiguousStorage.Type) -> () -> __SwiftNativeNSArrayWithContiguousStorage : @$es41__SwiftNativeNSArrayWithContiguousStorageCABycfC
+  #__SwiftNativeNSArrayWithContiguousStorage.deinit!deallocator: @$es41__SwiftNativeNSArrayWithContiguousStorageCfD
+}
+
+sil_vtable $_ContiguousArrayStorage<Many> {
+  #__SwiftNativeNSArrayWithContiguousStorage.init!allocator: (__SwiftNativeNSArrayWithContiguousStorage.Type) -> () -> __SwiftNativeNSArrayWithContiguousStorage : @$es28__ContiguousArrayStorageBaseCABycfC [inherited]
+  #__ContiguousArrayStorageBase.init!allocator: (__ContiguousArrayStorageBase.Type) -> (()) -> __ContiguousArrayStorageBase : @$es23_ContiguousArrayStorageC16_doNotCallMeBaseAByxGyt_tcfC7structs4ManyV_Tgq5 [override]
+  #__ContiguousArrayStorageBase.canStoreElements: (__ContiguousArrayStorageBase) -> (any Any.Type) -> Bool : @$es23_ContiguousArrayStorageC16canStoreElements13ofDynamicTypeSbypXp_tF7structs4ManyV_Tgq5 [override]
+  #_ContiguousArrayStorage.deinit!deallocator: @$es23_ContiguousArrayStorageCfD7structs4ManyV_Tgq5
+}
+
+sil_vtable $_ContiguousArrayStorage<Int> {
+  #__SwiftNativeNSArrayWithContiguousStorage.init!allocator: (__SwiftNativeNSArrayWithContiguousStorage.Type) -> () -> __SwiftNativeNSArrayWithContiguousStorage : @$es28__ContiguousArrayStorageBaseCABycfC [inherited]
+  #__ContiguousArrayStorageBase.init!allocator: (__ContiguousArrayStorageBase.Type) -> (()) -> __ContiguousArrayStorageBase : @$es23_ContiguousArrayStorageC16_doNotCallMeBaseAByxGyt_tcfCSi_Tgq5 [override]
+  #__ContiguousArrayStorageBase.canStoreElements: (__ContiguousArrayStorageBase) -> (any Any.Type) -> Bool : @$es23_ContiguousArrayStorageC16canStoreElements13ofDynamicTypeSbypXp_tFSi_Tgq5 [override]
+  #_ContiguousArrayStorage.deinit!deallocator: @$es23_ContiguousArrayStorageCfDSi_Tgq5
+}
+
