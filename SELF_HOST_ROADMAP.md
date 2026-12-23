@@ -879,15 +879,19 @@ upstream and our own verifier:
   So does `--test262-qemu` (3,099 passed, 0 failed).
   - SIL instructions against `swiftc -Osize`: cat 40,263 to 44,195, fetch 180,496 to
     226,468, the kernel 764,882 to 973,395, with about as many calls.
-  - **The machine code is bigger all the same:** js 4.84 MB against 4.06 with `swiftc`'s passes
-    and our back end, browse 13.8 against 11.3, the kernel 3.03 against 3.00. Not explained yet.
+  - **Size of the machine code** against `swiftc`'s passes with the same back end: all 30 files
+    2.2% bigger, js 2.9%, browse 2.4%, the kernel 2.2%, fetch 0.3% smaller; small programs up
+    to 9.6% (wc). It was 12.6% in all until loop-unroll and access-marker-elim were there.
   - Upstream's tests, passes in C++ included: 296 of the 354 runs compared match.
   - What only running programs showed: simplify-cfg took a class apart as if it were a struct
     (no verifier noticed; ours checks struct fields now), and two places in the vendored
     passes trap on SIL that ours produce (`PATCHES.md`).
   - **Cost:** 24 s for the kernel, 94 s and at least 2.3 GB for browse, on the host. That is
     too much for building inside Wiffer.
-- **Open:** that cost, and 40 smaller passes that `swiftc` has, `semantic-arc-opts` first. The
+- **Also done:** semantic-arc-opts, cow-opts, loop-unroll, access-marker-elim.
+- **Open:** that cost, and the smaller passes that `swiftc` has. By what `swiftc`'s own save in js
+  and the kernel, the array passes come first (2.3% and 2.9% of the SIL instructions).
+  function-signature-opts isn't worth writing: upstream leaves it out at `-Osize`. The
   generic specialiser and the mandatory passes that are C++ are under SH9.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
