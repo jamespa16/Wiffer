@@ -224,7 +224,9 @@ extension SgnFunction {
             }
         }
         try evaluation { () throws(SgnError) in
-            let v = try self.emit(id, SgnWant(i))
+            let v = try self.emit(id, SgnWant(i)), place = self.location
+            defer { self.location = place }
+            self.move(to: self.place(id))
             if !v.isInContext { try self.into(try self.plusOne(v), i) }
         }
     }
@@ -557,6 +559,7 @@ extension SgnFunction {
         let c = body.children(id), t = type(id), lt = lowered(t)
         let isLoaded = isLoadable(lt)
         var room: Value?
+        move(to: place(c[0]))
         if !isLoaded { room = try place(for: lt, want) }
         let condition = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(c[0], .none))) }, 0)
         let next = makeBlock(), no = makeBlock(), yes = makeBlock()
@@ -790,6 +793,9 @@ extension SgnFunction {
 
     private func assignment(_ id: Int32) throws(SgnError) {
         let to = body.child(id, 0), from = body.child(id, 1), k = body[stripped(to)].kind, at = next(UInt8(ascii: "="), to)
+        let node = location.location.node
+        move(to: at)
+        location.location.node = node
         if k == .discardAssignment {
             guard body[from].kind == .load else { return try ignored(from) }
             return try scope { () throws(SgnError) in _ = try self.load(try self.lvalue(self.body.child(from, 0), .ignoredRead, at: at), .none) }

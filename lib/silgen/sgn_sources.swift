@@ -92,9 +92,36 @@ extension SgnFunction {
         location = BridgedLocation(e.sourceLoc(body.file, offset), scope: scopeOfFunction)
         if isCleanup { location = location.getCleanupLocation() }
     }
+    /// To the end of a statement, for what follows it and the cleanups there.
+    func moveToEnd(of id: Int32) {
+        ending = max(body[id].end, body[id].start)
+        move(to: ending)
+    }
+    /// A function without a body of its own, such as a thunk, is where its declaration is.
+    func placeAtOwner() {
+        guard e.isKeepingSources, scopeOfFunction == nil else { return }
+        var file = owner.file, at = nameOffset(owner)
+        if info.constant.kind == .closure { let c = e.closures[Int(info.constant.decl)]; file = c.body.file; at = c.body[c.node].start }
+        guard file >= 0, at >= 0 else { return }
+        let p = e.sourceLoc(file, at)
+        scopeOfFunction = module.makeScope(loc: BridgedLocation(p), parent: nil, function: f)
+        location = BridgedLocation(p, scope: scopeOfFunction)
+    }
+    /// Where a declaration's name is written.
+    func nameOffset(_ d: SwlDecl) -> Int32 {
+        guard let f = e.file(d.file), let s = d.syntax?.as(FunctionDeclSyntax.self) else { return d.offset }
+        return Int32(clamping: f.offset(of: s.name.positionAfterSkippingLeadingTrivia))
+    }
+    /// To `throws`.
+    func moveToThrows() {
+        guard e.isKeepingSources, info.constant.kind != .closure, owner.file == body.file, let f = e.file(owner.file), let s = owner.syntax else { return }
+        let clause = s.as(FunctionDeclSyntax.self)?.signature.effectSpecifiers?.throwsClause ?? s.as(InitializerDeclSyntax.self)?.signature.effectSpecifiers?.throwsClause
+        if let clause { move(to: Int32(clamping: f.offset(of: clause.positionAfterSkippingLeadingTrivia))) }
+    }
     /// To a variable's name.
     func move(to d: SwlDecl) {
         guard e.isKeepingSources, d.file == body.file, !d.name.isEmpty else { return }
+        if d.isParameter, owner.syntax != nil, types.text(d.name) == "self", info.constant.kind != .closure { return move(to: nameOffset(owner)) }
         // A parameter begins with its label.
         guard d.isParameter, let f = e.file(d.file), d.offset >= 0 else { return move(to: d.offset) }
         let name = Array(types.text(d.name).utf8), end = f.source.count
@@ -125,7 +152,12 @@ extension SgnFunction {
     /// The body's closing brace, which the tree doesn't have: a body ends with its last statement.
     func findEnd() {
         guard e.isKeepingSources, body.root >= 0, let f = e.file(body.file) else { return }
-        if info.constant.kind == .closure { bodyEnd = body[body.root].end; return }
+        if info.constant.kind == .closure {
+            let n = e.closures[Int(info.constant.decl)].node
+            guard n >= 0 else { bodyEnd = body[body.root].end; return }
+            bodyEnd = body[n].kind == .autoclosure ? body[n].start : max(body[n].end, body[n].start)
+            return
+        }
         guard let s = owner.syntax else { return }
         var brace: TokenSyntax?
         if let d = s.as(FunctionDeclSyntax.self) { brace = d.body?.rightBrace }

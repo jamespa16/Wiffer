@@ -56,6 +56,8 @@ struct SgnCleanup {
 /// access, a writeback (FormalAccess).
 struct SgnAccess {
     var cleanup: SgnCleanupHandle
+    /// Where it began: it ends there too.
+    var place: BridgedLocation?
     var isFinished = false
     /// Instead of the cleanup when it ends normally.
     var finish: ((SgnFunction) throws(SgnError) -> Void)?
@@ -163,6 +165,10 @@ final class SgnFunction {
     /// Where what the current expression or statement still held is given back: its last token,
     /// and for the whole body the closing brace. Offsets; -1: not known.
     var ending: Int32 = -1, bodyEnd: Int32 = -1
+    /// What a `for` goes through: the call that makes its iterator is there.
+    var sequence: Int32 = -1
+    /// The only jump to an epilogue: its instruction is there.
+    var wayOut: BridgedLocation?
     /// Where the last `return` is that was written.
     var lastReturn: BridgedLocation?
     /// The calls whose arguments are being made.
@@ -569,8 +575,11 @@ final class SgnFunction {
         return out
     }
     func endAccesses(to depth: Int) throws(SgnError) {
+        let place = location, end = ending
+        defer { location = place; ending = end }
         while accesses.count > depth {
             let a = accesses.removeLast()
+            if e.isKeepingSources, let p = a.place { location = p.getCleanupLocation(); ending = -1 }
             if a.isFinished { continue }
             // Dead: ended early.
             guard a.cleanup.index >= 0 else { if block != nil { try a.finish?(self) }; continue }
@@ -585,7 +594,7 @@ final class SgnFunction {
     @discardableResult
     func access(_ a: SgnCleanup.Action, finish: ((SgnFunction) throws(SgnError) -> Void)? = nil) -> SgnCleanupHandle {
         let h = push(a)
-        accesses.append(SgnAccess(cleanup: h, finish: finish))
+        accesses.append(SgnAccess(cleanup: h, place: location, finish: finish))
         return h
     }
 

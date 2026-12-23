@@ -83,6 +83,7 @@ extension SgnEmitter {
             last = s
             s.bodyNames = names
             s.locate(body.root >= 0 ? body.root : -1)
+            s.placeAtOwner()
             s.findEnd()
             s.declareLocalFunctions()
             return s

@@ -144,6 +144,13 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     }
     var failed = 0
     module.ast.diagnosticHandler = { d in
+        // Only `-no-allocations` asks for these.
+        switch d.id {
+        case .embedded_swift_allocating, .embedded_swift_allocating_async, .embedded_swift_allocating_closure, .embedded_swift_allocating_coroutine,
+             .embedded_swift_allocating_existential_box, .embedded_swift_allocating_existential_metatype_box, .embedded_swift_allocating_type,
+             .embedded_swift_allocation_raw: return
+        default: break
+        }
         let isError = d.id.severity == .error
         if isError { failed += 1 }
         // SgnEmitter.sourceLoc

@@ -154,6 +154,9 @@ extension SgnFunction {
         let t = environment(BridgedType(r.type.getRawType().substLowered(info.type.node.function!.patternSubstitutions)))
         if t == lowered(types.never) { return }
         argumentCount += 1
+        let place = location
+        defer { location = place }
+        moveToThrows()
         try debugValue(undef(t), "$error", isLet: false, argument: argumentCount)
     }
 
@@ -221,7 +224,7 @@ extension SgnFunction {
         if let r = i.errorResult {
             let t = makeBlock(postmatter: true)
             if r.convention != .Indirect { _ = argument(t, environment(BridgedType(r.type.getRawType().substLowered(i.patternSubstitutions)))) }
-            throwDest = SgnJumpDest(block: t, depth: cleanups.count)
+            throwDest = SgnJumpDest(block: t, depth: cleanups.count, end: bodyEnd)
             throwAddress = indirectError
         }
         if i.coroutineKind != 0 { unwindDest = SgnJumpDest(block: makeBlock(postmatter: true), depth: cleanups.count) }
@@ -288,7 +291,9 @@ extension SgnFunction {
         if let t = throwDest {
             throwDest = nil
             if let v = try enterWayOut(t.block) {
+                if bodyEnd >= 0 { move(to: bodyEnd); ending = bodyEnd }
                 try emitCleanups(to: 0, isUnwind: true)
+                if let wayOut { location = wayOut.getCleanupLocation() }
                 if let v = v.first { try ends(.throwInst, [v]) } else { try ends(.throwAddrInst, []) }
                 block = nil
             }
@@ -307,10 +312,12 @@ extension SgnFunction {
     /// Nil if nothing does. prepareExtraEpilog
     private func enterWayOut(_ b: BasicBlock) throws(SgnError) -> [Value]? {
         guard let p = b.predecessors.first else { erase(b); return nil }
+        wayOut = nil
         var values: [Value] = b.arguments.map { $0 }, count = 0
         for _ in b.predecessors { count += 1 }
         if count == 1, let br = p.terminator as? BranchInst {
             values = br.operands.map { $0.value }
+            if e.isKeepingSources { wayOut = br.location.bridged }
             module.eraseInst(SwiftObject(br))
             erase(b)
             block = p
@@ -514,14 +521,18 @@ extension SgnFunction {
         let depth = cleanups.count, access = accesses.count
         jumps.append((node: id, breakDest: after, continueDest: nil))
         try emitConditions(Array(children[0..<n]), no)
+        let place = location, end = ending
         try emitStatement(children[n])
+        moveToEnd(of: children[n])
         try endAccesses(to: access)
         try popCleanups(to: depth)
         if block != nil { try branch(next) }
+        location = place; ending = end
         if hasElse {
             if hasPredecessors(no.block) {
                 block = no.block
                 try emitStatement(children[n + 1])
+                moveToEnd(of: children[n + 1])
                 if block != nil { try branch(next) }
             } else { erase(no.block) }
         }
@@ -549,10 +560,13 @@ extension SgnFunction {
         jumps.append((node: id, breakDest: end, continueDest: again))
         let depth = cleanups.count, access = accesses.count
         try emitConditions(Array(children[0..<n]), end)
+        let place = location, last = ending
         try emitStatement(children[n])
+        moveToEnd(of: children[n])
         try endAccesses(to: access)
         try popCleanups(to: depth)
         if block != nil { try branch(loop) }
+        location = place; ending = last
         jumps.removeLast()
         block = nil
         if hasPredecessors(end.block) { block = end.block } else { erase(end.block) }
@@ -609,10 +623,16 @@ extension SgnFunction {
         let isVar = namesVar(binding) || binding.first >= 0 && namesVar(body[binding.first])
         if isVar {} else if binding.kind == .namedPattern { name = "$" + types.text(sema.decls[Int(binding.decl)].name) + "$generator" }
         // var $generator = sequence.makeIterator()
+        let place = location, end0 = ending, before = sequence
+        defer { sequence = before }
+        sequence = children[1]
+        ending = node.start
+        move(to: body[children[1]].start)
         let g = sema.makeDecl(.variable, types.name(name), in: body.owner)
         g.modifiers.insert(.inStatement)
         g.type = iterator; g.typeState = .done
         let i = try SgnBoxInit(self, g, nil)
+        location = place
         try scope { () throws(SgnError) in
             let v = try self.callMethod(make, self.e.arguments(self.mapped(l.makeSubs)), .node(children[1]), [], iterator, SgnWant(i))
             if !v.isInContext { try self.into(v, i) }
@@ -650,6 +670,7 @@ extension SgnFunction {
             self.block = next
         }
         try bound.finish(self)
+        ending = end0
         // `for case` is an `if case` around the body, with the condition.
         let hasPattern = !alwaysMatches(children[0]), hasCondition = body[children[2]].kind != .none
         var rest = SgnJumpDest(block: makeBlock(), depth: cleanups.count)
@@ -682,6 +703,7 @@ extension SgnFunction {
             try popCleanups(to: rest.depth)
             try join(rest.block)
         } else { erase(rest.block); try emitStatement(children[3]) }
+        moveToEnd(of: children[3])
         try endAccesses(to: access)
         try popCleanups(to: depth)
         if block != nil { try branch(loop) }

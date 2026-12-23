@@ -110,6 +110,7 @@ extension SgnFunction {
                 if flags.contains(.inout), case .node(let id) = a {
                     var l = try lvalue(id, .readWrite)
                     l.position = body[id].start
+                    l.place = place(id)
                     a = .place(l)
                 }
                 delayed.append((k, a, pattern, flags))
@@ -229,6 +230,9 @@ extension SgnFunction {
                 v = SgnValue(b)
             } else { v = x }
         case .place(let l):
+            let here = location
+            defer { location = here }
+            move(to: l.place)
             if c == .Indirect_Inout || c == .Indirect_InoutAliasable { return try addressOf(l) }
             // An iterator whose `next` isn't `mutating`, as a class's.
             v = try single(try load(SgnLValue(parts: l.parts, kind: .ownedObject, type: l.type), .none))
@@ -276,7 +280,7 @@ extension SgnFunction {
         }
         let place = location, end = ending
         defer { location = place; ending = end }
-        if e.isKeepingSources, case .node(let id) = a, body[stripped(id)].kind != .defaultArgument { locate(id) }
+        if e.isKeepingSources, case .node(let id) = a, body[stripped(id)].kind != .defaultArgument { if id == sequence { move(to: body[id].start) } else { locate(id) } }
         return try adjusted(v, t, c)
     }
     /// In the form that the parameter has.
@@ -406,7 +410,10 @@ extension SgnFunction {
             var indirect: [Value] = []
             for s in out { if let a = s.isInContext ? try s.to!.address(self) : s.address { indirect.append(a) } }
             if let failed { indirect.append(failed) } else if let r = info.errorResult, r.convention == .Indirect { indirect.append(try errorAddress(all[addresses])) }
+            let place = location
+            if case .node(let id)? = me, id == sequence { move(to: body[id].start) }
             let made = try raw(f, c, t, indirect, values, isNoThrow: isNoThrow)
+            location = place
             try endAccesses(to: access)
             try popCleanups(to: depth)
             // The direct results in one piece or in parts.
@@ -512,7 +519,7 @@ extension SgnFunction {
                 values[at] = SgnValue(try simple(.uncheckedOwnershipInst, [values[at].value!], v.bridged.getType()), values[at].cleanup)
             }
         }
-        for v in values where v.hasCleanup { accesses.append(SgnAccess(cleanup: v.cleanup)) }
+        for v in values where v.hasCleanup { accesses.append(SgnAccess(cleanup: v.cleanup, place: location)) }
         let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
         guard let v = try raw(f, c, t, [], values).first else { throw error("internal error: an accessor without a result") }
         if !v.bridged.getType().isAddress() { return v.bridged.getType().isMoveOnly() ? try formal(managed(try markUnresolved(try copy(v), 2))) : SgnValue(v) }

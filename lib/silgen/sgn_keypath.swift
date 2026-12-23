@@ -213,7 +213,7 @@ extension SgnFunction {
         let me = isRead || u.kind == 4 ? try room(base) : SgnValue(base.value!)
         let held = path.hasCleanup ? path : SgnValue(path.value!)
         let (yields, end) = try beginApply(c, [me, held])
-        accesses.append(SgnAccess(cleanup: end))
+        accesses.append(SgnAccess(cleanup: end, place: location))
         guard yields.count == 1, yields[0].type.getObjectType() == lowered(l.type) else { throw unsupported("lending a function that a key path leads to") }
         return yields[0]
     }

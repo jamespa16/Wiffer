@@ -127,6 +127,9 @@ final class SgnGlobalInit: SgnAddressInit {
     let decl: SwlDecl
     init(_ s: SgnFunction, _ d: SwlDecl, isUninitialized: Bool) throws(SgnError) {
         decl = d
+        let place = s.location
+        defer { s.location = place }
+        s.move(to: d)
         guard let g = s.e.global(d) else { throw s.error("internal error: a global without a place") }
         var a = NsilInstSpec(.allocGlobalInst)
         a.global = g

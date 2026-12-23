@@ -72,6 +72,8 @@ struct SgnLValue {
     var type: SwlType
     /// Where the source says what happens with it, if that is known.
     var position: Int32 = -1
+    /// Where an access to it begins, as an argument.
+    var place: Int32 = -1
     /// Of a property that is a function: its lowered type in memory, which may be more
     /// abstract than the value's own.
     var stored: BridgedType?
@@ -478,7 +480,7 @@ extension SgnFunction {
                 case .borrow, .mutate: return try callPlace(c, me.map { .value($0) }, u.indices)
                 default:
                     let (yields, end) = try callCoroutine(c, me.map { .value($0) }, u.indices)
-                    accesses.append(SgnAccess(cleanup: end))
+                    accesses.append(SgnAccess(cleanup: end, place: location))
                     guard yields.count == 1 else { throw unsupported("a coroutine that yields a tuple") }
                     let y = yields[0]
                     if y.isAddress || l.kind != .borrowedAddress && l.kind != .ownedAddress { return y }
