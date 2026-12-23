@@ -73,7 +73,7 @@ struct SoptTakingApart {
   }
 
   private static func isPartConsumed(_ borrows: [BeginBorrowInst]) -> Bool {
-    var work: [Value] = borrows
+    var work = borrows.map { b -> Value in b }
     while let v = work.popLast() {
       for u in v.uses {
         if let x = u.instruction as? CopyValueInst, x.type.isMoveOnly {
@@ -242,10 +242,12 @@ struct SoptTakingApart {
     for b in blocks {
       if needed[SwiftObject(b)] == nil { continue }
       if !makeAvailable(b) { return false }
+      var values = available[SwiftObject(b)]!
       for i in Array(b.instructions) {
         guard let all = operands[SwiftObject(i)] else { continue }
-        for k in all.sorted() { if !rewrite(i.operands[k], &available[SwiftObject(b)]!) { return false } }
+        for k in all.sorted() { if !rewrite(i.operands[k], &values) { return false } }
       }
+      available[SwiftObject(b)] = values
     }
     // A part can't be consumed in a loop that it comes from outside of: it is the same at the end.
     for (from, to, phis) in wayBack {
@@ -373,11 +375,11 @@ struct SoptTakingApart {
     }
     for p in before {
       let at = Builder(before: p.terminator, location: safeLocation(p.terminator), c)
+      var values = available[SwiftObject(p)]!
       for k in 0 ..< total {
-        while let h = available[SwiftObject(p)]![k], h.depth < depth[k] {
-          if !takeApart(h, at, &available[SwiftObject(p)]!) { return false }
-        }
+        while let h = values[k], h.depth < depth[k] { if !takeApart(h, at, &values) { return false } }
       }
+      available[SwiftObject(p)] = values
     }
     var new: [Held?] = Array(repeating: nil, count: total), added: [Argument] = [], k = 0
     var arguments: [[Value]] = Array(repeating: [], count: before.count)
