@@ -96,7 +96,7 @@ func eliminateRedundantLoads(in function: Function,
 
   // Avoid quadratic complexity by limiting the number of visited instructions.
   // This limit is sufficient for most "real-world" functions, by far.
-  var complexityBudget = 50_000
+  var complexityBudget = function.lacksDebugInfo ? 27_000 : 50_000
   var changed = false
 
   for block in function.blocks.reversed() {

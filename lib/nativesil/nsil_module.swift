@@ -545,3 +545,9 @@ public final class NsilWitnessTable {
     return changed
   }
 }
+
+extension Function {
+  /// The debug_values that every function comes with have been erased: limits that were set with
+  /// them in mind have to be others.
+  public var lacksDebugInfo: Bool { bridged.node.module.lacksDebugInfo }
+}
