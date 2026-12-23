@@ -105,6 +105,10 @@ when its fix comes in.
   place.
 - A closure that is the value of a variable or a result of type `(...) throws(F) -> ...` and
   doesn't throw has no `throws(F)` in its own type, so another symbol name. From the checker.
+- Another type inferred by the checker, so other SIL: a closure with a capture list in
+  `K({ [n = i] y in n + y }).o?(1)` gives `K<(Int) -> Int?>` (swiftc: `K<(Int) -> Int>`), and
+  `f({ p in s }, { (g: @escaping (Int) throws(F) -> S) in 1 })` with `f<U>(_: U, _: (U) -> Int)`
+  takes the throwing type for U.
 - The substitution in the type of an override's thunk
   (`Optional<A> for B` as `A for Optional<B>`).
 - Notes of messages aren't compared.
