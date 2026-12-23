@@ -23,6 +23,7 @@ func soptIsCopyOrCast(_ i: Instruction) -> Bool {
   switch i {
   case is CopyValueInst, is CopyBlockInst, is CopyBlockWithoutEscapingInst, is BeginBorrowInst, is BeginAccessInst,
        is MarkDependenceInst, is MoveValueInst: return true
+  case is ConvertEscapeToNoEscapeInst: return true    // no ConversionInstruction in Swift, but a ConversionOperation in C++
   default: return i.nsilAsConversionInstruction != nil
   }
 }

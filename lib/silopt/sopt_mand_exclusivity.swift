@@ -238,7 +238,8 @@ private struct SoptExclusivity {
       if parts[k].reads == 0 && parts[k].changes == 0 { parts[k].first = nil }
       state[s] = parts.allSatisfy { $0.reads == 0 && $0.changes == 0 } ? nil : parts
     } else if let call = i.nsilAsFullApplySite {
-      if let a = i as? ApplyInst, a.referencedFunction?.name.string.hasPrefix("$ss4swapyy") ?? false { swaps.append(a); return }
+      // The symbol starts with $s, or with $e in Embedded Swift.
+      if let a = i as? ApplyInst, let g = a.referencedFunction, g.name.string.utf8.dropFirst(2).starts(with: "s4swapyy".utf8) { swaps.append(a); return }
       if !state.isEmpty { check(call) }
     }
   }
@@ -284,7 +285,7 @@ private struct SoptExclusivity {
       if let p = v as? PartialApplyInst {
         if p.soptIsReabstraction { work.append(p.arguments[0]) } else { found.append(p) }
       } else if let i = v as? SingleValueInstruction {
-        if soptIsCopyOrCast(i) || i is ConvertEscapeToNoEscapeInst || i is EnumInst || i is DifferentiableFunctionInst, !i.operands.isEmpty { work.append(i.operands[0].value) }
+        if soptIsCopyOrCast(i) || i is EnumInst || i is DifferentiableFunctionInst, !i.operands.isEmpty { work.append(i.operands[0].value) }
       } else if let a = v as? Argument, let p = Phi(a) {
         for x in p.incomingValues { work.append(x) }
       }
