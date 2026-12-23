@@ -210,7 +210,7 @@ extension SgnEmitter {
             if needsIvarDestroyer(d) { force(destructor(.ivarDestroyer, d)) }
             force(destructor(.destroyer, d))
             force(destructor(.deallocator, d))
-            do throws(SgnError) { try vtable(d) } catch { errors.append(error) }
+            attempt(sema.fullName(d), at: d) { () throws(SgnError) in try vtable(d) }
             drain()
         } else if let x = d.members.first(where: { $0.kind == .deinitializer }) {
             let c = constant(.deallocator, x)
@@ -222,12 +222,7 @@ extension SgnEmitter {
 
     private func tables(_ nominal: SwlDecl, _ context: SwlDecl) {
         for c in sema.conformances(of: nominal).list where c.context === context && c.source != .inherited && hasTable(c.proto) {
-            do throws(SgnError) { try witnessTable(c) } catch {
-                var e = error
-                if e.file < 0 { e.file = context.file; e.offset = context.offset }
-                e.message += " [\(sema.fullName(nominal)): \(types.text(c.proto.name))]"
-                errors.append(e)
-            }
+            attempt("\(sema.fullName(nominal)): \(types.text(c.proto.name))", at: context) { () throws(SgnError) in try witnessTable(c) }
             drain()
         }
     }
@@ -899,7 +894,7 @@ extension SgnEmitter {
             try fill(f) { () throws(SgnError) in try SgnFunction(self, f, i, SwlBody(owner: decl(target), file: -1), owner: c.context).emitWitness(target, args) }
         }
         if isOnDemand {
-            later[name] = SgnLater(module: mainModule) { [unowned(unsafe) self] in attempt(name, body) }
+            later[name] = SgnLater(module: mainModule) { [unowned(unsafe) self] in attempt(name, at: c.context, body) }
         } else { try body() }
         return f
     }
