@@ -81,24 +81,11 @@ func checkRules(_ f: Function, _ file: String, _ name: String) {
     if n != want.count { ruleBook!.otherLength.append("\(file) \(name): \(n), upstream \(want.count)") }
 }
 
-/// What is known to be different, and why.
-let differentRules: [(rule: String, place: String)] = [
-    // The test writes `struct S { @Box var x: Int? }` and leaves out the stored `_x: Box<Int?>`
-    // that the compiler makes and that a real module's text has. S is trivial without it.
-    ("apply: sraa:n, upstream sraa:o", "raw_sil_inst_lowering.sil @test_delegating_init"),
-    ("return: n-n:, upstream n-O:", "raw_sil_inst_lowering.sil @test_delegating_init"),
-]
-
 /// Checks, and forgets what was compared since the last time.
-func finishRules(_ t: Tests, _ what: String, bodies: Int, instructions: Int, except: [(rule: String, place: String)] = []) {
+func finishRules(_ t: Tests, _ what: String, bodies: Int, instructions: Int) {
     reportRules()
     guard let b = ruleBook else { return }
-    var different = b.different
-    for (rule, place) in except {
-        let d = different.removeValue(forKey: rule)
-        t.check(d != nil && d!.count == 1 && d!.example.hasPrefix(place), "a known difference is still there", rule)
-    }
-    t.equal(different.count, 0, "\(what): instructions with other rules than upstream's")
+    t.equal(b.different.count, 0, "\(what): instructions with other rules than upstream's")
     t.equal(b.otherLength.count, 0, "\(what): functions with other instructions than upstream's")
     t.equal(b.bodies, bodies, "\(what): functions compared")
     t.equal(b.checked, instructions, "\(what): instructions compared")

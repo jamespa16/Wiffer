@@ -1134,8 +1134,15 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   the program itself (noreturn-folding and lower-tuple-addr-constructor: not run on fetch).
   For that the comparison takes `init(truncatingIfNeeded:)` where the text is ambiguous. Library
   functions differ: 526 in the kernel, 466 of them bodies that only `sil-opt` loads.
-- **Next:** definite initialisation with its diagnostics and `assign_or_init`, constant
-  propagation and unreachable code, then all of them in a row on a whole program.
+- **Definite initialisation, done** (`lib/silopt/sopt_mand_init*.swift`), with its diagnostics
+  and `assign_or_init`. On hello, fetch and the kernel, `definite-init` and
+  `raw-sil-inst-lowering` each give `swiftc`'s SIL for every function compared (8 items of the
+  kernel don't load: a function-local type that text doesn't describe). From text, 199 of the
+  230 messages of upstream's `definite_init_diagnostics.swift` are the same; the others need
+  facts about declarations and locations that our own SILGen has to set. Actors' async,
+  half-failed and distributed initialisers are errors.
+- **Next:** constant propagation and unreachable code, access enforcement, the checkers of
+  noncopyable types, `mandatory-arc-opts`, then all of them in a row on a whole program.
 
 ---
 

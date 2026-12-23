@@ -12,9 +12,10 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 DEF = os.path.join(ROOT, 'vendor/swift-compiler-sources/include/swift/AST/DiagnosticsSIL.def')
 OUT = os.path.join(ROOT, 'lib/nativesil/nsil_diags_generated.swift')
 
-# Of DiagnosticsCommon.def, which isn't vendored: those that passes emit.
+# Of DiagnosticsCommon.def and DiagnosticsSema.def, which aren't vendored: those that passes emit.
 COMMON = [('require_const_initializer_for_const', 'error', "'@const' value should be initialized with a compile-time value"),
-        ('require_const_arg_for_parameter', 'error', "expected a compile-time value argument for a '@const' parameter")]
+        ('require_const_arg_for_parameter', 'error', "expected a compile-time value argument for a '@const' parameter"),
+        ('convert_let_to_var', 'note', "change 'let' to 'var' to make it mutable")]
 
 with open(DEF) as f: text = f.read()
 text = re.sub(r'(?m)^\s*//.*$', '', text)

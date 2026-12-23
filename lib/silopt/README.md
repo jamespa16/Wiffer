@@ -43,6 +43,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_mand_inline.swift`, `sopt_mand_link.swift` | `mandatory-inlining`, `inline-always-inlining`; `mandatory-linker` |
 | `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
 | `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
+| `sopt_mand_init.swift`, `sopt_mand_init_memory.swift`, `sopt_mand_init_diagnose.swift` | `definite-init`: the pass; the elements of the memory and what uses them; the diagnostics |
 | `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
@@ -86,8 +87,22 @@ ownership into a function without lowers the clone.
 
 `sopt_mand_*.swift` are passes of the diagnostic pipeline that upstream has in C++: they make
 raw SIL into what everything else expects, and report errors through the module's
-`diagnosticHandler`. So far these are the ones in the table above; `definite-init` and what
-comes after it are missing, so swiftc's output of `-emit-silgen` doesn't get through yet.
+`diagnosticHandler`. So far these are the ones in the table above; constant propagation,
+`diagnose-unreachable`, access enforcement, the checkers of noncopyable types and
+`mandatory-arc-opts` are missing, so `-emit-silgen` text doesn't get through the pipeline yet.
+
+`definite-init` finds each use of the memory under a `mark_uninitialized`, says whether every
+element of it is initialised there, and turns `assign` into an initialisation or a
+reassignment. Its messages are upstream's. Some need facts that SIL text doesn't have; without
+them the general form of the message comes out:
+
+| fact | where | what needs it |
+|---|---|---|
+| the declaration of a function | `nsilDeclRef` of the SIL function | "mutating method 'f'", "mutating operator", "cannot mutate property", "used in method call"; a failable initialiser that returns without `nil` |
+| the declaration of a global variable, or of an `init` accessor's result | `nsilSetDecl` | its name, and whether it is a `let` |
+| what a location stands for | `NsilLocation.node`: `.closure`, `.defer`, `.assignment`; `kind == .return` | "captured by a closure", "used in defer", "must not be assigned to"; an incomplete `self` reported at the `return` |
+| the place of a declaration | `nsilLoc`, and `nsilLetLoc` for the word `let` | the notes, and the fix-it from `let` to `var` |
+| a location without a position | line 0 | the message for a `super.init` that nobody wrote |
 
 `mandatory-linker` brings the bodies of `shared` functions of other modules. With
 `SoptOptions.isEmbedded` it brings all that can be reached, and `linkedFunctions`: upstream
@@ -138,9 +153,13 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   `embedded_infinite_conformance_specialization`.
 - `@_semantics("optimize.sil.specialize.generic.size.never")` is not asked about, since the
   module doesn't say which functions are compiled for size. Embedded ignores it anyway.
-- `raw-sil-inst-lowering` reports an error for `assign_or_init` (`@storageRestrictions`), and
-  `closure-lifetime-fixup` for `copy_block_without_escaping` (Objective-C). With opaque values
-  the latter keeps copies that upstream elides.
+- `closure-lifetime-fixup` reports an error for `copy_block_without_escaping` (Objective-C).
+  With opaque values it keeps copies that upstream elides.
+- `definite-init` reports an error for the async initialisers of an actor, where upstream adds
+  `hop_to_executor`, for those that fail after some of `self` is there, and for a distributed
+  actor's isolation. It doesn't diagnose stores to
+  `@_compilerInitialized` properties. A superclass's property with an `init` accessor and no
+  setter is an error wherever a subclass assigns to it; upstream stops at an assertion for some.
 - Checked truncations whose sign bit is known are not simplified in the mandatory passes.
 - Key path projection (`tryOptimizeKeypath`) answers "can't".
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
@@ -149,7 +168,9 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 - SIL text prints a requirement without its argument labels, so `init(_:)`,
   `init(clamping:)` and `init(truncatingIfNeeded:)` of `BinaryInteger` look the same. A call of a
   witness or class method that fits two different implementations stays as it is; picking
-  one made inlining endless. A module that doesn't come from text has no such calls.
+  one made inlining endless. If the call's declaration has its labels (`Decl.nsilFullName`, which a
+  client that makes SIL in memory sets), a witness from text is chosen by the labels in its
+  mangled name.
 - Specialisations that the standard library already contains are not reused: they are found by
   their mangled names. Ours are made again from the generic body.
 - Names of specialised functions spell identifiers out and use a type's printed form where

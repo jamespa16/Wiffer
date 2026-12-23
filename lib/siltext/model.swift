@@ -229,6 +229,8 @@ final class StxFunction {
     var isolation = StxName.none
     var clangName = StxName.none
     var location = StxLocation()
+    /// In the text, if the reader was asked for lines.
+    var line: UInt32 = 0
 }
 
 struct StxScope {

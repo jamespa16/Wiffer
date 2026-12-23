@@ -36,6 +36,7 @@ extension StxParser {
         if accept(word: "sil") {
             let f = StxFunction()
             f.isolation = isolation; f.clangName = clangName; f.location = location
+            if recordsLines { f.line = UInt32(clamping: line(at: pos)) }
             try function(f)
             if !comment.isEmpty { learn(f.name, comment) }
             return .function(f)
@@ -701,10 +702,19 @@ extension StxParser {
 
     // MARK: Swift declarations
 
+    /// The number of the line, counted from the last one that was asked for.
+    private func line(at end: Int) -> Int {
+        if end < countedTo.pos || countedTo.line < baseLine { countedTo = (0, baseLine) }
+        for i in countedTo.pos ..< end where p[i] == 10 { countedTo.line += 1 }
+        countedTo.pos = end
+        return countedTo.line
+    }
+
     /// The text of the Swift declaration that starts here. In printed SIL the
     /// reader has cut the buffer to one item, so it is the rest of it.
     private func declarationText() throws(StxError) -> [UInt8] {
         let start = pos
+        if recordsLines { declarationLines.append(line(at: pos)) }
         if printed {
             var e = end
             while e > start && p[e - 1] == 10 { e -= 1 }
