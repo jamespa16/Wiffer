@@ -470,6 +470,7 @@ public class NsilGlobalNode: NsilObject {
   public final var nsilMustBeStatic = false
   public final var nsilOtherAttributes: [BridgedStringRef] = []
   public final var nsilClangName = BridgedStringRef()
+  public final var nsilDemangledName = BridgedStringRef()
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
 

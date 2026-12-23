@@ -307,7 +307,7 @@ private struct SoptExclusivity {
         return b is AllocBoxInst ? soptVariableName(of: b, throughCalls: false)?.name : nil
       case let r as RefElementAddrInst: return (r.instance.type.nominal as? ClassDecl)?.nsilFields[r.fieldIndex].userFacingName.string
       case let s as AllocStackInst: return s.debugVariable.map { String($0.name) }
-      case let g as GlobalAddrInst: return g.global.varDecl?.userFacingName.string ?? soptVariableName(of: g, throughCalls: false)?.name
+      case let g as GlobalAddrInst: return g.global.soptUserFacingName
       case let p as PointerToAddressInst: return (p.pointer as? ApplyInst)?.referencedFunction?.isGlobalInitFunction ?? false ? soptVariableName(of: p, throughCalls: false)?.name : nil
       case let a as FunctionArgument: return a.decl?.userFacingName.string
       default: return nil

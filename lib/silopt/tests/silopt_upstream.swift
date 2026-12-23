@@ -189,6 +189,7 @@ struct StUpstreamRun {
             case "sil-disable-copy-elimination-of-copyable-closure-capture=true": options.keepsClosureCopies = true
             case "module-name": if i < args.count { moduleName = args[i] }; i += 1; continue
             case "I", "enable-upcoming-feature": i += 1; continue
+            case "o" where i < args.count && args[i] == "/dev/null": i += 1; continue
             case "enable-experimental-feature": if i < args.count { feature(args[i]) }; i += 1; continue
             case "sil-disable-input-verify": verifiesInput = false; continue
             case "enforce-exclusivity=none": options.enforcesDynamicExclusivity = false; options.enforcesStaticExclusivity = false

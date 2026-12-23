@@ -48,33 +48,45 @@ extension Function {
     if let d = bridged.node.nsilDeclRef?.decl, let n = d.soptUserFacingName { return n }
     let symbol = name.string
     if !symbol.hasPrefix("$") { return symbol }
-    // The demangled symbol: `static Outer<>.f<A>(_:)`, `(extension in main):Outer.x.read`.
-    let text = Array(StringRef(bridged: bridged.node.nsilDemangledName).string.utf8)
-    var parts: [ArraySlice<UInt8>] = [], from = 0, depth = 0, i = 0
-    while i < text.count {
-      switch text[i] {
-      case 0x28, 0x3c, 0x5b:    // ( < [
-        // The parameters or a parameter list of types end the name.
-        if depth == 0 && i > from { parts.append(text[from ..< i]); from = text.count }
-        depth += 1
-      case 0x29, 0x5d: depth -= 1
-      case 0x3e where i == 0 || text[i - 1] != 0x2d: depth -= 1
-      case 0x2e where depth == 0:    // .
-        if from < i { parts.append(text[from ..< i]) }
-        from = i + 1
-      case 0x20, 0x3a: if depth == 0 { from = i + 1 }
-      default: break
-      }
-      i += 1
-    }
-    if from < text.count { parts.append(text[from...]) }
-    guard var last = parts.last else { return nil }
-    let accessors: [StaticString] = ["getter", "setter", "read", "modify", "read2", "modify2", "yielding_borrow", "yielding_mutate", "borrow", "mutate",
-                                     "init", "willset", "didset", "unsafeAddressor", "unsafeMutableAddressor", "owningAddressor", "nativeOwningAddressor"]
-    if parts.count > 1 && accessors.contains(where: { a in a.utf8CodeUnitCount == last.count && last.elementsEqual(UnsafeBufferPointer(start: a.utf8Start, count: a.utf8CodeUnitCount)) })
-        && !last.elementsEqual("init".utf8) { last = parts[parts.count - 2] }
-    return last.isEmpty ? nil : String(decoding: last, as: UTF8.self)
+    return soptBaseName(demangled: bridged.node.nsilDemangledName)
   }
+}
+
+extension GlobalVariable {
+  /// The variable's name, if there is a variable.
+  var soptUserFacingName: String? {
+    if let d = varDecl { return d.userFacingName.string }
+    return name.string.hasPrefix("$") ? soptBaseName(demangled: bridged.node.nsilDemangledName) : nil
+  }
+}
+
+/// From a demangled symbol: `static Outer<>.f<A>(_:)`, `(extension in main):Outer.x.read`.
+private func soptBaseName(demangled: BridgedStringRef) -> String? {
+  let text = Array(StringRef(bridged: demangled).string.utf8)
+  var parts: [ArraySlice<UInt8>] = [], from = 0, depth = 0, i = 0
+  while i < text.count {
+    switch text[i] {
+    case 0x28, 0x3c, 0x5b:    // ( < [
+      // The parameters or a parameter list of types end the name.
+      if depth == 0 && i > from { parts.append(text[from ..< i]); from = text.count }
+      depth += 1
+    case 0x29, 0x5d: depth -= 1
+    case 0x3e where i == 0 || text[i - 1] != 0x2d: depth -= 1
+    case 0x2e where depth == 0:    // .
+      if from < i { parts.append(text[from ..< i]) }
+      from = i + 1
+    case 0x20, 0x3a: if depth == 0 { from = i + 1 }
+    default: break
+    }
+    i += 1
+  }
+  if from < text.count { parts.append(text[from...]) }
+  guard var last = parts.last else { return nil }
+  let accessors: [StaticString] = ["getter", "setter", "read", "modify", "read2", "modify2", "yielding_borrow", "yielding_mutate", "borrow", "mutate",
+                                   "init", "willset", "didset", "unsafeAddressor", "unsafeMutableAddressor", "owningAddressor", "nativeOwningAddressor"]
+  if parts.count > 1 && accessors.contains(where: { a in a.utf8CodeUnitCount == last.count && last.elementsEqual(UnsafeBufferPointer(start: a.utf8Start, count: a.utf8CodeUnitCount)) })
+      && !last.elementsEqual("init".utf8) { last = parts[parts.count - 2] }
+  return last.isEmpty ? nil : String(decoding: last, as: UTF8.self)
 }
 
 extension FullApplySite {
@@ -200,7 +212,7 @@ func soptVariableName(of value: Value, throughCalls: Bool) -> (name: String, roo
     case let e as EnumInst:
       guard let p = e.payload else { return .none }
       return e.type.canonicalType.isOptional ? .next(p) : on(element(e.type, e.caseIndex), p)
-    case let g as GlobalAddrInst: return .done(g.global.name.string)
+    case let g as GlobalAddrInst: return .done(g.global.soptUserFacingName ?? g.global.name.string)
     case let r as MultipleValueInstructionResult:
       if let d = r.parentInstruction as? DestructureTupleInst { return on(String(r.index), d.tuple) }
       if let d = r.parentInstruction as? DestructureStructInst { return on(field(d.struct.type, r.index), d.struct) }

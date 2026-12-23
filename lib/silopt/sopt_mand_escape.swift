@@ -66,7 +66,7 @@ private func parameter(of value: Value) -> FunctionArgument? {
     case is AllocStackInst, is LoadInst:
       guard let p = pack(copiedTo: v.definingInstruction!) else { return nil }
       v = p
-    case let a as FunctionArgument: return a.decl is ParamDecl ? a : nil
+    case let a as FunctionArgument: return a.decl == nil ? nil : a
     default: return nil
     }
   }
