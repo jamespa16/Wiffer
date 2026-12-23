@@ -192,6 +192,8 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
             let target = symbol(u)
             if inside[target] != nil || table.others.contains(target) { continue }
             if t.shims.contains(u) && target.hasPrefix("wm_") { instructions += 1; continue }
+            // A function of EmbeddedShims.h has no SIL: what it does is in its callers now.
+            if inlined.contains(target) && t.shims.contains(u) { continue }
             if inlined.contains(target), let body = bodies[target], let more = t.uses[Int(body)] { if seen.insert(body).inserted { todo += more }; continue }
             if unreached.contains(s + "\t" + target) { excused += 1; continue }
             problems.add(bodies[target] == nil ? "an undefined function is used" : "a function is used and isn't there", "@" + target + " in @" + s)
