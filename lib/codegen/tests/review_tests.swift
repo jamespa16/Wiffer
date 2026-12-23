@@ -103,6 +103,26 @@ func reviewTests(_ t: Tests) {
         f.start(b); f.store(f.bin(.fadd, f.arg(3), f.fconst(0.0)), f.arg(0), 48); f.store(z, f.arg(0), 32); f.jump(j)
         f.start(j); f.store(z, f.arg(0)); f.ret([f.arg(2)])
     }
+    // Returns that differ in the carry flag have one epilogue: with both, no more than its size and a jump go.
+    var sizes: [Int] = []
+    for merge in [false, true] {
+        var o = CgOptions(check: true)
+        o.mergeTails = merge
+        let m = CgModule(o), f = CgFunction(m)
+        do throws(CgError) {
+            let other = try m.signature(CgSignature(.swallow, [CgParam(.i64)], [.i64])), callee = m.symbol("other")
+            f.begin(symbol: m.symbol("throws"), sig: try m.signature(CgSignature(.swallow, (0..<5).map { _ in CgParam(.i64) }, [.i64], canThrow: true)))
+            var sum = f.arg(0)
+            for k in 0..<3 { sum = f.bin(.add, f.call(callee, other, [sum]), f.bin(.mul, f.bin(.xor, f.arg(1), f.arg(3)), f.bin(.add, f.bin(.xor, f.arg(2), f.arg(4)), f.iconst(.i64, Int64(k))))) }
+            let bad = f.block(cold: true), good = f.block()
+            f.br(f.icmp(.eq, sum, f.arg(1)), bad, [], good, [])
+            f.start(bad); f.store(sum, f.arg(1)); f.ret([f.arg(2)], threw: f.iconst(.i1, 1))
+            f.start(good); f.ret([sum], threw: f.iconst(.i1, 0))
+            try m.compile(f)
+            sizes.append(m.stats.codeBytes)
+        } catch { t.check(false, "one epilogue", error.message) }
+    }
+    t.check(sizes.count == 2 && sizes[1] + 4 <= sizes[0], "one epilogue", sizes.map { String($0) }.joined(separator: " "))
     // Every way into such a loop is cut: it goes, and the call in it is reported as gone.
     let m = CgModule(CgOptions(check: true)), f = CgFunction(m)
     do throws(CgError) {

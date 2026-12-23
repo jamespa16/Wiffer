@@ -90,6 +90,8 @@ final class CgCodeEmitter {
     /// rbp is `bias` bytes above rsp and the frame is addressed from it.
     private var basedOnRBP = false, bias: Int32 = 0
     private var carry = false
+    /// The carry flag differs between the returns, and an epilogue is worth a jump.
+    private var hasTwoReturns = false
     private let slotUses = CgVec<Int32>()
     private var adjust: Int32 = 0           // bytes pushed at the moment
     private var trapLabel: Int32 = -1
@@ -113,6 +115,7 @@ final class CgCodeEmitter {
         placer.run(thread)
 
         prologue()
+        hasTwoReturns = returnsDiffer()
         for k in 0..<placer.sequence.count {
             let b = placer.sequence[k], blk = m.blocks[b]
             e.bind(b)
@@ -347,18 +350,33 @@ final class CgCodeEmitter {
     /// Saved registers' offset from rbp in a dynamic frame.
     private func savedOffset(_ k: Int) -> Int32 { -8 * Int32(k + 1) }
     /// `r11`: it holds something (the target of a tail call, the threw flag).
-    /// Flags are set after this.
-    private func epilogue(r11: Bool) {
+    /// Flags are set after this, or `flags`: before it, and they stay.
+    private func epilogue(r11: Bool, flags: Bool = false) {
         if dynamic {
             for (k, r) in saved.enumerated() { e.movLoad(8, r, .mem(5, savedOffset(k))) }
             e.mov(8, .reg(4), 5)
         } else {
             if frameSize == 8 && !r11 { e.pop(11) }
-            else if frameSize != 0 { e.aluImm(0, 8, .reg(4), frameSize) }
+            else if frameSize != 0 { if flags { e.lea(8, 4, .mem(4, frameSize)) } else { e.aluImm(0, 8, .reg(4), frameSize) } }
             for r in saved.reversed() { e.mark(); e.pop(r) }
         }
         if usesRBP || basedOnRBP { e.mark(); e.pop(5) }
         e.mark()
+    }
+
+    private func returnsDiffer() -> Bool {
+        if !module.options.mergeTails || !module.options.optimize { return false }
+        var size = (frameSize == 0 || frameSize == 8 ? 2 : frameSize < 128 ? 5 : 8) + (basedOnRBP || usesRBP ? 1 : 0), first: UInt8? = nil
+        for r in saved { size += dynamic ? 4 : r < 8 ? 1 : 2 }
+        if size < 6 { return false }
+        for k in 0..<placer.sequence.count {
+            let b = m.blocks[placer.sequence[k]]
+            for i in b.first..<(b.first + b.count) where m.insts[i].op == .ret {
+                if let c = first, c != UInt8(truncatingIfNeeded: m.insts[i].cc) { return true }
+                first = UInt8(truncatingIfNeeded: m.insts[i].cc)
+            }
+        }
+        return false
     }
 
     /// A frame offset (from rsp after the prologue) as an address.
@@ -607,10 +625,13 @@ final class CgCodeEmitter {
         case .tail: epilogue(r11: false); e.jmp(symbol: x.ref)
         case .tailR: epilogue(r11: true); e.jmp(.reg(11))
         case .ret:
-            epilogue(r11: x.cc == 3)
             // The carry flag is cleared by `testl %eax, %eax`: for a clc alone QEMU works
             // out all the other flags, on every return.
-            if x.cc == 1 { e.bytes(0x85, 0xc0) } else if x.cc == 2 { e.byte(0xf9) } else if x.cc == 3 { e.shiftImm(5, 4, .reg(11), 1) }
+            func setCarry() { if x.cc == 1 { e.bytes(0x85, 0xc0) } else if x.cc == 2 { e.byte(0xf9) } else if x.cc == 3 { e.shiftImm(5, 4, .reg(11), 1) } }
+            // Returns that differ in it only: it comes first, and mergeTails keeps one epilogue.
+            if hasTwoReturns { setCarry(); e.mark() }
+            epilogue(r11: x.cc == 3 && !hasTwoReturns, flags: hasTwoReturns)
+            if !hasTwoReturns { setCarry() }
             e.ret()
         case .fload: fload(size, r(x, 0), mem(x))
         case .fstore: fstore(size, mem(x), r(x, 0))
