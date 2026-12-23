@@ -196,6 +196,33 @@ func stTestCalls(_ t: Tests, _ w: NtWorld) {
     }, "", "inlining a coroutine verifies")
     stExpect(t, g.f, "CHECK: ref_element_addr\nCHECK: [[V:%[0-9]+]] = load\nCHECK-NOT: yield\nCHECK: fix_lifetime %0\nCHECK-NOT: end_apply\nCHECK: return [[V]]", "a coroutine")
 
+    // A pass that forgets a call is found out, one that has a reason isn't.
+    do {
+        let outside = w.module.makeFunction("outside", w.functionType([], []))!, h = w.function("careless", [(w.int, .Direct_Unowned)], [(w.int, .Unowned)])
+        func call(_ g: Function) { _ = h.b.createApply(function: h.b.createFunctionRef(g), SubstitutionMap(), arguments: []) }
+        for _ in 0 ..< 3 { call(outside) }
+        _ = h.b.createReturn(of: h.args(0))
+        let m = SoptPassManager(w.module, SoptOptions())
+        m.watchesCalls = true
+        func first(_ f: Function) -> ApplyInst { f.instructions.first { $0 is ApplyInst } as! ApplyInst }
+        m.runPass(FunctionPass(name: "replaces") { f, c in
+            let a = first(f)
+            _ = Builder(before: a, c).createApply(function: a.callee, SubstitutionMap(), arguments: [])
+            c.erase(instruction: a)
+        }, on: h.f)
+        t.equal(m.lostCalls.count, 0, "a call in place of another")
+        m.runPass(FunctionPass(name: "forgets") { f, c in c.erase(instruction: first(f)) }, on: h.f)
+        t.check(m.lostCalls.count == 1 && m.lostCalls[0] == ("forgets", "careless", "outside"), "a lost call", "\(m.lostCalls.count)")
+        m.runPass(FunctionPass(name: "cuts") { f, c in
+            _ = c.splitBlock(after: Builder(before: first(f), c).createUnreachable())
+            _ = c.removeDeadBlocks(in: f)
+            breakInfiniteLoops(in: f, c)
+            completeLifetimes(in: f, c)
+        }, on: h.f)
+        t.equal(m.lostCalls.count, 1, "calls that nothing reaches")
+        m.watchesCalls = false
+    }
+
     // Effects of functions, bottom up.
     t.equal(stRun(w, ["compute-side-effects"]), "", "no errors")
     t.check(callee.f.effects.sideEffects != nil && f.f.effects.sideEffects != nil, "effects are there")

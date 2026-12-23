@@ -8,7 +8,7 @@ func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions
     _ = Unmanaged.passRetained(p)
     if optimize {
         #if SILOPT
-        if !slrOptimize(p) { return false }
+        if !slrOptimize(p, watchesCalls: outline != nil) { return false }
         if let outline, !slrWriteOutline(p.loader.module, to: outline) { print("can't write \(outline)"); return false }
         #else
         print("this silroute was built without --silopt")

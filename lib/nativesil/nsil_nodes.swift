@@ -285,6 +285,7 @@ extension NsilModule {
   func eraseInst(_ p: SwiftObject) {
     let n = nsilInst(p)
     if n.flags.isDeleted { return }
+    if let l = callLog, n.nsilKind.isFullApply { l.erase(p, n) }
     dropReferences(n)
     removeFromBlock(p, keepLinks: true)
     n.flags.isDeleted = true
@@ -431,8 +432,10 @@ extension NsilModule {
   /// defines must be gone.
   func eraseBlock(_ p: SwiftObject) {
     // Users come after definitions, so go backwards.
+    callLog?.blocksInErasure += 1
     var i = nsilBlock(p).last
     while let q = i { i = nsilInst(q).nsilPrevious; eraseInst(q) }
+    callLog?.blocksInErasure -= 1
     deletedValues += nsilBlock(p).nsilArguments
     nsilBlock(p).nsilArguments = []
     removeBlock(p)
