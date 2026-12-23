@@ -392,11 +392,13 @@ func stTestNoncopyable(_ t: Tests) {
                 "move_value debug_value begin_borrow struct_extract explicit_copy_value apply apply end_borrow destroy_value", "after")
         t.equal(stMoves(l, "both"),
                 "move_value debug_value begin_borrow struct_extract explicit_copy_value explicit_copy_value end_borrow apply destroy_value", "both")
-        t.equal(stMoves(l, "deep"), "", "deep")
-        t.equal(stMoves(l, "loops"), "", "loops")
+        t.equal(stMoves(l, "deep"),
+                "move_value cond_br | destructure_struct destructure_struct apply br | destructure_struct destructure_struct destroy_value br | destroy_value apply destroy_value", "deep")
+        t.equal(stMoves(l, "loops"),
+                "move_value cond_br | destructure_struct apply br | destructure_struct destroy_value br | apply cond_br | br | destroy_value", "loops")
     }
     t.equal(said.joined(separator: " | "), """
-    67: cannot use 'after' after partial consume | 73: partially consumed here | 75: used here | \
-    84: 'both' consumed more than once | 92: multiple consumes here | 84: 'both' consumed more than once | 92: multiple consumes here
+    70: cannot use 'after' after partial consume | 76: partially consumed here | 78: used here | \
+    87: 'both' consumed more than once | 95: multiple consumes here | 87: 'both' consumed more than once | 95: multiple consumes here
     """, "errors")
 }

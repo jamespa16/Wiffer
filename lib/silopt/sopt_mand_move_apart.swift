@@ -124,8 +124,8 @@ struct SoptTakingApart {
   private mutating func parts(_ u: Operand, _ n: Node) -> Range<Int> {
     let end = n.parts.upperBound
     if u.instruction is DropDeinitInst { return end - 1 ..< end }
-    // Borrowing the value doesn't need its deinit.
-    if SoptPartCounts.hasDeinit(n.type), let a = u.instruction.nsilAsApplySite, a.convention(of: u) == .directGuaranteed { return n.parts.lowerBound ..< end - 1 }
+    // A coroutine or closure that borrows the value doesn't need its deinit.
+    if SoptPartCounts.hasDeinit(n.type), u.ownership == .borrow, u.instruction.nsilAsApplySite != nil { return n.parts.lowerBound ..< end - 1 }
     return n.parts
   }
 

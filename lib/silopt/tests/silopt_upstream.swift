@@ -182,7 +182,8 @@ struct StUpstreamRun {
             if a == "sil-partial-specialization" { continue }
             switch a {
             case "wmo": wholeModule = true
-            case "enable-sil-verify-all", "sil-verify-all", "O", "Osize": continue
+            case "enable-sil-verify-all", "sil-verify-all", "O", "Osize", "move-only-diagnostics-silently-emit-diagnostics",
+                 "enable-experimental-move-only": continue
             case "Onone": options.preservesDebugInfo = true
             case "sil-disable-copy-elimination-of-copyable-closure-capture=true": options.keepsClosureCopies = true
             case "module-name": if i < args.count { moduleName = args[i] }; i += 1; continue
