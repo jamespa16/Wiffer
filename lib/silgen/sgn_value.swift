@@ -181,31 +181,36 @@ extension SgnFunction {
 
     /// The elements of a tuple in one piece.
     func elements(_ v: SgnValue) throws(SgnError) -> [SgnValue] {
-        guard let value = v.value else { return [] }
-        let t = value.bridged.getType(), n = t.getNumTupleElements()
-        if n == 0 { return [] }
         var out: [SgnValue] = []
+        try forEachElement(v) { (_, x) throws(SgnError) in out.append(x) }
+        return out
+    }
+    /// In memory each one is used before the next one's address is made (ExplodeTupleValue).
+    /// `isLoaded`: tuples are loaded, too.
+    private func forEachElement(_ v: SgnValue, isLoaded: Bool = false, _ use: (Int, SgnValue) throws(SgnError) -> Void) throws(SgnError) {
+        guard let value = v.value else { return }
+        let t = value.bridged.getType(), n = t.getNumTupleElements()
+        if n == 0 { return }
         if t.isAddress() {
             let isOwned = v.hasCleanup
             if isOwned { try forward(v.cleanup) }
             for i in 0..<n {
                 let a = try tupleElementAddr(value, i), et = a.bridged.getType()
-                if isLoadable(et), et.ast.node.kind != .tuple {
-                    if isOwned || isTrivial(et) { out.append(managed(try load(a, take: isOwned))) } else {
+                if isLoadable(et), isLoaded || et.ast.node.kind != .tuple {
+                    if isOwned || isTrivial(et) { try use(i, managed(try load(a, take: isOwned))) } else {
                         let b = try loadBorrow(a)
                         push(.endBorrow(b))
-                        out.append(SgnValue(b))
+                        try use(i, SgnValue(b))
                     }
-                } else { out.append(isOwned && !isTrivial(et) ? SgnValue(a, push(.destroy(a))) : SgnValue(a)) }
+                } else { try use(i, isOwned && !isTrivial(et) ? SgnValue(a, push(.destroy(a))) : SgnValue(a)) }
             }
-            return out
+            return
         }
         let isOwned = v.hasCleanup
         var s = NsilInstSpec(.destructureTupleInst)
         s.operands = [isOwned ? try forward(v) : value]
         s.types = (0..<n).map { t.getTupleElementType($0) }
-        for r in try add(s).results { out.append(isOwned ? managed(r) : SgnValue(r)) }
-        return out
+        for (i, r) in try add(s).results.enumerated() { try use(i, isOwned ? managed(r) : SgnValue(r)) }
     }
     /// One element of a tuple in memory that is only lent.
     func element(_ tuple: Value, _ i: Int) throws(SgnError) -> SgnValue {
@@ -227,7 +232,7 @@ extension SgnFunction {
         let inner = types.tupleElements(type)
         if inner.isEmpty { return [] }
         var out: [SgnValue] = []
-        for (x, t) in zip(try elements(v), inner) { out += try flatten(t.type, x) }
+        try forEachElement(v, isLoaded: true) { (i, x) throws(SgnError) in out += try self.flatten(inner[i].type, x) }
         return out
     }
     func leafCount(_ t: SwlType) -> Int { isTuple(t) ? types.tupleElements(t).reduce(0) { $0 + leafCount($1.type) } : 1 }

@@ -512,22 +512,23 @@ extension SgnFunction {
         return SgnValue(try markUnresolved(b, kind.isRead ? 2 : 1), isLValue: true)
     }
 
+    /// The part with copies of the indices of its own.
+    private func cloned(_ p: SgnPart) throws(SgnError) -> SgnPart {
+        guard case .accessor(var u) = p else { return p }
+        for (i, x) in u.indices.enumerated() {
+            guard case .value(var r) = x else { continue }
+            for k in r.values.indices where r.values[k].hasCleanup { r.values[k] = try plusOne(SgnValue(r.values[k].value!)) }
+            u.indices[i] = .value(r)
+        }
+        return .accessor(u)
+    }
+
     /// The value in a temporary, written back when the access ends.
     private func materialized(_ p: SgnPart, _ base: SgnValue?, _ l: SgnLValue) throws(SgnError) -> SgnValue {
         // Only an address needs memory (LogicalPathComponent::projectForRead).
         if l.kind.isRead, l.kind != .ownedAddress, l.kind != .borrowedAddress { return try single(try get(p, base, l.type, .none)) }
         // The setter gets copies of the indices.
-        var again = p
-        if !l.kind.isRead, case .accessor(var u) = p {
-            for (i, x) in u.indices.enumerated() {
-                if case .value(var r) = x {
-                    for k in r.values.indices where r.values[k].hasCleanup { r.values[k] = try plusOne(SgnValue(r.values[k].value!)) }
-                    u.indices[i] = .value(r)
-                }
-            }
-            again = .accessor(u)
-        }
-        let write = again
+        let write = l.kind.isRead ? p : try cloned(p)
         var t = lowered(l.type)
         if case .translated(let own) = p { t = own }
         let to = try temporary(t)
@@ -551,7 +552,9 @@ extension SgnFunction {
                 try s.copyAddr(to, copy, take: false, initialize: true)
                 value = SgnValue(copy, s.push(.destroy(copy)))
             }
-            try s.set(write, .value(try s.rvalue(l.type, value)), kept)
+            // They stay for the other ways out (LogicalPathComponent::clone).
+            let part = isFinal ? write : try s.cloned(write)
+            try s.set(part, .value(try s.rvalue(l.type, value)), kept)
             try s.endAccesses(to: access)
             try s.popCleanups(to: depth)
         }

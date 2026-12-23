@@ -19,7 +19,10 @@ func libTests(_ t: Tests) {
                  "genericnoncopyable", "capturelists", "genericcollection", "optionalkinds", "arithmetic", "memorykinds", "hashkinds",
                  "attributekinds", "matrices", "genericclasses", "assignments", "pools", "handlers2", "lexers",
                  "readaccessors", "functionreferences", "classinits", "dynamicself", "ownliterals",
-                 "linkedlists", "optionsets", "codecs", "geometry", "drawings", "buffers", "algorithms", "statemachines", "configurations"]
+                 "linkedlists", "optionsets", "codecs", "geometry", "drawings", "buffers", "algorithms", "statemachines", "configurations",
+                 "parsers", "handles", "abstractstores", "windows", "failableinits", "jumpkinds", "blockdevices", "balancedtrees",
+                 "eventreaders", "extensionkinds", "chainedwrites", "indexedwrites", "foreigninits", "tupleparams", "nestedtuples", "loopelements",
+                 "generictuples", "genericenums", "payloadless", "yieldedplaces", "yieldedvalues", "hardware", "queues", "views"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")
@@ -58,10 +61,10 @@ private func silgenSema(_ stdlib: [SwlSource], _ programs: [(name: String, sourc
     return SwlSema(front)
 }
 
-private func silgenEmit(_ sema: SwlSema, _ name: String, isMain: Bool = false) -> SgnEmitter {
+private func silgenEmit(_ sema: SwlSema, _ name: String, isMain: Bool = false, stack: Int? = nil) -> SgnEmitter {
     for m in sema.modules where sema.types.text(m.name) == name { sema.checkAll(m) }
     let e = SgnEmitter(sema, moduleName: name)
-    e.stack = silgenStack
+    e.stack = stack ?? silgenStack
     e.emitModule(main: isMain ? sema.front.modules.first { $0.name == name }?.files.first.map { Int32($0.index) } ?? -1 : -1)
     return e
 }
@@ -300,7 +303,11 @@ private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {
         t.equal(sema.diagnostics.count, 0, "sum on 16 MB: diagnostics")
         t.equal(e.errors.first?.message ?? "", "", "sum on 16 MB")
     }
-    t.check(tooDeep > 0, "a program that is too deep for 1 MB")
+    // With little of it there is a message with a place.
+    silgenOnStack {
+        let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(programs[0].source.utf8)))]), e = silgenEmit(sema, "main", stack: 200_000)
+        t.check(e.errors.contains { $0.message.hasSuffix("nested too deeply") && $0.file >= 0 }, "sum on 200 KB: nested too deeply")
+    }
     print("silgen: \(programs.count) deep programs, \(tooDeep) of them too deep, slowest \(slowest.0) ms (\(slowest.1))")
 }
 private var silgenJob: () -> Void = {}

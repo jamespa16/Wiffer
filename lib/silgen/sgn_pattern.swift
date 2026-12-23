@@ -203,7 +203,7 @@ final class SgnRefutableInit: SgnInit {
         } else if hadCleanup { try s.destroy(value) }
         try s.branchThroughCleanups(failure)
         s.block = some
-        guard hasPayload else { return }
+        guard hasPayload else { if isAddress, hadCleanup { try s.destroy(value) }; return }
         let pt = et.getEnumCasePayload(index, s.fb)
         var p: SgnValue
         if isAddress {

@@ -155,7 +155,8 @@ extension SgnFunction {
             me.typeState = .done
         }
         selfDecl = me
-        let isDelegating = delegation().own || nominal.kind == .enum || nominal.kind == .protocol
+        // Another module's struct is only made by its own initialisers (getDelegatingOrChainedInitKind).
+        let isDelegating = delegation().own || nominal.kind == .enum || nominal.kind == .protocol || d.module !== nominal.module
         moveToInit()
         let box = try SgnBoxInit(self, me, isDelegating ? .delegatingSelf : .rootSelf)
         try box.finish(self)

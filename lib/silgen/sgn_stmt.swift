@@ -47,6 +47,11 @@ extension SgnFunction {
         }
         return SgnRValue(t, try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded))
     }
+    private func parameterPieces(_ t: SwlType, _ i: SgnInit) throws(SgnError) {
+        guard isTuple(t), !isWhole(t), let parts = try i.split(self, t) else { return try into(SgnRValue(t, try wholeParameter(t, isInOut: false)), i) }
+        for (x, p) in zip(types.tupleElements(t), parts) { try parameterPieces(x.type, p) }
+        try i.finish(self)
+    }
     /// A tuple for a type parameter doesn't come in pieces.
     private func isWhole(_ t: SwlType) -> Bool { isTuple(t) && parameterNext < parameterTypes.count && parameterTypes[parameterNext].getObjectType().sgnIsTuple }
     private func wholeParameter(_ t: SwlType, isInOut: Bool, isLoaded: Bool = true) throws(SgnError) -> SgnValue {
@@ -60,7 +65,7 @@ extension SgnFunction {
         if v.isAddress, isLoadable(v.type) {
             if isOwned { v = managed(try load(try forward(v), take: true)) } else { v = try load(a, .guaranteed, isGuaranteed: true) }
         }
-        if v.type.getObjectType().sgnIsTuple || v.type.ast.isLoweredFunction(), v.type != lowered(t) { v = try plusOne(v) }
+        if v.type.getObjectType().sgnIsTuple || v.type.ast.isLoweredFunction(), v.type.getObjectType() != lowered(t).getObjectType() { v = try plusOne(v) }
         let want = lowered(t)
         // `self` of a class function that knows `Self`.
         if types.kind(t) == .metatype, types.kind(types.typeOperand(t, 0)) == .dynamicSelf, v.type != want, let own = v.value {
@@ -85,11 +90,17 @@ extension SgnFunction {
         let isLoaded = info.shape.place == .none
         let name = types.text(d.name), comesWhole = isWhole(t) || !isLoaded
         let depth = cleanups.count, access = accesses.count
-        let parts = comesWhole ? nil : try parameterValue(t, isInOut: isInOut)
         // Pieces that need memory are put together in the variable itself.
-        let isMade = parts != nil && !isInOut && isTuple(t) && !isLoadable(lowered(t)) && !isMutable && name != "_" && !name.isEmpty
-        if isMade { wholeVariable = debugVariable(name, isLet: true, argument: n) }
-        let v = parts == nil ? try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) : try single(parts!, isLent: true)
+        let isMade = !comesWhole && !isInOut && isTuple(t) && !isLoadable(lowered(t)) && !isMutable && name != "_" && !name.isEmpty
+        let v: SgnValue
+        if isMade {
+            wholeVariable = debugVariable(name, isLet: true, argument: n)
+            let to = try temporaryInit(lowered(t))
+            try parameterPieces(t, to)
+            v = to.managed
+        } else {
+            v = comesWhole ? try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) : try single(try parameterValue(t, isInOut: isInOut), isLent: true)
+        }
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let st = value.bridged.getType()
         if isMade {
@@ -689,7 +700,9 @@ extension SgnFunction {
             let x = try initialization(pattern: children[0], rest)
             try scope { () throws(SgnError) in
                 let at = self.variables[d.id]!.value
-                if at.bridged.getType().isAddress(), !self.isTuple(element), !at.bridged.getType().isMoveOnly() {
+                // A tuple is taken apart unless all of it goes to one place.
+                let place = try x.address(self), isOnePlace = !self.isTuple(element) || self.type(children[0]) == element && place != nil
+                if at.bridged.getType().isAddress(), isOnePlace, !at.bridged.getType().isMoveOnly() {
                     try x.store(self, x is SgnIgnored ? try self.plusOne(SgnValue(at)) : SgnValue(at), isInit: false)
                     return try x.finish(self)
                 }
@@ -826,11 +839,13 @@ extension SgnFunction {
             }
             for (c, y) in zip(given, info.yields) {
                 let t = BridgedType(y.type.getRawType().substLowered(info.patternSubstitutions))
-                if y.convention == .Indirect_Inout { values.append(try addressOf(try lvalue(c, .readWrite)).value!); continue }
+                if y.convention == .Indirect_Inout { values.append(try addressOf(try lvalue(c, .readWrite, at: body[c].start)).value!); continue }
                 let isIndirect = nsilIsIndirect(y.convention, true)
                 // Whatever is a place is lent as it is (ArgEmitter::IsYield), but not what is trivial.
                 let isPlace = isBorrowedPlace(c) || (y.convention == .Direct_Guaranteed || y.convention == .Indirect_In_Guaranteed) && [.load, .memberRef, .subscriptRef].contains(body[stripped(c)].kind)
-                let v = isPlace ? try borrowedValue(try lvalue(stripped(c), isIndirect ? .borrowedAddress : .borrowedObject)) : try single(try emit(c, .guaranteed))
+                var v = isPlace ? try borrowedValue(try lvalue(stripped(c), isIndirect ? .borrowedAddress : .borrowedObject)) : try single(try emit(c, .guaranteed))
+                // `x!` of a place is one as well, whose value is lent.
+                if !isPlace, !isIndirect, !v.isAddress, body[stripped(c)].kind == .forceValue, y.convention == .Direct_Guaranteed { v = try scopeBorrowed(v) }
                 var x = try converted(v, environment(t))
                 if isIndirect { x = try materialize(x) } else if x.isAddress { x = try load(x.value!, .guaranteed, isGuaranteed: true) }
                 values.append(x.value!)

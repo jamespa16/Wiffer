@@ -92,7 +92,13 @@ extension SgnFunction {
         case .discardAssignment: throw error("internal error: `_` as a value", id)
         case .forceTry: return try forceTry(id, want)
         case .optionalTry: return try optionalTry(id, want)
-        case .bindOptional: return try rvalue(t, try bindOptional(try single(try emit(child(), .none))))
+        case .bindOptional:
+            let from = lowered(type(child()))
+            if isLoadable(from) { return try rvalue(t, try bindOptional(try single(try emit(child(), .none)))) }
+            // Its memory comes before what it is made from.
+            let room = try temporaryInit(from), v = try emit(child(), SgnWant(room))
+            if !v.isInContext { try into(try plusOne(v), room) }
+            return try rvalue(t, try bindOptional(room.managed))
         case .forceValue: return try rvalue(t, try natural(try forced(try single(try emit(child(), .none)), isLValue: false, at: id), t))
         case .injectIntoOptional: return try some(t, want) { (w) throws(SgnError) in try self.emit(child(), w) }
         case .defaultArgument: return try defaultArgument(id, want)
