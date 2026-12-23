@@ -147,6 +147,22 @@ Each is an error with a place, never ignored:
 - members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
   attributes are known, the member or call isn't found.
 
+## Known gaps: a wrong tree without an error
+
+Valid code that the checker accepts, but not as `swiftc` does, so that the program that
+comes out is wrong or invalid. The examples are compared with `swiftc`'s typed tree.
+They don't occur in js, browse, the kernel or the stdlib, whose trees are equal.
+
+| Example | What goes wrong |
+|---|---|
+| `func raw(_ p: UnsafeRawPointer)`, `raw(&array)` | `inoutToPointer` instead of `arrayToPointer`: the pointer is to the array's variable, not to its elements. The same for `UnsafePointer<Int>` and an `[Int]`. |
+| `struct S { let f: (String) -> Int; func f(_ s: String) -> Int }`, `s.f("x")` | Calls the method; `swiftc` calls the function in the property. |
+| `doubles.reduce(into: 0) { $0 += $1 }` | Calls `Double`'s `+=` instead of `FloatingPoint`'s, another symbol. |
+| `let f: () -> ()? = { let a = 1; _ = a }` | The implicit `return` of `()` in an optional is missing: the closure has no value to give. |
+| `[any, optionalAny]`, `same(any, optionalAny)` for `func same<T>(_ a: T, _ b: T)` | The joined type is `Any?` instead of `Any`: another element type and other conversions. |
+| `struct R { subscript<T: Equatable>(_ t: T) -> Int }`, `r[anyEquatable]` | No `openExistential` around the subscript: `T` is `any Equatable`, which doesn't conform. |
+| `_ = a.first; return a.first { $0 > 1 } == i` | Another `==` than `swiftc`'s, only if `first` was used before in the module. |
+
 ## Accepted though wrong
 
 `swiftc` has errors for these, and Swallow says nothing yet. None of them changes what
