@@ -157,7 +157,9 @@ What was in this list and works now is in `tests/expr/gaps.swift`.
 | Example | What goes wrong |
 |---|---|
 | `func f<T: Hashable>(_ t: T)`, `f(x)` with an `x` of type `any B & P`, where the class `B` is `Hashable` and `P` isn't | `T` is `any B & P`. `swiftc` opens the value and passes a `B`. The same in `[x: 1]` and `case x:`. |
-| `f(1.5) { x in [x, [b]] }` for `func f<T, U>(_ t: T, _ c: (T) -> U)` | `T` is `Any` instead of `Double`: the body of a closure decides its parameter's type before the other argument does. |
+| `let r: Int?? = c?.p`, `return try? f()` for a result of type `Int??` | The chain or `try?` gives the outer `nil`, `swiftc`'s `.some(nil)`. Only where a variable's type or a function's result is an optional of an optional; as an argument or an element both give the outer one. |
+| `f(1.5) { x in [x, (1, i)] }` for `func f<T, U>(_ t: T, _ c: (T) -> U)` | `T` is `Any` instead of `Double`: the body of a closure decides its parameter's type before the other argument does. |
+| `struct K<T> { var o: T?; init(_ x: T) }`, `let e: Int? = K({ [n = i] y in n + y }).o?(1)` | The closure gives an `Int?` instead of an `Int`. Only with a capture list. |
 
 ## Accepted though wrong
 

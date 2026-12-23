@@ -284,7 +284,8 @@ final class SwlExprChecker {
 
     /// About three seconds. `[a, b ? c : a].contains { $0.kind == .x && $0.n >= 0 && ... }`
     /// takes most of one: swiftc tries as much there (17,826 choices), and accepts it.
-    static let maxWork = 3_000_000
+    /// The most in our programs and the stdlib is 38 thousand, in the tests 0.8 million.
+    static let maxWork = 2_400_000
     static let maxVariables = 100_000
 
     init(_ sema: SwlSema, _ context: SwlDecl, _ file: SwlFile, _ body: SwlBody? = nil) {
