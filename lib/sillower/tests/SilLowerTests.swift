@@ -103,6 +103,92 @@ func describe(_ s: XStop) -> String {
     }
 }
 
+/// Functions for a layout are found by its identity, long after their code was written: no
+/// other layout may ever have the same.
+func identityTests(_ t: Tests, _ library: Library) {
+    t.section("a destroyer for each layout")
+    let l = SldLoader(StxTypeTable(copying: library.types)), layouts = SlwLayouts(l.ast), m = SlwModule(l.module, layouts)
+    var symbols: [Int32: Int] = [:], counters: Set<Int32> = [], isWrong = false, isShared = true
+    do throws(SlwError) {
+        for round in 0 ..< 2 {
+            for words in 0 ..< 64 {
+                let s = try m.boxMetadata(try layouts.context([SlwLayout](repeating: layouts.word, count: words) + [layouts.heapPointer]))
+                if round == 0 { if symbols[s] != nil { isWrong = true }; symbols[s] = words } else if symbols[s] != words { isShared = false }
+                // Of an enum that nothing else keeps.
+                counters.insert(m.counter(.destroy, SlwLayout(.record([]), size: words, align: 1, spare: SlwBits()), inMemory: true))
+                // As when they have been written.
+                m.helpers.removeAll()
+            }
+        }
+    } catch { t.check(false, "contexts", error.message) }
+    t.check(!isWrong && symbols.count == 64, "contexts that differ", "\(symbols.count) of 64")
+    t.check(isShared, "equal contexts share one")
+    t.equal(counters.count, 128, "layouts that nothing else keeps")
+    withExtendedLifetime(l) {}
+}
+
+/// The same input gives the same bytes, wherever its objects are in memory.
+func repeatTests(_ t: Tests, _ library: Library) {
+    t.section("the same twice")
+    // Each method is only found once all before it is written, and has a box and closures of
+    // its own kind: the layouts of the ones before may be gone by then.
+    let n = 24, kinds = ["Builtin.Int64", "Builtin.Int32", "Builtin.Int16", "Builtin.Int8", "Builtin.FPIEEE64", "Builtin.FPIEEE32"]
+    var sil = "sil_stage canonical\nimport Builtin\nimport Swift\nimport SwiftShims\nclass C {\n"
+    for k in 0 ... n { sil += "  func m\(k)()\n" }
+    sil += "  init()\n}\n"
+    for k in 0 ..< n {
+        // Of the kind z a closure captures k + 1 values, and then the object.
+        var body = "  %1 = alloc_box ${ var (" + String(repeating: "Builtin.Int32, ", count: k + 1) + "C, C) }\n", next = 2
+        for (z, kind) in kinds.enumerated() {
+            let type = "$@convention(thin) (" + String(repeating: kind + ", ", count: k + 1) + "@guaranteed C) -> ()"
+            sil += "sil hidden @c\(k)_\(z) : \(type) {\nbb0("
+            for i in 0 ... k { sil += "%\(i) : $\(kind), " }
+            sil += "%\(k + 1) : $C):\n  %\(k + 2) = tuple ()\n  return %\(k + 2)\n}\n"
+            body += "  %\(next) = \(z < 4 ? "integer" : "float")_literal $\(kind), \(z < 4 ? "1" : "0x0")\n  strong_retain %0\n"
+            body += "  %\(next + 2) = function_ref @c\(k)_\(z) : \(type)\n  %\(next + 3) = partial_apply [callee_guaranteed] %\(next + 2)("
+            body += String(repeating: "%\(next), ", count: k + 1) + "%0) : \(type)\n  strong_release %\(next + 3)\n"
+            next += 5
+        }
+        sil += "sil hidden @m\(k) : $@convention(method) (@guaranteed C) -> () {\nbb0(%0 : $C):\n" + body + "  strong_release %1\n"
+        sil += "  %\(next + 1) = class_method %0, #C.m\(k + 1) : (C) -> () -> (), $@convention(method) (@guaranteed C) -> ()\n"
+        sil += "  %\(next + 2) = apply %\(next + 1)(%0) : $@convention(method) (@guaranteed C) -> ()\n  %\(next + 3) = tuple ()\n  return %\(next + 3)\n}\n"
+    }
+    sil += "sil hidden @m\(n) : $@convention(method) (@guaranteed C) -> () {\nbb0(%0 : $C):\n  %1 = tuple ()\n  return %1\n}\n"
+    sil += "sil [used] @main : $@convention(thin) () -> () {\nbb0:\n  %0 = alloc_ref $C\n"
+    sil += "  %1 = class_method %0, #C.m0 : (C) -> () -> (), $@convention(method) (@guaranteed C) -> ()\n"
+    sil += "  %2 = apply %1(%0) : $@convention(method) (@guaranteed C) -> ()\n  strong_release %0\n  %4 = tuple ()\n  return %4\n}\n"
+    sil += "sil hidden @d : $@convention(method) (@owned C) -> () {\nbb0(%0 : $C):\n  dealloc_ref %0\n  %2 = tuple ()\n  return %2\n}\nsil_vtable C {\n"
+    for k in 0 ... n { sil += "  #C.m\(k): (C) -> () -> () : @m\(k)\n" }
+    sil += "  #C.deinit!deallocator: @d\n}\n"
+    var texts: [(String, [UInt8], StxMode)] = [("boxes and closures", Array(sil.utf8), .source)]
+    for name in ["objects", "existentials"] {
+        if let b = t.readFile("lib/sillower/fixtures/\(name).Osize.sil") { texts.append((name, b, .printed)) }
+    }
+    var kept: [[UInt8]] = []
+    for (n0, (name, text, mode)) in texts.enumerated() {
+        let first = lowerText(library, text, mode)
+        t.check(first.object != nil, name + ": lowers", first.errors.first?.message ?? first.failure)
+        for round in 1 ... 3 {
+            // Other addresses, and holes of the sizes that objects have.
+            for k in 0 ..< 4000 { kept.append([UInt8](repeating: 0, count: 16 + (k * round * 37) % 700)) }
+            var j = 0
+            kept.removeAll { _ in j += 1; return j % (round + 1) == 0 }
+            t.check(lowerText(library, text, mode).object == first.object, name + ": the same bytes", "time \(round + 1)")
+        }
+        if n0 == 0, let object = first.object {
+            // The numbers of the destroyers: one for each kind of box and of closure.
+            var names: Set<Int> = []
+            let mark = Array(".Lslw.unbox.".utf8)
+            for i in 0 ..< max(0, object.count - mark.count) where object[i] == mark[0] && object[i + 6] == mark[6] && object[i ..< i + mark.count].elementsEqual(mark) {
+                var x = 0, k = i + mark.count
+                while k < object.count, object[k] >= 0x30, object[k] <= 0x39, x < 10_000 { x = 10 * x + Int(object[k] - 0x30); k += 1 }
+                names.insert(x)
+            }
+            t.equal(names.count, (kinds.count + 1) * n, name + ": destroyers")
+        }
+    }
+}
+
 /// What isn't there yet is an error with its name.
 func errorTests(_ t: Tests, _ library: Library) {
     t.section("errors")
@@ -304,6 +390,8 @@ func libTests(_ t: Tests) {
     let library = Library(text)
     errorTests(t, library)
     highMetadataTests(t, library)
+    identityTests(t, library)
+    repeatTests(t, library)
     machineTests(t, library)
     programTests(t, library)
     mutants(t, text)

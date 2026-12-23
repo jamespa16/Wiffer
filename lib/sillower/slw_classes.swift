@@ -113,7 +113,7 @@ extension SlwModule {
         let key: SlwBoxKey = l.isTrivial ? .plain(l.size, l.align) : .layout(ObjectIdentifier(l))
         if let s = boxMetadata[key] { return s }
         let n = boxMetadata.count, s = module.symbol(".Lslw.box.\(n)", .internal), d = module.symbol(".Lslw.unbox.\(n)", .internal)
-        boxMetadata[key] = s
+        boxMetadata[key] = s; keyLayouts.append(l)
         helpers.append((d, .destroyer(l)))
         try cg { () throws(CgError) in try self.module.define(CgData(symbol: s, size: 32, relocs: [CgDataReloc(offset: 16, symbol: d)], writable: false)) }
         return s

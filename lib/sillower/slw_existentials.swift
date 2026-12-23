@@ -223,7 +223,7 @@ extension SlwModule {
         let key: SlwBoxKey = l.isTrivial ? .plain(l.size, l.align) : .layout(ObjectIdentifier(l))
         if let s = witnessesByLayout[key] { return s }
         let n = witnessesByLayout.count, s = module.symbol(".Lslw.values.\(n)", .internal)
-        witnessesByLayout[key] = s
+        witnessesByLayout[key] = s; keyLayouts.append(l)
         func helper(_ w: SlwValueWitness, _ name: String) -> Int32 {
             let h = module.symbol(".Lslw.\(name).value.\(n)", .internal)
             helpers.append((h, .valueWitness(w, l)))

@@ -25,6 +25,8 @@ struct SlwOptions {
     /// The program has other objects with Swift code: what is public is lowered and can be
     /// called from them, and what they may have a copy of is weak.
     var separate = false
+    /// Fill `SlwModule.boxes`.
+    var listsBoxes = false
     init() { codegen.check = true }
 
     /// What Wiffer's kernel needs. Its entry points are build.sh's.
@@ -69,6 +71,13 @@ final class SlwModule {
     private var strings: [[UInt8]: Int32] = [:]
     /// Code that belongs to no SIL function.
     var helpers: [(symbol: Int32, helper: SlwHelper)] = []
+    /// The layouts whose identity is a key in `counters`, `boxMetadata` or `witnessesByLayout`:
+    /// if one went away, another one could be at its address and get its functions.
+    var keyLayouts: [SlwLayout] = []
+    let listsBoxes: Bool
+    /// Each allocation of a box or a closure's context: function, metadata, size, and what
+    /// has to be released (tools/swallow/silroute/boxes.py compares that with the code).
+    var boxes: [String] = []
     var counters: [SlwCountKey: Int32] = [:]
     var forwarders: [SlwForwarderKey: Int32] = [:]
     var vtables: [UInt: NsilVTable]? = nil
@@ -103,6 +112,7 @@ final class SlwModule {
         self.sil = sil; self.layouts = layouts
         dataAlias = options.dataAlias
         layouts.metadataIsHigh = options.dataAlias != 0
+        listsBoxes = options.listsBoxes
         noSIMD = options.noSIMD.map { Array($0.utf8) }
         copiesWords = options.copiesWords
         separate = options.separate

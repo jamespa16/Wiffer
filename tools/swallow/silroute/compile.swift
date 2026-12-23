@@ -15,6 +15,10 @@ func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions
         return false
         #endif
     }
+    // SILROUTE_BOXES=<file>: what each box and closure has to release, for boxes.py.
+    let boxes = getenv("SILROUTE_BOXES").map { String(cString: $0) }
+    var options = options
+    options.listsBoxes = boxes != nil
     let m = SlwModule(p.loader.module, p.layouts, options, defined: p.defined)
     var invalid = SlrTally(), verified = 0
     m.loadBody = { f in
@@ -49,6 +53,7 @@ func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions
         if !hostWriteFile(out + ".unreached", Array(unreached.utf8)) { print("can't write \(out).unreached"); return false }
         let away = m.inlinedAway.reduce(into: "") { $0 += $1 + "\n" }
         if options.codegen.inline, !hostWriteFile(out + ".inlined", Array(away.utf8)) { print("can't write \(out).inlined"); return false }
+        if let boxes, !hostWriteFile(boxes, Array(m.boxes.reduce(into: "") { $0 += $1 + "\n" }.utf8)) { print("can't write \(boxes)"); return false }
         report()
         return true
     } catch { print("no object: \(error.message)"); return false }

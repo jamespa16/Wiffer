@@ -263,6 +263,7 @@ final class SlwLayouts {
 
     private var cache: [UnsafeMutableRawPointer: SlwLayout] = [:]
     private var classCache: [UnsafeMutableRawPointer: SlwLayout] = [:]
+    var contexts: [[ObjectIdentifier]: SlwLayout] = [:]
     private var inProgress: Set<UnsafeMutableRawPointer> = []
     private var depth = 0
 
@@ -275,7 +276,7 @@ final class SlwLayouts {
     var metadataIsHigh = false {
         didSet {
             if metadataIsHigh == oldValue { return }
-            cache.removeAll(); classCache.removeAll()
+            cache.removeAll(); classCache.removeAll(); contexts.removeAll()
             for l in [metatype, witnessTable] { l.high = SlwBits(count: 64, metadataIsHigh ? SlwLayouts.highBits : 0) }
         }
     }
