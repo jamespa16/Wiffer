@@ -146,7 +146,11 @@ extension SldLoader {
             let sig = try declScope(i).signature
             if d.kind == .struct { out = ast.makeStruct(name, in: parent, sig) }
             else if d.kind == .enum { out = ast.makeEnum(name, in: parent, sig) }
-            else { out = ast.makeClass(name, in: parent, sig); if d.isFinal { out.nsilFlags.insert(.isFinal) } }
+            else {
+                out = ast.makeClass(name, in: parent, sig)
+                if d.isFinal { out.nsilFlags.insert(.isFinal) }
+                if d.isActor { out.nsilFlags.insert(.isActor) }
+            }
         }
         // Private to a type is private to its file for all that asks.
         let access: [swift.AccessLevel] = [.FilePrivate, .FilePrivate, .Internal, .Package, .Public, .Open]
@@ -315,6 +319,21 @@ extension SldLoader {
                 fields.append((ctx.string(f.name), type, f.isLet))
             }
             d.nsilSetFields(fields)
+            for (v, f) in zip(d.nsilFields, t.fields.filter { !$0.isStatic }) {
+                if f.hasInitialValue { v.nsilFlags.insert(.hasInitialValue) }
+                if f.line == 0 { continue }
+                v.nsilLoc = swift.SourceLoc(position: UInt64(f.line))
+                if f.isLet { v.nsilLetLoc = v.nsilLoc }
+            }
+            var accessors: [(name: String, type: BridgedASTType, initializes: [String], accesses: [String], hasSetter: Bool)] = []
+            for a in t.initAccessors {
+                accessors.append((ctx.string(a.name), try type(a.type, s, lowered: false), a.initializes.map { ctx.string($0) },
+                                  a.accesses.map { ctx.string($0) }, a.hasSetter))
+            }
+            if !accessors.isEmpty { d.nsilSetInitAccessors(accessors) }
+            for (v, a) in zip(d.nsilInitAccessorProperties, t.initAccessors) where a.isWrapper {
+                for f in v.nsilInitAccessor!.initializes { f.nsilWrappedName = v.nsilNameIdentifier }
+            }
         }
     }
 

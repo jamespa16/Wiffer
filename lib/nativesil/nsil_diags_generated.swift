@@ -41,7 +41,7 @@ public enum NsilDiagID: UInt16 {
   case constexpr_unresolvable_witness_call, constexpr_unsupported_instruction_found
   case constexpr_unsupported_instruction_found_here, constexpr_untracked_sil_value_use_found
   case constexpr_untracked_sil_value_used_here, constexpr_value_unknown_at_top_level
-  case constexpr_witness_call_with_no_conformance, copy_inout_captured_by_autoclosure
+  case constexpr_witness_call_with_no_conformance, convert_let_to_var, copy_inout_captured_by_autoclosure
   case copy_self_captured_by_autoclosure, could_not_find_bridge_type, could_not_find_pointer_pointee_property
   case default_after_catchall, definite_init_bug_unknown_storage, deinit_not_visible
   case deserialize_function_body_module_not_loaded, deserialize_function_body_module_not_loaded_note
@@ -302,6 +302,7 @@ extension NsilDiagID {
          .constexpr_untracked_sil_value_used_here,
          .constexpr_value_unknown_at_top_level,
          .constexpr_witness_call_with_no_conformance,
+         .convert_let_to_var,
          .copy_inout_captured_by_autoclosure,
          .copy_self_captured_by_autoclosure,
          .default_after_catchall,
@@ -519,6 +520,7 @@ extension NsilDiagID {
     case .constexpr_untracked_sil_value_used_here: return "untracked variable used %select{here|by this call}0"
     case .constexpr_value_unknown_at_top_level: return "cannot evaluate top-level value as constant here"
     case .constexpr_witness_call_with_no_conformance: return "cannot find concrete conformance %select{for this call|for a witness-method invoked during this call}0"
+    case .convert_let_to_var: return "change 'let' to 'var' to make it mutable"
     case .copy_inout_captured_by_autoclosure: return "pass a copy of %0"
     case .copy_self_captured_by_autoclosure: return "pass a copy of 'self'"
     case .could_not_find_bridge_type: return "could not find Objective-C bridge type for type %0; did you forget to import Foundation?"

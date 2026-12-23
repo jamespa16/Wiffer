@@ -54,11 +54,14 @@ COMPILER="${WIFFER_COMPILER:-upstream}" SIL_VERIFY=()
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
 # SH5: WIFFER_SILOPT=1 with sil-route: swiftc stops before its performance pipeline, for
 # which lib/silopt's passes run in silroute. 1: /bin's programs, all: the kernel as well.
+# They are checked against what those passes leave (--outline), not swiftc's SIL.
 SILOPT="${WIFFER_SILOPT:-0}"; [[ "$COMPILER" == sil-route ]] || SILOPT=0
 [[ "$SILOPT" == 0 || "$SILOPT" == 1 || "$SILOPT" == all ]] || { echo "invalid WIFFER_SILOPT: $SILOPT (0, 1 or all)" >&2; exit 1; }
-SIL_EARLY=() SIL_OPTIMIZE=() SIL_TOOL=() KERNEL_EARLY=() KERNEL_OPTIMIZE=()
-[[ "$SILOPT" != 0 ]] && SIL_EARLY=(-Xfrontend -disable-sil-perf-optzns) SIL_OPTIMIZE=(--optimize) SIL_TOOL=(--silopt)
-[[ "$SILOPT" == all ]] && KERNEL_EARLY=("${SIL_EARLY[@]}") KERNEL_OPTIMIZE=(--optimize)
+SIL_EARLY=() SIL_TOOL=() SIL_SOURCES=() KERNEL_EARLY=() KERNEL_OPTIMIZE=()
+KERNEL_CHECK=build/kernel.sil
+[[ "$SILOPT" != 0 ]] && SIL_EARLY=(-Xfrontend -disable-sil-perf-optzns) SIL_TOOL=(--silopt) \
+  SIL_SOURCES=(lib/silopt/*.swift lib/silopt/SRCS tools/swallow/silroute/silopt/*.swift)
+[[ "$SILOPT" == all ]] && KERNEL_EARLY=("${SIL_EARLY[@]}") KERNEL_CHECK=build/kernel.outline KERNEL_OPTIMIZE=(--optimize --outline "$KERNEL_CHECK")
 [[ "$LINKER" == lld || "$LINKER" == wld ]] || { echo "invalid WIFFER_LINKER: $LINKER" >&2; exit 1; }
 NOLTO="${WIFFER_NOLTO:-0}"; [[ "$LINKER" == wld ]] && NOLTO=1
 TOOLCHAIN+=$'\n'"nolto=$NOLTO linker=$LINKER"
@@ -135,8 +138,7 @@ if [[ "$COMPILER" == sil-route ]]; then
   silroute_key="$(cache_key lib/{asm,codegen,nativesil,siltext,silload,sillower}/*.swift lib/nativesil/SRCS \
     tools/swallow/silroute/*.swift tools/swallow/silroute/hostfiles tools/swallow/silroute/build-silroute.sh \
     tools/swallow/silcorpus/local tools/swallow/silcorpus/stdlib.sh \
-    vendor/swift-compiler-sources vendor/swift-stdlib/core hosttest/host.h hosttest/runtime.swift)"
-  [[ "$SILOPT" != 0 ]] && silroute_key+=" silopt $(cache_key lib/silopt/*.swift lib/silopt/SRCS tools/swallow/silroute/silopt/*.swift)"
+    vendor/swift-compiler-sources vendor/swift-stdlib/core hosttest/host.h hosttest/runtime.swift ${SIL_SOURCES[@]+"${SIL_SOURCES[@]}"})"
   if ! cache_hit build/cache/silroute "$silroute_key" build/tools/silroute "$STDLIB_DECLS"; then
     unstamp build/cache/silroute
     run tools/swallow/silroute/build-silroute.sh ${SIL_TOOL[@]+"${SIL_TOOL[@]}"} build/tools/silroute
@@ -247,8 +249,7 @@ run ld.lld -T linker.ld -nostdlib -static --gc-sections -z norelro -z max-page-s
 fi
 
 if [[ "$COMPILER" == sil-route ]]; then
-  # (Against swiftc's SIL: what our own passes inlined and removed would be missing.)
-  [[ "$SILOPT" == all ]] || run build/tools/silroute check build/kernel.sil build/kernel.elf kernel_main
+  run build/tools/silroute check "$KERNEL_CHECK" build/kernel.elf kernel_main
   run rm build/kernel.sil
 fi
 
@@ -307,12 +308,14 @@ build_user() {
   unstamp "build/cache/user-$prog"
   local emit=(-emit-ir) mid="build/user/$prog.ll"
   [[ "$COMPILER" == sil-route ]] && emit=(-emit-sil) mid="build/user/$prog.sil"
+  local check="$mid" optimize=()
+  [[ "$SILOPT" != 0 ]] && check="build/user/$prog.outline" optimize=(--optimize --outline "build/user/$prog.outline")
   run swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
     ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$prog" \
     ${SIL_EARLY[@]+"${SIL_EARLY[@]}"} "${emit[@]}" "${SRCS[@]}" -o "$mid"
   if [[ "$COMPILER" == sil-route ]]; then
-    run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o" ${SIL_OPTIMIZE[@]+"${SIL_OPTIMIZE[@]}"} ${SIL_VERIFY[@]+"${SIL_VERIFY[@]}"}
+    run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o" ${optimize[@]+"${optimize[@]}"} ${SIL_VERIFY[@]+"${SIL_VERIFY[@]}"}
   else
   local -a ulto=(-flto); [[ "$NOLTO" == 1 ]] && ulto=("${NOLTO_CG[@]}")
   run clang -target x86_64-unknown-none-elf "${ulto[@]}" -fPIC -Wno-override-module \
@@ -327,7 +330,7 @@ build_user() {
     -o "build/user/$prog"
   fi
   if [[ "$COMPILER" == sil-route ]]; then
-    [[ "$SILOPT" != 0 ]] || run build/tools/silroute check "$mid" "build/user/$prog"
+    run build/tools/silroute check "$check" "build/user/$prog"
     run rm "$mid" # browse's is 770 MB
   fi
   if (( PRINT )); then

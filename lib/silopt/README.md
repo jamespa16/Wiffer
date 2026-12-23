@@ -27,6 +27,9 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_performance_inliner.swift`, `sopt_shortest_paths.swift` | the performance inliner with swiftc's cost model |
 | `sopt_combine.swift`, `sopt_combine_visitors.swift` | `sil-combine`: worklist, canonical loads, stores and borrows; what is done per instruction |
 | `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned); `copy-propagation` |
+| `sopt_semantic_arc.swift` | `semantic-arc-opts`: copies of a guaranteed argument that only meet in phis and aggregates |
+| `sopt_cow.swift` | `cow-opts`: a buffer that nobody can have retained since its last mutation is unique without a check |
+| `sopt_fast.swift` | quick answers to what passes ask about most instructions |
 | `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
 | `sopt_sroa.swift`, `sopt_dce.swift` | `sroa`, `early-sroa`, `lower-aggregate-instrs`; `dce` with control dependence |
 | `sopt_arc_sequence.swift`, `sopt_arc_effects.swift`, `sopt_rc_identity.swift` | `arc-sequence-opts`: pairs of retains and releases; what may take a reference away or need one; which values count the same thing |
@@ -40,6 +43,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_mand_inline.swift`, `sopt_mand_link.swift` | `mandatory-inlining`, `inline-always-inlining`; `mandatory-linker` |
 | `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
 | `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
+| `sopt_mand_init.swift`, `sopt_mand_init_memory.swift`, `sopt_mand_init_diagnose.swift` | `definite-init`: the pass; the elements of the memory and what uses them; the diagnostics |
 | `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
@@ -83,8 +87,22 @@ ownership into a function without lowers the clone.
 
 `sopt_mand_*.swift` are passes of the diagnostic pipeline that upstream has in C++: they make
 raw SIL into what everything else expects, and report errors through the module's
-`diagnosticHandler`. So far these are the ones in the table above; `definite-init` and what
-comes after it are missing, so swiftc's output of `-emit-silgen` doesn't get through yet.
+`diagnosticHandler`. So far these are the ones in the table above; constant propagation,
+`diagnose-unreachable`, access enforcement, the checkers of noncopyable types and
+`mandatory-arc-opts` are missing, so `-emit-silgen` text doesn't get through the pipeline yet.
+
+`definite-init` finds each use of the memory under a `mark_uninitialized`, says whether every
+element of it is initialised there, and turns `assign` into an initialisation or a
+reassignment. Its messages are upstream's. Some need facts that SIL text doesn't have; without
+them the general form of the message comes out:
+
+| fact | where | what needs it |
+|---|---|---|
+| the declaration of a function | `nsilDeclRef` of the SIL function | "mutating method 'f'", "mutating operator", "cannot mutate property", "used in method call"; a failable initialiser that returns without `nil` |
+| the declaration of a global variable, or of an `init` accessor's result | `nsilSetDecl` | its name, and whether it is a `let` |
+| what a location stands for | `NsilLocation.node`: `.closure`, `.defer`, `.assignment`; `kind == .return` | "captured by a closure", "used in defer", "must not be assigned to"; an incomplete `self` reported at the `return` |
+| the place of a declaration | `nsilLoc`, and `nsilLetLoc` for the word `let` | the notes, and the fix-it from `let` to `var` |
+| a location without a position | line 0 | the message for a `super.init` that nobody wrote |
 
 `mandatory-linker` brings the bodies of `shared` functions of other modules. With
 `SoptOptions.isEmbedded` it brings all that can be reached, and `linkedFunctions`: upstream
@@ -135,9 +153,13 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   `embedded_infinite_conformance_specialization`.
 - `@_semantics("optimize.sil.specialize.generic.size.never")` is not asked about, since the
   module doesn't say which functions are compiled for size. Embedded ignores it anyway.
-- `raw-sil-inst-lowering` reports an error for `assign_or_init` (`@storageRestrictions`), and
-  `closure-lifetime-fixup` for `copy_block_without_escaping` (Objective-C). With opaque values
-  the latter keeps copies that upstream elides.
+- `closure-lifetime-fixup` reports an error for `copy_block_without_escaping` (Objective-C).
+  With opaque values it keeps copies that upstream elides.
+- `definite-init` reports an error for the async initialisers of an actor, where upstream adds
+  `hop_to_executor`, for those that fail after some of `self` is there, and for a distributed
+  actor's isolation. It doesn't diagnose stores to
+  `@_compilerInitialized` properties. A superclass's property with an `init` accessor and no
+  setter is an error wherever a subclass assigns to it; upstream stops at an assertion for some.
 - Checked truncations whose sign bit is known are not simplified in the mandatory passes.
 - Key path projection (`tryOptimizeKeypath`) answers "can't".
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
@@ -146,7 +168,9 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 - SIL text prints a requirement without its argument labels, so `init(_:)`,
   `init(clamping:)` and `init(truncatingIfNeeded:)` of `BinaryInteger` look the same. A call of a
   witness or class method that fits two different implementations stays as it is; picking
-  one made inlining endless. A module that doesn't come from text has no such calls.
+  one made inlining endless. If the call's declaration has its labels (`Decl.nsilFullName`, which a
+  client that makes SIL in memory sets), a witness from text is chosen by the labels in its
+  mangled name.
 - Specialisations that the standard library already contains are not reused: they are found by
   their mangled names. Ours are made again from the generic body.
 - Names of specialised functions spell identifiers out and use a type's printed form where
@@ -164,6 +188,10 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   with a cycle that is no loop.
 - Retains and releases don't move in a function with critical edges.
 - `copy-propagation` leaves borrow scopes as they are.
+- `semantic-arc-opts` does only what `copy-propagation` and `copy-to-borrow-optimization` don't: it
+  converts owned phis and aggregates to guaranteed ones, in whole webs, also around loops, where
+  upstream needs a copy on every edge. In `fetch` that is 248 of 4734 instructions that count
+  references; upstream's pass saves swiftc 84 of 4700 there.
 - A class's destructors, as callees of a release, include those of its subclasses.
 - Which node LLVM picks as the post-dominator tree's root in an endless loop can differ.
 - With one file at a time, a witness of a private protocol is only known if the conforming type
@@ -208,7 +236,9 @@ performance and lowering pipelines on what swiftc prints before its own (`-Osize
 variables that help there are at the top of `tools/swallow/silroute/silopt/optimize.swift`.
 `OPTS=Ours tools/swallow/silroute/answers.sh` compares what programs answer, and
 `WIFFER_COMPILER=sil-route WIFFER_SILOPT=1 ./build.sh` builds /bin like that,
-`WIFFER_SILOPT=all` the kernel as well.
+`WIFFER_SILOPT=all` the kernel as well (`wbuild --compiler sil-route --silopt 1|all`). After
+linking, `silroute check` looks whether all that the optimized functions use is in the program:
+`--outline` writes what that is after the passes, before the lowering sees the module.
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
 toolchain's sil-opt with the same passes and compares function by function, with the types and

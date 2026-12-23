@@ -53,6 +53,8 @@ public final class SoptPassManager {
   private var isRunningFunctionPasses = false
   /// Functions that are loaded from now on lose their ownership SSA, too.
   var ownershipIsLowered = false
+  /// And their access markers.
+  var accessMarkersAreErased = false
   private var passNumbers: [String: Int] = [:]
   private var currentPass = ""
   private var currentPassChanged = false
@@ -65,7 +67,7 @@ public final class SoptPassManager {
   /// For analyses that have no pass.
   private var tableContext: NsilContext
   /// A pass has diagnosed an error.
-  public var hadError = false
+  public var hadError: Bool { module.ast.hadError }
 
   static var everything: UInt8 { 15 }
 
@@ -143,6 +145,9 @@ public final class SoptPassManager {
       calleeCache = nil
       for f in module.functionList { existingInfo(f.getAs(Function.self))?.completedPasses = [] }
     }
+    // What a function does to memory is news for its callers, not for its own passes. (Upstream
+    // runs them again.)
+    if changes == Kind.Effects.rawValue { return }
     guard let f, let i = existingInfo(f) else { return }
     i.completedPasses = []
     i.coldBlocks = nil
@@ -180,10 +185,11 @@ public final class SoptPassManager {
   func load(_ name: String, recursively: Bool) -> Function? {
     if let f = module.function(named: name), f.isDefinition, !recursively { return f }
     let f = functionLoader?(name, recursively) ?? module.function(named: name)
-    if ownershipIsLowered {
+    if ownershipIsLowered || accessMarkersAreErased {
       for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.hasOwnership && x.isDefinition {
-        let c = SoptContext(self, function: x)
-        soptLowerOwnership(x, FunctionPassContext(_bridged: c.bridged))
+        let c = SoptContext(self, function: x), context = FunctionPassContext(_bridged: c.bridged)
+        if accessMarkersAreErased { soptEraseAccessMarkers(x, context, keepsDynamic: options.enforcesDynamicExclusivity) }
+        if ownershipIsLowered { soptLowerOwnership(x, context) }
         c.finish()
       }
     }
@@ -324,6 +330,11 @@ public final class SoptPassManager {
   /// The current function starts again with the first pass of the pipeline.
   func restartPipeline() { shouldRestart = true }
 
+  /// Whether somebody looks for the change that breaks something.
+  var limitsSubpasses: Bool {
+    options.maxPasses != Int.max || !options.simplifyOnly.isEmpty || !options.disabledPasses.isEmpty
+  }
+
   func continueWithNextSubpass() -> Bool {
     subpassesRun += 1
     if options.isMandatory || passesRun != options.maxPasses - 1 { return true }
@@ -357,7 +368,7 @@ public final class SoptPassManager {
     // A pass that erased something and did not say so.
     if !currentPassChanged && module.hasDeleted { invalidate(f, SoptPassManager.everything) }
     module.flushDeleted()
-    if !currentPassChanged && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
+    if (!currentPassChanged || soptIdempotentPasses.contains(pass.name)) && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
     if options.verifyEach && currentPassChanged { verify(f) }
     finish(f)
   }

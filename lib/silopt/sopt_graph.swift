@@ -83,6 +83,7 @@ struct SoptGraph {
   /// compression, O(edges * log nodes). -1 for the root and for unreachable nodes.
   /// `order`: the reachable nodes in depth-first preorder.
   func immediateDominators(from root: Int) -> (idom: [Int32], order: [Int32]) {
+    if successors.isEmpty { return ([Int32](repeating: -1, count: count), [Int32(root)]) }
     let (order, parent) = preorder(from: root)
     let n = order.count
     // Everything below is in positions of `order`.

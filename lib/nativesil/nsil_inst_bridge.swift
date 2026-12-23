@@ -457,6 +457,27 @@ public struct BridgedInstruction {
   public func ExplicitCopyAddrInst_isInitializationOfDest() -> Bool { flags[NsilBit.initialize] }
   public func TupleAddrConstructorInst_isInitializationOfDest() -> Bool { flags[NsilBit.initialize] }
   public func TupleAddrConstructorInst_setIsInitializationOfDest(_ b: Bool) { node.flags[NsilBit.initialize] = b }
+  /// 0: not known yet, 1: call the init accessor, 2: call the setter.
+  public func AssignOrInitInst_getMode() -> Int { flags[NsilBit.kind] }
+  public func AssignOrInitInst_setMode(_ m: Int) { node.flags[NsilBit.kind] = m }
+  /// Which of the properties that the accessor initialises have a value already: the
+  /// `[assign=0]` of the text, kept as it is. The last attribute is `self` or `local`.
+  public func AssignOrInitInst_isInitialized(_ i: Int) -> Bool {
+    let s = getParent().getFunction().node.module.ast.string("assign=\(i)")
+    return node.extra?.attributes.contains { $0.isSame(s) } ?? false
+  }
+  public func AssignOrInitInst_addInitialized(_ i: Int) {
+    if AssignOrInitInst_isInitialized(i) { return }
+    guard let e = node.extra, !e.attributes.isEmpty else { return }
+    e.attributes.insert(getParent().getFunction().node.module.ast.string("assign=\(i)"), at: e.attributes.count - 1)
+  }
+  public func AssignOrInitInst_isLocal() -> Bool { node.extra?.attributes.last?.isSame(BridgedStringRef("local")) ?? false }
+  /// The computed property; nil if the variable is a local one.
+  public func AssignOrInitInst_getProperty() -> VarDecl? {
+    guard let m = node.detail?.member?.decl else { return nil }
+    if let v = m as? VarDecl, v.nsilInitAccessor != nil { return v }
+    return (m.nsilParent?.getAs(Decl.self) as? NominalTypeDecl)?.nsilInitAccessorProperties.first { $0.nsilNameIdentifier == m.nsilNameIdentifier }
+  }
   public func MarkUninitializedInst_getKind() -> Int { flags[NsilBit.kind] }
   public func MarkUnresolvedNonCopyableValue_getCheckKind() -> Int { flags[NsilBit.kind] }
   public func MarkUnresolvedNonCopyableValue_isStrict() -> Bool { flags[NsilBit.checkStrict] }

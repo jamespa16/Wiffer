@@ -48,9 +48,16 @@ struct SoptTrampoline {
 private extension BasicBlock {
   /// The cond_fail that comes before every other side effect.
   var firstCondFail: CondFailInst? {
-    for i in instructions {
-      if let c = i as? CondFailInst { return c }
-      if i.mayHaveSideEffects { return nil }
+    var next = bridged.node.first
+    while let p = next {
+      let n = nsilInst(p)
+      if n.nsilKind == .condFailInst { return p.getAs(CondFailInst.self) }
+      switch BridgedInstruction(p).getMemBehavior() {
+      case .None, .MayRead: break
+      default: return nil
+      }
+      if n.nsilKind == .unconditionalCheckedCastInst || n.nsilKind == .unconditionalCheckedCastAddrInst { return nil }
+      next = n.nsilNext
     }
     return nil
   }
@@ -187,6 +194,7 @@ extension SoptCFG {
   /// Lets a cond_fail of a phi that is constant for some predecessor fail there.
   @discardableResult
   func moveCondFail(fromStartOf b: BasicBlock) -> Bool {
+    if b.arguments.isEmpty { return false }
     guard let f = b.firstCondFail else { return false }
     var inverted = false
     guard let a = withoutInversion(f.condition, &inverted, once: true) as? Argument, a.parentBlock == b, let phi = Phi(a), a.uses.isSingleUse

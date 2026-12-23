@@ -39,8 +39,8 @@ on every function. SELF_HOST_ROADMAP.md SH6.
 
 With `WIFFER_SILOPT=1`, `swiftc` stops before its performance passes and `lib/silopt` runs
 in their place, for the programs in `/bin`; `WIFFER_SILOPT=all` includes the kernel. It adds
-about 3.5 minutes. `wbuild` doesn't have this switch yet, and the check for missing
-functions is left out.
+about 3.5 minutes. The check for missing functions then compares with what those passes
+leave (`build/user/<name>.outline`). `wbuild` has the switch as `--silopt 0|1|all`.
 
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two

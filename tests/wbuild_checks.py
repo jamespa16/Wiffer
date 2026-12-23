@@ -21,7 +21,8 @@ JOBS = {
 }
 MODES = [("", ""), ("WIFFER_ASM=swallow", " --asm swallow"), ("WIFFER_NOLTO=1", " --nolto"), ("WIFFER_LINKER=wld", " --linker wld"),
          ("WIFFER_COMPILER=sil-route", " --compiler sil-route"),
-         ("WIFFER_COMPILER=sil-route-verified", " --compiler sil-route-verified")]
+         ("WIFFER_COMPILER=sil-route-verified", " --compiler sil-route-verified"),
+         ("WIFFER_COMPILER=sil-route WIFFER_SILOPT=all", " --compiler sil-route --silopt all")]
 
 
 class Fixture:

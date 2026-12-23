@@ -45,6 +45,8 @@ OPTIMIZER_EDITS = {
         ('array-conversion', 'builder.createTuple(type: self.type, elements: elements)', 'builder.createTuple(type: self.type, elements: elements.map { $0 as Value })', 1),
         ('generic-on-existential', 'context.canMakeStaticObjectReadOnly(objectType: gvi.type)', 'BridgedPassContext(context._bridged).canMakeStaticObjectReadOnly(gvi.type.bridged)', 1),
         ('generic-on-existential', 'context.bridgedPassContext.shouldExpand', 'BridgedPassContext(context._bridged).shouldExpand', 1),
+        ('fast', '    if results.contains(where: { !$0.uses.isEmpty }) {\n      return false\n', '    if nsilInst(SwiftObject(self)).isUsed(ignoringDebugUses: false) {\n      return false\n', 1),
+        ('fast', '    if results.contains(where: { !$0.uses.ignoreDebugUses.isEmpty }) {\n      return false\n', '    if nsilInst(SwiftObject(self)).isUsed(ignoringDebugUses: true) {\n      return false\n', 1),
         ('self-alias', 'typealias Type = `Type`', '// (an alias of upstream\'s SIL.Type is not needed in one module)', 1),
     ],
     'Optimizer/FunctionPasses/ClosureSpecialization.swift': [
@@ -69,7 +71,13 @@ OPTIMIZER_EDITS = {
         ('private-casts', '.load(md as! LoadLikeInstruction)',
          '.load(md is MarkDependenceInst ? md as! MarkDependenceInst : md as! MarkDependenceAddrInst)', 1),
     ],
+    'Optimizer/FunctionPasses/CommonSubexpressionElimination.swift': [
+        ('fast', '  calleeAnalysis: CalleeAnalysis? = nil\n) -> Int? {\n  // In OSSA',
+         '  calleeAnalysis: CalleeAnalysis? = nil\n) -> Int? {\n  switch inst.quickHash {\n  case .ineligible: return nil\n  case .hash(let h): return h\n  case .unknown: break\n  }\n  // In OSSA', 1),
+    ],
     'Optimizer/FunctionPasses/RedundantLoadElimination.swift': [
+        ('fast', '(instruction: Instruction) -> ScanResult {\n    switch',
+         '(instruction: Instruction) -> ScanResult {\n    if instruction.bridged.kind.hasNoEffectOnMemory { return .transparent }\n    switch', 1),
         ('private-casts', 'let load = inst as! LoadingInstruction',
          'let load: LoadingInstruction = inst is LoadInst ? inst as! LoadInst : inst as! CopyAddrInst', 1),
     ],
@@ -115,6 +123,8 @@ extension StructInst: ConstructureInstruction {}
 ''', 1),
     ],
     'Optimizer/Analysis/AliasAnalysis.swift': [
+        ('fast', 'requires address value")\n    var result =',
+         'requires address value")\n    if inst.bridged.kind.hasNoEffectOnMemory { return .noEffects }\n    var result =', 1),
         ('print', '    }\n  }\n  print()\n}', '    }\n  }\n  print("")\n}', 1),
     ],
     'Optimizer/Utilities/OptimizerTest.swift': [

@@ -3,7 +3,10 @@
 
 enum BuildToolset { case upstream, swallow }
 
-/// Which of build.sh's modes (WIFFER_ASM, WIFFER_NOLTO, WIFFER_LINKER, WIFFER_COMPILER).
+/// What runs lib/silopt's passes in place of swiftc's performance pipeline.
+enum BuildSilOpt { case none, programs, all }
+
+/// Which of build.sh's modes (WIFFER_ASM, WIFFER_NOLTO, WIFFER_LINKER, WIFFER_COMPILER, WIFFER_SILOPT).
 struct BuildModes {
     var swallowAsm = false
     var noLTO = false
@@ -14,6 +17,10 @@ struct BuildModes {
     }
     /// ... and every function's SIL is verified before.
     var silVerify = false
+    /// WIFFER_SILOPT; without `silRoute` it says nothing.
+    var silOpt = BuildSilOpt.none
+    var optimizesPrograms: Bool { silRoute && silOpt != .none }
+    var optimizesKernel: Bool { silRoute && silOpt == .all }
 
     /// wld can't link bitcode, so it implies plain objects.
     var plainObjects: Bool { noLTO || wld }
@@ -87,6 +94,8 @@ let buildSilRouteInputs = [
     "tools/swallow/silcorpus/local", "tools/swallow/silcorpus/stdlib.sh",
     "vendor/swift-compiler-sources", "vendor/swift-stdlib/core", "hosttest/host.h", "hosttest/runtime.swift",
 ]
+/// swiftc stops before its performance pipeline.
+let buildSilEarly = ["-Xfrontend", "-disable-sil-perf-optzns"]
 let buildStdlibDecls = "build/silcorpus/Stdlib/Swift.decls"
 
 struct BuildUpstreamTools {
@@ -104,7 +113,7 @@ struct BuildUpstreamTools {
     func wldTool() -> [BuildStep] { [.run(["tools/wld/build-wld.sh", "build/tools/wld"])] }
 
     func silRouteTool() -> [BuildStep] {
-        [.run(["tools/swallow/silroute/build-silroute.sh", "build/tools/silroute"]), .run(["tools/swallow/silcorpus/stdlib.sh"])]
+        [.run(["tools/swallow/silroute/build-silroute.sh"] + (modes.optimizesPrograms ? ["--silopt"] : []) + ["build/tools/silroute"]), .run(["tools/swallow/silcorpus/stdlib.sh"])]
     }
 
     func asmTool(sources: [String]) -> [BuildStep] {
@@ -121,6 +130,7 @@ struct BuildUpstreamTools {
                     "-Xfrontend", "-disable-stack-protector", "-Xfrontend", "-disable-swift-specific-llvm-optzns",
                     "-import-objc-header", "bridge.h"]
         for f in kernelFlags { compile += ["-Xcc", f] }
+        if modes.optimizesKernel { compile += buildSilEarly }
         compile += [modes.silRoute ? "-emit-sil" : "-emit-ir"] + sources + ["-o", modes.silRoute ? "build/kernel.sil" : "build/kernel.raw.ll"]
 
         // See build.sh step 2: String literals and static objects are reached
@@ -143,7 +153,7 @@ struct BuildUpstreamTools {
         }
         link += ["build/kernel.o", "build/cpu.o", "build/font.o", paths.unicodeTables, "-o", "build/kernel.elf"]
         return [.run(compile)] + (modes.silRoute ? [
-            .run(["build/tools/silroute", "object", buildStdlibDecls, "build/kernel.sil", "build/kernel.o", "kernel"] + (modes.silVerify ? ["--verify"] : [])),
+            silObject("build/kernel", ["kernel"], optimize: modes.optimizesKernel),
         ] : [
             .run(rewrite, stdout: "build/kernel.ll"),
             .refuseMatch(["grep", "-qE", "ptrtoint \(literal), i64 (32|9223372036854775776)\\)", "build/kernel.ll"],
@@ -154,16 +164,22 @@ struct BuildUpstreamTools {
             assemble(kernelFlags + ["-c", "cpu.S", "-o", "build/cpu.o"]),
             assemble(kernelFlags + ["-c", "font.S", "-o", "build/font.o"]),
             .run(link),
-        ] + (modes.silRoute ? silCheck("build/kernel.sil", "build/kernel.elf", ["kernel_main"]) : []) + [
+        ] + (modes.silRoute ? silCheck("build/kernel", "build/kernel.elf", ["kernel_main"], optimized: modes.optimizesKernel) : []) + [
             .refuseOutput(["llvm-nm", "-u", "build/kernel.elf"], "undefined symbols"),
             .listSymbols(["llvm-nm", "build/kernel.elf"]),
             .refuseSIMD(["llvm-objdump", "-d", "--disassemble-symbols=" + buildEntrySymbols, "build/kernel.elf"]),
         ]
     }
 
+    /// <base>.sil to <base>.o. `optimize`: with our passes, and what they leave in <base>.outline.
+    private func silObject(_ base: String, _ kind: [String], optimize: Bool) -> BuildStep {
+        .run(["build/tools/silroute", "object", buildStdlibDecls, base + ".sil", base + ".o"] + kind
+             + (optimize ? ["--optimize", "--outline", base + ".outline"] : []) + (modes.silVerify ? ["--verify"] : []))
+    }
+
     /// Whether all is there that the SIL says, which goes then (browse's is 770 MB).
-    private func silCheck(_ sil: String, _ elf: String, _ entry: [String]) -> [BuildStep] {
-        [.run(["build/tools/silroute", "check", sil, elf] + entry), .run(["rm", sil])]
+    private func silCheck(_ base: String, _ elf: String, _ entry: [String], optimized: Bool) -> [BuildStep] {
+        [.run(["build/tools/silroute", "check", base + (optimized ? ".outline" : ".sil"), elf] + entry), .run(["rm", base + ".sil"])]
     }
 
     /// libwiffer's assembly, linked into every program.
@@ -177,7 +193,7 @@ struct BuildUpstreamTools {
         var compile = ["swiftc"] + target
         compile += ["-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern", "-wmo", "-Osize",
                     "-Xfrontend", "-disable-stack-protector", "-Xfrontend", "-disable-swift-specific-llvm-optzns"]
-        compile += p.flags + ["-module-name", p.name, modes.silRoute ? "-emit-sil" : "-emit-ir"] + p.sources + ["-o", out + (modes.silRoute ? ".sil" : ".ll")]
+        compile += p.flags + ["-module-name", p.name] + (modes.optimizesPrograms ? buildSilEarly : []) + [modes.silRoute ? "-emit-sil" : "-emit-ir"] + p.sources + ["-o", out + (modes.silRoute ? ".sil" : ".ll")]
         var link: [String]
         if modes.wld {
             link = ["build/tools/wld", "-T", "user/user.ld", "--gc-sections", "-z", "max-page-size=0x1000"]
@@ -189,13 +205,13 @@ struct BuildUpstreamTools {
         return [
             .run(compile),
         ] + (modes.silRoute ? [
-            .run(["build/tools/silroute", "object", buildStdlibDecls, out + ".sil", out + ".o"] + (modes.silVerify ? ["--verify"] : [])),
+            silObject(out, [], optimize: modes.optimizesPrograms),
         ] : [
             .run(["clang"] + target + (modes.plainObjects ? plainCodegen : ["-flto"])
                  + ["-fPIC", "-Wno-override-module", "-c", out + ".ll", "-o", out + ".o"]),
         ]) + [
             .run(link),
-        ] + (modes.silRoute ? silCheck(out + ".sil", out, []) : []) + [
+        ] + (modes.silRoute ? silCheck(out, out, [], optimized: modes.optimizesPrograms) : []) + [
             .refuseOutput(["llvm-nm", "-u", out], "undefined symbols in \(p.name)"),
         ]
     }

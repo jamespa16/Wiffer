@@ -6,7 +6,7 @@
 // SILROUTE_DISABLE=<names> leaves some out. SILROUTE_FUNCTION=<symbol> prints that function
 // before the first pass and after each that changes it.
 
-func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
+func slrOptimize(_ p: SlrProgram) -> Bool {
     let module = p.loader.module
     var o = SoptOptions()
     o.assertConfiguration = .Release
@@ -16,20 +16,23 @@ func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
     let layouts = p.layouts
     o.typeLayout = { t in
         guard let l = try? layouts.layout(t), !l.isDynamic else { return nil }
+        // Weak references, too, can be moved as bits: swift_weakTakeInit of the Embedded runtime
+        // copies the pointer. Existentials have them inline as well (SlwLayout.isInline).
         return SoptOptions.Layout(size: l.size, alignment: l.align, stride: l.stride, isBitwiseTakable: true)
     }
     let m = SoptPassManager(module, o)
     var start = clock()
     m.loadReachable { p.load($0) }
     slrCount("loaded", module, start)
-    var times: [String: (micros: Int, runs: Int)] = [:], t0 = 0
+    var times: [String: (micros: Int, runs: Int, changes: Int)] = [:], t0 = 0
     if getenv("SILROUTE_TRACE") != nil {
         m.willRun = { n, f in print(f.map { "run \(n) " + $0.name.string } ?? "run " + n); fflush(nil) }
     } else if getenv("SILROUTE_TIMES") != nil {
         m.willRun = { _, _ in t0 = Int(clock()) }
-        m.didRun = { n, _, _ in
-            times[n, default: (0, 0)].micros += Int(clock()) - t0
+        m.didRun = { n, _, isChanged in
+            times[n, default: (0, 0, 0)].micros += Int(clock()) - t0
             times[n]!.runs += 1
+            if isChanged { times[n]!.changes += 1 }
         }
     }
     if let n = getenv("SILROUTE_FUNCTION") {
@@ -51,7 +54,7 @@ func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
     slrCount("optimized", module, start)
     if getenv("SILROUTE_TIMES") != nil {
         print("not here: " + missing.joined(separator: " "))
-        for (n, t) in times.sorted(by: { $0.value.micros > $1.value.micros }).prefix(30) { print("  \(t.micros / 1000) ms in \(t.runs) runs of \(n)") }
+        for (n, t) in times.sorted(by: { $0.value.micros > $1.value.micros }).prefix(40) { print("  \(t.micros / 1000) ms in \(t.runs) runs of \(n), \(t.changes) with changes") }
     }
     for e in m.errors.prefix(20) { print("after \(e.pass): \(e.message) in @\(e.function)") }
     if let path = getenv("SILROUTE_DUMP") {

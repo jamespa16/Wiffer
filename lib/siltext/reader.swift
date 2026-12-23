@@ -19,6 +19,8 @@ final class StxReader {
     private(set) var offset = 0, line = 1
     /// Fill StxBody.lines, for diagnostics about hand-written SIL.
     var recordsLines: Bool { get { parser.recordsLines } set { parser.recordsLines = newValue } }
+    /// The first line of each `.declaration`, if `recordsLines`; for StxTypeTable.add.
+    var declarationLines: [Int] { parser.declarationLines }
 
     /// `read` fills the buffer it is given and returns how much it wrote, 0 at
     /// the end.

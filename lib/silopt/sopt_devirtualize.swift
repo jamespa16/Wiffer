@@ -85,8 +85,9 @@ extension BridgedPassContext {
     while implementation == nil, let d = x, steps < 1000 {
       let found = table?.entries.filter { $0.method.isEqualTo(member) } ?? []
       // Overloads that text doesn't tell apart: see `soptWitness`.
-      if found.contains(where: { $0.implementation.obj != found[0].implementation.obj }) { return nil }
-      implementation = found.first?.implementation
+      let exact = found.first { $0.method.isExactly(member) }
+      if exact == nil && found.contains(where: { $0.implementation.obj != found[0].implementation.obj }) { return nil }
+      implementation = (exact ?? found.first)?.implementation
       x = BridgedDeclObj(d).Class_getSuperclassDecl().obj
       table = x.flatMap { module.vTable(of: $0) }
       steps += 1

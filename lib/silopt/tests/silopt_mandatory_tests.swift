@@ -2,21 +2,25 @@
 // files can't be read here or don't say. What comes out is what sil-opt makes of the same text;
 // for the linker, what swiftc has after it.
 
-private func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [String], bodies: String? = nil,
-                         _ change: (inout SoptOptions) -> () = { _ in }, _ body: (SldLoader) -> ()) {
+/// `prepare` gets the module before the passes, to add what the text doesn't say. Locations are lines.
+func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [String], bodies: String? = nil,
+                 _ change: (inout SoptOptions) -> () = { _ in }, prepare: (SldLoader) -> () = { _ in }, _ body: (SldLoader) -> ()) {
     var items: [StxItem] = []
     let reader = StxReader(library.ctx, Array(sil.utf8), mode: .source)
+    reader.recordsLines = true
     do { while let i = try reader.next() { items.append(i) } } catch { t.check(false, passes[0], "line \(error.line): \(error.message)"); return }
     var run = StUpstreamRun("", line: 0, [], nil)
     run.reason = nil
     run.wholeModule = true
     run.features = [.Embedded]
+    run.declarationLines = reader.declarationLines
     change(&run.options)
     stLoadAll(library, items, run) { l, errors in
         for e in errors { t.check(false, passes[0], e.message) }
         let m = SoptPassManager(l.module, run.options), other = bodies.map { StLibrary(Array($0.utf8)) }
         other?.attach(m, l)
         defer { other?.detach() }
+        prepare(l)
         t.equal(m.run(named: passes), [], "passes")
         for e in other?.errors ?? [] { t.check(false, passes[0], e) }
         m.verifyModule()
@@ -37,6 +41,7 @@ private func stShape(_ bodies: [String: String], _ name: String) -> String {
 }
 
 func stTestMandatory(_ t: Tests) {
+    stTestInitialization(t)
     guard let header = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let library = StxTypeTable(StxContext())
     library.add(header); library.addShims(); library.endLibrary()
@@ -232,5 +237,40 @@ func stTestMandatory(_ t: Tests) {
     stMandatory(t, library, barriers, ["mandatory-inlining"]) { l in
         let stacks = l.module.function(named: "variables")!.instructions.compactMap { $0 as? AllocStackInst }
         t.equal(stacks.map { $0.isLexical }, [true, false, false], "lexical variables after inlining")
+    }
+
+    t.section("overloads by their labels")
+    func ids(_ s: StaticString) -> [String] { soptMangledIdentifiers(BridgedStringRef(s)).map { String(decoding: $0, as: UTF8.self) } }
+    t.equal(ids("$e4main1CV12firstOfWords0bC5Thing0D0"), ["main", "C", "firstOfWords", "firstOfThing", "Words"], "words that stand for earlier ones")
+    t.equal(ids("$e4main99x"), ["main"], "a length beyond the end")
+    t.equal(ids("$e0z"), [], "a word that isn't there")
+    let conforms = """
+    import Builtin
+    import Swift
+    protocol P { init<T>(_: T); init<T>(clamping: T); init<T>(truncatingIfNeeded: T) }
+    struct S : P {}
+    sil @$e4main1SVAA1PA2aDPyxqd__clufCTW : $@convention(witness_method: P) <T> (@in T, @thick S.Type) -> @out S
+    sil @$e4main1SVAA1PA2aDP8clampingxqd___tclufCTW : $@convention(witness_method: P) <T> (@in T, @thick S.Type) -> @out S
+    sil @$e4main1SVAA1PA2aDP18truncatingIfNeededxqd___tclufCTW : $@convention(witness_method: P) <T> (@in T, @thick S.Type) -> @out S
+    sil_witness_table hidden S: P module main {
+      method #P.init!allocator: <Self where Self : P><T> (Self.Type) -> (T) -> Self : @$e4main1SVAA1PA2aDPyxqd__clufCTW
+      method #P.init!allocator: <Self where Self : P><T> (Self.Type) -> (T) -> Self : @$e4main1SVAA1PA2aDP8clampingxqd___tclufCTW
+      method #P.init!allocator: <Self where Self : P><T> (Self.Type) -> (T) -> Self : @$e4main1SVAA1PA2aDP18truncatingIfNeededxqd___tclufCTW
+    }
+    """
+    stMandatory(t, library, conforms, []) { l in
+        guard let table = l.module.witnessTables.first, case .method(let r, _)? = table.entries.first?.storage else { t.check(false, "witness table"); return }
+        func chosen(_ name: String) -> String {
+            let d = l.ast.makeConstructor(in: r.decl.nsilParent!.getAs(Decl.self))
+            d.nsilInterfaceType = r.decl.nsilInterfaceType
+            d.nsilFullName = l.ast.identifier(name)
+            let f = soptWitness(l.module, table.conformance, BridgedDeclRef(d, .allocator))
+            return f.map { soptMangledIdentifiers($0.getName()).last { $0.count > 2 && $0.first != 0x6d }.map { String(decoding: $0, as: UTF8.self) } ?? "_" } ?? "none"
+        }
+        t.equal(chosen(""), "none", "text against text")
+        t.equal(chosen("init(_:)"), "_", "no label")
+        t.equal(chosen("init(clamping:)"), "clamping", "one word")
+        t.equal(chosen("init(truncatingIfNeeded:)"), "truncatingIfNeeded", "several words")
+        t.equal(chosen("init(exactly:)"), "none", "a label that no witness has")
     }
 }
