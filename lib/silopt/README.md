@@ -142,15 +142,29 @@ machine code):
 | none | 59,014; 37,726 B | 189,883; 298,822 B | doesn't compile |
 | dead functions, simplify-cfg, sil-combine, the inliner, SROA, DCE | 44,656; 35,938 B | 213,181; 299,396 B | swiftc aborts |
 | these and ARC (arc-sequence-opts, retain and release motion) | 44,620; 35,788 B | 209,744; 294,385 B | 881,067 |
-| **lib/silopt in place of the whole pipeline** (`WIFFER_SILOPT=all`) | 40,263 | 180,496 | 764,876 |
+| **lib/silopt in place of the whole pipeline** (`WIFFER_SILOPT=all`) | 38,799 | 173,024 | 727,468 |
 
 That build, kernel and all of /bin, passes Wiffer's harness. swiftc stops at
 `-Xfrontend -disable-sil-perf-optzns` for it: after the diagnostic pipeline with its
 specialisation, before the first performance pass.
 
-With lib/silopt, calls and reference counting come to 2760 and 622 in cat (swiftc: 2736 and
-631), 7093 and 4734 in fetch (6990 and 4866), 32,557 and 20,159 in the kernel (33,094 and
-22,953). The passes take 0.6 s, 5 s and 25 s (`browse`: 93 s for 2.1 million instructions).
+With lib/silopt, calls and reference counting come to 2761 and 629 in cat (swiftc: 2736 and
+631), 7212 and 4905 in fetch (6990 and 4866), 34,022 and 23,410 in the kernel (33,094 and
+22,953). The passes take 18 s and 0.5 GB for the kernel, 20 s and 0.7 GB for js, and 48 s and
+1.6 GB for browse with its 2.1 million instructions, when silroute is built with `-O`.
+
+Machine code of both, made by our back end (bytes of `.text` and `.rodata`):
+
+| | swiftc's passes | lib/silopt |
+|---|---|---|
+| fetch | 368,555; 14,930 | 369,508; 14,922 |
+| js | 2,466,260; 335,224 | 2,434,919; 348,409 |
+| kernel | 1,897,477; 106,549 | 1,862,336; 110,955 |
+| browse | 6,914,593; 484,302 | 6,865,836; 506,636 |
+
+Compare these and not the files: those have a symbol table, and our names of specialised functions
+are longer (72 KB in js, 213 KB in browse). `loop-rotate` alone makes the code bigger, with swiftc's passes as with
+ours (8.2 and 12.8 KB in fetch); `bcopts` needs it.
 
 For the kernel the row above it also has `devirtualizer` and `serialize-sil`; without the latter
 swiftc's verifier stops. Without `sil-deadfuncelim` generic functions are left, which is an error
