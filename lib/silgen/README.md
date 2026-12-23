@@ -49,3 +49,58 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
 - `compare.py OURS THEIRS`: the same for two files of SIL. It compares functions, vtables,
   witness tables, globals and initial values. Property descriptors aren't made; they are
   counted.
+
+## Known gaps
+
+Of this commit, found by running it on programs that the tests don't contain. An entry goes
+when its fix comes in.
+
+### Crashes or doesn't end
+
+- None known. An expression or access that needs itself is an error with a location.
+
+### Wrong without a message
+
+- None known.
+
+### Invalid SIL that the verifier reports
+
+- Witnesses of a protocol whose associated type is a function (`associatedtype T; var v: T {
+  get set }; mutating func n(_ x: inout T)` with `T = (Int) -> Int`): the thunks of `modify`
+  accessors and of `inout` parameters pass the function on in the other abstraction.
+- stdlib: Cell and ConstCell (`@_rawLayout`).
+
+### Refused with an error and a location
+
+- Collection casts with `as?`; parameterised existentials (`any Q<Int>`); key paths with
+  subscripts, AnyKeyPath, PartialKeyPath; tuples nested deeper than 50; weak in a value without
+  an address; some conversions of function types; C parameter forms; tuples yielded; derived
+  CodingKey.
+- From the checker: property wrappers, parameter packs, dynamicMemberLookup, dynamicCallable.
+- stdlib: 17 functions (casts of an existential to a native object, makeBorrow,
+  addressOfBorrow, `@_rawLayout`).
+
+### Another text than swiftc's, the same meaning
+
+- No swift_willThrowTyped for generic errors (a debugger hook) and no temporary for them; no
+  destroy_addr of an enum in memory in the branch where it has no payload (nothing is alive
+  there); order in thunks.
+- A `throw` that is never reached where swiftc has `unreachable`: a call that can't throw, in
+  the value of a capture list inside of an autoclosure that may. From the checker.
+- `borrowing`/`consuming` copyable parameters without @moveOnly wrapping; opaque results printed
+  as the underlying type; [weak_imported], [_specialize], [export_implementation] of
+  declarations.
+- Where a borrow ends in the getter of a key path to a stored function; `ignored_use` of a
+  tuple's elements in some autoclosures.
+- The type printed after `class_method`'s constant (`Optional<C>` for `C?`; `Int...`,
+  `@autoclosure`, `consuming` in functions' types).
+- Notes of messages aren't compared.
+
+### On purpose
+
+- swiftc gives several closures as initial values in one declaration (`var a = 1, f: (Int) ->
+  Int = { $0 }, g: (Int) -> Int = { $0 + 100 }`) the same name, so g runs f: the program prints
+  1 1, right is 1 101 (snapshot 2026-11-01). Swallow names each after its own variable.
+- Property descriptors aren't made: only other modules' key paths ask for them, and Embedded
+  Swift has none of these. swiftc makes the accessors that only a descriptor names, too (two
+  functions in browse).

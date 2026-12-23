@@ -1746,6 +1746,25 @@ Conformances aren't stored: `sema.conformance(of:to:)`. `body.closures` has the 
 `expressionFacts(of:_:body:)` prints a tree. The solver's design notes and limits are at the
 top of `swl_expr.swift`.
 
+### silgen
+
+Swallow's checked trees to raw SIL in `nativesil`, as `swiftc -emit-silgen` makes it
+(SELF_HOST_ROADMAP.md SH9). DEPS `swallow nativesil`, I/O-free, marked `SLOW`. In development:
+the known gaps, some of them wrong code without a message, are in `lib/silgen/README.md`.
+
+```swift
+let e = SgnEmitter(sema, moduleName: "main")
+e.stack = 8 << 20              // of the thread it runs on; 1 MiB if not set
+e.emitModule(main: file)       // e.module: NsilModule; e.errors: what couldn't be made, and where
+```
+
+- `beginLibrary()` and `load(_:)` make a library's functions one by one, on demand. Nothing may
+  use the module after its `SgnEmitter` is gone.
+- It recurses on the depth of expressions; with half of `stack` used the program is an error
+  with a place.
+- Host tools: `tools/swallow/silgen/` (`build.sh`; `compare.py ours.sil theirs.sil` against
+  `swiftc`), and `tools/swallow/compile/` (source to object with our own passes and back end).
+
 ### nativesil
 
 SIL as Swift objects: the API of `swiftc`'s Swift `SIL` module (`Function`,

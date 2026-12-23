@@ -880,8 +880,9 @@ upstream and our own verifier:
   - SIL instructions against `swiftc -Osize`: cat 40,263 to 44,195, fetch 180,496 to
     226,468, the kernel 764,882 to 973,395, with about as many calls.
   - **Size of the machine code** against `swiftc`'s passes with the same back end: all 30 files
-    0.4% smaller (24,971,472 bytes; 25,078,912), js and wintest a little bigger. It was 12.6%
-    bigger until loop-unroll and access-marker-elim were there, and 2.2% after them.
+    0.4% smaller with the back end of 2026-12-22. With its optimiser (SH6) `swiftc`'s passes
+    are ahead again: ours make the kernel 0.1% bigger (2,478,368 bytes), js 1.3% (3,381,352),
+    browse 1.3% (9,121,064) and /bin 1.2% (18,323,344).
   - Upstream's tests, passes in C++ included: 296 of the 354 runs compared match.
   - What only running programs showed: simplify-cfg took a class apart as if it were a struct
     (no verifier noticed; ours checks struct fields now), and two places in the vendored
@@ -1151,8 +1152,21 @@ only running Swallow itself) builds every binary, and `./run.sh --test`,
 `--hosttest` (built for `x86_64-linux-raw`) and the test262 floors are
 green.
 
-**In progress (2026-12-22).** SILGen (`lib/silgen`) has started on SH8's typed tree. The
+**In progress (2026-12-23).** SILGen (`lib/silgen`) works on SH8's typed tree. The
 mandatory passes are written against `swiftc`'s SIL meanwhile.
+
+- **SILGen, first version:** 12,700 lines. Its raw SIL equals `swiftc -emit-silgen`'s for every
+  function of the fixtures (4,630), and in an earlier build of the same day for 9,529 of the kernel's
+  9,530 functions (the other has the same instructions), all of /bin, fetch, vkinfo and js,
+  and all but two of browse's 27,635, which `swiftc` makes only for a property descriptor. Of
+  the stdlib's 19,541 functions 19,393 are made, 17 are refused and 2 are invalid.
+- **Our own tree is a narrow test.** Small programs in other people's idioms, and random
+  accesses, expressions and patterns compared with `swiftc`, found dozens of
+  differences after those numbers. The list of what is wrong, invalid or refused is in
+  `lib/silgen/README.md`; the worst is a `switch` over a tuple that destroys a part twice.
+- **It recurses on input depth**, the one exception in `lib/`, with a limit in bytes of stack:
+  about 70 nested levels for each MB.
+- **`tools/swallow/compile`** is source to object without `swiftc`'s front end, for development.
 
 - **Generic specialiser, done** (`lib/silopt/sopt_specialize*.swift`): functions, class
   methods with their vtables, witness methods with their tables, `partial_apply` with
