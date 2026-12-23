@@ -211,7 +211,14 @@ extension SgnFunction {
             opaqueValues[value] = v
             defer { opaqueValues[value] = nil }
             return try emit(call, want)
-        case .bridgeToObjC, .collectionUpcast: throw unsupported("a conversion that Embedded Swift doesn't have", id)
+        case .bridgeToObjC: throw unsupported("a conversion that Embedded Swift doesn't have", id)
+        case .collectionUpcast:
+            // emitCollectionConversion; how each element is converted is the library's business.
+            let from = type(child()), casts = ["Array": "_arrayForceCast", "Dictionary": "_dictionaryUpCast", "Set": "_setUpCast"]
+            guard types.kind(from) == .nominal, types.kind(t) == .nominal, let name = casts.first(where: { sema.known($0.key)?.id == types.payload(t) })?.value else { throw unsupported("this conversion of a collection", id) }
+            let v = try single(try emit(child(), .none))
+            let subs = (0..<types.operandCount(from)).map { types.typeOperand(from, $0) } + (0..<types.operandCount(t)).map { types.typeOperand(t, $0) }
+            return try callLibrary(name, subs, [v], [from], t)
         default: throw unsupported("this expression (\(node.kind.rawValue))", id)
         }
     }
@@ -554,8 +561,14 @@ extension SgnFunction {
     }
     private func dictionary(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let t = type(id), children = body.children(id)
-        guard let d = e.literalInitializers(body[id], t, sema.signature(of: owner)).initializer, types.kind(t) == .nominal, types.operandCount(t) == 2, let array = sema.known("Array") else { throw unsupported("this dictionary literal", id) }
-        let pair = types.tuple([(types.typeOperand(t, 0), SwlName.empty), (types.typeOperand(t, 1), SwlName.empty)])
+        guard let d = e.literalInitializers(body[id], t, sema.signature(of: owner)).initializer, let array = sema.known("Array"), let proto = sema.known("ExpressibleByDictionaryLiteral") else { throw unsupported("this dictionary literal", id) }
+        var parts: [(SwlType, SwlName)] = []
+        for n in ["Key", "Value"] {
+            guard let a = sema.associatedType(types.name(n), in: proto) else { throw error("internal error: ExpressibleByDictionaryLiteral without its types", id) }
+            let member = sema.memberType(a, of: t)
+            parts.append((sema.signature(of: owner)?.reduce(member) ?? member, .empty))
+        }
+        let pair = types.tuple(parts)
         var list: [[Int32]] = []
         for i in stride(from: 0, to: children.count - 1, by: 2) { list.append([children[i], children[i + 1]]) }
         let at = types.nominal(array, [pair])

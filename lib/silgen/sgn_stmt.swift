@@ -83,7 +83,7 @@ extension SgnFunction {
         // Pieces that need memory are put together in the variable itself.
         let isMade = parts != nil && !isInOut && isTuple(t) && !isLoadable(lowered(t)) && !isMutable && name != "_" && !name.isEmpty
         if isMade { wholeVariable = debugVariable(name, isLet: true, argument: n) }
-        let v = parts == nil ? try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) : try single(parts!)
+        let v = parts == nil ? try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) : try single(parts!, isLent: true)
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let st = value.bridged.getType()
         if isMade {

@@ -403,7 +403,7 @@ extension SgnEmitter {
         let p = params[i]
         guard let s = p.syntax else {
             // Of a memberwise initialiser: a property that starts as nil without saying so.
-            guard let v = property(d, i), v.binding?.initializer == nil else { return nil }
+            guard let v = property(d, i), v.binding?.initializer == nil || v.modifiers.contains(.lazy) else { return nil }
             let b = SwlBody(owner: d, file: d.file)
             b.root = b.add(.nilLiteral, SwlRange(Int(d.offset), Int(d.offset)), [], .implicit)
             b.nodes[Int(b.root)].type = p.type

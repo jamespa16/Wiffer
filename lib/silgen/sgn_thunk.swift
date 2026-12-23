@@ -210,9 +210,9 @@ extension SgnFunction {
         guard let l = leaves.last else { throw unsupported("a function whose results come in another number") }
         guard let a = l.address else { throw unsupported("a result that is a tuple") }
         leaves.removeLast()
-        for i in (0..<l.type.getNumTupleElements()).reversed() {
-            leaves.append(SgnResultLeaf(type: l.type.getTupleElementType(i).getObjectType(), address: try tupleElementAddr(a, i)))
-        }
+        var parts: [SgnResultLeaf] = []
+        for i in 0..<l.type.getNumTupleElements() { parts.append(SgnResultLeaf(type: l.type.getTupleElementType(i).getObjectType(), address: try tupleElementAddr(a, i))) }
+        leaves += parts.reversed()
         try take(&leaves, t, &out, depth + 1)
     }
 

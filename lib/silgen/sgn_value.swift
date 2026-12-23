@@ -243,8 +243,8 @@ extension SgnFunction {
         }
         return out
     }
-    /// In one piece (RValue::getAsSingleValue).
-    func single(_ v: SgnRValue) throws(SgnError) -> SgnValue {
+    /// In one piece (RValue::getAsSingleValue). `isLent`: of what is only lent, as a parameter's parts.
+    func single(_ v: SgnRValue, isLent: Bool = false) throws(SgnError) -> SgnValue {
         if v.isInContext { return .inContext }
         guard isTuple(v.type) else {
             guard let only = v.values.first else { throw error("internal error: an rvalue without a value") }
@@ -259,7 +259,7 @@ extension SgnFunction {
             try into(v, to)
             return to.managed
         }
-        let isOwned = v.values.contains { $0.hasCleanup }
+        let isOwned = v.values.contains { $0.hasCleanup || !isLent && !isTrivial($0.type) }
         func implode(_ v: SgnRValue) throws(SgnError) -> Value {
             guard isTuple(v.type) else {
                 guard let x = v.values.first else { throw error("internal error: a tuple with too few values") }

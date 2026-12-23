@@ -13,7 +13,9 @@ func libTests(_ t: Tests) {
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
                  "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
-                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch"]
+                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch", "trees",
+                 "boundmethods", "weakvalues", "collectioncasts", "sorting", "lazyandmodify", "errorkinds", "ownsequences",
+                 "noncopyables", "classkinds", "subscriptkinds", "enumkinds", "stringkinds", "globalkinds"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")
@@ -21,6 +23,8 @@ func libTests(_ t: Tests) {
     silgenErrors(t, stdlib)
     t.section("hostile")
     silgenHostile(t, stdlib)
+    t.section("doubling")
+    silgenDoubling(t, stdlib)
     t.section("deep")
     silgenDeep(t, stdlib)
     t.section("fuzz")
@@ -177,6 +181,51 @@ private func silgenHostile(_ t: Tests, _ stdlib: [SwlSource]) {
     }
     print("silgen: hostile programs, slowest \(slowest.0) ms (\(slowest.1))")
 }
+/// Types that hold two of the one before, or themselves twice: whatever walks over fields or
+/// payloads (trivial or not, in memory or not, noncopyable, empty, conformances, switches, the
+/// verifier) must not walk over each path to a type. 40 levels have 2^40 of them.
+private func silgenDoubling(_ t: Tests, _ stdlib: [SwlSource]) {
+    let n = 40
+    func chain(_ first: String, _ n: Int = 40, _ step: (Int) -> String) -> String { first + "\n" + (0..<n).map(step).joined(separator: "\n") + "\n" }
+    func uses(_ t: String) -> String {
+        "func f(_ x: \(t)) -> \(t) { let y = x; var z = y; z = x; return z }\nfunc g(_ x: consuming \(t), _ o: \(t)?) { x = o ?? x }\nfinal class H { var v: \(t); init(_ v: \(t)) { self.v = v } }\n"
+    }
+    let programs: [(name: String, source: String)] = [
+        ("structs", chain("struct S0 { var a = 1 }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
+        ("structs with arrays", chain("struct S0 { var a: [Int] }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
+        ("structs with existentials", chain("protocol Q { func m() }\nstruct S0 { var a: any Q }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
+        ("structs with optionals", chain("struct S0 { var a: [Int]? }") { "struct S\($0 + 1) { var a: S\($0)??, b: (S\($0), S\($0))? }" } + uses("S\(n)")),
+        ("enums", chain("enum E0 { case a([Int]), b }") { "enum E\($0 + 1) { case a(E\($0), E\($0)), b((E\($0), E\($0))) }" } + uses("E\(n)")),
+        ("generic structs", chain("struct S0<T, U> { var a: T; var b: U }") { "struct S\($0 + 1)<T, U> { var a: S\($0)<T, U>, b: S\($0)<U, T> }" } + uses("S\(n)<Int, [Int]>") + "func k<T, U>(_ x: S\(n)<T, U>) -> S\(n)<T, U> { let y = x; return y }"),
+        ("an enum in itself", "indirect enum T { case a(T, T), b((T, T)), c([T], T), d }\n" + uses("T")),
+        ("a generic enum in itself", "indirect enum T<A> { case a(T, T), b((T, T)), c([T], T), d(A), e(T<A>?) }\n" + uses("T<Int>") + "func k<A>(_ x: T<A>) -> T<A> { let y = x; return y }"),
+        ("an enum that grows", "struct P<A> { var a: A }\nindirect enum T<A> { case a(T<P<A>>, T<P<A>>), d(A) }\n" + uses("T<Int>")),
+        ("enums in each other", "indirect enum A { case a(B, B), x }\nindirect enum B { case b(A, C, A), y }\nstruct C { var a: A, b: B, c: A }\n" + uses("C")),
+        ("a class in itself", "final class K<T> { var a: K<T>?, b: K<T>?; var t: T; init(_ t: T) { self.t = t } }\nstruct S<T> { var a: K<T>, b: K<S<T>>, c: K<S<T>> }\n" + uses("S<Int>")),
+        ("noncopyable structs", chain("struct S0: ~Copyable { var a = 1; deinit {} }") { "struct S\($0 + 1): ~Copyable { var a: S\($0), b: S\($0) }" } + "func f(_ x: consuming S\(n)) -> S\(n) { let y = x; return y }\nfunc g(_ x: consuming S\(n)) {}"),
+        ("noncopyable enums", chain("enum E0: ~Copyable { case a(Int), b }") { "enum E\($0 + 1): ~Copyable { case a(E\($0)), b(E\($0)) }" } + "func f(_ x: consuming E\(n)) -> E\(n) { switch consume x { case .a(let y): return .b(y); case .b(let y): return .a(y) } }"),
+        ("equal structs", chain("struct S0: Hashable { var a = 1 }") { "struct S\($0 + 1): Hashable { var a: S\($0), b: S\($0) }" } + "func f(_ x: S\(n), _ y: S\(n)) -> Bool { x == y && x.hashValue == 1 }"),
+        ("equal generic structs", chain("struct S0<T> { var a: T }\nextension S0: Equatable where T: Equatable {}") { "struct S\($0 + 1)<T> { var a: S\($0)<T>, b: S\($0)<T> }\nextension S\($0 + 1): Equatable where T: Equatable {}" } + "func f(_ x: S\(n)<Int>, _ y: S\(n)<Int>) -> Bool { x == y }"),
+        ("implied conformances", chain("struct S0 { var a = 1 }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + "func g<T: Sendable>(_ x: T) {}\nfunc h<T: BitwiseCopyable>(_ x: T) {}\nfunc f(_ x: S\(n)) { g(x); h(x) }"),
+        ("a switch of enums in themselves", "indirect enum T { case a(T, T), d, e(T) }\nfunc f(_ x: T, _ y: T) -> Int { switch (x, y) { case (.a(.a, .d), .d): 1; case (.a(.d, .a(.a, _)), .e): 2; case (_, .a(.e(.e), .e(.d))): 3; case (.a, .a), (.d, .d): 4; case (.e(let p), .e(.a(let q, _))): f(p, q); default: 0 } }"),
+        ("a switch of enums that double", chain("enum E0 { case a(Int), b }") { "enum E\($0 + 1) { case a(E\($0)), b(E\($0)) }" } + "func f(_ x: E\(n)) -> Int { switch x { case .a(.a): 1; case .a(.b(.a)): 2; case .a(.b(.b)): 3; case .b(_): 4 } }"),
+        ("protocols", chain("protocol P0 { associatedtype A }", 6) { "protocol P\($0 + 1): P\($0) { associatedtype B\($0): P\($0); associatedtype C\($0): P\($0) }" } + "func f<T: P6>(_ x: T, _ y: T.B5) {}"),
+    ]
+    var slowest = (0, "")
+    silgenOnStack {
+        let sema = silgenSema(stdlib, programs.enumerated().map { ("w\($0.offset)", SwlSource(path: "w\($0.offset).swift", bytes: Array($0.element.source.utf8))) })
+        for (i, p) in programs.enumerated() {
+            let start = hostMillis(), before = sema.diagnostics.count
+            let e = silgenEmit(sema, "w\(i)")
+            t.equal(sema.diagnostics.dropFirst(before).first?.message ?? e.errors.first?.message ?? "", "", p.name + ": no messages")
+            t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid")
+            let took = hostMillis() - start
+            t.check(took < 10000, p.name, "took \(took) ms")
+            if took > slowest.0 { slowest = (took, p.name) }
+        }
+    }
+    print("silgen: \(programs.count) programs with types that double, slowest \(slowest.0) ms (\(slowest.1))")
+}
 /// Deep trees by every path that calls itself: too deep is an error with a place, on 1 MB.
 private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {
     func times(_ n: Int, _ s: String) -> String { String(repeating: s, count: n) }
@@ -236,7 +285,7 @@ private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {
             t.check(made + e.errors.count > 0, p.name, "nothing was made")
             if messages == 0 { t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid") }
             for x in e.errors where x.file < 0 { t.check(false, p.name, "an error without a place: \(x.message)") }
-            if e.errors.contains(where: { $0.message.contains("too deeply") }) { tooDeep += 1 }
+            if e.errors.contains(where: { $0.message.hasSuffix("nested too deeply") }) { tooDeep += 1 }
             if isLoud { print("    \(messages) messages, \(made) functions, \(e.errors.count) errors, \(took) ms: \(e.errors.first?.message ?? "")") }
             if took > slowest.0 { slowest = (took, p.name) }
         }
