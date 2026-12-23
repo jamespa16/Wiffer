@@ -39,6 +39,9 @@ final class CgInliner {
     private var limits: CgInlineLimits { module.options.inlineLimits }
     /// Functions that aren't in the object because every call was inlined.
     private(set) var dropped: [Int32] = []
+    /// Functions with an outside name whose calls here were all inlined: they are in the
+    /// object, but a linker that collects garbage may leave them out.
+    private(set) var unused: [Int32] = []
     private(set) var inlined = 0
 
     init(_ m: CgModule) { module = m }
@@ -132,6 +135,8 @@ final class CgInliner {
                     }
                 }
             }
+            // One with an outside name stays, but a linker may find that nobody uses it.
+            if bodies[b].calls == 0 && bodies[b].isDropped && !isTaken.contains(bodies[b].f.symbol) { unused.append(bodies[b].f.symbol) }
             try module.emit(bodies[b].f)
         }
         bodies = []; bodyOf = [:]

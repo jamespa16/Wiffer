@@ -5,7 +5,7 @@ func inlineTests(_ t: Tests) {
     t.section("inliner")
     typealias Build = (CgModule, (CgFunction) throws(CgError) -> Void) throws(CgError) -> Void
     /// `stay` must be in the object, `go` must not; both only count with the inliner.
-    func check(_ name: String, stay: [String] = [], go: [String] = [], _ build: Build) {
+    func check(_ name: String, stay: [String] = [], go: [String] = [], unused: [String] = [], _ build: Build) {
         for inline in [false, true] {
             var o = CgOptions(check: true)
             o.inline = inline
@@ -21,6 +21,7 @@ func inlineTests(_ t: Tests) {
                 let left = m.inliner.dropped.map { m.symbols[Int($0)].name }
                 for s in stay { t.check(!left.contains(s), "\(name): \(s) stays") }
                 for s in go { t.check(left.contains(s), "\(name): \(s) goes") }
+                t.check(m.inliner.unused.map { m.symbols[Int($0)].name } == unused, "\(name): what a linker may leave out")
             } catch { t.check(false, "\(name), inline \(inline)", error.message) }
         }
     }
@@ -51,6 +52,13 @@ func inlineTests(_ t: Tests) {
 
     check("a function that calls itself", stay: ["rec"]) { m, add throws(CgError) in
         try add(try countdown(m, "rec", "rec", base: 7, add: 3)); try add(try adder(m, ["rec"]))
+    }
+    check("one with an outside name", stay: ["shown"], go: ["hidden"], unused: ["shown"]) { m, add throws(CgError) in
+        for (name, linkage) in [("shown", .external), ("hidden", .internal)] as [(String, CgLinkage)] {
+            let f = try function(m, name, one, linkage)
+            f.ret([f.bin(.add, f.arg(0), f.iconst(.i64, 5))]); try add(f)
+        }
+        try add(try adder(m, ["shown", "hidden"]))
     }
     check("two that call each other") { m, add throws(CgError) in
         try add(try countdown(m, "even", "odd", base: 1, add: 10)); try add(try countdown(m, "odd", "even", base: 2, add: 100))

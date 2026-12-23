@@ -295,7 +295,7 @@ final class SlwModule {
             return to.hasPrefix(".L") ? nil : module.symbols[Int(r.from)].name + "\t" + to
         }
     }
-    var inlinedAway: [String] { module.inliner.dropped.map { module.symbols[Int($0)].name } }
+    var inlinedAway: [String] { (module.inliner.dropped + module.inliner.unused).map { module.symbols[Int($0)].name } }
 }
 
 func slwHasBody(_ f: Function) -> Bool { f.firstBlock != nil }
