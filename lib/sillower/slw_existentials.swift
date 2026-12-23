@@ -11,9 +11,11 @@
 
 /// Of a type's value witness table, what is used of it.
 enum SlwValueWitness: Hashable {
-    static let destroyAt = 8, copyAt = 16, takeAt = 32, sizeAt = 64, strideAt = 72, flagsAt = 80
+    static let destroyAt = 8, copyAt = 16, takeAt = 32, getTagAt = 48, storeTagAt = 56, sizeAt = 64, strideAt = 72, flagsAt = 80
     static let nonTrivial = 0x10000, nonInline = 0x20000
     case destroy, copy, take
+    /// Which case an Optional of the type is, and making it one. Only key paths ask.
+    case getTag, storeTag
 }
 
 /// What works on existentials of all types.
@@ -195,7 +197,7 @@ extension SlwModule {
         let s = separate ? module.symbol("slw.type.\(slwName(t)).\(l?.size ?? 0)", .weakHidden) : module.symbol(".Lslw.type.\(typeList.count)", .internal)
         typeMetadata[k] = typeList.count
         typeList.append(SlwTypeMetadata(symbol: s, type: t))
-        if separate { _ = try fullMetadata(t) }
+        if separate || walksKeyPaths { _ = try fullMetadata(t) }
         return s
     }
 
@@ -220,7 +222,8 @@ extension SlwModule {
     }
 
     private func valueWitnesses(_ l: SlwLayout) throws(SlwError) -> Int32 {
-        let key: SlwBoxKey = l.isTrivial ? .plain(l.size, l.align) : .layout(ObjectIdentifier(l))
+        // Types of one size can have different ways to be an Optional's nil.
+        let key: SlwBoxKey = l.isTrivial && (!walksKeyPaths || l.xiCount == 0) ? .plain(l.size, l.align) : .layout(ObjectIdentifier(l))
         if let s = witnessesByLayout[key] { return s }
         let n = witnessesByLayout.count, s = module.symbol(".Lslw.values.\(n)", .internal)
         witnessesByLayout[key] = s; keyLayouts.append(l)
@@ -238,6 +241,10 @@ extension SlwModule {
         var relocs = [CgDataReloc(offset: SlwValueWitness.destroyAt, symbol: helper(.destroy, "destroy")),
                       CgDataReloc(offset: SlwValueWitness.takeAt, symbol: l.isTrivial ? copy : helper(.take, "take"))]
         if copy >= 0 { relocs.append(CgDataReloc(offset: SlwValueWitness.copyAt, symbol: copy)) }
+        if walksKeyPaths {
+            relocs.append(CgDataReloc(offset: SlwValueWitness.getTagAt, symbol: helper(.getTag, "getTag")))
+            relocs.append(CgDataReloc(offset: SlwValueWitness.storeTagAt, symbol: helper(.storeTag, "storeTag")))
+        }
         try cg { () throws(CgError) in try self.module.define(CgData(symbol: s, bytes: bytes, size: 88, relocs: relocs, writable: false)) }
         return s
     }
@@ -294,6 +301,7 @@ func slwDeclName(_ d: Decl) -> String { String(decoding: UnsafeBufferPointer(sta
 
 extension SlwFunctionLowering {
     func run(_ w: SlwValueWitness, _ l: SlwLayout, _ symbol: Int32) throws(SlwError) {
+        if w == .getTag || w == .storeTag { try runTag(w, l, symbol); return }
         f.begin(symbol: symbol, sig: try cg { () throws(CgError) in
             w == .destroy ? try m.module.libcallSignature([.i64, .i64], []) : try m.module.libcallSignature([.i64, .i64, .i64], [.i64])
         })
@@ -301,7 +309,27 @@ extension SlwFunctionLowering {
         case .destroy: try count(.destroy, l, at: f.arg(0)); f.ret()
         case .copy: try copyAddress(l, from: f.arg(1), to: f.arg(0), take: false, initialize: true); f.ret([f.arg(0)])
         case .take: try copy(l, from: f.arg(1), to: f.arg(0)); f.ret([f.arg(0)])
+        case .getTag, .storeTag: break
         }
+    }
+    /// (value, empty cases, metadata) -> case, or (value, case, empty cases, metadata): 0 is the
+    /// payload. Upstream allows any number of empty cases; an Optional has one.
+    private func runTag(_ w: SlwValueWitness, _ l: SlwLayout, _ symbol: Int32) throws(SlwError) {
+        let sig = try cg { () throws(CgError) in
+            w == .getTag ? try m.module.libcallSignature([.i64, .i32, .i64], [.i32]) : try m.module.libcallSignature([.i64, .i32, .i32, .i64], [])
+        }
+        f.begin(symbol: symbol, sig: sig)
+        let o = try SlwEnum([nil, l], optimize: false).layout()
+        f.trapif(f.icmp(.ne, f.arg(w == .getTag ? 1 : 2), f.iconst(.i32, 1)))
+        if w == .getTag {
+            var s = source(at: f.arg(0), o)
+            f.ret([resize(try caseIndex(o, &s), to: .i32)])
+            return
+        }
+        let some = f.block(), none = f.block()
+        f.br(f.icmp(.eq, f.arg(1), f.iconst(.i32, 0)), some, [], none)
+        f.start(some); try writeCase(o, 1, f.arg(0)); f.ret()
+        f.start(none); try writeCase(o, 0, f.arg(0)); f.ret()
     }
 
     private func valueWitness(_ metadata: Int32, _ at: Int, _ type: CgType = .i64) -> Int32 { f.load(type, f.load(.i64, metadata, -8), Int64(at)) }

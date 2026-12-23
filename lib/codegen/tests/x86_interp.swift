@@ -438,7 +438,7 @@ final class XMachine {
             case 6: let v = get(m, 8); pushValue(v)
             default: fail("0xff /\(digit)")
             }
-        default: rip = start; fail("unknown opcode \(b)")
+        default: rip = start; fail("unknown opcode \(hex64(UInt64(b)))")
         }
     }
 
@@ -693,7 +693,7 @@ final class XMachine {
         case 0x5a:
             let m = modrm(), v = xget(m, n).0
             if rep == 0xf3 { xl[regField] = Double(s(v)).bitPattern } else if rep == 0xf2 { setLow(regField, 4, UInt64(Float(d(v)).bitPattern)) }
-            else { fail("packed cvt") }
+            else if !op16 { xl[regField] = Double(s(v)).bitPattern; xh[regField] = Double(s(v >> 32)).bitPattern } else { fail("cvtpd2ps") }
         case 0x54, 0xdb: both { $0 & $1 }
         case 0x55, 0xdf: both { ~$0 & $1 }
         case 0x56, 0xeb: both { $0 | $1 }
@@ -731,16 +731,55 @@ final class XMachine {
                 return o
             }
             let lo = half((xl[regField], xh[regField])); xh[regField] = half(v); xl[regField] = lo
+        case 0x60 where op16, 0x61 where op16:
+            // The low halves, a byte or a word of each in turn
+            let m = modrm(), v = xget(m, 16).0, a = xl[regField], w: UInt64 = b == 0x60 ? 8 : 16
+            func zip(_ at: UInt64) -> UInt64 {
+                var o: UInt64 = 0
+                for i in 0..<(32 / w) {
+                    let k = at + i * w, mask = (UInt64(1) << w) - 1
+                    o |= (a >> k & mask) << (2 * w * i) | (v >> k & mask) << (2 * w * i + w)
+                }
+                return o
+            }
+            xl[regField] = zip(0); xh[regField] = zip(32)
         case 0x62:
             let m = modrm(), v = xget(m, 16), a = xl[regField]
             xl[regField] = a & 0xffff_ffff | v.0 << 32; xh[regField] = a >> 32 | v.0 & ~0xffff_ffff
         case 0x6c: let m = modrm(), v = xget(m, 16); xh[regField] = v.0
         case 0x6d: let m = modrm(), v = xget(m, 16); xl[regField] = xh[regField]; xh[regField] = v.1
+        case 0x70 where rep != 0:
+            let m = modrm(tail: 1), v = xget(m, 16), k = fetch(1)
+            func words(_ x: UInt64) -> UInt64 { var o: UInt64 = 0; for i in 0..<UInt64(4) { o |= (x >> (16 * (k >> (2 * i) & 3)) & 0xffff) << (16 * i) }; return o }
+            xl[regField] = rep == 0xf2 ? words(v.0) : v.0; xh[regField] = rep == 0xf3 ? words(v.1) : v.1
         case 0x70:
             let m = modrm(tail: 1), v = xget(m, 16), k = fetch(1)
             func dw(_ i: UInt64) -> UInt64 { (i & 2 == 0 ? v.0 : v.1) >> (32 * (i & 1)) & 0xffff_ffff }
             xl[regField] = dw(k & 3) | dw(k >> 2 & 3) << 32
             xh[regField] = dw(k >> 4 & 3) | dw(k >> 6 & 3) << 32
+        case 0x73 where op16:
+            // Shifts by a constant: of each half by bits, or of the whole by bytes
+            let m = modrm(tail: 1), k = fetch(1), lo = xl[m.reg], hi = xh[m.reg]
+            func whole(_ n: UInt64, _ v: UInt64) -> UInt64 { n > 63 ? 0 : v << n }
+            func down(_ n: UInt64, _ v: UInt64) -> UInt64 { n > 63 ? 0 : v >> n }
+            switch regField & 7 {
+            case 2: xl[m.reg] = down(k, lo); xh[m.reg] = down(k, hi)
+            case 6: xl[m.reg] = whole(k, lo); xh[m.reg] = whole(k, hi)
+            case 3: let n = 8 * k; xl[m.reg] = n >= 64 ? down(n - 64, hi) : lo >> n | whole(64 - n, hi); xh[m.reg] = down(n, hi)
+            case 7: let n = 8 * k; xh[m.reg] = n >= 64 ? whole(n - 64, lo) : hi << n | down(64 - n, lo); xl[m.reg] = whole(n, lo)
+            default: fail("0f 73 /\(regField & 7)")
+            }
+        case 0x72 where op16:
+            let m = modrm(tail: 1), k = fetch(1), g = regField & 7
+            func each(_ v: UInt64) -> UInt64 {
+                pair32(v, 0) { x, _ in
+                    g == 2 ? (k > 31 ? 0 : x >> UInt32(k)) : g == 6 ? (k > 31 ? 0 : x << UInt32(k)) : UInt32(bitPattern: Int32(bitPattern: x) >> Int32(min(k, 31)))
+                }
+            }
+            if g != 2 && g != 4 && g != 6 { fail("0f 72 /\(g)"); return }
+            xl[m.reg] = each(xl[m.reg]); xh[m.reg] = each(xh[m.reg])
+        case 0x74 where op16:
+            both { a, c in var o: UInt64 = 0; for i in 0..<UInt64(8) where (a ^ c) >> (8 * i) & 0xff == 0 { o |= 0xff << (8 * i) }; return o }
         case 0xc4:
             let m = modrm(tail: 1), v = get(m, m.isReg ? 4 : 2) & 0xffff, k = fetch(1) & 7, sh = 16 * (k & 3)
             if k < 4 { xl[regField] = xl[regField] & ~(0xffff << sh) | v << sh } else { xh[regField] = xh[regField] & ~(0xffff << sh) | v << sh }
@@ -779,7 +818,7 @@ final class XMachine {
         case 0xd6:
             let m = modrm()
             if m.isReg { xl[m.reg] = xl[regField]; xh[m.reg] = 0 } else { write(m.addr, 8, xl[regField]) }
-        default: rip = start; fail("unknown opcode 0f \(b)")
+        default: rip = start; fail("unknown opcode 0f \(hex64(UInt64(b)))")
         }
     }
 }

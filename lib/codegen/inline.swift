@@ -3,7 +3,8 @@
 // and those with a single caller into their callers, optimizes those again and compiles them.
 //
 // Not inlined: what is marked so (CgFunction.noInline), has a section of its own, uses the
-// stack in special ways (alloca, coroutines), or would bring SSE registers where none may be.
+// stack in special ways (alloca, coroutines), may be replaced by another object's (weak), has
+// large slots, or would bring SSE registers where none may be.
 // Functions of a cycle in the call graph aren't inlined into the ones they came from.
 
 struct CgInlineLimits {
@@ -13,6 +14,9 @@ struct CgInlineLimits {
     var single = 600
     /// and of a caller that doesn't get any bigger.
     var caller = 6000
+    /// Bytes of slots: a caller has its callee's on the stack all the time, also when it goes
+    /// another way, and once more for every level if it is recursive.
+    var slots = 1024
 }
 
 final class CgInliner {
@@ -35,6 +39,9 @@ final class CgInliner {
     private var limits: CgInlineLimits { module.options.inlineLimits }
     /// Functions that aren't in the object because every call was inlined.
     private(set) var dropped: [Int32] = []
+    /// Functions with an outside name whose calls here were all inlined: they are in the
+    /// object, but a linker that collects garbage may leave them out.
+    private(set) var unused: [Int32] = []
     private(set) var inlined = 0
 
     init(_ m: CgModule) { module = m }
@@ -70,8 +77,13 @@ final class CgInliner {
             default: break
             }
         }
-        for k in 0..<f.slots.count where f.slots[k].align > 16 { return false }
-        return true
+        if module.symbols[Int(f.symbol)].linkage == .weak { return false }
+        var bytes = 0
+        for k in 0..<f.slots.count {
+            if f.slots[k].align > 16 { return false }
+            bytes += Int(f.slots[k].size)
+        }
+        return bytes <= limits.slots
     }
 
     // MARK: Everything
@@ -110,8 +122,22 @@ final class CgInliner {
             }
         }
         // Those that may have been left out: every caller is done now.
+        func isLeftOut(_ b: Int) -> Bool { bodies[b].calls == 0 && isPrivate(b) && bodies[b].isDropped }
         for b in 0..<bodies.count {
-            if bodies[b].calls == 0 && isPrivate(b) && bodies[b].isDropped { dropped.append(bodies[b].f.symbol) } else { try module.emit(bodies[b].f) }
+            if isLeftOut(b) { dropped.append(bodies[b].f.symbol); continue }
+            if module.options.check {
+                let f = bodies[b].f
+                for i in 0..<f.insts.count {
+                    switch f.insts[i].op {
+                    case .call, .tailcall, .cobegin, .symaddr, .symabs:
+                        if let k = bodyOf[f.insts[i].sym], isLeftOut(k) { throw CgError("a function that was left out is still used: " + module.symbols[Int(f.insts[i].sym)].name) }
+                    default: break
+                    }
+                }
+            }
+            // One with an outside name stays, but a linker may find that nobody uses it.
+            if bodies[b].calls == 0 && bodies[b].isDropped && !isTaken.contains(bodies[b].f.symbol) { unused.append(bodies[b].f.symbol) }
+            try module.emit(bodies[b].f)
         }
         bodies = []; bodyOf = [:]
     }

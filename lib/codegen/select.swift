@@ -433,7 +433,7 @@ final class CgSelector {
                 a.base = x.a; a.index = x.b
                 foldIndex(&a)
                 if a.scale == 0, let y = def(a.base), y.op == .shl || y.op == .mul, foldable(a.base) {
-                    swap(&a.base, &a.index)
+                    (a.base, a.index) = (a.index, a.base) // not swap: `bump` captures a
                     foldIndex(&a)
                 }
                 continue
