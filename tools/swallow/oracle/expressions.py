@@ -292,11 +292,11 @@ def diff(argv):
     # The type's path is in the fact already, and a demangled name has it in many ways.
     bare = lambda t: re.sub(r'\| implicit \S.*?\binit\(', '| implicit init(', t)
     for v in theirs.values(): v[:] = [bare(sugared(t)) for t in v]
-    for v in mine.values(): v[:] = [bare(t) for t in v]
     places = shims()
     for v in mine.values():
         for i, t in enumerate(v):
             if SHIMS in t: v[i] = re.sub(re.escape(SHIMS) + r':(\d+)', lambda m: 'implicit ' + places.get(int(m[1]), '?' + m[1]), t)
+        v[:] = [bare(t) for t in v]
     same, bad, unread, allowed, files = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
     for k in list(theirs) + [k for k in mine if k not in theirs]:
         a, b = collections.Counter(theirs.get(k, [])), collections.Counter(mine.get(k, []))
