@@ -224,10 +224,11 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         if isTraced { print("run " + running); fflush(nil) }
         t0 = clock()
     }
-    manager.didRun = { n, _, _ in
+    manager.didRun = { n, f, _ in
         times[n, default: (0, 0, 0)].micros += clock() - t0
         times[n]!.runs += 1
         if isTimed { let p = cmpPeak(); times[n]!.grown += p - peak; peak = p }
+        if isTimed && f == nil { print("  after \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
     }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
     cmpLap("canonical: \(module.functions.count) functions")

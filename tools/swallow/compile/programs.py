@@ -24,6 +24,12 @@ def check(ok, what, detail=""):
     print(("same " if ok else "BAD  ") + what + ("" if ok else "\n     " + detail[:1200]), flush=True)
 
 
+def trimmed(b, reset):
+    """Without the end of the prompt's colour, which arrives with the prompt or after it, and so
+    at the end of one command's output or in front of the next one's."""
+    return b.removeprefix(reset).removesuffix(reset)
+
+
 def nc_talk(s, path):
     """The guest's nc against a listener of ours, both directions."""
     listener = socket.socket()
@@ -56,7 +62,7 @@ def nc_talk(s, path):
     t.join(5)
     port = str(listener.getsockname()[1]).encode()
     listener.close()
-    return out.replace(port, b"PORT"), received
+    return trimmed(out.replace(port, b"PORT"), b"\x1b[0m"), received
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -76,6 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
             for k in ["up", "our"]:
                 path = f"/disk/{k}.{name}"
                 got.append(s.command((path + " " + args).strip(), 60.0).replace(path, "PROGRAM"))
+                got[-1] = trimmed(got[-1], "\x1b[0m")
             check(got[0] == got[1], f"{r} ({len(got[1])} characters)", f"swiftc {got[0]!r}\n     ours   {got[1]!r}")
         a, b = nc_talk(s, "/disk/up.nc"), nc_talk(s, "/disk/our.nc")
         check(a[1] == b[1] == [b"hello host\n"] and a[0].replace(b"up.nc", b"nc") == b[0].replace(b"our.nc", b"nc"),
