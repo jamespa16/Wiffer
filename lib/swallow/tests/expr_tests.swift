@@ -7,7 +7,7 @@ private let swlExprCases = "lib/swallow/tests/expr/"
 func swlExprTests(_ t: Tests) {
     let stdlib = swlTreeFiles().filter { $0.hasPrefix("vendor/swift-stdlib/") }.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
     t.section("checker: bodies")
-    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs"] { swlTestBodies(t, stdlib, name) }
+    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps"] { swlTestBodies(t, stdlib, name) }
     t.section("checker: errors in bodies")
     swlTestErrors(t, stdlib, swlExprCases + "errors.swift") { $0.expressionFacts(of: $0.modules[2], { _ in }) }
     // The statements of a main file see what is private to it.
@@ -227,7 +227,7 @@ private func swlTestSelves(_ t: Tests, _ stdlib: [SwlSource]) {
         }
         func u(_ x: @autoclosure @escaping () -> Int) {}
         """
-    let expected = "2:13 m, 2:43 21, 2:45 21, 2:66 21, 3:13 m, 3:51 29, 3:53 29, 3:78 29, 4:13 m, 4:91 47, 5:13 m, 5:146 115, 6:13 m, 6:73 47, 6:90 47, 6:113 47, 7:44 m"
+    let expected = "2:13 m, 2:43 21, 2:45 21, 2:66 21, 3:13 m, 3:51 29, 3:53 29, 3:78 29, 4:13 m, 4:91 47, 5:13 m, 5:146 115, 6:13 m, 6:71 47, 6:88 47, 6:111 47, 7:44 m"
     let bytes = Array(source.utf8), sema = swlSema(stdlib, SwlSource(path: "t.swift", bytes: bytes)), module = sema.modules[2]
     func place(_ offset: Int) -> (line: Int, column: Int) {
         let before = bytes[..<offset]
@@ -416,8 +416,8 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
-    var seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
-    t.equal(seeds.count, 12, "seeds")
+    var seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
+    t.equal(seeds.count, 13, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     // One in four starts from closures in closures.
     for i in 0..<4 {

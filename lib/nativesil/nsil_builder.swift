@@ -484,7 +484,8 @@ public struct BridgedBuilder {
     return make(.vectorBaseAddrInst, [v.obj], BridgedType(element, isAddress: true))
   }
   public func createEnum(_ i: Int, _ payload: OptionalBridgedValue, _ t: BridgedType) -> Inst {
-    make(.enumInst, payload.obj.map { [$0] } ?? [], t, index(i))
+    module.callLog?.enumsMade.append((regularLocation, t.opaqueValue))
+    return make(.enumInst, payload.obj.map { [$0] } ?? [], t, index(i))
   }
   public func createUncheckedEnumData(_ v: BridgedValue, _ i: Int, _ t: BridgedType) -> Inst {
     make(.uncheckedEnumDataInst, [v.obj], t, index(i))

@@ -44,13 +44,13 @@ while i < len(lines):
         i += 1
 
 name = re.compile(r'@("[^"]*"|[\w$.]+)')
-refs = re.compile(r'(?:function_ref|global_addr|global_value|alloc_global|dynamic_function_ref) @("[^"]*"|[\w$.]+)')
+refs = re.compile(r'(?:function_ref|id|getter|setter|indices_equals|indices_hash|global_addr|global_value|alloc_global|dynamic_function_ref) @("[^"]*"|[\w$.]+)')
 by_name = {}
 for it in items:
     if it[0].startswith(('sil ', 'sil_global ')):
         by_name[name.search(re.sub(r'@convention\([^)]*\)', '', it[0])).group(1)] = it
 # prelude.swift's C functions are called by code that isn't in the SIL.
-c_names = re.compile(r'\[asmname "(memcpy|memmove|memset|trunc|swift_once|_swift_reportErrorAt|_swift_allocate|_swift_deallocate)"\]')
+c_names = re.compile(r'\[asmname "(memcpy|memmove|memset|trunc|swift_once|_swift_reportErrorAt|_swift_allocate|_swift_deallocate|_swift_generateRandomHashSeed)"\]')
 # And the runtime, which no SIL names.
 runtime = re.compile(r'\[asmname "swift_(?:retain|release|allocObject|initStackObject|setDeallocating|dealloc\w*|isUniquely\w*|dynamicCastClass\w*|bridgeObject\w*|slow\w*)"\]')
 if '--tables' in sys.argv:
@@ -87,6 +87,15 @@ while queue:
             if c not in kept and re.fullmatch(r'__(SwiftNativeNSArray\w*|ContiguousArrayStorageBase)', c):
                 kept[c] = tables[c]
                 follow(tables[c][1:], entry)
+    # Nor those of key paths.
+    for c in list(kept):
+        m = re.fullmatch(r'(Reference|)(Writable|)KeyPath<(.*)>', c)
+        if m:
+            depth = [k for k, x in enumerate(m[3]) if x == ',' and m[3][:k].count('<') == m[3][:k].count('>') and m[3][:k].count('(') == m[3][:k].count(')')]
+            for s in (f'WritableKeyPath<{m[3]}>' if m[1] else f'KeyPath<{m[3]}>', f'PartialKeyPath<{m[3][:depth[0]]}>', 'AnyKeyPath'):
+                if s in tables and s not in kept:
+                    kept[s] = tables[s]
+                    follow(tables[s][1:], entry)
 keep = {id(by_name[w]) for w in wanted} | {id(t) for t in list(kept.values()) + own}
 out = []
 for it in items:

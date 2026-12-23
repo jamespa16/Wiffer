@@ -176,6 +176,9 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
     func symbol(_ k: Int32) -> String { t.symbols[k] ?? t.names[Int(k)] }
     if inside[entry] == nil { problems.add("the entry isn't there", "@" + entry) }
     if !t.names.indices.contains(where: { t.uses[$0] != nil && symbol(Int32($0)) == entry }) { problems.add("no SIL for the entry", "@" + entry) }
+    // A function can be declared under one name in SIL and defined under another, for one symbol.
+    var bodies: [String: Int32] = [:]
+    for k in t.names.indices where t.uses[k] != nil { bodies[symbol(Int32(k))] = Int32(k) }
     var known: Set<String> = []
     for k in t.names.indices {
         let s = symbol(Int32(k))
@@ -183,15 +186,19 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
         guard let works = inside[s], let uses = t.uses[k] else { continue }
         present += 1
         if t.does[k] && !works { problems.add("no more than a trap", "@" + s) }
-        var todo = uses, seen: Set<Int32> = []
-        while let u = todo.popLast() {
+        // Each use with whose code it was, before that was inlined here.
+        var todo = uses.map { ($0, s) }, seen: Set<Int32> = []
+        while let (u, of) = todo.popLast() {
             references += 1
             let target = symbol(u)
             if inside[target] != nil || table.others.contains(target) { continue }
             if t.shims.contains(u) && target.hasPrefix("wm_") { instructions += 1; continue }
-            if inlined.contains(target), let more = t.uses[Int(u)] { if seen.insert(u).inserted { todo += more }; continue }
-            if unreached.contains(s + "\t" + target) { excused += 1; continue }
-            problems.add(t.uses[Int(u)] == nil ? "an undefined function is used" : "a function is used and isn't there", "@" + target + " in @" + s)
+            // A function of EmbeddedShims.h has no SIL: what it does is in its callers now.
+            if inlined.contains(target) && t.shims.contains(u) { continue }
+            if inlined.contains(target), let body = bodies[target], let more = t.uses[Int(body)] { if seen.insert(body).inserted { todo += more.map { ($0, target) } }; continue }
+            // Not reached in any case, or not with what this caller passes.
+            if unreached.contains(of + "\t" + target) || unreached.contains(s + "\t" + target) { excused += 1; continue }
+            problems.add(bodies[target] == nil ? "an undefined function is used" : "a function is used and isn't there", "@" + target + " in @" + s)
         }
     }
     // A class or a conformance: all or nothing.

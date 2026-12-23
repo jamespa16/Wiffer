@@ -990,12 +990,12 @@ the optimiser; see "size and speed" below.
 - At -Onone upstream's code needs `_swift_reportErrorAt`, `_swift_typedAllocate`,
   `_swift_typedDeallocate`, `__udivti3` and `__umodti3`, which libwiffer doesn't have;
   ours needs only the first.
-- **`test/embedded`: 134 of the 159 programs that can be compared pass** (210 tests; the
-  other 51 have nothing to compare, 25 of them because they are about concurrency).
-  `tools/swallow/embedded/floor.txt` has every test with its cause. The 25 that fail: key
-  paths (11), opaque types (3), the order of two releases (2, where `swiftc` with our
-  `-disable-swift-specific-llvm-optzns` does as we do), and nine more, among
-  them `simd`, `Atomic`'s raw layout and `CollectionDifference`.
+- **`test/embedded`: 145 of the 160 programs that can be compared pass** (210 tests; the
+  other 50 have nothing to compare, half of them because they are about concurrency).
+  `tools/swallow/embedded/floor.txt` has every test with its cause. The 15 that fail: key
+  paths (2), opaque types (3), the order of two releases (2, where `swiftc` with our
+  `-disable-swift-specific-llvm-optzns` does as we do), and eight more, among
+  them `simd` and `CollectionDifference`.
 - **Checks in the build:** every program is searched for functions that were left out;
   `WIFFER_COMPILER=sil-route-verified` verifies each of the 31,397 functions' SIL too.
 - **Copies by words** in boot.swift and libwiffer's `start.S`, for both compilers: under
@@ -1023,7 +1023,17 @@ and jump threading in `lib/asm`.
 - **A box or closure could get another one's destroyer:** tables were keyed by the address of
   layouts that had been freed. `boxes.py` compares every destroyer with what it has to
   release.
-- **Open:** the back end's inliner is off (js: 1.3% bigger, richards 17% faster).
+- **Key paths, done** (`slw_keypaths.swift`): static objects that equal `swiftc`'s word for word
+  (`keypaths.py` compares them), and the value witnesses that KeyPath.swift asks for.
+- **Large structs stay in memory** (`slw_fields.swift`): optimized SIL takes a struct apart to
+  change one field, and passes the others along as block arguments. They are fields of the
+  struct's slot now, and neighbours are copied together. From the same SIL browse's `.text`
+  goes from 6,833,702 to 6,384,875 bytes. A page program with grid, custom properties and SVG
+  prints what `swiftc`'s build prints, and its 38 million events, retains and releases
+  among them, come in the same order as before.
+- **One epilogue** for returns that differ in the carry flag only.
+- **Open:** the back end's inliner is off (js: 1.3% bigger, richards 17% faster); page times
+  before and after the change to large structs aren't measured.
 
 ---
 
@@ -1127,10 +1137,12 @@ oracle diff is empty.
 - The fixtures, programs and the stdlib's bodies that were compared equal `swiftc -dump-ast`
   except for what `tools/swallow/oracle/allow-expressions.txt` lists. 1,000 mutants of right
   programs: no trap.
-- **Known gaps, without a message:** property wrappers, result builders and unknown attributes
-  are ignored, and a function type below `inout` is taken as non-escaping.
-- **Open:** those, and generic code with many protocols (300 in a chain take 40 s; 8 or more
-  with two associated types each grow fast).
+- **Unknown attributes, `&` and `fallthrough` in the wrong place are errors now** (2026-12-23),
+  long chains of protocols are quick, and `lib/swallow/README.md` describes the typed tree.
+- **Known gaps:** some valid code gets another tree than `swiftc`'s without an error, so a wrong
+  program: the list is in `lib/swallow/README.md`. Our tree, js, browse and the stdlib don't
+  contain these patterns. The README also lists what is accepted though wrong, and what is
+  refused.
 
 ---
 
@@ -1166,8 +1178,15 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   the stdlib's 19,541 functions 19,393 are made, 17 are refused and 2 are invalid.
 - **Our own tree is a narrow test.** Small programs in other people's idioms, and random
   accesses, expressions and patterns compared with `swiftc`, found dozens of
-  differences after those numbers. The list of what is wrong, invalid or refused is in
-  `lib/silgen/README.md`; the worst is a `switch` over a tuple that destroys a part twice.
+  differences after those numbers.
+- **Those are fixed (2026-12-23).** 291 fixtures (14,095 functions) equal `swiftc`'s. So do all
+  but 91 of 33,619 functions from generators of accesses, patterns, expressions, cleanups and
+  generics, and all of the kernel's. Of the stdlib's 17,922 equal. What is left is in
+  `lib/silgen/README.md`; none of it is known to be wrong code, apart from what the checker
+  hands on.
+- **First programs by our compiler alone:** 18 small programs, from source to a linked file
+  without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments. In
+  Wiffer none has run yet; js's passes needed more than 3.9 GB.
 - **It recurses on input depth**, the one exception in `lib/`, with a limit in bytes of stack:
   about 70 nested levels for each MB.
 - **`tools/swallow/compile`** is source to object without `swiftc`'s front end, for development.
@@ -1206,8 +1225,7 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   their messages, access enforcement, the checker of noncopyable types, `mandatory-arc-opts` and
   the missing `return` are there, too. From `swiftc -emit-silgen` through our passes and our
   back end, eight programs give `swiftc`'s answers (`answers.sh`, `OPTS=Silgen`), and fetch
-  passed its HTTP and HTTPS checks in QEMU (on a branch: libwiffer has no
-  `_swift_reportErrorAt` yet).
+  passed its HTTP and HTTPS checks in QEMU (on a branch).
 - **Same SIL as `swiftc`** after that pipeline: 843 of 850 functions of hello, 2,015 of 2,152 of
   fetch. What is still missing of the pipeline is in `lib/silopt/README.md`.
 - **Errors that our passes report stop a build now.** Until then silroute dropped them.

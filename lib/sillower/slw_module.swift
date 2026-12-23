@@ -95,6 +95,10 @@ final class SlwModule {
     var witnessSymbols: [UnsafeMutableRawPointer: Int32] = [:]
     var witnessTables: [SlwWitnessTable] = []
     var existentialHelpers: Set<Int32> = []
+    var keyPathCount = 0, argumentHelpers = 0
+    /// KeyPath.swift goes through types as pointers: it copies and destroys values of them and
+    /// asks for the cases of an Optional. All metadata must be able to answer.
+    var walksKeyPaths = false
     var metadataList: [SlwMetadata] = []
     var methodSlots: [UInt: SlwSlots] = [:]
     /// Per class of `metadataList`: the code of each slot, -1 for a method it hasn't.
@@ -243,6 +247,11 @@ final class SlwModule {
     /// Lowers the roots and all they lead to. A function that can't be lowered is in
     /// `problems`, and there is no object then.
     func lower(roots: [Function]) {
+        // Metadata of other objects must do for all.
+        walksKeyPaths = separate
+        for f in sil.functions where !walksKeyPaths {
+            if let s = SlwModule.attribute("clang", f.nsilOtherAttributes), s.hasSuffix("_enum_tag_single_payload") || s.hasPrefix("_swift_embedded_kp_") { walksKeyPaths = true }
+        }
         for f in roots { attempt(SlwModule.symbolName(f)) { () throws(SlwError) in _ = try symbol(f) } }
         while true {
             if let f = functionQueue.popLast() {
@@ -297,7 +306,7 @@ final class SlwModule {
             return to.hasPrefix(".L") ? nil : module.symbols[Int(r.from)].name + "\t" + to
         }
     }
-    var inlinedAway: [String] { module.inliner.dropped.map { module.symbols[Int($0)].name } }
+    var inlinedAway: [String] { (module.inliner.dropped + module.inliner.unused).map { module.symbols[Int($0)].name } }
 }
 
 func slwHasBody(_ f: Function) -> Bool { f.firstBlock != nil }

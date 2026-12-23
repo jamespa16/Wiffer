@@ -5,7 +5,7 @@
 // of its value witness table one word before it.
 
 private enum SlwWitness {
-    static let destroy: Int64 = 8, copy: Int64 = 16, take: Int64 = 32, size: Int64 = 64, flags: Int64 = 80
+    static let destroy: Int64 = 8, copy: Int64 = 16, take: Int64 = 32, getTag: Int64 = 48, storeTag: Int64 = 56, size: Int64 = 64, flags: Int64 = 80
 }
 
 extension SlwModule {
@@ -66,6 +66,15 @@ extension SlwModule {
             try parameters(3); try results([])
             try witness(f.arg(0), name == "_swift_embedded_metadata_initialize_with_copy" ? SlwWitness.copy : SlwWitness.take, [f.arg(1), f.arg(2)], returns: true)
             f.ret()
+        case "_swift_embedded_metadata_get_enum_tag_single_payload", "_swift_embedded_metadata_store_enum_tag_single_payload":
+            // (metadata, value, empty cases), or (metadata, value, case, empty cases)
+            let isGet = name == "_swift_embedded_metadata_get_enum_tag_single_payload", words = [CgType](repeating: .i32, count: isGet ? 1 : 2)
+            guard module.signatures[Int(s.sig)].params.map({ $0.type }) == [.i64, .i64] + words else { throw SlwError("another declaration than EmbeddedShims.h has") }
+            try results(isGet ? [.i32] : [])
+            let sig = try cg { () throws(CgError) in try module.libcallSignature([.i64] + words + [.i64], isGet ? [.i32] : []) }
+            let r = f.call(indirect: f.load(.i64, f.load(.i64, f.arg(0), -8), isGet ? SlwWitness.getTag : SlwWitness.storeTag), sig,
+                           [f.arg(1)] + words.indices.map { f.arg($0 + 2) } + [f.arg(0)])
+            f.ret(isGet ? [r] : [])
         case "_swift_embedded_initialize_box":
             try parameters(3); try results([])
             try witness(f.arg(0), SlwWitness.copy, [f.arg(1), f.arg(2)], returns: true)
@@ -80,6 +89,11 @@ extension SlwModule {
         case "_swift_embedded_error_store_destroy":
             try parameters(1); try results([])
             f.store(f.symaddr(helper(.destroyError)), f.arg(0))
+            f.ret()
+        case "_swift_embedded_kp_invokeGetter", "_swift_embedded_kp_invokeSetter":
+            // (accessor, where the value is or goes, base, captured arguments, their size)
+            try parameters(5); try results([])
+            f.call(indirect: f.arg(0), try swallow(4, []), [f.arg(1), f.arg(2), f.arg(3), f.arg(4)])
             f.ret()
         case "_swift_stdlib_memcmp":
             try parameters(3); try results([.i32])
