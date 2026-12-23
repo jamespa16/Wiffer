@@ -3,6 +3,21 @@
 // TypeOfReference.cpp (swl_expr.swift).
 
 extension SwlExprChecker {
+    /// Whether a function's labels are part of its type: only where it is called. `S.f(s)`
+    /// calls it with its `self`, and what that gives has labels only if it is called too.
+    private func needsLabels(_ d: SwlDecl, _ isMeta: Bool, _ loc: SwlLoc) -> Bool {
+        if loc.part == .constructor { return true }
+        guard body[loc.node].flags.contains(.applied), !body[loc.node].flags.contains(.compound) else { return false }
+        guard isMeta, d.kind == .function, !d.isStatic else { return true }
+        func call(of id: Int32) -> Int32 {
+            var at = id, up = parent(id)
+            while up >= 0, body[up].kind == .paren { at = up; up = parent(up) }
+            return up >= 0 && body[up].kind == .call && body[up].first == at ? up : -1
+        }
+        let first = call(of: loc.node)
+        return first >= 0 && call(of: first) >= 0
+    }
+
     // MARK: Lookup
 
     /// Everything of a name that a type has, whether or not it can be used there.
@@ -16,6 +31,14 @@ extension SwlExprChecker {
         if let known = memberCache[SwlMemberKey(type: key, name: name)] { return known }
         var out: [SwlDecl] = []
         func add(_ list: [SwlDecl]) { for d in list where !out.contains(where: { $0 === d }) { out.append(d) } }
+        func addProtocols(_ list: [SwlDecl], _ up: SwlType) {
+            for p in inSearchOrder(list) { add((p.memberTable[name] ?? []).filter { sema.isVisible($0, from: context) }) }
+            if !up.isNone { add(members(name, of: up)) }
+            // A requirement that another one overrides is only listed once.
+            let hidden = out.compactMap { sema.overridden(by: $0)?.id }
+            let all = out
+            out.removeAll { d in hidden.contains(d.id) || all.contains { sema.overriddenRequirements(by: $0).contains { $0 === d } } }
+        }
         switch types.kind(type) {
         case .nominal:
             let owner = decl(type), all = sema.lookupMembers(name, of: owner, from: context)
@@ -30,25 +53,60 @@ extension SwlExprChecker {
                     add([found.modifiers.contains(.implicit) && isOperator(found) ? d : found])
                 }
             }
+            // A superclass's witness that a subclass overrides is not a second one.
+            if !me.isNone, owner.kind == .class, out.count > 1 {
+                var hidden: Set<Int32> = []
+                for d in out { var at = d; while let over = sema.overridden(by: at), hidden.insert(over.id).inserted { at = over } }
+                out.removeAll { hidden.contains($0.id) }
+            }
         case .param, .member, .opaque:
             if let signature, types.isTypeParameter(type) {
-                for p in signature.protocols(of: type) { add((p.memberTable[name] ?? []).filter { sema.isVisible($0, from: context) }) }
-                let up = signature.superclass(of: type)
-                if !up.isNone { add(members(name, of: up)) }
+                addProtocols(signature.protocols(of: type), signature.superclass(of: type))
+            } else if let o = sema.opaqueSignature(type) {
+                // `some P`, or an associated type of it.
+                addProtocols(o.signature.protocols(of: o.type), o.signature.superclass(of: o.type))
             }
-            // A requirement that another one overrides is only listed once.
-            let hidden = out.compactMap { sema.overridden(by: $0)?.id }
-            let all = out
-            out.removeAll { d in hidden.contains(d.id) || all.contains { sema.overriddenRequirements(by: $0).contains { $0 === d } } }
+        case .opened: return members(name, of: types.typeOperand(type, 0))
         case .existential:
-            for id in types.existentialProtocols(type) { add(sema.lookupMembers(name, of: sema.decls[Int(id)], from: context)) }
-            let up = SwlType(id: types.operand(type, 0))
-            if !up.isNone { add(members(name, of: up)) }
+            addProtocols(types.existentialProtocols(type).map { sema.decls[Int($0)] }, sema.superclass(ofExistential: type))
         default: break
         }
         out.removeAll { $0.kind == .macro || $0.kind == .extension || $0.kind.isOperator || !sema.isUsable($0, from: context) }
+        removeShadowed(&out)
         memberCache[SwlMemberKey(type: key, name: name)] = out
         return out
+    }
+    /// A module's own member hides the standard library's of the same type (not a
+    /// protocol's requirement), as removeShadowedDecls does.
+    private func removeShadowed(_ list: inout [SwlDecl]) {
+        guard list.count > 1, list.contains(where: { $0.module !== sema.swift }), list.contains(where: { $0.module === sema.swift }) else { return }
+        let own = list.filter { $0.module !== sema.swift && $0.parent?.kind != .protocol }
+        list.removeAll { d in
+            guard d.module === sema.swift, d.parent?.kind != .protocol else { return false }
+            return own.contains { o in
+                o.kind == d.kind && o.isStatic == d.isStatic && o.nominalParent === d.nominalParent && o.labels.elementsEqual(d.labels) && signatureType(o) == signatureType(d) && sameRequirements(o, d)
+            }
+        }
+    }
+    private func signatureType(_ d: SwlDecl) -> SwlType { d.kind == .variable ? sema.variableType(of: d) : sema.interfaceType(of: d) }
+    private func sameRequirements(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
+        let x = sema.signature(of: a.kind == .variable ? a.parent! : a)?.requirements ?? [], y = sema.signature(of: b.kind == .variable ? b.parent! : b)?.requirements ?? []
+        return x.count == y.count && Set(x) == Set(y)
+    }
+
+    /// Protocols of a type parameter or an existential in the order that upstream looks through them: a
+    /// stack, so the last first and what one inherits before the others. Of overloads
+    /// that nothing tells apart the first is taken.
+    private func inSearchOrder(_ all: [SwlDecl]) -> [SwlDecl] {
+        var stack = all.filter { p in !all.contains { $0 !== p && sema.allInheritedProtocols(of: $0).contains { $0 === p } } }
+        var out: [SwlDecl] = [], seen: Set<Int32> = []
+        while let p = stack.popLast() {
+            guard seen.insert(p.id).inserted else { continue }
+            out.append(p)
+            stack += sema.inheritedProtocols(of: p).filter { !seen.contains($0.id) }
+        }
+        // What only a cycle of protocols has left out.
+        return out + all.filter { !seen.contains($0.id) }
     }
 
     /// Whether calling or changing it changes the value it is a member of.
@@ -73,7 +131,7 @@ extension SwlExprChecker {
             guard d.isInTypeContext, isAssigned(node) else { return !d.isInTypeContext && isAssigned(node) && d.binding?.initializer == nil && d.binding != nil }
             var at = Optional(context)
             while let f = at, !f.kind.isFunction { at = f.parent }
-            guard let f = at, f.kind == .initializer, f.nominalParent === d.nominalParent || d.isStatic else { return false }
+            guard let f = at, f.kind == .initializer, f.nominalParent === d.nominalParent || d.isStatic, d.isStatic || !delegates else { return false }
             let object = body[node].first
             return object >= 0 && body[object].kind == .declRef && body[object].decl == selfDecl?.id
         }
@@ -82,7 +140,7 @@ extension SwlExprChecker {
         if d.file != context.file, sema.setterAccess(of: d) < sema.access(of: d) || sema.setterAccess(of: d) < .internal {
             let access = sema.setterAccess(of: d)
             if access < .internal { return false }
-            if access < .public, d.module !== context.module, !(sema.has(d, sema.names.usableFromInline)) { return false }
+            if access < .public, d.module !== (context.kind == .module ? context : context.module), !(sema.has(d, sema.names.usableFromInline)) { return false }
         }
         if base.isNone { return true }
         return isLValue(base) || !hasMutatingGetter(d) && !hasMutatingSetter(d)
@@ -98,12 +156,13 @@ extension SwlExprChecker {
         let isMeta = types.kind(value) == .metatype || types.kind(value) == .existentialMetatype
         let instance = isMeta ? resolved(types.typeOperand(value, 0)) : value
         var out: [SwlChoice] = []
+        if name == sema.names.`subscript`, !isImplicit, isKeyPathSubscript(node) { out.append(SwlChoice(kind: .keyPath, base: base)) }
         if types.kind(instance) == .tuple, !isMeta {
             let elements = types.tupleElements(instance)
             if let i = elements.firstIndex(where: { $0.label == name && !name.isEmpty }) ?? Int(types.text(name)), i >= 0, i < elements.count {
                 return [SwlChoice(kind: .tupleElement, decl: Int32(i), base: base)]
             }
-            return []
+            return out
         }
         let isInit = name == sema.names.`init`
         var labels: [SwlName]?
@@ -116,7 +175,7 @@ extension SwlExprChecker {
                 if isInit != (d.kind == .initializer) { continue }
                 // A variable of an instance; a method is a function of the instance.
                 if d.kind.isStorage, !d.isStatic { continue }
-                if types.kind(instance) == .existential, !isImplicit, d.kind == .initializer || d.isStatic { continue }
+                if types.kind(instance) == .existential, !isImplicit, d.kind == .initializer || d.isStatic, types.kind(value) == .metatype || !isUsable(d, onExistential: instance) { continue }
                 if types.kind(value) == .metatype, types.isTypeParameter(instance) == false, d.parent?.kind == .protocol, sema.conformance(of: instance, to: d.parent!) == nil, types.kind(instance) != .existential { continue }
             } else {
                 if d.isStatic || d.kind == .enumElement || d.kind == .initializer { continue }
@@ -127,9 +186,14 @@ extension SwlExprChecker {
                 if types.kind(instance) == .existential, !isUsable(d, onExistential: instance) { continue }
             }
             var c = SwlChoice(decl: d.id, base: base)
-            c.isUnavailable = sema.isUnavailable(d)
-            c.isDisfavored = !d.attributes.isEmpty && d.attributes.contains { types.text($0.name) == "_disfavoredOverload" }
+            c.isUnavailable = sema.isUnavailable(d, from: context)
+            c.isDisfavored = sema.usability(of: d).contains(.disfavored)
             out.append(c)
+        }
+        // `S<3>.n` of `struct S<let n: Int>`.
+        if out.isEmpty, isMeta, !isImplicit, types.kind(instance) == .nominal {
+            let params = sema.contextParams(of: decl(instance))
+            if let i = params.firstIndex(where: { $0.name == name && $0.modifiers.contains(.value) }) { return [SwlChoice(kind: .typeValue, decl: Int32(i), base: base)] }
         }
         // `.some` member of what an optional holds.
         if isImplicit, isMeta, let inner = object(instance) {
@@ -153,7 +217,30 @@ extension SwlExprChecker {
         guard d.nominalParent?.kind == .protocol else { return true }
         let me = types.param(0, 0)
         func mentions(_ t: SwlType) -> Bool { types.flags(t).contains(.hasParam) && types.contains(t) { $0 == me } }
-        return !sema.params(of: d).contains { mentions($0.type) }
+        if sema.params(of: d).contains(where: { mentions($0.type) }) { return false }
+        // What it gives is erased, which only works where a subtype can be too.
+        var stack = [d.kind == .variable ? sema.variableType(of: d) : d.kind == .function || d.kind == .subscript ? sema.resultType(of: d) : SwlType.void]
+        while let t = stack.popLast() {
+            if t.isNone || !mentions(t) || types.isTypeParameter(t) { continue }
+            switch types.kind(t) {
+            case .tuple: stack += types.tupleElements(t).map(\.type)
+            case .function:
+                if types.functionParams(t).contains(where: { mentions($0.type) }) { return false }
+                stack.append(result(t))
+            case .metatype: stack.append(types.typeOperand(t, 0))
+            case .opaque: continue
+            case .nominal:
+                switch behavior(t) {
+                case .optional, .array: stack.append(argument(t, 0))
+                case .dictionary:
+                    if mentions(argument(t, 0)) { return false }
+                    stack.append(argument(t, 1))
+                default: return false
+                }
+            default: return false
+            }
+        }
+        return true
     }
 
     func simplifyMember(_ c: SwlConstraint) -> SwlMatchResult {
@@ -166,9 +253,19 @@ extension SwlExprChecker {
         let node = c.loc.node
         var list = viableMembers(c.name, of: simplify(base), node: node, isImplicit: c.kind == .implicitMember)
         // Functions of the module that a member of the same name would otherwise hide.
-        if c.extra >= 0 { for d in body.alternatives[Int(c.extra)] { list.append(SwlChoice(decl: d.id)) } }
+        if c.extra >= 0, list.allSatisfy({ isConditional($0, instance) }) { for d in body.alternatives[Int(c.extra)] { list.append(choice(d)) } }
         if list.isEmpty { return .failed }
         return chooseAmong(list, c.b, c.loc)
+    }
+
+    /// A member that not every instance of its type has.
+    private func isConditional(_ c: SwlChoice, _ type: SwlType) -> Bool {
+        guard c.kind == .decl, types.kind(type) == .nominal else { return false }
+        let d = sema.decls[Int(c.decl)]
+        guard let parent = d.parent, let nominal = d.nominalParent else { return false }
+        if parent.kind == .extension, let mine = sema.signature(of: parent), mine !== sema.signature(of: nominal) { return true }
+        guard nominal.kind == .protocol, let ref = sema.conformance(of: type, to: nominal) else { return false }
+        return !sema.conditionalRequirements(of: ref).isEmpty
     }
 
     /// One of these is meant: at once if there is only one.
@@ -197,6 +294,26 @@ extension SwlExprChecker {
         return out
     }
 
+    /// Functions of the standard library whose types Swift has no words for.
+    enum Special { case none, openExistential, withoutEscaping }
+    func special(_ d: SwlDecl) -> Special {
+        guard d.kind == .function, d.module === sema.swift, d.parent === sema.swift else { return .none }
+        switch types.text(d.name) {
+        case "_openExistential": return .openExistential
+        case "withoutActuallyEscaping": return .withoutEscaping
+        default: return .none
+        }
+    }
+    /// `(existential, do: (what is in it) throws(E) -> R) throws(E) -> R`, and the same for a
+    /// function and itself as an escaping one.
+    private func specialType(_ which: Special, _ loc: SwlLoc) -> SwlType {
+        let inner = fresh(loc.with(.argument, 0), .noescape), given = fresh(loc.with(.argument, 1), .noescape)
+        add(SwlConstraint(kind: which == .openExistential ? .openedOf : .escaping, a: inner, b: given, loc: loc), active: true)
+        let result = fresh(loc.with(.result), .noescape), thrown = fresh(loc.with(.thrownError), [])
+        let closure = types.function([SwlParam(type: inner)], result, throwing: thrown, .throwing)
+        return types.function([SwlParam(type: given), SwlParam(type: closure, label: types.name("do"))], result, throwing: thrown, [.throwing, .escaping])
+    }
+
     /// Chooses an overload: the variable `type` is a reference to it.
     func resolve(_ choice: SwlChoice, _ type: SwlType, _ loc: SwlLoc) {
         var overload = SwlOverload(loc: loc, choice: choice, type: .error)
@@ -209,10 +326,26 @@ extension SwlExprChecker {
             add(overload)
             require(.bind, type, t, loc)
             return
+        case .typeValue:
+            overload.type = intType
+            add(overload)
+            require(.bind, type, intType, loc)
+            return
+        case .keyPath:
+            overload.type = keyPathSubscript(choice.base, loc)
+            add(overload)
+            require(.bind, type, overload.type, loc)
+            return
         case .decl: break
         default: failed = true; return
         }
         let d = sema.decls[Int(choice.decl)]
+        if choice.base.isNone, special(d) != .none {
+            overload.type = specialType(special(d), loc)
+            add(overload)
+            require(.bind, type, overload.type, loc)
+            return
+        }
         // The base's instance type with what the declaration's context calls its parameters.
         var params: [SwlDecl] = [], args: [SwlType] = []
         var instance = SwlType.none
@@ -227,12 +360,21 @@ extension SwlExprChecker {
                 let concrete = me.reduce(types.param(0, 0))
                 if !types.isTypeParameter(concrete) { base = concrete }
             }
+            // The value in it is what has the member.
+            if types.kind(base) == .existential, types.kind(value) != .metatype, d.isInTypeContext { base = types.opened(base, opening(loc.node)) }
             if d.isInTypeContext {
-                if d.nominalParent?.kind != .protocol, types.isTypeParameter(base) || types.kind(base) == .existential { base = superclass(base) }
+                if d.nominalParent?.kind != .protocol, types.isTypeParameter(base) || types.kind(base) == .opaque || types.kind(base) == .member || types.kind(base) == .existential || types.kind(base) == .opened && d.nominalParent?.kind == .class { overload.opened = types.kind(base) == .opened ? base : .none; base = superclass(base) }
+                if base.isNone { failed = true; return }
                 (params, args) = sema.contextSubstitution(of: d.parent!, for: base)
                 instance = base
+                // A type can conform only with some arguments: `[T]: P where T: P`.
+                if types.kind(base) == .nominal, let proto = d.nominalParent, proto.kind == .protocol, nominal(base)?.kind != .protocol {
+                    requireConformance(base, proto, loc)
+                    if failed { return }
+                }
             }
             overload.base = instance
+            if types.kind(instance) == .opened { overload.opened = instance }
         } else if d.parent?.kind != .module, !d.isInTypeContext {
             // Local: the parameters of the functions around it are themselves.
             if let parent = d.parent, !d.kind.isStorage { params = sema.contextParams(of: parent); args = params.map { sema.type(of: $0) } }
@@ -290,7 +432,7 @@ extension SwlExprChecker {
                 for i in list.indices { list[i].flags.remove(.owned) }
                 t = types.function(list, result(t), throwing: throwsOperand(t), functionFlags(t))
             }
-            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement, types.kind(t) == .function, !body[loc.node].flags.contains(.compound) {
+            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement, types.kind(t) == .function, needsLabels(d, isMeta, loc) {
                 // With the labels a call has to have.
                 var list = types.functionParams(t)
                 for i in list.indices where i < d.labels.count { list[i].label = d.labels[i] }
@@ -307,7 +449,11 @@ extension SwlExprChecker {
         }
         // `Self` in a class: what the member was asked of.
         if types.flags(t).contains(.hasDynamicSelf) {
-            let object = choice.base.isNone ? instance : { () -> SwlType in
+            let from = body[loc.node].first
+            let object = choice.base.isNone ? instance : from >= 0 && body[from].kind == .superRef && selfDecl != nil ? { () -> SwlType in
+                let me = selfDecl!.type
+                return types.kind(me) == .metatype ? types.typeOperand(me, 0) : me
+            }() : { () -> SwlType in
                 let v = resolved(rvalue(choice.base))
                 return isMeta ? resolved(types.typeOperand(v, 0)) : v
             }()
@@ -318,6 +464,8 @@ extension SwlExprChecker {
             let made = isMeta ? resolved(types.typeOperand(value, 0)) : value
             t = types.function(types.functionParams(t), object(result(t)) != nil ? optional(made) : made, throwing: throwsOperand(t), functionFlags(t))
         }
+        // Outside of the member's use it is closed again.
+        if !overload.opened.isNone { t = sema.closed(t); instance = types.closed(instance) }
         if t.isError || types.flags(t).contains(.hasError) { failed = true; return }
         // `S.Index` where that is known to be `Int`.
         if types.flags(t).contains(.hasMember) { t = reduce(t) }
@@ -369,5 +517,40 @@ extension SwlExprChecker {
         guard count <= chosen.args.count else { return .failed }
         for i in 0..<count { require(.bind, chosen.args[i], types.typeOperand(c.b, i), c.loc) }
         return failed ? .failed : .solved
+    }
+}
+
+extension SwlSema {
+    /// A type with nothing in it that was in an existential: `any P` for what is in one, and
+    /// for `c` of `associatedtype C: Q; var c: C` in a `P`, `any Q`.
+    func closed(_ t: SwlType) -> SwlType {
+        if !types.hasOpened(t) { return t }
+        return types.closed(types.transform(t) { v in
+            switch self.types.kind(v) {
+            case .metatype:
+                let inner = self.types.typeOperand(v, 0)
+                return self.types.kind(inner) == .member && self.types.hasOpened(inner) ? self.types.make(.existentialMetatype, 0, [self.bound(inner).id]) : nil
+            case .member: return self.types.hasOpened(v) ? self.bound(v) : nil
+            default: return nil
+            }
+        })
+    }
+    private func bound(_ t: SwlType) -> SwlType {
+        guard let (signature, type) = opaqueSignature(t) else { return .error }
+        let all = signature.protocols(of: type), list = canonical(all.filter { !isInvertible($0) })
+        let up = signature.superclass(of: type)
+        if !up.isNone, list.isEmpty { return up }
+        var flags: SwlExistentialFlags = []
+        if up.isNone, signature.isClass(type), !list.contains(where: { isClassType(types.existential([$0])) }) { flags.insert(.anyObject) }
+        if let p = known(names.Copyable), !all.contains(where: { $0 === p }) { flags.insert(.noncopyable) }
+        if let p = known(names.Escapable), !all.contains(where: { $0 === p }) { flags.insert(.nonescapable) }
+        var members: [(member: SwlType, type: SwlType)] = []
+        for p in list {
+            for assoc in primaryAssociatedTypes(of: p) {
+                let known = signature.reduce(member(type, assoc))
+                if !known.isError, !types.flags(known).contains(.hasParam) { members.append((member(types.param(0, 0), assoc), known)) }
+            }
+        }
+        return types.existential(list, superclass: up, flags, members: members)
     }
 }

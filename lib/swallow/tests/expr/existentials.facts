@@ -1,0 +1,389 @@
+1001-1001	declref	(main.P) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:212<main.P>
+1003-1003	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1006-1006	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+1006-1006	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+1006-1006	type	Swift.Int.Type
+1008-1008	declref	main.P | p
+1008-1010	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:397<main.P>
+1008-1010	open_existential	Swift.Int
+1016-1016	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+1016-1016	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+1016-1016	type	Swift.Int.Type
+1018-1018	declref	main.P | p
+1018-1021	open_existential	Swift.Int
+1018-1021	subscript	Swift.Int | lib/swallow/tests/expr/existentials.swift:422<main.P>
+1020-1020	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1023-1023	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+1023-1023	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+1023-1023	type	Swift.Int.Type
+1025-1025	declref	main.P | p
+1025-1027	dot_syntax_call	(Swift.Int) -> Swift.Int
+1025-1032	call	Swift.Int
+1025-1032	open_existential	Swift.Int
+1027-1027	declref	(main.P) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:358<main.P, Swift.Int>
+1031-1031	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1065-1065	declref	main.P | p
+1065-1065	inout	inout main.P
+1065-1067	dot_syntax_call	() -> ()
+1065-1069	call	()
+1065-1069	open_existential	()
+1067-1067	declref	(inout main.P) -> () -> () | lib/swallow/tests/expr/existentials.swift:249<main.P>
+1072-1072	declref	main.P | p
+1072-1074	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:189<main.P>
+1072-1074	open_existential	Swift.Int
+1072-1078	assign	()
+1078-1078	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1081-1081	declref	main.P | p
+1081-1083	inout	inout Swift.Int
+1081-1083	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:189<main.P>
+1081-1083	open_existential	Swift.Int
+1081-1088	binary	()
+1085-1085	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+1085-1085	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+1085-1085	type	Swift.Int.Type
+1088-1088	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1091-1091	discard_assignment	Swift.Int
+1091-1097	assign	()
+1095-1095	declref	main.P | p
+1095-1097	load	Swift.Int
+1095-1097	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:189<main.P>
+1095-1097	open_existential	Swift.Int
+1128-1128	declref	main.P | p
+1128-1130	dot_syntax_call	() -> main.P
+1128-1133	call	main.P
+1128-1133	erasure	main.P
+1128-1133	open_existential	main.P
+1130-1130	declref	(main.P) -> () -> main.P | lib/swallow/tests/expr/existentials.swift:262<main.P>
+1171-1171	declref	main.P | p
+1171-1173	dot_syntax_call	() -> main.P?
+1171-1179	bind_optional	main.P
+1171-1179	call	main.P?
+1171-1179	erasure	main.P
+1171-1179	inject_into_optional	main.P?
+1171-1179	open_existential	main.P?
+1171-1179	optional_evaluation	main.P?
+1173-1173	declref	(main.P) -> () -> main.P? | lib/swallow/tests/expr/existentials.swift:506<main.P>
+1220-1220	declref	main.P.Type | t
+1220-1222	dot_syntax_call	() -> Swift.Int
+1220-1224	call	Swift.Int
+1220-1224	open_existential	Swift.Int
+1222-1222	declref	(main.P.Protocol) -> () -> Swift.Int | lib/swallow/tests/expr/existentials.swift:291<main.P>
+1258-1258	declref	main.P.Type | t
+1258-1260	constructor_ref_call	() -> main.P
+1258-1265	call	main.P
+1258-1265	erasure	main.P
+1258-1265	open_existential	main.P
+1260-1260	declref	(main.P.Protocol) -> () -> main.P | lib/swallow/tests/expr/existentials.swift:311<main.P>
+1299-1299	declref	main.O | o
+1299-1301	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:780<main.O>
+1299-1301	open_existential	Swift.Int
+1299-1305	assign	()
+1305-1305	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1308-1308	declref	main.O | o
+1308-1310	inout	inout Swift.Int
+1308-1310	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:780<main.O>
+1308-1310	open_existential	Swift.Int
+1308-1315	binary	()
+1312-1312	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+1312-1312	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+1312-1312	type	Swift.Int.Type
+1315-1315	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1325-1325	declref	main.O | o
+1325-1327	dot_syntax_call	() -> main.O?
+1325-1329	call	main.O?
+1325-1329	open_existential	main.O?
+1325-1330	force_value	main.O
+1325-1332	load	Swift.Int
+1325-1332	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:780<main.O>
+1325-1332	open_existential	Swift.Int
+1327-1327	declref	(main.O) -> () -> main.O? | lib/swallow/tests/expr/existentials.swift:803<main.O>
+1368-1368	declref	main.O? | o
+1368-1369	bind_optional	main.O
+1368-1371	dot_syntax_call	() -> main.O?
+1368-1373	call	main.O?
+1368-1373	open_existential	main.O?
+1368-1374	bind_optional	main.O
+1368-1376	inject_into_optional	Swift.Int?
+1368-1376	load	Swift.Int
+1368-1376	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:780<main.O>
+1368-1376	open_existential	Swift.Int
+1368-1376	optional_evaluation	Swift.Int?
+1371-1371	declref	(main.O) -> () -> main.O? | lib/swallow/tests/expr/existentials.swift:803<main.O>
+1411-1419	try	()
+1415-1415	declref	main.P | p
+1415-1417	dot_syntax_call	() throws -> ()
+1415-1419	call	() | throws Swift.Error
+1415-1419	open_existential	()
+1417-1417	declref	(main.P) -> () throws -> () | lib/swallow/tests/expr/existentials.swift:322<main.P>
+1452	pattern_named	(Swift.Int) -> Swift.Int | f
+1460-1460	declref	main.P | p
+1460-1462	dot_syntax_call	(Swift.Int) -> Swift.Int
+1462-1462	autoclosure	(Swift.Int) -> Swift.Int
+1462-1462	autoclosure	(main.P) -> (Swift.Int) -> Swift.Int
+1462-1462	call	Swift.Int
+1462-1462	declref	(main.P) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:212<main.P>
+1462-1462	declref	Swift.Int | x
+1462-1462	declref	main.P | self
+1462-1462	dot_syntax_call	(Swift.Int) -> Swift.Int
+1462-1462	open_existential	Swift.Int
+1472-1472	declref	(Swift.Int) -> Swift.Int | f
+1472-1475	call	Swift.Int
+1474-1474	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1507-1507	declref	main.P | p
+1507-1507	erasure	Any
+1507-1507	open_existential	Any
+1548-1548	declref	main.O | o
+1548-1548	erasure	Swift.AnyObject
+1548-1548	open_existential	Swift.AnyObject
+1581-1581	declref	main.Q | q
+1581-1581	erasure	main.O
+1581-1581	open_existential	main.O
+162	pattern_named	Swift.Int | n
+162	pattern_typed	Swift.Int
+1623-1623	declref	main.P.Type | t
+1623-1623	erasure	Any.Type
+1623-1623	open_existential	Any.Type
+1660-1660	collection_upcast	[Any]
+1660-1660	declref	[main.P] | a
+1660-1660	erasure	Any
+1660-1660	open_existential	Any
+1713-1713	collection_upcast	[Swift.Int : Any]
+1713-1713	declref	[Swift.Int : main.P] | a
+1713-1713	erasure	Any
+1713-1713	open_existential	Any
+1758-1771	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+1759-1759	declref	main.P | p
+1759-1759	erasure	Any
+1759-1759	open_existential	Any
+1762-1762	declref	main.A | a
+1762-1762	erasure	Any
+1765-1765	erasure	Any
+1765-1765	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1768-1768	erasure	Any
+1768-1768	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+1808-1808	declref	Swift.Error | e
+1808-1808	erasure	Any
+1808-1808	open_existential	Any
+185	pattern_named	Swift.Int | m
+185	pattern_typed	Swift.Int
+1850-1850	archetype_to_super	main.Base
+1850-1850	declref	main.Base & main.O | b
+1850-1852	dot_syntax_call	() -> Swift.Int
+1850-1854	call	Swift.Int
+1850-1854	open_existential	Swift.Int
+1850-1860	binary	Swift.Int
+1850-1866	binary	Swift.Int
+1852-1852	declref	(main.Base) -> () -> Swift.Int | lib/swallow/tests/expr/existentials.swift:927
+1856-1856	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+1856-1856	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+1856-1856	type	Swift.Int.Type
+1858-1858	declref	main.Base & main.O | b
+1858-1860	load	Swift.Int
+1858-1860	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:780<main.Base & main.O>
+1858-1860	open_existential	Swift.Int
+1862-1862	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+1862-1862	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+1862-1862	type	Swift.Int.Type
+1864-1864	archetype_to_super	main.Base
+1864-1864	declref	main.Base & main.O | b
+1864-1866	load	Swift.Int
+1864-1866	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:954
+1864-1866	open_existential	Swift.Int
+1907-1907	archetype_to_super	main.Base
+1907-1907	declref	main.Base & main.O | b
+1907-1907	open_existential	main.Base
+1941-1956	binary	Swift.Int
+1942-1942	declref	Any | x
+1942-1948	conditional_checked_cast	Swift.Int?
+1953-1953	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+1956-1956	autoclosure	() throws -> Swift.Int
+1956-1956	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1993-1993	declref	A | t
+1993-1995	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:166<A>
+2033-2033	declref	A | t
+2078-2078	declref	A.Type | t
+2078-2080	dot_syntax_call	() -> Swift.Int
+2078-2082	call	Swift.Int
+2080-2080	declref	(A.Type) -> () -> Swift.Int | lib/swallow/tests/expr/existentials.swift:291<A>
+2136-2141	tuple	(A, Swift.Int)
+2137-2137	declref	A | t
+2140-2140	declref	Swift.Int | n
+2181-2181	declref	A | t
+2181-2181	inout	inout A
+2181-2183	dot_syntax_call	() -> ()
+2181-2185	call	()
+2183-2183	declref	(inout A) -> () -> () | lib/swallow/tests/expr/existentials.swift:249<A>
+2223-2223	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2255	pattern_named	main.P.Type | t
+2263-2273	metatype	main.P.Type
+2272-2272	declref	main.P | p
+2283-2283	declref	(main.P) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:1961<main.P>
+2283-2288	call	Swift.Int
+2283-2288	open_existential	Swift.Int
+2283-2301	binary	Swift.Int
+2287-2287	declref	main.P | p
+2290-2290	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+2290-2290	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+2290-2290	type	Swift.Int.Type
+2292-2292	declref	(main.P.Protocol) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:2037<main.P>
+2292-2301	call	Swift.Int
+2292-2301	open_existential	Swift.Int
+2300-2300	declref	main.P.Type | t
+2331-2331	declref	(main.P) -> main.P | lib/swallow/tests/expr/existentials.swift:1999<main.P>
+2331-2340	call	main.P
+2331-2340	erasure	main.P
+2331-2340	open_existential	main.P
+2339-2339	declref	main.P | p
+2370-2370	declref	(main.P, Swift.Int) -> (main.P, Swift.Int) | lib/swallow/tests/expr/existentials.swift:2086<main.P>
+2370-2381	call	(main.P, Swift.Int)
+2370-2381	destructure_tuple	(main.P, Swift.Int)
+2370-2381	erasure	main.P
+2370-2381	open_existential	(main.P, Swift.Int)
+2370-2381	tuple	(main.P, Swift.Int)
+2370-2383	tuple_element	main.P | .0
+2377-2377	declref	main.P | p
+2380-2380	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2414-2414	declref	(inout main.P) -> () | lib/swallow/tests/expr/existentials.swift:2145<main.P>
+2414-2425	call	()
+2414-2425	open_existential	()
+2423-2424	inout	inout main.P
+2424-2424	declref	main.P | p
+2467-2467	declref	(main.P) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:2189<main.P>
+2467-2477	call	Swift.Int
+2467-2491	binary	Swift.Int
+2467-2510	binary	Swift.Int
+2476-2476	declref	main.P | p
+2479-2479	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+2479-2479	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+2479-2479	type	Swift.Int.Type
+2481-2481	declref	(main.O) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:2189<main.O>
+2481-2491	call	Swift.Int
+2490-2490	declref	main.O | o
+2493-2493	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+2493-2493	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+2493-2493	type	Swift.Int.Type
+2495-2495	declref	(main.P) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:2189<main.P>
+2495-2510	call	Swift.Int
+2504-2504	declref	main.P | p
+2504-2509	coerce	main.P
+2559-2559	declref	main.P | p
+2566-2566	declref	(main.P) -> Swift.Int | lib/swallow/tests/expr/existentials.swift:1961<main.P>
+2566-2566	function_conversion	(main.P) -> Swift.Int
+2566-2569	call	Swift.Int
+2566-2569	open_existential	Swift.Int
+2666-2666	constructor_ref_call	(A.Type) -> Swift.ObjectIdentifier
+2666-2666	declref	(Swift.ObjectIdentifier.Type) -> (A.Type) -> Swift.ObjectIdentifier | vendor/swift-stdlib/core/ObjectIdentifier.swift:2975<A>
+2666-2666	type	Swift.ObjectIdentifier.Type
+2666-2684	call	Swift.ObjectIdentifier
+2683-2683	declref	A.Type | t
+2716-2726	metatype	Any.Type
+2725-2725	declref	Any | x
+2733-2733	declref	(Any.Protocol) -> Swift.ObjectIdentifier | id<Any>
+2733-2733	function_conversion	(Any.Protocol) -> Swift.ObjectIdentifier
+2733-2735	call	Swift.ObjectIdentifier
+2733-2735	open_existential	Swift.ObjectIdentifier
+2780-2822	make_temporarily_escapable	Swift.Int
+2804-2804	declref	() -> Swift.Int | f
+2807-2780	call	Swift.Int
+2807-2822	closure	(() -> Swift.Int) -> Swift.Int | captures()
+2814-2814	declref	() -> Swift.Int | g
+2814-2816	call	Swift.Int
+2814-2820	binary	Swift.Int
+2818-2818	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+2818-2818	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+2818-2818	type	Swift.Int.Type
+2820-2820	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2884-2944	make_temporarily_escapable	[Swift.Int]
+2908-2908	declref	(Swift.Int) -> Swift.Int | f
+2911-2884	call	[Swift.Int]
+2911-2944	closure	((Swift.Int) -> Swift.Int) -> [Swift.Int] | captures(xs)
+2918-2918	declref	[Swift.Int] | xs
+2918-2921	member_ref	Swift.LazySequence<[Swift.Int]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[Swift.Int]>
+2918-2926	dot_syntax_call	((Swift.Int) -> Swift.Int) -> Swift.LazyMapSequence<[Swift.Int], Swift.Int>
+2918-2931	call	Swift.LazyMapSequence<[Swift.Int], Swift.Int>
+2918-2933	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
+2918-2942	call	[Swift.Int]
+2926-2926	declref	(Swift.LazySequence<[Swift.Int]>) -> ((Swift.Int) -> Swift.Int) -> Swift.LazyMapSequence<[Swift.Int], Swift.Int> | vendor/swift-stdlib/core/Map.swift:6500<Swift.LazySequence<[Swift.Int]>, Swift.Int>
+2930-2930	declref	(Swift.Int) -> Swift.Int | g
+2933-2933	declref	(Swift.LazyMapSequence<[Swift.Int], Swift.Int>) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<Swift.LazyMapSequence<[Swift.Int], Swift.Int>, Swift.Int, Swift.Never>
+2937-2942	closure	(Swift.Int) -> Swift.Int | captures()
+2939-2939	declref	Swift.Int | $0
+3004-3046	try	Swift.Int
+3008-3046	make_temporarily_escapable	Swift.Int
+3032-3032	declref	() throws -> Swift.Int | f
+3035-3008	call	Swift.Int | throws Swift.Error
+3035-3046	closure	(() throws -> Swift.Int) throws -> Swift.Int | captures()
+3037-3044	try	Swift.Int
+3041-3041	declref	() throws -> Swift.Int | $0
+3041-3044	call	Swift.Int | throws Swift.Error
+3084-3133	make_temporarily_escapable	()
+3108-3108	declref	() -> () | f
+3111-3084	call	()
+3111-3133	closure	(() -> ()) -> () | captures()
+3118	pattern_named	() -> () | k
+3126-3126	declref	() -> () | g
+3129-3129	declref	() -> () | k
+3129-3131	call	()
+385-385	declref	A1 | t
+393	pattern_named	Swift.Int | twice
+393	pattern_typed	Swift.Int
+410-410	declref	A | self
+410-410	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:166<A>
+410-414	binary	Swift.Int
+412-412	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432198
+412-412	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+412-412	type	Swift.Int.Type
+414-414	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+449-449	declref	A | self
+449-449	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:166<A>
+449-453	binary	Swift.Int
+451-451	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+451-451	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+451-451	type	Swift.Int.Type
+453-453	declref	Swift.Int | i
+490-498	tuple	(A, Swift.Int)
+491-491	declref	A | self
+497-497	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+530-530	declref	A | self
+530-530	inject_into_optional	A?
+557	pattern_named	Swift.Int | n
+565-565	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+571	pattern_named	Swift.Int | m
+579-579	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+611-611	declref	Swift.Int | x
+639-639	declref	main.A | self
+639-639	inout	inout Swift.Int
+639-639	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:575
+639-644	binary	()
+641-641	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+641-641	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+641-641	type	Swift.Int.Type
+644-644	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+669-669	declref	main.A | self
+705-705	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+776	pattern_named	Swift.Int | v
+776	pattern_typed	Swift.Int
+837	pattern_named	Swift.Int | v
+845-845	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+868-868	declref	main.B | self
+868-868	erasure	main.O
+868-868	inject_into_optional	main.O?
+893	pattern_named	Swift.Int | w
+893	pattern_typed	Swift.Int
+945-945	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+950	pattern_named	Swift.Int | x
+958-958	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+993-1004	binary	Swift.Int
+993-1010	binary	Swift.Int
+993-1021	binary	Swift.Int
+993-1032	binary	Swift.Int
+993-993	declref	main.P | p
+993-995	member_ref	Swift.Int | lib/swallow/tests/expr/existentials.swift:166<main.P>
+993-995	open_existential	Swift.Int
+997-997	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+997-997	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+997-997	type	Swift.Int.Type
+999-1001	dot_syntax_call	(Swift.Int) -> Swift.Int
+999-1004	call	Swift.Int
+999-1004	open_existential	Swift.Int
+999-999	declref	main.P | p

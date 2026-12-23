@@ -9,9 +9,12 @@ extension SwlSema {
     /// The facts of every body of a module: functions, initial values, default
     /// arguments, and the statements of its files.
     public func expressionFacts(of module: SwlDecl, _ emit: (String) -> Void, body done: (SwlDecl, SwlBody) -> Void = { _, _ in }) {
+        var count = SwlBodyCount()
         func one(_ d: SwlDecl, _ body: SwlBody?) {
             guard let body else { return }
-            facts(of: body, emit)
+            count.add(body, self)
+            // A dump doesn't have a subscript's.
+            if d.kind != .subscript { facts(of: body, emit) }
             done(d, body)
         }
         var stack = Array(module.members.reversed())
@@ -27,13 +30,31 @@ extension SwlSema {
             default: break
             }
             for a in d.accessors { one(a, checkBody(of: a)) }
-            // A dump doesn't have a subscript's.
-            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement {
+            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement || d.kind == .subscript {
                 for i in params(of: d).indices { one(d, checkDefaultArgument(of: d, i)) }
             }
             stack += d.members.reversed()
         }
         for file in front.modules.first(where: { $0.name == types.text(module.name) })?.files ?? [] { one(module, checkTopLevel(file, in: module)) }
+        reportUnchecked(in: module, count)
+    }
+
+    /// An error for each function and closure in a module's source that isn't in one of the
+    /// bodies that were checked: it would be accepted unseen. A program with other errors
+    /// has such; there it says nothing.
+    public func reportUnchecked(in module: SwlDecl, _ count: SwlBodyCount) {
+        if !diagnostics.isEmpty { return }
+        for file in front.modules.first(where: { $0.name == types.text(module.name) })?.files ?? [] {
+            var stack = [Syntax(file.resolved)]
+            while let node = stack.popLast() {
+                stack += node.children(viewMode: .sourceAccurate)
+                guard SwlBodyCount.isBody(node) else { continue }
+                let start = file.offset(of: node.positionAfterSkippingLeadingTrivia)
+                if !count.places.contains(SwlBodyCount.place(Int32(file.index), start)) {
+                    report("internal error: the body of this was not checked", file: Int32(file.index), SwlRange(start, start), "expr")
+                }
+            }
+        }
     }
 
     /// `var a: Int { ... }` has no value but a pattern.
@@ -72,6 +93,7 @@ extension SwlSema {
         case .dotSyntaxBaseIgnored: return "dot_syntax_base_ignored"
         case .superRef: return "super_ref"
         case .typeRef: return "type"
+        case .typeValue: return "type_value"
         case .tuple: return "tuple"
         case .array: return "array"
         case .dictionary: return "dictionary"
@@ -88,6 +110,7 @@ extension SwlSema {
         case .forceValue: return "force_value"
         case .coerce: return "coerce"
         case .isCast: return "is_subtype"
+        case .enumIsCase: return "enum_is_case"
         case .forcedCast: return "forced_checked_cast"
         case .conditionalCast: return "conditional_checked_cast"
         case .dotSelf: return "dot_self"
@@ -99,15 +122,21 @@ extension SwlSema {
         case .copy: return "copy"
         case .borrow: return "borrow"
         case .unsafeExpr: return "unsafe"
+        case .keyPath: return "keypath"
+        case .keyPathApplication: return "keypath_application"
         case .makeTemporarilyEscapable: return "make_temporarily_escapable"
         case .load: return "load"
         case .inoutRef: return "inout"
         case .injectIntoOptional: return "inject_into_optional"
         case .functionConversion: return "function_conversion"
+        case .covariantReturnConversion: return "covariant_return_conversion"
+        case .covariantFunctionConversion: return "covariant_function_conversion"
         case .metatypeConversion: return "metatype_conversion"
+        case .bridgeToObjC: return "bridge_to_objc"
         case .erasure: return "erasure"
         case .derivedToBase: return "derived_to_base"
         case .archetypeToSuper: return "archetype_to_super"
+        case .underlyingToOpaque: return "underlying_to_opaque"
         case .arrayToPointer: return "array_to_pointer"
         case .stringToPointer: return "string_to_pointer"
         case .inoutToPointer: return "inout_to_pointer"
@@ -135,6 +164,7 @@ extension SwlSema {
     private func refText(_ d: SwlDecl, _ subs: SwlType) -> String {
         let name: String
         if d.kind == .variable || d.kind == .function, d.isLocal, !d.isInTypeContext { name = types.text(d.name) }
+        else if d.module === builtin { name = types.text(d.name) }
         else if d.modifiers.contains(.implicit) || d.file < 0 {
             var path = d.nominalParent.map { types.text($0.name) + "." } ?? ""
             var at = d.nominalParent?.parent?.selfNominal
@@ -156,7 +186,7 @@ extension SwlSema {
         guard body.root >= 0 else { return }
         let path = front.files[Int(body.file)].path
         let c = SwlExprChecker(self, body.owner, front.files[Int(body.file)], body)
-        let own = body.owner.kind == .module ? [] : contextParams(of: body.owner).map { text(type(of: $0)) }
+        let own = body.owner.kind == .module ? [] : contextParams(of: body.owner).map { p in text(signature(of: body.owner)?.reduce(type(of: p)) ?? type(of: p)) }
         func rvalue(_ t: SwlType) -> SwlType {
             if t.isNone { return .error }
             if types.kind(t) == .lvalue, types.payload(t) == 0 { return types.typeOperand(t, 0) }
@@ -173,17 +203,62 @@ extension SwlSema {
                 if let d = list.initializer { out.append(refText(d, packed(d, n.type))) }
             case .defaultArgument: out = [refText(decls[Int(n.decl)], n.subs), "#\(n.value)"]
             case .tupleElement: out = [".\(n.value)"]
+            case .keyPath:
+                out = [swlJoined(body.children(id).map { c in
+                    let one = body[c]
+                    var name: String
+                    switch one.kind {
+                    case .keyPathMember, .keyPathSubscript: name = one.decl < 0 ? "?" : refText(decls[Int(one.decl)], one.subs)
+                    case .keyPathTuple: name = ".\(one.value)"
+                    case .keyPathChain: name = "optional_chain"
+                    case .keyPathForce: name = "optional_force"
+                    case .keyPathWrap: name = "optional_wrap"
+                    default: name = "identity"
+                    }
+                    return name + ": " + text(one.type)
+                }, "; ")]
             case .closure: out = ["captures(" + swlJoined(body.closures[Int(n.value)].uses.map { $0.isLocal || $0.isInTypeContext ? types.text($0.name) : key($0) }.sorted { swlLess($0, $1) }, ", ") + ")"]
             case .namedPattern: out = [types.text(decls[Int(n.decl)].name)]
             case .enumPattern: out = [n.decl >= 0 ? types.text(decls[Int(n.decl)].name) : "?"]
             case .tap, .interpolatedString: break
             case .matchVariable: out = ["$match"]
+            // Whether it is opened as a value that was read from a place.
+            case .openExistential: if body[n.first].kind == .load { out.append("loaded") }
             default: if n.decl >= 0 { out = [refText(decls[Int(n.decl)], n.subs)] }
             }
             if n.flags.contains(.direct) { out.append("direct") }
             if n.flags.contains(.viaSuper), n.kind != .declRef { out.append("super") }
-            if !n.thrown.isNone, n.kind == .call || n.kind == .binary || n.kind == .prefixUnary || n.kind == .postfixUnary { out.append("throws " + text(n.thrown)) }
+            if !n.thrown.isNone, n.kind == .call || n.kind == .binary || n.kind == .prefixUnary || n.kind == .postfixUnary || n.kind == .memberRef || n.kind == .subscriptRef { out.append("throws " + text(n.thrown)) }
             return out.isEmpty ? "" : " | " + swlJoined(out, " | ")
+        }
+        /// Where an expression ends: `a || x is T` with `x`, if that asks an optional. swiftc's
+        /// call of the closure in `withoutActuallyEscaping(f) { }` ends where the whole begins.
+        var ends: [Int32: Int32] = [:]
+        func end(_ id: Int32) -> Int32 {
+            if let known = ends[id] { return known }
+            var at = id
+            while true {
+                switch body[at].kind {
+                case .binary, .prefixUnary, .ternary, .assign, .tryExpr, .forceTry, .optionalTry, .unsafeExpr:
+                    guard let last = body.children(at).last else { return body[id].end }
+                    at = last
+                case .autoclosure, .injectIntoOptional: at = body[at].first
+                case .enumIsCase: return body[at].end
+                default: return body[id].end
+                }
+                if at < 0 { return body[id].end }
+            }
+        }
+        func inside(_ id: Int32) -> Int32 {
+            var at = id
+            while body[at].kind == .paren { at = body[at].first }
+            return at
+        }
+        /// Whether a `?` pattern is there because of the cast in it.
+        func isForCast(_ id: Int32) -> Bool {
+            var at = id
+            while body[at].kind == .somePattern, body[at].flags.contains(.implicit) { at = body[at].first }
+            return at != id && body[at].kind == .isPattern
         }
         var stack: [(id: Int32, statement: Int32)] = [(body.root, body[body.root].start)]
         while let (id, statement) = stack.popLast() {
@@ -196,6 +271,12 @@ extension SwlSema {
                 if let d = loop.makeIterator { refs.append(refText(d, loop.makeSubs)) }
                 if let d = loop.next { refs.append(refText(d, loop.nextSubs)) }
                 emit(path + ":\(n.start)-\(n.end)\tfor\t" + swlJoined(refs.sorted { swlLess($0, $1) }, " "))
+            } else if n.kind == .somePattern, isForCast(id) {
+                emit(path + ":\(statement)\tpattern_enum_element\t" + text(n.type) + " | some")
+            } else if n.kind == .paren, case let named = inside(id), body[named].kind == .typeRef {
+                // `(T)` is a type of its own.
+                emit(path + ":\(n.start)-\(n.end)\ttype\t" + text(body[named].type) + details(named))
+                continue
             } else if let kind = factKind(n.kind) {
                 if n.kind == .tuplePattern, body.children(id).count == 1 {
                     emit(path + ":\(statement)\tpattern_tuple\t(" + types.text(body[n.first].label) + ": " + text(rvalue(n.type)) + ")")
@@ -204,7 +285,7 @@ extension SwlSema {
                     // swiftc has an array inside.
                     emit(path + ":\(n.start)-\(n.end)\tvararg_expansion\t" + text(n.type))
                     emit(path + ":\(n.start)-\(n.end)\tarray\t" + text(n.type))
-                } else { emit(path + ":\(n.start)-\(n.end)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
+                } else { emit(path + ":\(n.start)-\(end(id))\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
             }
             if n.kind == .deferStmt {
                 emit(path + ":\(n.start)-\(n.start)\tcall\t()")
@@ -213,7 +294,8 @@ extension SwlSema {
             if n.kind == .localDecl { continue }
             var children = body.children(id)
             if n.kind == .tap { children.removeFirst() }
-            if n.kind == .closure {
+            if n.kind == .makeTemporarilyEscapable, children.count > 1 { ends[children[1]] = n.start }
+            if n.kind == .closure || n.kind == .autoclosure && n.value >= 0 && body.closures[Int(n.value)].captureList.first.map({ types.text($0.0.name) }) == "$kp$" {
                 for (d, value) in body.closures[Int(n.value)].captureList {
                     emit(path + ":\(d.offset)\tpattern_named\t" + text(c.localTypes[d.id] ?? d.type) + " | " + types.text(d.name))
                     stack.append((value, here))
@@ -227,12 +309,49 @@ extension SwlSema {
             }
             for c in children.reversed() { stack.append((c, here)) }
         }
-        for inner in body.nested { facts(of: inner, emit) }
+        for inner in body.nested where inner.parameter < 0 || inner.owner.kind != .subscript { facts(of: inner, emit) }
         for n in body.nodes where n.kind == .localDecl {
             var stack = [decls[Int(n.decl)]]
             while let d = stack.popLast() {
                 if d.kind == .variable, siblings(of: d).first === d, !hasInitialValue(d) { patternFacts(of: d, emit) }
                 if d.kind.isNominal { stack += d.members }
+            }
+        }
+    }
+}
+
+/// Where the functions and closures of checked bodies start: to compare with the source.
+public struct SwlBodyCount {
+    var places: Set<Int64> = []
+    public init() {}
+
+    static func place(_ file: Int32, _ offset: Int) -> Int64 { Int64(file) << 32 | Int64(offset) }
+    static func isBody(_ node: Syntax) -> Bool {
+        if node.is(ClosureExprSyntax.self) { return true }
+        if let d = node.as(FunctionDeclSyntax.self) { return d.body != nil }
+        if let d = node.as(InitializerDeclSyntax.self) { return d.body != nil }
+        if let d = node.as(DeinitializerDeclSyntax.self) { return d.body != nil }
+        if let d = node.as(AccessorDeclSyntax.self) { return d.body != nil }
+        if let d = node.as(AccessorBlockSyntax.self), case .getter = d.accessors { return true }
+        return false
+    }
+
+    /// A body with all that is nested in it.
+    public mutating func add(_ body: SwlBody, _ sema: SwlSema) {
+        var bodies = [body]
+        while let body = bodies.popLast() {
+            bodies += body.nested
+            guard body.root >= 0 else { continue }
+            if body.parameter < 0, body.owner.kind.isFunction, let syntax = body.owner.syntax {
+                places.insert(SwlBodyCount.place(body.file, sema.front.files[Int(body.file)].offset(of: syntax.positionAfterSkippingLeadingTrivia)))
+            }
+            // Only what is still in the tree and has a type.
+            var stack = [body.root]
+            while let id = stack.popLast() {
+                let node = body[id]
+                if node.kind == .closure, !node.type.isNone { places.insert(SwlBodyCount.place(body.file, Int(node.start))) }
+                if node.kind == .closure || node.kind == .autoclosure, node.value >= 0 { stack += body.closures[Int(node.value)].captureList.map(\.value) }
+                stack += body.children(id)
             }
         }
     }

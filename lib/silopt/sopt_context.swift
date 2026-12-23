@@ -22,12 +22,18 @@ final class SoptFunctionInfo {
   var derivationLevel = 0
 }
 
-/// The memory in which AliasAnalysis.swift keeps its cache.
+/// The memory in which AliasAnalysis.swift keeps its cache. The cache has counted references to
+/// instructions: it has to go before their memory does.
 final class SoptAliasCache {
   static var size: Int { 64 }
   let memory: UnsafeMutableRawPointer
   init() {
     memory = .allocate(byteCount: SoptAliasCache.size, alignment: 16)
+    soptHooks.initAliasCache?(BridgedAliasAnalysis(aa: memory), SoptAliasCache.size)
+  }
+  /// Forgets everything, and with it the counted references to instructions.
+  func clear() {
+    soptHooks.destroyAliasCache?(BridgedAliasAnalysis(aa: memory))
     soptHooks.initAliasCache?(BridgedAliasAnalysis(aa: memory), SoptAliasCache.size)
   }
   deinit {
@@ -322,6 +328,9 @@ public struct SoptOptions {
   public var useAggressiveReg2MemForCodeSize = true
   public var enableMergeableTraps = false
   public var removeRuntimeAsserts = false
+  /// Nobody reads debug info from what is made: debug_values are erased as soon as a body is there,
+  /// which is not to change any code.
+  public var dropsDebugInfo = false
   /// SILOptions::EnforceExclusivityDynamic. Embedded has no runtime that could check it.
   public var enforcesDynamicExclusivity = false
   /// Messages and function names (-cond-fail-config-file).

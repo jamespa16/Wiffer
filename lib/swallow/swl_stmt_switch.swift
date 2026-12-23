@@ -124,10 +124,4 @@ extension SwlExprChecker {
         if work > SwlExprChecker.maxSwitchWork { fail(id, "the compiler is unable to check that this switch is exhaustive in reasonable time; do you want to add a default clause?") }
         else if let left { fail(id, "switch must be exhaustive: add missing case '\(left[0])'") }
     }
-
-    /// Whether the clauses of a `do` catch every value of a type.
-    func catchesAll(_ id: Int32, _ type: SwlType) -> Bool {
-        var work = 0
-        return missing(rows(Array(body.children(id).dropFirst())), [type], &work) == nil && work <= SwlExprChecker.maxSwitchWork
-    }
 }

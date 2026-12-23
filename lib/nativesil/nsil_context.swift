@@ -230,6 +230,8 @@ public struct BridgedContext {
   public func eraseInstruction(_ i: BridgedInstruction, _ salvageDebugInfo: Bool) {
     native.erase(i, salvageDebugInfo: salvageDebugInfo)
   }
+  /// Around the erasure of a block's instructions one by one: nothing reaches the block.
+  public func erasesUnreachable(_ on: Bool) { module.callLog?.blocksInErasure += on ? 1 : -1 }
   public func eraseBlock(_ b: BridgedBasicBlock) {
     let f = b.getFunction()
     if f.hasOwnership() { f.obj.getAs(NsilFunctionNode.self).needBreakInfiniteLoops = true }
@@ -274,6 +276,8 @@ extension NsilModule {
     to.lastBlock = from.lastBlock
     from.firstBlock = nil
     from.lastBlock = nil
+    // What sets of `from` left in the nodes must not count for new sets of `to`.
+    to.currentBitfieldID = max(to.currentBitfieldID, from.currentBitfieldID)
     let owner = SwiftObject(to)
     var b = to.firstBlock
     while let p = b {
@@ -288,7 +292,7 @@ extension NsilModule {
     for (t, u) in undefs {
       if let mine = to.undefs[t] {
         while let use = u.getAs(NsilValueNode.self).firstUse { use.unlink(); use.link(to: mine) }
-        nsilFree(u)
+        deletedValues.append(u)
       } else {
         u.getAs(NsilOwnedValueNode.self).owner = owner
         to.undefs[t] = u

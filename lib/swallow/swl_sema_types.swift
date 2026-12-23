@@ -63,6 +63,9 @@ public enum SwlTypeKind: UInt8 {
     /// `some P`: `a` is the declaration it belongs to. Which one, then the
     /// generic arguments.
     case opaque
+    /// The type of the value in an existential while an expression has it open. `a`: a
+    /// number, another for each place that opens one. The existential.
+    case opened
     /// `Self` in a class. The class type.
     case dynamicSelf
     /// `inout T` as an accessor's yield; SH8's lvalues.
@@ -195,6 +198,11 @@ public final class SwlTypes {
         nameIDs[text] = id
         return SwlName(id: id)
     }
+    /// A name that no identifier has, whatever its text is.
+    func special(_ text: String) -> SwlName {
+        names.append(text)
+        return SwlName(id: Int32(names.count - 1))
+    }
     func text(_ name: SwlName) -> String { names[Int(name.id)] }
 
     // MARK: Making types
@@ -210,7 +218,7 @@ public final class SwlTypes {
         case .existential: return index == 0 || index >= 2 + protocols
         case .opaque: return index > 0
         case .nominal, .member, .nameMember, .metatype, .existentialMetatype, .reference, .packExpansion, .pack,
-             .dynamicSelf, .lvalue: return true
+             .dynamicSelf, .lvalue, .opened: return true
         }
     }
 
@@ -363,6 +371,25 @@ public final class SwlTypes {
     // MARK: Walking types
 
     /// A type parameter: a generic parameter or an associated type of one.
+    /// What is in an existential, or in one of metatypes, that is opened at a place.
+    func opened(_ t: SwlType, _ number: Int32) -> SwlType {
+        kind(t) == .existentialMetatype ? metatype(make(.opened, number, [typeOperand(t, 0).id])) : make(.opened, number, [t.id])
+    }
+    func hasOpened(_ t: SwlType) -> Bool { contains(t) { self.kind($0) == .opened } }
+    /// The type outside of where it is open; an error if there is none.
+    func closed(_ t: SwlType) -> SwlType {
+        if !hasOpened(t) { return t }
+        return transform(t) { v in
+            switch self.kind(v) {
+            case .opened: return self.typeOperand(v, 0)
+            case .metatype:
+                let inner = self.typeOperand(v, 0)
+                return self.kind(inner) == .opened ? self.make(.existentialMetatype, 0, [self.typeOperand(inner, 0).id]) : nil
+            case .member: return self.hasOpened(v) ? .error : nil
+            default: return nil
+            }
+        }
+    }
     func isTypeParameter(_ t: SwlType) -> Bool {
         var t = t
         while true {
@@ -400,6 +427,7 @@ public final class SwlTypes {
 
     /// Type operands, in order.
     func forEachOperand(_ t: SwlType, _ f: (SwlType) -> Void) {
+        if t.id < 0 { return }
         let node = nodes[Int(t.id)]
         let protocols = node.kind == .existential ? Int(operands[Int(node.first) + 1]) : 0
         for i in 0..<Int(node.count) where isTypeOperand(node.kind, i, protocols, node.a) {

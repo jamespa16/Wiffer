@@ -14,7 +14,34 @@ extension SwlExprChecker {
         }
         for (closure, type) in closureInfo { setType(closure: body.closures[Int(closure)].node, simplify(type)) }
         for (d, type) in localTypes { settle(sema.decls[Int(d)], simplify(type)) }
+        for o in overloads where o.choice.kind == .decl {
+            let d = sema.decls[Int(o.choice.decl)]
+            if o.choice.isUnavailable, special(d) == .none { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
+            else if d.kind == .initializer, let made = d.nominalParent, sema.isUnavailable(made, from: context) { fail(o.loc.node, "'\(types.text(made.name))' is unavailable") }
+            if score[.unavailable] > 0 { checkConformances(o, d) }
+        }
         for t in targets { apply(t) }
+        // `{ x }` that returns nothing doesn't return `x`: that is a statement.
+        for (closure, type) in closureInfo where result(simplify(type)) == .void {
+            let node = body.closures[Int(closure)].node
+            guard let value = singleValue(node), body[body[node].first].flags.contains(.implicit), self.type(value) != .void,
+                  body[value].kind != .ifExpr, body[value].kind != .switchExpr else { continue }
+            body.setChildren(node, [value])
+        }
+    }
+
+    /// The best there is may still need a conformance that Embedded Swift doesn't have.
+    private func checkConformances(_ o: SwlOverload, _ d: SwlDecl) {
+        let subs = substitutions(o, d)
+        if subs.isNone { return }
+        let args = (0..<types.operandCount(subs)).map { simplify(types.typeOperand(subs, $0)) }
+        for r in sema.signature(of: d)?.requirements ?? [] where r.kind == .conformance && !sema.isSendable(r.proto!) {
+            var params = d.parent.map { sema.contextParams(of: $0) } ?? []
+            if d.kind != .variable { params += sema.genericParams(of: d) }
+            guard params.count == args.count else { return }
+            let subject = reduce(sema.substitute(r.subject, params, args))
+            if isUnavailable(subject, r.proto!) { fail(o.loc.node, "conformance of '\(sema.text(subject))' to '\(types.text(r.proto!.name))' is unavailable") }
+        }
     }
 
     /// Gives a local variable its final type.
@@ -34,6 +61,17 @@ extension SwlExprChecker {
         }
     }
 
+    /// `let a = []` needs a type. As upstream (MiscDiagnostics.cpp) only the outermost
+    /// expression is looked at, where nothing converts it: `_ = []`, `f([])` and what is in
+    /// a closure are arrays of `Any`.
+    private func checkLiteral(_ id: Int32) {
+        var at = id
+        while [.paren, .unsafeExpr, .tryExpr].contains(body[at].kind) { at = body[at].first }
+        guard body[at].kind == .array || body[at].kind == .dictionary, defaulted.contains(at) else { return }
+        fail(at, body.children(at).isEmpty ? "empty collection literal requires an explicit type"
+             : "heterogeneous collection literal could only be inferred to '\(sema.text(type(at)))'; add explicit type annotation if this is intentional")
+    }
+
     private func apply(_ t: SwlGoal) {
         #if SWL_TRACE
         trace("apply \(t.node) \(t.node < 0 ? .none : body[t.node].kind) @\(t.node < 0 ? 0 : body[t.node].start)")
@@ -44,7 +82,11 @@ extension SwlExprChecker {
             id = coerce(id, t.pattern < 0 ? rvalues(type(id)) : shape(t.pattern, rvalues(type(id))))
         } else if !t.wanted.isNone, !(simplify(t.wanted) == .void && (t.purpose == .closureResult || t.purpose == .branch)) {
             id = coerce(id, simplify(t.wanted))
-        } else if t.purpose != .unused, hasLValue(type(id)) { id = rvalue(node: id) }
+            if !t.opaque.isNone { id = make(.underlyingToOpaque, [id], t.opaque, at: id) }
+        } else if !t.whole.isNone, simplify(t.whole) != .void { id = coerce(id, simplify(t.whole)) }
+        else if t.purpose == .subject || t.purpose == .sequence, isLValue(type(id)) { id = loaded(id) }
+        else if t.purpose != .unused, hasLValue(type(id)) { id = rvalue(node: id) }
+        if !t.isNested, t.purpose != .sequence { checkLiteral(id) }
         put(id, for: t.node)
         if t.loop >= 0 { finish(loop: t.loop, type(t.node)) }
         if t.pattern >= 0 {
@@ -94,38 +136,45 @@ extension SwlExprChecker {
     }
     /// Reads a place, inside of `!` and parentheses.
     private func load(_ id: Int32) -> Int32 {
-        let kind = body[id].kind
-        if kind == .paren || kind == .forceValue {
-            let inner = load(body[id].first)
-            body.setChildren(id, [inner])
-            body[id].type = kind == .paren ? type(inner) : object(type(inner)) ?? .error
-            return id
+        var at = id
+        while body[at].kind == .paren || body[at].kind == .forceValue { at = body[at].first }
+        return outward(from: at, to: id, body[at].kind == .load ? at : make(.load, [at], rvalue(type(at)), at: at))
+    }
+    /// The nodes around `inner` up to `end`, one in the other, get the type of what is in
+    /// them now, `new`.
+    private func outward(from inner: Int32, to end: Int32, _ new: Int32) -> Int32 {
+        var chain: [Int32] = [], at = end, new = new
+        while at != inner { chain.append(at); at = body[at].first }
+        for id in chain.reversed() {
+            body.setChildren(id, [new])
+            body[id].type = body[id].kind == .forceValue ? object(type(new)) ?? .error : type(new)
+            new = id
         }
-        if kind == .load { return id }
-        return make(.load, [id], rvalue(type(id)), at: id)
+        return new
     }
     /// The value of an expression that may be a place.
     func rvalue(node id: Int32) -> Int32 {
-        let t = type(id)
-        guard hasLValue(t) else { return id }
+        var at = id
+        while hasLValue(type(at)), [.forceValue, .paren, .dotSelf, .unsafeExpr, .tryExpr, .forceTry, .optionalTry].contains(body[at].kind) { at = body[at].first }
+        return outward(from: at, to: id, hasLValue(type(at)) ? rvalue(plain: at) : at)
+    }
+    /// The same for a whole expression: what `unsafe` and `try` are for stays a place.
+    private func loaded(_ id: Int32) -> Int32 {
+        var at = id
+        while body[at].kind == .forceValue || body[at].kind == .paren { at = body[at].first }
+        return outward(from: at, to: id, isLValue(type(at)) ? load(at) : at)
+    }
+    private func rvalue(plain id: Int32) -> Int32 {
         switch body[id].kind {
-        case .forceValue, .paren, .dotSelf, .unsafeExpr, .tryExpr, .forceTry, .optionalTry:
-            let inner = rvalue(node: body[id].first)
-            body.setChildren(id, [inner])
-            switch body[id].kind {
-            case .forceValue: body[id].type = object(type(inner)) ?? .error
-            default: body[id].type = type(inner)
-            }
-            return id
         case .tuple:
             let list = body.children(id).map { c -> Int32 in let new = rvalue(node: c); if new != c { body[new].label = body[c].label }; return new }
             body.setChildren(id, list)
             body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
             return id
-        default: return isLValue(t) ? load(id) : id
+        default: return isLValue(type(id)) ? load(id) : id
         }
     }
-    private func fail(internal id: Int32, _ what: String) -> Int32 {
+    func fail(internal id: Int32, _ what: String) -> Int32 {
         fail(id, "internal error: " + what)
         body[id].type = .error
         return id
@@ -141,11 +190,13 @@ extension SwlExprChecker {
             switch how {
             case .none, .deepEquality: break
             case .superclass: return toSuperclass(id, to)
-            case .existential, .metatypeToExistential: return make(.erasure, [id], to, at: id)
+            case .existential, .metatypeToExistential: return erase(id, to)
             case .valueToOptional: return inject(coerce(id, object(to)!), to)
             case .optionalToOptional: return betweenOptionals(id, to)
-            case .arrayUpcast, .dictionaryUpcast, .setUpcast: return make(.collectionUpcast, [id], to, at: id)
-            case .anyHashable: return make(.anyHashableErasure, [rvalue(node: id)], to, at: id)
+            case .arrayUpcast, .dictionaryUpcast, .setUpcast: return upcast(id, to)
+            case .anyHashable:
+                if types.kind(from) == .existential { return opening(rvalue(node: id)) { make(.anyHashableErasure, [$0], to, at: id) } }
+                return make(.anyHashableErasure, [rvalue(node: id)], to, at: id)
             case .inoutToPointer, .arrayToPointer, .stringToPointer:
                 let kind: SwlNodeKind = how == .inoutToPointer ? .inoutToPointer : how == .arrayToPointer ? .arrayToPointer : .stringToPointer
                 let plain = object(to) ?? to
@@ -176,10 +227,16 @@ extension SwlExprChecker {
             if functionFlags(from).contains(.escaping), !functionFlags(to).contains(.escaping) || functionFlags(to).contains(.sendable) != functionFlags(from).contains(.sendable) {
                 // A closure simply is of the type that is wanted.
                 var flags = functionFlags(from)
-                if !functionFlags(to).contains(.escaping) { flags.remove(.escaping) }
+                // A default argument is made as an escaping one.
+                if !functionFlags(to).contains(.escaping), body.parameter < 0 { flags.remove(.escaping) }
                 if functionFlags(to).contains(.sendable) { flags.insert(.sendable) }
                 let new = types.function(types.functionParams(from), result(from), throwing: throwsOperand(from), flags)
                 if retype(closure: id, new) { from = new; if from == to { return id } }
+            }
+            // What a default argument's function makes is escaping; that it isn't comes last.
+            if body.parameter >= 0, functionFlags(from).contains(.escaping), !functionFlags(to).contains(.escaping) {
+                let made = types.function(types.functionParams(to), result(to), throwing: throwsOperand(to), functionFlags(to).union(.escaping))
+                return make(.functionConversion, [made == from ? id : make(.functionConversion, [id], made, at: id)], to, at: id)
             }
             return make(.functionConversion, [id], to, at: id)
         case .metatype, .existentialMetatype:
@@ -187,14 +244,72 @@ extension SwlExprChecker {
         default: break
         }
         if isUninhabited(from) { return make(.unreachable, [id], to, at: id) }
-        if types.kind(to) == .existential || types.kind(to) == .existentialMetatype { return make(.erasure, [id], to, at: id) }
+        if types.kind(to) == .existential || types.kind(to) == .existentialMetatype { return erase(id, to) }
         if let inner = object(to) {
             if object(from) != nil { return betweenOptionals(id, to) }
             return inject(coerce(id, inner), to)
         }
         if behavior(to) == .class { return toSuperclass(id, to) }
-        if types.kind(from) == .nominal, types.kind(to) == .nominal, types.payload(from) == types.payload(to) { return make(.collectionUpcast, [id], to, at: id) }
+        if types.kind(from) == .nominal, types.kind(to) == .nominal, types.payload(from) == types.payload(to), types.operandCount(from) > 0 { return upcast(id, to) }
         return fail(internal: id, "no conversion from '\(sema.text(from))' to '\(sema.text(to))'")
+    }
+    /// Where swiftc says that an expression is: at a call's function, an operator, a
+    /// member's name.
+    private func caret(_ id: Int32) -> Int32 {
+        var at = id
+        while true {
+            switch body[at].kind {
+            case .call, .binary, .prefixUnary, .postfixUnary, .dotSyntaxCall, .constructorRefCall, .paren, .load, .tryExpr, .forceTry, .unsafeExpr, .functionConversion, .openExistential:
+                let next = body[at].kind == .openExistential ? body.child(at, 1) : body[at].first
+                if next < 0 { return body[at].start }
+                at = next
+            case .memberRef: return body.nameStarts[at] ?? body[at].end
+            case .subscriptRef, .ternary: return body[at].value >= 0 ? body[at].value : body[at].end
+            case .optionalEvaluation, .injectIntoOptional, .forceValue: return body[at].end
+            default: return body[at].start
+            }
+        }
+    }
+    private func upcast(_ id: Int32, _ to: SwlType) -> Int32 {
+        let from = type(id)
+        var literal = id
+        while body[literal].kind == .paren { literal = body[literal].first }
+        if body[literal].kind == .array || body[literal].kind == .dictionary {
+            // The elements of a literal convert as they are.
+            let isArray = body[literal].kind == .array, children = body.children(literal)
+            body.setChildren(literal, children.enumerated().map { i, c in coerce(c, types.typeOperand(to, isArray ? 0 : i % 2)) })
+            var at = id
+            while at != literal { body[at].type = to; at = body[at].first }
+            body[literal].type = to
+            return id
+        }
+        let place = caret(id)
+        let parts = (0..<types.operandCount(from)).map { i in
+            let value = make(.openedValue, [], types.typeOperand(from, i), at: id)
+            body[value].start = place
+            body[value].end = place
+            return coerce(value, types.typeOperand(to, i))
+        }
+        return make(.collectionUpcast, [id] + parts, to, at: id)
+    }
+    private func erase(_ id: Int32, _ to: SwlType) -> Int32 {
+        if types.kind(type(id)) == .existential || types.kind(type(id)) == .existentialMetatype { return opening(id) { make(.erasure, [$0], to, at: id) } }
+        return make(.erasure, [id], to, at: id)
+    }
+    /// An expression of what is in an existential.
+    private func opening(_ id: Int32, _ use: (Int32) -> Int32) -> Int32 {
+        let inner = use(make(.openedValue, [], types.opened(type(id), opening(id)), at: id))
+        return make(.openExistential, [id, inner], type(inner), at: inner)
+    }
+    /// The end of a member or call whose existentials are open. What has the type of what is
+    /// in one, or a type made of it, is erased.
+    private func close(_ id: Int32, _ key: Int32) -> Int32 {
+        guard let list = opened.removeValue(forKey: key) else { return id }
+        var out = id
+        let t = type(out)
+        if types.hasOpened(t) { out = coerce(rvalue(node: out), sema.closed(rvalue(t))) }
+        for o in list.reversed() { out = make(.openExistential, [o.existential, out], type(out), at: id) }
+        return out
     }
     private func inject(_ id: Int32, _ to: SwlType) -> Int32 { make(.injectIntoOptional, [id], to, at: id) }
     private func isUninhabited(_ t: SwlType) -> Bool {
@@ -213,7 +328,8 @@ extension SwlExprChecker {
     }
     private func toSuperclass(_ id: Int32, _ to: SwlType) -> Int32 {
         let from = type(id)
-        if types.isTypeParameter(from) {
+        if types.kind(from) == .existential { return opening(id) { toSuperclass($0, to) } }
+        if types.isTypeParameter(from) || types.kind(from) == .opened || types.kind(from) == .opaque || types.kind(from) == .member {
             let up = superclass(from)
             let out = make(.archetypeToSuper, [id], up, at: id)
             return up == to ? out : toSuperclass(out, to)
@@ -260,13 +376,13 @@ extension SwlExprChecker {
     // MARK: References
 
     /// Generic arguments of a chosen declaration.
-    private func substitutions(_ o: SwlOverload, _ d: SwlDecl) -> SwlType {
+    func substitutions(_ o: SwlOverload, _ d: SwlDecl) -> SwlType {
         if d.kind == .variable, d.isLocal, !d.isInTypeContext { return .none }
         var args: [SwlType] = []
         if d.isInTypeContext, let parent = d.parent {
             if d.nominalParent?.kind == .protocol { args = [o.base] }
             else { args = sema.contextSubstitution(of: parent, for: o.base).args }
-        } else if let parent = d.parent, parent.kind != .module { args = sema.contextParams(of: parent).map { sema.type(of: $0) } }
+        } else if let parent = d.parent, parent.kind != .module { args = sema.contextParams(of: parent).map { reduce(sema.type(of: $0)) } }
         args += o.args
         return args.isEmpty ? .none : types.make(.pack, 0, args.map(\.id))
     }
@@ -274,6 +390,28 @@ extension SwlExprChecker {
     private func container(_ o: SwlOverload, _ d: SwlDecl) -> SwlType {
         guard let nominal = d.nominalParent, nominal.kind != .protocol else { return o.base }
         return types.nominal(nominal, sema.contextSubstitution(of: d.parent!, for: o.base).args)
+    }
+    /// What a member of a class gives: `Self` is the class that declares it there.
+    /// `whole` is the same for the type that it was asked of.
+    private func declared(_ o: SwlOverload, _ d: SwlDecl, _ whole: SwlType) -> SwlType {
+        guard d.isInTypeContext, let parent = d.parent, d.nominalParent?.kind == .class else { return whole }
+        let me = container(o, d)
+        if d.kind == .initializer { return object(whole) != nil ? optional(me) : me }
+        let given = d.kind == .variable ? sema.variableType(of: d) : result(sema.interfaceType(of: d))
+        guard types.flags(given).contains(.hasDynamicSelf) else { return whole }
+        var params = sema.contextParams(of: parent)
+        if d.kind != .variable { params += sema.genericParams(of: d) }
+        var t = sema.substitute(given, params, sema.contextSubstitution(of: parent, for: o.base).args + o.args)
+        t = reduce(types.transform(t, only: .hasDynamicSelf) { types.kind($0) == .dynamicSelf ? me : nil })
+        return isLValue(whole) ? lvalue(t) : t
+    }
+    private func with(result r: SwlType, _ t: SwlType) -> SwlType {
+        r == result(t) ? t : types.function(types.functionParams(t), r, throwing: throwsOperand(t), functionFlags(t))
+    }
+    private func covariant(_ id: Int32, _ to: SwlType) -> Int32 {
+        // Of an existential's value: `close` erases it.
+        if type(id) == to || types.hasOpened(type(id)) { return id }
+        return make(types.kind(to) == .function && types.kind(type(id)) == .function ? .covariantFunctionConversion : .covariantReturnConversion, [id], to, at: id)
     }
     private func forced(_ id: Int32, _ node: Int32) -> Int32 {
         guard forcedNodes.contains(node) else { return id }
@@ -292,7 +430,7 @@ extension SwlExprChecker {
         else if d.nominalParent?.kind != .class {
             if d.modifiers.contains(.mutating) { flags = .inout }
             else if d.modifiers.contains(.consuming) || d.modifiers.contains(.legacyConsuming) { flags = .owned }
-            else if d.modifiers.contains(.borrowing) { flags = .shared }
+            // Upstream's type says nothing of `borrowing`.
         }
         return types.function([SwlParam(type: me, flags: flags)], types.kind(t) == .function ? unlabelled(function: t) : t, .escaping)
     }
@@ -306,11 +444,15 @@ extension SwlExprChecker {
             let base = make(.typeRef, [], types.metatype(me), at: id)
             return member(id, o, base, isApplied: body[id].flags.contains(.applied))
         }
+        // Which one it is decides what is captured.
+        if d.kind == .function, d.isLocal, let home = overloadHome[o.loc.node] { functionUses.append((d, home)) }
         body[id].kind = .declRef
         body[id].decl = d.id
         body[id].subs = subs
         body[id].value = -1
         body[id].type = o.type
+        // In its own `didSet` it is what is stored.
+        if d.kind == .variable, let f = functionHere(), f.kind == .accessor, f.storage === d, sema.isStored(d) { body[id].flags.insert(.direct) }
         if d.kind == .variable, d.modifiers.contains(.let), isInitializable(d, id) {
             // Read before it is known to have a value: checked later.
             body[id].type = lvalue(rvalue(o.type))
@@ -318,6 +460,7 @@ extension SwlExprChecker {
         }
         return forced(id, o.loc.node)
     }
+    private func isLet(_ decl: Int32) -> Bool { decl >= 0 && sema.decls[Int(decl)].kind == .variable && sema.decls[Int(decl)].modifiers.contains(.let) }
     private func isInitializable(_ d: SwlDecl, _ id: Int32) -> Bool {
         guard let binding = d.binding, binding.initializer == nil, !body[id].flags.contains(.assigned), !nested.contains(id) else { return false }
         if d.isLocal { return home[d.id] != nil && uninitialized.contains(d.id) }
@@ -328,30 +471,49 @@ extension SwlExprChecker {
     /// `base.member`, whose base is done.
     func member(_ id: Int32, _ o: SwlOverload, _ given: Int32, isApplied: Bool) -> Int32 {
         var base = given
+        if o.choice.kind == .typeValue {
+            base = rvalue(node: base)
+            let instance = types.typeOperand(type(base), 0)
+            let value = make(.typeValue, [], intType, at: id)
+            body[value].start = body[id].end
+            body[value].subs = sema.contextSubstitution(of: decl(instance), for: instance).args[Int(o.choice.decl)]
+            body[id].kind = .dotSyntaxBaseIgnored
+            body[id].type = intType
+            body[id].decl = -1
+            body[id].value = -1
+            body.setChildren(id, [base, value])
+            return id
+        }
         if o.choice.kind == .tupleElement {
-            if !isLValue(type(base)) { base = rvalue(node: base) }
+            // Of a `let` that gets its value later, the element is loaded, not the whole.
+            let isInitializable = body[base].kind == .load && body[body[base].first].kind == .declRef && isLet(body[body[base].first].decl)
+            if isInitializable { base = body[base].first } else if !isLValue(type(base)) { base = rvalue(node: base) }
             body[id].kind = .tupleElement
             body[id].value = o.choice.decl
             body[id].decl = -1
             let t = types.tupleElements(rvalue(type(base)))[Int(o.choice.decl)].type
             body[id].type = isLValue(type(base)) ? lvalue(t) : t
             body.setChildren(id, [base])
-            return id
+            return isInitializable ? load(id) : id
         }
         let d = sema.decls[Int(o.choice.decl)]
         if o.choice.base.isNone, !d.isInTypeContext { return reference(id, o) }
         let isSuper = body[given].kind == .superRef
         let baseType = rvalue(type(base))
         let isInstance = types.kind(baseType) != .metatype && types.kind(baseType) != .existentialMetatype
-        let me = container(o, d)
         let subs = substitutions(o, d)
         let isLater = !isInstance && !d.isStatic && d.kind == .function
+        let whole = o.type
+        let isValue = isLater || !isApplied && d.kind != .variable && (d.kind != .enumElement || sema.hasPayload(d))
+        if isValue, d.modifiers.contains(.mutating) { fail(id, "cannot reference 'mutating' method as function value") }
+        // Of an existential's value. Of a function that isn't called it is opened inside.
+        if !o.opened.isNone, !isValue || d.nominalParent?.kind != .protocol { base = open(base, o.opened, d, id) }
+        let me = isValue ? sema.closed(container(o, d)) : container(o, d)
         if isInstance { base = coerce(self: base, me, d) }
         else {
-            if !isLater { base = coerce(rvalue(node: base), types.metatype(me)) }
+            if !isLater { base = coerce(rvalue(node: base), isValue && !o.opened.isNone && types.kind(baseType) == .existentialMetatype ? baseType : types.metatype(me)) }
             base = rvalue(node: base)
         }
-        let whole = o.type
         if d.kind == .variable {
             body[id].kind = .memberRef
             body[id].decl = d.id
@@ -364,7 +526,9 @@ extension SwlExprChecker {
                 body[id].type = lvalue(whole)
                 return forced(load(id), id)
             }
-            return forced(id, o.loc.node)
+            if !o.opened.isNone { body[id].type = inside(o, d, sema.variableType(of: d), whole) }
+            else { body[id].type = declared(o, d, whole); return forced(covariant(id, whole), o.loc.node) }
+            return forced(close(id, id), o.loc.node)
         }
         // `init(side:)` starts at its first word.
         let start = body.nameStarts[id] ?? body[id].end
@@ -374,48 +538,69 @@ extension SwlExprChecker {
         if isSuper { body[ref].flags.insert(.viaSuper) }
         body[id].decl = -1
         body[id].value = -1
-        let isValue = !isApplied && d.kind != .enumElement
-        if isValue, isSuper || !isInstance && !isLater, types.kind(whole) == .function {
+        if isValue, isSuper || !isInstance && !isLater && d.kind != .enumElement, types.kind(whole) == .function {
             // A function with the base in it.
-            body[ref].type = curried(whole, d, me)
-            if isSuper { return curry(ref, d, whole, base, at: id) }
-            let place = SwlRange(Int(body[id].start), Int(body[id].end))
-            let made = make(.dotSelf, [base], type(base), at: base)
-            return curry(ref, d, whole, made, at: body.add(.none, place))
+            body[ref].type = curried(with(result: declared(o, d, result(whole)), whole), d, me)
+            if isSuper { return curry(ref, o, d, whole, base, at: id) }
+            let place = SwlRange(types.kind(type(base)) == .existentialMetatype ? Int(start) : Int(body[id].start), Int(body[id].end))
+            let made = make(.dotSelf, [base], type(base), at: base), at = body.add(.none, place)
+            // What isn't known until the program runs is worked out once, outside.
+            let instance = types.kind(type(base)) == .metatype ? types.typeOperand(type(base), 0) : .none
+            if body[base].kind == .typeRef, !types.isTypeParameter(instance), types.kind(instance) != .dynamicSelf { return curry(ref, o, d, whole, made, at: at) }
+            let holder = makeLocal(types.name("$base$"), Int(body[base].start), isLet: true)
+            holder.type = type(base)
+            let use = make(.declRef, [], type(base), at: base)
+            body[use].decl = holder.id
+            let out = curry(ref, o, d, whole, use, at: at)
+            body.closures[Int(body[out].value)].captureList = [(holder, made)]
+            body.closures[Int(body[out].value)].captures.append(holder)
+            return out
         }
         if isValue, types.kind(whole) == .function {
             // A function of `self` that gives such a function.
-            let outer = isLater ? whole : curried(whole, d, me)
+            let own = isLater ? whole : with(result: declared(o, d, result(whole)), whole)
+            let outer = isLater ? whole : curried(own, d, me)
             body[ref].type = outer
             let param = types.functionParams(outer)[0]
-            let selfParam = makeLocal(types.name("self"), Int(body[ref].start), isLet: !param.flags.contains(.inout))
+            let selfParam = makeLocal(types.name("self"), Int(body[ref].start), isLet: true)
             selfParam.type = param.type
             let made = thunk([selfParam], outer, at: ref) { args in
-                let inner = args[0]
-                body[inner].type = param.flags.contains(.inout) ? lvalue(param.type) : param.type
-                return curry(ref, d, result(outer), param.flags.contains(.inout) ? make(.inoutRef, [inner], inout_(param.type), at: ref) : inner, at: ref)
+                curry(ref, o, d, result(outer), args[0], at: ref)
             }
             body[id].kind = isLater ? .dotSyntaxBaseIgnored : .dotSyntaxCall
-            body[id].type = whole
+            body[id].type = own
             body.setChildren(id, isLater ? [base, made] : [made, base])
-            return id
+            return covariant(id, whole)
         }
-        if isLater {
-            // The method as a function of an instance.
-            body[ref].type = whole
-            body[id].kind = .dotSyntaxBaseIgnored
-            body[id].type = whole
-            body.setChildren(id, [base, ref])
-            return id
-        }
-        body[ref].type = curried(whole, d, me)
+        let own = types.kind(whole) == .function && o.opened.isNone ? with(result: declared(o, d, result(whole)), whole) : whole
+        body[ref].type = curried(own, d, me)
         body[id].kind = d.kind == .initializer ? .constructorRefCall : .dotSyntaxCall
-        body[id].type = whole
+        body[id].type = own
+        if !o.opened.isNone, let t = Optional(sema.interfaceType(of: d)), types.kind(t) == .function, types.kind(whole) == .function {
+            body[id].type = types.function(types.functionParams(whole), inside(o, d, result(t), result(whole)), throwing: throwsOperand(whole), functionFlags(whole))
+        }
         body.setChildren(id, [ref, base])
-        return id
+        return covariant(id, whole)
+    }
+    /// The type of a member of an existential's value while that is open.
+    private func inside(_ o: SwlOverload, _ d: SwlDecl, _ declared: SwlType, _ outside: SwlType) -> SwlType {
+        guard d.nominalParent?.kind == .protocol, types.contains(declared, { $0 == types.param(0, 0) }) else { return outside }
+        return sema.substitute(declared, sema.contextParams(of: d.parent!) + sema.genericParams(of: d), [o.opened] + o.args)
+    }
+    /// The base of a member of what is in it.
+    private func open(_ base: Int32, _ type: SwlType, _ d: SwlDecl, _ key: Int32) -> Int32 {
+        var place = base
+        // A place stays one for storage, whatever its accessors are, if what declares it has values.
+        let isValue = d.kind == .function ? !d.modifiers.contains(.mutating) : d.kind == .initializer
+        let isObject = d.nominalParent.map { p in p.kind == .class || p.kind == .protocol && sema.signature(of: p)?.isClass(types.param(0, 0)) == true } ?? false
+        if !isLValue(self.type(base)) || isValue || isObject { place = rvalue(node: base) }
+        let t = self.type(place), isMeta = types.kind(rvalue(t)) == .existentialMetatype
+        opened[key, default: []].append((place, type))
+        let inner = isMeta ? types.metatype(type) : type
+        return make(.openedValue, [], isLValue(t) ? lvalue(inner) : inner, at: base)
     }
     /// An autoclosure with parameters: what a method is as a value.
-    private func thunk(_ params: [SwlDecl], _ type: SwlType, at: Int32, _ make: ([Int32]) -> Int32) -> Int32 {
+    func thunk(_ params: [SwlDecl], _ type: SwlType, at: Int32, _ make: ([Int32]) -> Int32) -> Int32 {
         let index = Int32(body.closures.count)
         body.closures.append(SwlClosure(params: params))
         for p in params { home[p.id] = index }
@@ -430,25 +615,41 @@ extension SwlExprChecker {
         return id
     }
     /// `{ (a, b) in base.method(a, b) }`
-    private func curry(_ ref: Int32, _ d: SwlDecl, _ function: SwlType, _ base: Int32, at: Int32) -> Int32 {
+    private func curry(_ ref: Int32, _ o: SwlOverload, _ d: SwlDecl, _ function: SwlType, _ base: Int32, at: Int32) -> Int32 {
         let list = types.functionParams(function)
         let declared = sema.params(of: d)
+        var unnamed = 0
         let params = list.enumerated().map { i, p -> SwlDecl in
             // As swiftc calls them.
-            let decl = makeLocal(i < declared.count && !declared[i].name.isEmpty ? declared[i].name : types.name("__argument\(i + 1)"), Int(body[at].start), isLet: !p.flags.contains(.inout))
+            var name = i < declared.count ? d.kind == .enumElement ? declared[i].label : declared[i].name : .empty
+            if name.isEmpty { unnamed += 1; name = types.name("__argument\(d.kind == .enumElement ? unnamed : i + 1)") }
+            let decl = makeLocal(name, Int(body[at].start), isLet: !p.flags.contains(.inout))
             decl.type = p.flags.contains(.variadic) ? arrayDecl.map { types.nominal($0, [p.type]) } ?? .error : p.type
             return decl
         }
         return thunk(params, function, at: at) { refs in
-            let method = make(.dotSyntaxCall, [ref, base], unlabelled(function: function), at: at)
+            var base = base, whole = Int32(-1)
+            if d.nominalParent?.kind == .protocol, types.kind(rvalue(type(base))) == .existential || types.kind(rvalue(type(base))) == .existentialMetatype {
+                whole = rvalue(node: base)
+                // One opened type: the reference's substitutions have it too.
+                let instance = o.opened.isNone ? .none : types.kind(type(whole)) == .existentialMetatype ? types.metatype(o.opened) : o.opened
+                base = make(.openedValue, [], instance.isNone ? types.opened(type(whole), opening(whole)) : instance, at: at)
+            }
+            let isOpen = whole >= 0 && !o.opened.isNone
+            if isOpen { body[ref].type = curried(function, d, o.opened) }
+            func close(_ call: Int32) -> Int32 { whole < 0 ? call : make(.openExistential, [whole, call], type(call), at: at) }
+            // Of the function itself: `Self` is the class that declares it.
+            let own = isOpen ? inside(o, d, result(sema.interfaceType(of: d)), result(function)) : result(result(type(ref)))
+            let method = make(.dotSyntaxCall, [ref, base], unlabelled(function: with(result: own, function)), at: at)
             for (r, p) in zip(refs, list) where p.flags.contains(.inout) { body[r].type = lvalue(p.type) }
             let args = zip(refs, list).map { r, p -> Int32 in
                 p.flags.contains(.inout) ? make(.inoutRef, [r], inout_(p.type), at: at) : p.flags.contains(.variadic) ? make(.varargs, [r], type(r), at: at) : r
             }
-            let call = make(.call, [method] + args, result(function), at: at)
-            if !functionFlags(function).contains(.throwing) { return call }
-            body[call].thrown = throwsType(function)
-            return make(.tryExpr, [call], result(function), at: at)
+            let made = make(.call, [method] + args, own, at: at)
+            if functionFlags(function).contains(.throwing) { body[made].thrown = throwsType(function) }
+            let call = isOpen && types.hasOpened(own) ? coerce(made, result(function)) : covariant(made, result(function))
+            if !functionFlags(function).contains(.throwing) { return close(call) }
+            return make(.tryExpr, [close(call)], result(function), at: at)
         }
     }
 
@@ -459,25 +660,29 @@ extension SwlExprChecker {
         guard body[at].kind == .declRef, body[at].decl == selfDecl?.id, !nested.contains(at) else { return false }
         var up = Optional(context)
         while let f = up, !f.kind.isFunction { up = f.parent }
-        return up?.kind == .initializer && up?.nominalParent === d.nominalParent
+        return up?.kind == .initializer && up?.nominalParent === d.nominalParent && !delegates
     }
+    /// Also where it is `Self` and used as the class.
     private func isSelf(_ base: Int32) -> Bool {
         var at = base
-        while [.load, .paren, .inoutRef].contains(body[at].kind) { at = body[at].first }
+        while [.load, .paren, .inoutRef, .derivedToBase].contains(body[at].kind) { at = body[at].first }
         return body[at].kind == .declRef && body[at].decl == selfDecl?.id || body[at].kind == .superRef
     }
     private func isNested(_ base: Int32) -> Bool {
         var at = base
-        while [.load, .paren, .inoutRef].contains(body[at].kind) { at = body[at].first }
+        while [.load, .paren, .inoutRef, .derivedToBase].contains(body[at].kind) { at = body[at].first }
         return nested.contains(at)
+    }
+    private func functionHere() -> SwlDecl? {
+        var up = Optional(context)
+        while let f = up, !f.kind.isFunction { up = f.parent }
+        return up
     }
     /// Whether storage is used without its accessors here.
     private func access(_ d: SwlDecl, _ base: Int32, _ isSuper: Bool) -> SwlNodeFlags {
         var out: SwlNodeFlags = isSuper ? .viaSuper : []
         guard isSelf(base), !isNested(base), d.isInTypeContext, !d.isStatic, sema.isStored(d) else { return out }
-        var up = Optional(context)
-        while let f = up, !f.kind.isFunction { up = f.parent }
-        guard let f = up else { return out }
+        guard let f = functionHere() else { return out }
         if f.kind == .accessor, f.storage === d { out.insert(.direct) }
         else if f.kind == .initializer || f.kind == .deinitializer, f.nominalParent === d.nominalParent { out.insert(.direct) }
         return out
@@ -496,13 +701,13 @@ extension SwlExprChecker {
     // MARK: Calls
 
     /// Arguments in the order of the parameters, each converted, with what isn't written.
-    private func arguments(_ call: Int32, _ args: [Int32], _ function: SwlType, _ chosen: SwlOverload?) -> [Int32] {
+    func arguments(_ call: Int32, _ args: [Int32], _ function: SwlType, _ chosen: SwlOverload?) -> [Int32] {
         let params = types.functionParams(function)
         guard let match = matches.last(where: { $0.loc.node == call }), match.arguments.count == params.count else {
             return args.count == params.count ? zip(args, params).map { coerce($0, $1.flags.contains(.inout) ? inout_($1.type) : $1.type) } : args
         }
         var out: [Int32] = []
-        let place = (body[call].kind == .call || body[call].kind == .subscriptRef) && body[call].value >= 0 ? Int(body[call].value) : Int(body[args.first ?? call].start)
+        let place = body[call].kind == .keyPathSubscript ? Int(body[call].start) : (body[call].kind == .call || body[call].kind == .subscriptRef) && body[call].value >= 0 ? Int(body[call].value) : Int(body[args.first ?? call].start)
         let end = SwlRange(place, place)
         for (i, p) in params.enumerated() {
             var new: Int32
@@ -518,12 +723,18 @@ extension SwlExprChecker {
                 body[new].value = Int32(i)
                 if let chosen, let d = overloadDecl(chosen.choice) { body[new].subs = substitutions(chosen, d) }
             } else {
-                let given = args[Int(match.arguments[i][0])]
+                var given = args[Int(match.arguments[i][0])]
+                if let o = openings.first(where: { $0.loc.node == call && $0.loc.part == .argument && $0.loc.index == match.arguments[i][0] }) {
+                    let place = p.flags.contains(.inout) ? body[given].kind == .inoutRef ? body[given].first : given : rvalue(node: given)
+                    opened[call, default: []].append((place, o.existential))
+                    given = make(.openedValue, [], isLValue(type(place)) ? lvalue(o.existential) : o.existential, at: given)
+                }
                 let wanted = p.flags.contains(.inout) ? inout_(p.type) : p.type
                 if type(given) == wanted { new = given }
-                else if p.flags.contains(.autoclosure), !(strippedIsAutoclosure(given)) {
+                else if p.flags.contains(.autoclosure) {
                     let value = coerce(given, result(p.type))
                     new = make(.autoclosure, [value], p.type, at: value)
+                    if functionFlags(p.type).contains(.escaping) { hasEscapingAutoclosure = true }
                 } else { new = coerce(given, wanted) }
             }
             body[new].label = p.label
@@ -531,8 +742,6 @@ extension SwlExprChecker {
         }
         return out
     }
-    /// A parameter that is an autoclosure itself is passed on as it is.
-    private func strippedIsAutoclosure(_ id: Int32) -> Bool { false }
 
     private func call(_ id: Int32, _ function: Int32, _ args: [Int32]) -> Int32 {
         var function = function
@@ -552,7 +761,8 @@ extension SwlExprChecker {
             body[id].flags.insert(.shortInit)
         } else if types.kind(rvalue(type(function))) != .function, let o = overload(at: id) {
             // `callAsFunction`
-            let ref = body.add(.dotSyntaxCall, SwlRange(Int(body[function].end), Int(body[function].end)), [], .implicit)
+            let place = body[id].value >= 0 ? body[id].value : body[function].end
+            let ref = body.add(.dotSyntaxCall, SwlRange(Int(body[function].start), Int(place)), [], .implicit)
             function = member(ref, o, function, isApplied: true)
             node = id
         }
@@ -561,45 +771,107 @@ extension SwlExprChecker {
             let t = type(function)
             _ = retype(closure: function, types.function(types.functionParams(t), result(t), throwing: throwsOperand(t), functionFlags(t).subtracting(.escaping)))
         }
+        // What is called gives its own class: the conversion is done with that.
+        var outside = SwlType.none
+        if body[function].kind == .covariantFunctionConversion { outside = result(type(function)); function = body[function].first }
         let t = type(function)
         guard types.kind(t) == .function else { return fail(internal: id, "'\(sema.text(t))' is not a function") }
         let list = arguments(id, args, t, overload(at: node))
         body.setChildren(id, [function] + list)
         body[id].type = result(t)
         if functionFlags(t).contains(.throwing) { body[id].thrown = throwsType(t) }
-        if let o = overload(at: node), o.choice.kind == .decl, sema.decls[Int(o.choice.decl)].kind != .variable { return forced(id, node) }
-        return id
+        let out = close(close(outside.isNone ? id : covariant(id, outside), id), body[function].kind == .paren || body[function].kind == .unsafeExpr ? strippedNode(function) : function)
+        if let o = overload(at: node), o.choice.kind == .decl, sema.decls[Int(o.choice.decl)].kind != .variable { return forced(out, node) }
+        return out
+    }
+    private func strippedNode(_ id: Int32) -> Int32 {
+        var at = id
+        while body[at].kind == .paren || body[at].kind == .unsafeExpr { at = body[at].first }
+        return at
+    }
+
+    /// `_openExistential(x, do: f)` and `withoutActuallyEscaping(x, do: f)`: `f` is called with
+    /// what stands for `x`.
+    private func special(_ which: Special, _ id: Int32, _ args: [Int32]) -> Int32 {
+        guard args.count == 2 else { return fail(internal: id, "two arguments are needed") }
+        let whole = which == .openExistential ? rvalue(node: args[0]) : rvalue(node: args[0])
+        var f = rvalue(node: args[1])
+        let t = type(f)
+        guard types.kind(t) == .function, let param = types.functionParams(t).first else { return fail(internal: id, "'\(sema.text(t))' is not a function") }
+        // It is called at once, so it doesn't escape.
+        f = coerce(f, types.function(types.functionParams(t), result(t), throwing: throwsOperand(t), functionFlags(t).subtracting(.escaping)))
+        body[whole].label = .empty
+        body[f].label = .empty
+        let value = make(.openedValue, [], param.type, at: id)
+        let call = body.add(.call, SwlRange(Int(body[f].start), Int(body[id].end)), [f, value], .implicit)
+        body[call].type = result(t)
+        if functionFlags(t).contains(.throwing) { body[call].thrown = throwsType(t) }
+        if types.hasOpened(result(t)) { return fail(internal: id, "the result has the type of what is in the existential") }
+        if which == .openExistential { return make(.openExistential, [whole, call], result(t), at: call) }
+        return make(.makeTemporarilyEscapable, [whole, call], result(t), at: id)
     }
 
     private func subscripted(_ id: Int32, _ children: [Int32]) -> Int32 {
         guard let o = overload(at: id) else { return fail(internal: id, "no subscript was chosen") }
+        if o.choice.kind == .keyPath { return applied(keyPathSubscript: id, o, children) }
         let d = sema.decls[Int(o.choice.decl)]
         var base = children[0]
         let isSuper = body[base].kind == .superRef
         let me = container(o, d)
         let function = o.type
         let list = arguments(id, Array(children[1...]), function, o)
+        if !o.opened.isNone { base = open(base, o.opened, d, id) }
         base = d.isStatic ? rvalue(node: base) : coerce(self: base, me, d)
         body[id].decl = d.id
         body[id].subs = substitutions(o, d)
-        body[id].type = result(function)
+        body[id].type = o.opened.isNone ? declared(o, d, result(function)) : inside(o, d, result(sema.interfaceType(of: d)), result(function))
         body[id].flags.formUnion(isSuper ? .viaSuper : [])
-        body[id].value = -1
         body.setChildren(id, [base] + list)
-        return forced(id, id)
+        return forced(o.opened.isNone ? covariant(id, result(function)) : close(id, id), id)
     }
 
     // MARK: All kinds
 
-    func apply(_ id: Int32) -> Int32 {
-        let node = body[id]
+    /// Rewrites an expression, the parts of each node first; as `generate` a loop.
+    func apply(_ root: Int32) -> Int32 {
+        var open = [visit(root)]
+        while true {
+            let last = open.count - 1
+            if open[last].at < open[last].parts.count {
+                open.append(visit(open[last].parts[open[last].at]))
+                open[last].at += 1
+                continue
+            }
+            let done = open.removeLast()
+            var list = done.made
+            // In the order of the visit; `applied` takes them in that of the node.
+            if body[done.node].kind == .binary { list.swapAt(0, 1) } else if body[done.node].kind == .postfixUnary { list.reverse() }
+            let new = applied(done.node, done.kids, list)
+            if open.isEmpty { return new }
+            open[last - 1].made.append(new)
+        }
+    }
+    private func visit(_ id: Int32) -> SwlVisit {
         let kids = body.children(id)
         for c in kids { saved[c] = body[c].next }
-        if saved[id] == nil { saved[id] = node.next }
+        if saved[id] == nil { saved[id] = body[id].next }
+        var out: SwlVisit
+        switch body[id].kind {
+        // Statements: their expressions are targets of their own.
+        case .closure, .tap, .ifExpr, .switchExpr: out = SwlVisit(id, [])
+        // In the order of the source.
+        case .binary: out = SwlVisit(id, [kids[1], kids[0], kids[2]])
+        case .postfixUnary: out = SwlVisit(id, [kids[1], kids[0]])
+        default: out = SwlVisit(id, kids)
+        }
+        out.kids = kids
+        return out
+    }
+    /// What stands for a node, given what stands for its parts.
+    private func applied(_ id: Int32, _ kids: [Int32], _ parts: [Int32]) -> Int32 {
+        let node = body[id]
         switch node.kind {
-        case .closure, .tap, .ifExpr, .switchExpr:
-            // Statements: their expressions are targets of their own.
-            return id
+        case .closure, .tap, .ifExpr, .switchExpr: return id
         case .declRef, .unresolvedName:
             guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a name") }
             return reference(id, o)
@@ -607,48 +879,42 @@ extension SwlExprChecker {
             let label = node.label
             defer { body[id].label = label }
             guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a member") }
-            var base = apply(kids[0])
+            var base = parts[0]
             if o.loc.part == .constructor, types.kind(rvalue(type(base))) != .metatype {
                 // `self.init`
                 let d = sema.decls[Int(o.choice.decl)]
                 let me = container(o, d)
                 let isClass = d.nominalParent?.kind == .class
+                let own = with(result: declared(o, d, result(o.type)), o.type)
                 let ref = body.add(.otherConstructorRef, SwlRange(Int(node.end), Int(node.end)))
                 body[ref].decl = d.id
                 body[ref].subs = substitutions(o, d)
-                body[ref].type = types.function([SwlParam(type: me, flags: isClass ? [] : .inout)], unlabelled(function: o.type), .escaping)
+                body[ref].type = types.function([SwlParam(type: me, flags: isClass ? [] : .inout)], unlabelled(function: own), .escaping)
                 base = isClass ? coerce(rvalue(node: base), me) : coerce(base, inout_(me))
                 body[id].kind = .dotSyntaxCall
-                body[id].type = o.type
+                body[id].type = own
                 body[id].decl = -1
                 body[id].value = -1
                 body.setChildren(id, [ref, base])
-                return id
+                return covariant(id, o.type)
             }
             return member(id, o, base, isApplied: node.flags.contains(.applied))
         case .unresolvedMember:
             guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a member") }
             let d = sema.decls[Int(o.choice.decl)]
             let base = body.add(.typeRef, SwlRange(Int(node.start), Int(node.start)), [], .implicit)
-            body[base].type = types.metatype(o.choice.kind == .decl && d.isInTypeContext ? container(o, d) : .error)
+            body[base].type = types.metatype(o.choice.kind == .decl && d.isInTypeContext ? d.nominalParent?.kind == .class ? o.base : container(o, d) : .error)
             return member(id, o, base, isApplied: node.flags.contains(.applied))
-        case .unresolvedChain: return coerce(apply(kids[0]), node.type)
-        case .unresolvedSpecialize: return apply(kids[0])
+        case .unresolvedChain: return coerce(parts[0], node.type)
+        case .unresolvedSpecialize: return parts[0]
+        case .call where overload(at: callee(id)).map({ $0.choice.kind == .decl && special(sema.decls[Int($0.choice.decl)]) != .none }) == true:
+            return special(special(sema.decls[Int(overload(at: callee(id))!.choice.decl)]), id, Array(parts[1...]))
         case .call, .binary, .prefixUnary, .postfixUnary:
-            // In the order of the source.
-            var list: [Int32]
-            if node.kind == .binary {
-                let left = apply(kids[1])
-                let function = apply(kids[0])
-                list = [function, left, apply(kids[2])]
-            } else if node.kind == .postfixUnary {
-                let operand = apply(kids[1])
-                list = [apply(kids[0]), operand]
-            } else { list = kids.map { apply($0) } }
-            return call(id, list[0], Array(list[1...]))
-        case .subscriptRef: return subscripted(id, kids.map { apply($0) })
+            return call(id, parts[0], Array(parts[1...]))
+        case .subscriptRef: return subscripted(id, parts)
+        case .keyPath: return applied(keyPath: id)
         case .rebindSelf:
-            var value = apply(kids[0])
+            var value = parts[0]
             var f = Optional(context)
             while let at = f, !at.kind.isFunction { f = at.parent }
             if object(type(value)) != nil, f?.modifiers.contains(.failable) == false, f?.modifiers.contains(.failableIUO) == false {
@@ -658,19 +924,19 @@ extension SwlExprChecker {
             return id
         default: break
         }
-        var list = kids.map { apply($0) }
+        var list = parts
         for (new, old) in zip(list, kids) where new != old { body[new].label = body[old].label }
         func set(_ new: [Int32]) { body.setChildren(id, new) }
-        if node.kind == .array || node.kind == .dictionary, defaulted.contains(id) {
-            fail(id, list.isEmpty ? "empty collection literal requires an explicit type"
-                 : "heterogeneous collection literal could only be inferred to '\(sema.text(node.type))'; add explicit type annotation if this is intentional")
-        }
         switch node.kind {
         case .array:
-            let element = types.kind(node.type) == .nominal && isNominal(node.type, arrayDecl) ? types.typeOperand(node.type, 0) : literalElement(node.type, "ExpressibleByArrayLiteral", "ArrayLiteralElement")
+            let element = types.kind(node.type) == .nominal && isNominal(node.type, arrayDecl) ? types.typeOperand(node.type, 0) : isInlineArray(node.type) ? types.typeOperand(node.type, 1) : literalElement(node.type, "ExpressibleByArrayLiteral", "ArrayLiteralElement")
             set(list.map { coerce($0, element) })
         case .dictionary:
             let key = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Key"), value = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Value")
+            // `[:]` with nothing around it that says more: keys are `AnyHashable`.
+            if defaulted.contains(id), let hashable = proto("Hashable"), isUnavailable(key, hashable) {
+                fail(id, "conformance of '\(sema.text(key))' to 'Hashable' is unavailable")
+            }
             set(list.enumerated().map { i, c in coerce(c, i % 2 == 0 ? key : value) })
         case .ternary:
             list = [rvalue(node: list[0]), coerce(list[1], node.type), coerce(list[2], node.type)]
@@ -683,7 +949,9 @@ extension SwlExprChecker {
         case .assign:
             set([list[0], coerce(list[1], rvalues(type(list[0])))])
         case .optionalEvaluation: set([coerce(list[0], node.type)])
-        case .coerce: set([coerce(rvalue(node: list[0]), node.type)])
+        case .coerce:
+            let value = rvalue(node: list[0])
+            set([isBridged(type(value), node.type) ? make(.bridgeToObjC, [value], node.type, at: value) : coerce(value, node.type)])
         case .isCast, .forcedCast, .conditionalCast:
             list = [rvalue(node: list[0])]
             set(list)
@@ -703,7 +971,7 @@ extension SwlExprChecker {
             set(list)
             body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
         case .inoutRef: set(list)
-        case .dotSelf, .consume, .copy, .borrow, .dynamicType: set(list.map { node.kind == .consume || node.kind == .copy || node.kind == .borrow ? $0 : rvalue(node: $0) })
+        case .dotSelf, .consume, .copy, .borrow, .dynamicType: set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })
         case .ifExpr, .switchExpr: break
         default: set(list)
         }
@@ -716,6 +984,22 @@ extension SwlExprChecker {
 
     // MARK: Casts
 
+    /// Embedded Swift can't find out at run time what a type conforms to (upstream says
+    /// nothing about patterns, nor about protocols further inside of a type).
+    private func checkCast(_ to: SwlType, _ id: Int32, _ isForced: Bool) {
+        // Nothing checks what can't be called.
+        if sema.isUnavailableThere(context) { return }
+        var type = withoutOptionals(to)
+        while types.kind(type) == .metatype || types.kind(type) == .existentialMetatype { type = types.typeOperand(type, 0) }
+        guard types.kind(type) == .existential else { return }
+        let protocols = types.existentialProtocols(type).map { sema.decls[Int($0)] }
+        if let p = protocols.first(where: { !sema.isSendable($0) && !sema.isInvertible($0) }) {
+            fail(id, "cannot perform a dynamic cast to a type involving protocol '\(types.text(p.name))' in Embedded Swift")
+        }
+        if !isForced, let p = protocols.first(where: { sema.isSendable($0) }) {
+            fail(id, "marker protocol '\(types.text(p.name))' cannot be used in a conditional cast")
+        }
+    }
     /// How a checked cast is done.
     func castKind(_ from: SwlType, _ to: SwlType) -> SwlCastKind {
         if from == to || canConvert(from, to) { return .coercion }
@@ -725,19 +1009,41 @@ extension SwlExprChecker {
         if behavior(a) == .set, behavior(b) == .set { return .set }
         return .value
     }
+    /// `Optional` of a type without copies, as such a type itself.
+    func castsWhole(_ from: SwlType, _ to: SwlType) -> Bool {
+        guard let inner = object(from), object(inner) == nil, object(to) == nil, let copyable = sema.known(sema.names.Copyable) else { return false }
+        return !conforms(inner, copyable)
+    }
     private func cast(_ id: Int32, _ value: Int32) -> Int32 {
         let kind = body[id].kind
         let from = type(value)
         let to = kind == .conditionalCast ? object(body[id].type)! : kind == .isCast ? simplify(body[id].thrown) : body[id].type
+        checkCast(to, id, kind == .forcedCast)
         let how = castKind(from, to)
         body[id].value = how.rawValue
-        if how == .coercion || kind == .isCast { return id }
+        // Taking an optional apart would consume what can't be copied.
+        let isWhole = how == .value && castsWhole(from, to)
+        if kind == .isCast {
+            func count(_ t: SwlType) -> Int { var n = 0, at = t; while let next = object(at) { at = next; n += 1 }; return n }
+            if isWhole || count(from) == count(to) && [.coercion, .value].contains(how) { return id }
+            let asked = make(.conditionalCast, [value], optional(to), at: value)
+            let found = cast(asked, value)
+            body[id].kind = .enumIsCase
+            body[id].value = 0
+            body[id].start = body[value].start
+            body[id].end = body[value].end
+            body.setChildren(id, [found])
+            return id
+        }
+        if how == .coercion || isWhole && kind == .conditionalCast { return id }
         // Optionals around the value are taken off first.
         var levels: [SwlType] = [], inner = from
         while let next = object(inner) { levels.append(inner); inner = next }
         var wanted = 0, bare = to
         while let next = object(bare) { bare = next; wanted += 1 }
-        if types.kind(to) == .existential || types.kind(to) == .param { if levels.count > wanted { levels = Array(levels.prefix(wanted)) } }
+        // A type parameter can stand for an optional, unless it is a class: then the value
+        // stays as it is, and whoever knows the type takes it apart.
+        if types.isTypeParameter(bare), signature?.isClass(bare) != true, levels.count > wanted { levels = Array(levels.prefix(wanted)) }
         if levels.isEmpty || levels.count < wanted { return id }
         var at = value
         let needed = levels.count - wanted

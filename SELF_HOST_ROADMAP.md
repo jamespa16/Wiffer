@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH5, SH6, SH8 and SH9 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-23): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5, SH8 and SH9 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -880,17 +880,24 @@ upstream and our own verifier:
   - SIL instructions against `swiftc -Osize`: cat 40,263 to 44,195, fetch 180,496 to
     226,468, the kernel 764,882 to 973,395, with about as many calls.
   - **Size of the machine code** against `swiftc`'s passes with the same back end: all 30 files
-    2.2% bigger, js 2.9%, browse 2.4%, the kernel 2.2%, fetch 0.3% smaller; small programs up
-    to 9.6% (wc). It was 12.6% in all until loop-unroll and access-marker-elim were there.
+    0.4% smaller (24,971,472 bytes; 25,078,912), js and wintest a little bigger. It was 12.6%
+    bigger until loop-unroll and access-marker-elim were there, and 2.2% after them.
   - Upstream's tests, passes in C++ included: 296 of the 354 runs compared match.
   - What only running programs showed: simplify-cfg took a class apart as if it were a struct
     (no verifier noticed; ours checks struct fields now), and two places in the vendored
     passes trap on SIL that ours produce (`PATCHES.md`).
-  - **Cost:** 24 s for the kernel, 94 s and at least 2.3 GB for browse, on the host. That is
-    too much for building inside Wiffer.
-- **Also done:** semantic-arc-opts, cow-opts, loop-unroll, access-marker-elim.
+  - **Cost** of the passes on the host, with silroute built with `-O` and without debug
+    variables (`dropsDebugInfo`): the kernel 13 s and 0.6 GB, js 16 s and 0.9 GB, browse 36 s
+    and 1.7 GB. Before that it was 30 s, 32 s and 76 s, and 4.2 GB for browse.
+- **Also done:** semantic-arc-opts, cow-opts, loop-unroll, access-marker-elim. A call that a
+  pass erases without a reason is an error now (`SoptPassManager.watchesCalls`).
+- **As built:** the alias cache owns references to instructions, so it goes before their memory
+  does. Nothing that is known about a function outlives what it is about: the pass manager
+  drops it when something was erased, reported or not. Tests must not keep raw pointers to
+  operands over `setOperands`. The same SIL comes out of separate runs (kernel, js).
 - **Open:** that cost, and the smaller passes that `swiftc` has. By what `swiftc`'s own save in js
-  and the kernel, the array passes come first (2.3% and 2.9% of the SIL instructions).
+  and the kernel, bounds-check optimisation (bcopts) is the one array pass worth having (2.4%
+  and 2.3% of the SIL instructions).
   function-signature-opts isn't worth writing: upstream leaves it out at `-Osize`. The
   generic specialiser and the mandatory passes that are C++ are under SH9.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
@@ -950,8 +957,8 @@ the layouts and the runtime before Swallow type-checks anything.
 - `rint` and `fma` (`Builtin.int_rint`, `int_fma`) have no implementation in
   the repo yet.
 
-**As built, upper half: `lib/sillower` (2026-12-22).** Open: the vendored passes in the
-route, size and speed.
+**As built, upper half: `lib/sillower` (2026-12-22).** The size and speed here are from before
+the optimiser; see "size and speed" below.
 
 - **`WIFFER_COMPILER=sil-route ./build.sh`** (`wbuild --compiler sil-route`) builds the
   kernel and all 29 programs from `swiftc -emit-sil -Osize` through our back end and
@@ -993,6 +1000,25 @@ route, size and speed.
   instructions per opcode and 38 % of richards; then uniqueness checks, which upstream
   inlines, and `Heap.allocate`. **Where the size goes:** constants into registers, stack
   loads and register moves are half of the difference.
+
+**As built, size and speed (2026-12-23):** an optimiser in `lib/codegen`, shared ends of blocks
+and jump threading in `lib/asm`.
+
+- **Size** with `swiftc`'s SIL passes, against upstream's build: the kernel 2.48 MB (1.20
+  times as big; it was 1.46), browse 9.01 MB (1.21), js 3.34 MB (1.13), /bin 1.14 (it was 1.39).
+- **Speed** (QEMU TCG, best of 3): richards 4.2 s (it was 5.6; upstream 2.8), json 2.5 (2.7;
+  1.55), the test262 sample 374 s (930; 297). Upstream's times are from an earlier run.
+- **The same bytes** come out of separate runs, for the kernel, js and browse.
+- **Three wrong-code bugs that 400 random programs, the answers and the whole harness had
+  passed** were found by reading, and confirmed by handwritten tests: two instructions that
+  shared operands, a loop with two entries whose block became a trap, and a store moved past
+  a load of a slot whose address had got away. None changed what the kernel, js or
+  browse do. The random programs make those shapes now, and find each bug with its
+  fix taken out; 60,000 pass.
+- **A box or closure could get another one's destroyer:** tables were keyed by the address of
+  layouts that had been freed. `boxes.py` compares every destroyer with what it has to
+  release.
+- **Open:** the back end's inliner is off (js: 1.3% bigger, richards 17% faster).
 
 ---
 
@@ -1084,9 +1110,22 @@ oracle diff is empty.
   often more general.
 - **The stdlib's conditions** are `SWIFT_USE_EMBEDDED_SWIFT_PLATFORM` and
   `SWIFT_STDLIB_HAS_STDIN`, by what the toolchain's own module contains.
-- **Open:** the stdlib's bodies (opened existentials, `withoutActuallyEscaping`), the
-  kernel (`bridge.h`), Swallow itself (key paths, parameter packs, `any`), upstream's
+- **Open after part 1:** the stdlib's bodies (opened existentials, `withoutActuallyEscaping`),
+  the kernel (`bridge.h`), Swallow itself (key paths, parameter packs, `any`), upstream's
   error tests, optimised timings.
+
+**As built, part 2 (2026-12-23):** 11,400 lines now.
+
+- **Also there:** key paths and their use as functions, opened existentials,
+  `withoutActuallyEscaping`, opaque types' members, value generics, local functions that use
+  later variables, and local declarations in every kind of body.
+- The fixtures, programs and the stdlib's bodies that were compared equal `swiftc -dump-ast`
+  except for what `tools/swallow/oracle/allow-expressions.txt` lists. 1,000 mutants of right
+  programs: no trap.
+- **Known gaps, without a message:** property wrappers, result builders and unknown attributes
+  are ignored, and a function type below `inout` is taken as non-escaping.
+- **Open:** those, and generic code with many protocols (300 in a chain take 40 s; 8 or more
+  with two associated types each grow fast).
 
 ---
 

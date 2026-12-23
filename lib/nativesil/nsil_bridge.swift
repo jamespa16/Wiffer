@@ -343,6 +343,7 @@ public struct BridgedBasicBlock {
   public func eraseArgument(_ i: Int) {
     let a = node.nsilArguments.remove(at: i)
     precondition(a.getAs(NsilValueNode.self).firstUse == nil, "erased argument is still used")
+    module.noteDeleted(in: obj, isBlock: false)
     module.deletedValues.append(a)
   }
   /// Takes time for the moved instructions, not for those that are in `dest` already.
