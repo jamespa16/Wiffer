@@ -7,9 +7,11 @@ extension SgnFunction {
     /// The value of an expression, or where `want` has it.
     func emit(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         depth += 1
-        let place = location, end = ending
-        defer { depth -= 1; location = place; ending = end }
+        let place = location, end = ending, outer = current, times = again
+        defer { depth -= 1; location = place; ending = end; current = outer; again = times }
         if isTooDeep { throw error("expression nested too deeply", id) }
+        (current, again) = (id, id == outer ? times + 1 : 0)
+        if again > SgnFunction.maxAgain { throw error("internal error: this expression needs itself", id) }
         // What follows a call that doesn't return is still made, and removed later.
         if block == nil { block = makeBlock() }
         locate(id)

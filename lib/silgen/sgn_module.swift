@@ -261,21 +261,16 @@ extension SgnEmitter {
     }
     func opaqueRead(_ d: SwlDecl) -> SwlAccessorKind {
         let s = sema.storage(of: d)
-        if d.parent?.kind == .protocol {
-            switch s.read {
-            case .read: return .read
-            case .yieldingBorrow: return .yieldingBorrow
-            case .borrow: return .borrow
-            default: return .get
-            }
+        switch s.read {
+        case .yieldingBorrow: return .yieldingBorrow
+        case .borrow where d.parent?.kind == .protocol: return .borrow
+        case .read where d.parent?.kind == .protocol: return .read
+        default: break
         }
         if has(d, "_borrowed") { return .read }
-        let t = sema.valueType(of: d)
-        if let c = sema.known("Copyable"), !sema.satisfies(t, c, sema.signature(of: d)) {
-            if s.read == .borrow { return .borrow }
-            return s.read == .getter ? .get : s.read == .yieldingBorrow ? .yieldingBorrow : .read
-        }
-        return .get
+        // What can't be copied is lent, whatever it is made with (OpaqueReadOwnershipRequest).
+        guard let c = sema.known("Copyable"), !sema.satisfies(sema.valueType(of: d), c, sema.signature(of: d)) else { return .get }
+        return s.read == .borrow ? .borrow : .read
     }
     func requiresModify(_ d: SwlDecl) -> Bool { d.isInTypeContext && sema.storage(of: d).write != .immutable }
 
@@ -709,15 +704,15 @@ extension SgnEmitter {
     }
     /// The type for a call through the class's table (getConstantOverrideType): what shares
     /// the entry of an overridden initialiser or accessor is as abstract as that one.
-    func tableType(_ c: SgnConstant) -> BridgedASTType {
+    func tableType(_ c: SgnConstant) -> (type: BridgedASTType, base: SgnConstant) {
         if let t = tableTypes[c] { return t }
         let own = info(c).type
         var base = c, steps = 0
         while steps < 100, let up = overriddenEntry(base) { base = up; steps += 1 }
         var t = own
-        if base != c, !fits(c, base), let owner = decl(c).parent?.selfNominal, let up = decl(base).parent?.selfNominal { t = overrideType(base, c, owner, up) ?? own }
-        tableTypes[c] = t
-        return t
+        if base != c, !fits(c, base), let owner = decl(c).parent?.selfNominal, let up = decl(base).parent?.selfNominal { t = overrideType(base, c, owner, up) ?? own } else { base = c }
+        tableTypes[c] = (t, base)
+        return (t, base)
     }
     /// The method of the class above whose entry this one uses.
     private func overriddenEntry(_ c: SgnConstant) -> SgnConstant? {

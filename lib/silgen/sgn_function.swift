@@ -158,6 +158,10 @@ final class SgnFunction {
     var initSelfState = 0
     var delegatedSelf: SgnValue?
     var depth = 0
+    /// The expression that is being made and how often it was begun again meanwhile; how many
+    /// places are assigned to or read for each other in it, and at which `depth`.
+    var current: Int32 = -1, again: Int32 = 0
+    var steps = 0, stepsDepth = -1
     /// Generic arguments for the types of a body that isn't this function's.
     var bodyMap: (params: [SwlDecl], arguments: [SwlType])?
     /// The call for which a default argument is made.

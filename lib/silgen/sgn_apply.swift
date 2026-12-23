@@ -55,14 +55,21 @@ extension SgnFunction {
     func callee(_ target: SgnCallee.Target, _ c: SgnConstant, _ subs: [SwlType]) -> SgnCallee {
         if case .witness(let k, let t) = target, let first = e.firstRequirement(k) { return callee(.witness(first, t), first, subs) }
         let i = e.info(c)
-        var type = i.type
+        var type = i.type, shape = i.shape
         switch target {
-        case .classMethod, .superMethod: type = e.tableType(c)
+        case .classMethod, .superMethod:
+            let entry = e.tableType(c)
+            type = entry.type
+            guard entry.base != c else { break }
+            // A tuple stays whole where the method above has a type parameter.
+            let above = e.info(entry.base).shape
+            if types.kind(shape.result) == .tuple { shape.result = above.result }
+            for (k, p) in above.params.enumerated() where k < shape.params.count && types.kind(shape.params[k].type) == .tuple { shape.params[k].type = p.type }
         default: break
         }
         let f = type.node.function!
         let map = f.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.invocationSignature, subs.map { formal($0) })
-        return SgnCallee(target: target, shape: i.shape, type: type, substitutions: map, captures: i.shape.captures)
+        return SgnCallee(target: target, shape: shape, type: type, substitutions: map, captures: shape.captures)
     }
     /// A function value with the formal type `t`.
     func callee(_ v: SgnValue, _ t: SwlType) -> SgnCallee {

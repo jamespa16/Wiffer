@@ -114,19 +114,24 @@ extension NsilASTContext {
 
   private func typeParameterProperties(_ t: BridgedASTType, _ sig: BridgedGenericSignature) -> NsilTypeProperties {
     if sig.requiresClass(t) { return [.customDeinit] }
-    var inverses = NsilTypeProperties()
-    for r in sig.requirements {
+    if sig.impl == nil { return [.addressOnly, .customDeinit] }
+    // Also what a protocol says about its associated types.
+    var inverses = NsilTypeProperties(), known: NsilTypeProperties?, isCopyable = false, isEscapable = false
+    sig.forEachRequirement(of: t) { r in
       switch r {
-      case .layout(let s, let name, _):
-        if s.type != t.type { break }
+      case .layout(_, let name, _):
         if name.str().isSame(BridgedStringRef("~Copyable")) { inverses.insert(.moveOnly) }
         else if name.str().isSame(BridgedStringRef("~Escapable")) { inverses.insert(.nonEscapable) }
-        else if !name.isEmpty && !name.str().isSame(BridgedStringRef("_UnknownLayout")) { return [.trivial] }   // _Trivial(N) and the like
-      case .conformance(let s, let p):
-        if s.type == t.type && isStdlibDecl(p, "BitwiseCopyable") { return [.trivial, .addressOnly, .lexical] }
+        else if !name.isEmpty && !name.str().isSame(BridgedStringRef("_UnknownLayout")) && known == nil { known = [.trivial] }   // _Trivial(N) and the like
+      case .conformance(_, let p):
+        if isStdlibDecl(p, "BitwiseCopyable") { if known == nil { known = [.trivial, .addressOnly, .lexical] } }
+        else if isStdlibDecl(p, "Copyable") { isCopyable = true } else if isStdlibDecl(p, "Escapable") { isEscapable = true }
       default: break
       }
     }
+    if let known { return known }
+    if isCopyable { inverses.remove(.moveOnly) }
+    if isEscapable { inverses.remove(.nonEscapable) }
     return inverses.union([.addressOnly, .customDeinit])
   }
 

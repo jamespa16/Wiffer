@@ -230,7 +230,7 @@ extension SgnFunction {
             l.type = objectType(type(id)); l.kind = kind
             return l
         case .bindOptional:
-            let l = try lvalue(body.child(id, 0), kind.isRead ? .borrowedAddress : .readWrite)
+            let l = try lvalue(body.child(id, 0), kind.isRead ? .borrowedAddress : .readWrite, at: body[id].end)
             // The place of the payload, once it is known to be there.
             let address = try addressOf(l)
             guard let a = address.value, let failure = optionalDests.last else { throw error("internal error: `?` outside of a chain", id) }
@@ -424,6 +424,10 @@ extension SgnFunction {
     }
 
     func project(_ p: SgnPart, _ base: SgnValue?, _ l: SgnLValue) throws(SgnError) -> SgnValue {
+        if case .accessor = p { return try step { () throws(SgnError) in try projectOnce(p, base, l) } }
+        return try projectOnce(p, base, l)
+    }
+    private func projectOnce(_ p: SgnPart, _ base: SgnValue?, _ l: SgnLValue) throws(SgnError) -> SgnValue {
         switch p {
         case .value(let v, let enforcement, _):
             guard let a = v.value else { return v }
@@ -484,7 +488,8 @@ extension SgnFunction {
                     guard yields.count == 1 else { throw unsupported("a coroutine that yields a tuple") }
                     let y = yields[0]
                     if y.isAddress || l.kind != .borrowedAddress && l.kind != .ownedAddress { return y }
-                    let t = try temporary(y.type)
+                    var t = try temporary(y.type)
+                    if y.type.isMoveOnly() { t = try markUnresolved(t, 2) }
                     if isTrivial(y.type) { try store(y.value!, t); return SgnValue(t) }
                     let b = try single(builder().createStoreBorrow(y.value!.bridged, t.bridged))
                     access(.endBorrow(b))
@@ -531,7 +536,8 @@ extension SgnFunction {
         let write = l.kind.isRead ? p : try cloned(p)
         var t = lowered(l.type)
         if case .translated(let own) = p { t = own }
-        let to = try temporary(t)
+        var to = try temporary(t)
+        if t.isMoveOnly() { to = try markUnresolved(to, 1) }
         // Before what the value needs on its way, like temporaries of its own.
         let release = isTrivial(t) ? SgnCleanupHandle.none : access(.destroyAddr(to))
         if !isTrivial(t) { try set(release, .dormant) }
@@ -601,7 +607,10 @@ extension SgnFunction {
         for (i, p) in l.parts.dropLast().enumerated() {
             // Parts before a temporary are only read for reading.
             var inner = l
-            if case .accessor = p { inner.type = partType(l, i) }
+            switch p {
+            case .accessor, .ownership: inner.type = partType(l, i)
+            default: break
+            }
             inner.kind = kind(l, i)
             at = try project(p, at, inner)
         }
@@ -612,10 +621,12 @@ extension SgnFunction {
         var out = l.kind
         for p in l.parts[(i + 1)...].reversed() {
             // An object is only read, whatever happens to its fields.
-            if case .classField = p, !out.isRead { out = .borrowedObject; continue }
+            if case .classField = p { out = .borrowedObject; continue }
+            // What is lent is lent from memory (visitLoadExpr).
+            if case .borrow = p { out = .borrowedAddress; continue }
             if case .path(let u) = p {
                 // The functions that follow a key path take the address of its root.
-                out = out.isRead || u.kind == 4 ? .borrowedAddress : .readWrite
+                out = u.isValue ? .borrowedObject : out.isRead || u.kind == 4 ? .borrowedAddress : .readWrite
                 continue
             }
             guard case .accessor(let u) = p, !u.baseType.isNone else { continue }
@@ -626,6 +637,7 @@ extension SgnFunction {
     private func partType(_ l: SgnLValue, _ i: Int) -> SwlType {
         if case .accessor(let u) = l.parts[i] { return u.type }
         if case .opened(let t, _) = l.parts[i] { return t }
+        if case .ownership(let t) = l.parts[i] { return t }
         return l.type
     }
 
@@ -686,7 +698,7 @@ extension SgnFunction {
 
     /// emitLoadOfLValue.
     func load(_ l: SgnLValue, _ want: SgnWant, isBaseGuaranteed: Bool = false) throws(SgnError) -> SgnRValue {
-        let out = try evaluation { () throws(SgnError) -> SgnRValue in
+        let out = try step { () throws(SgnError) in try evaluation { () throws(SgnError) -> SgnRValue in
             let base = try drill(l), p = l.parts[l.parts.count - 1]
             guard p.isPhysical else { return try get(p, base, l.type, want) }
             var v = try project(p, base, l)
@@ -699,7 +711,7 @@ extension SgnFunction {
             let r = try rvalue(l.type, v)
             if l.kind == .ignoredRead { for x in r.values { try SgnIgnored().store(self, x, isInit: true) } }
             return r
-        }
+        } }
         return out
     }
 
@@ -793,7 +805,8 @@ extension SgnFunction {
     }
 
     /// emitAssignToLValue.
-    func assign(_ value: SgnArg, _ l: SgnLValue) throws(SgnError) {
+    func assign(_ value: SgnArg, _ l: SgnLValue) throws(SgnError) { try step { () throws(SgnError) in try assignOnce(value, l) } }
+    private func assignOnce(_ value: SgnArg, _ l: SgnLValue) throws(SgnError) {
         try scope { () throws(SgnError) in
             let last = l.parts[l.parts.count - 1]
             // The setter evaluates it as an argument.

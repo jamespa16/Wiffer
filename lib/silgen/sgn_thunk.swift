@@ -78,6 +78,8 @@ private struct SgnGiven {
 private struct SgnResultStep {
     /// Memory for it alone, or nil: it is returned directly, or already in its place.
     var room: Value?
+    /// Its elements, if they go to different places.
+    var parts: [Value] = []
     var isDirect = false
     var leaves: [SgnResultLeaf] = []
 }
@@ -100,7 +102,7 @@ extension SgnFunction {
         try emitResultParameters()
         let given = try givenArguments()
         try prepareEpilog(hasResult: false)
-        try emitThrough(callee(.constant(k), k, e.identity(owner)), given)
+        try emitThrough(callee(.constant(k), k, e.identity(owner)), given, isWitness: false)
     }
 
     /// The parameters as they come.
@@ -114,7 +116,7 @@ extension SgnFunction {
     }
 
     /// Calls the function with the arguments, returns its results, and ends this one.
-    func emitThrough(_ c: SgnCallee, _ given: [SgnValue]) throws(SgnError) {
+    func emitThrough(_ c: SgnCallee, _ given: [SgnValue], isWitness: Bool = true) throws(SgnError) {
         let target = c.type.nsilSubstGenericArgs(c.substitutions), theirs = target.node.function!
         let wanted = nsilArgumentTypes(target, module.hasLoweredAddresses).suffix(theirs.parameters.count)
         var queue = given.map { SgnGiven(value: $0) }, args: [SgnValue] = []
@@ -125,9 +127,9 @@ extension SgnFunction {
         guard queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
         if theirs.coroutineKind != 0 { return try yielding(c, args) }
 
-        // A function comes before the places for its results.
+        // A witness comes before the places for its results.
         var known: Value?
-        if case .constant = c.target { known = try function(c, nil) }
+        if isWitness, case .constant = c.target { known = try function(c, nil) }
         // The results: what is in memory there goes where it is wanted, if it can.
         var leaves: [SgnResultLeaf] = [], direct = 0, steps: [SgnResultStep] = [], rooms: [Value] = [], own = returnAddresses.makeIterator()
         for (r, t) in zip(info.type.node.function!.results, nsilResultTypes(info.type)) {
@@ -145,6 +147,7 @@ extension SgnFunction {
                 let room = try temporary(t)
                 rooms.append(room)
                 s.room = room
+                if s.leaves.count != 1 { try explode(room, &s.parts, 0) }
             }
             steps.append(s)
         }
@@ -156,17 +159,19 @@ extension SgnFunction {
         if count > 1, made.count == 1 { made = Array(try add(destructuring(made[0])).results) }
         var out = [Value?](repeating: nil, count: direct), next = 0
         for s in steps {
-            var v: SgnValue
-            if let room = s.room { v = SgnValue(room, isTrivial(room) ? .none : push(.destroy(room))) } else {
-                guard next < made.count else { throw error("internal error: a result too few") }
-                v = managed(made[next])
-                next += 1
+            var parts: [SgnValue] = []
+            if !s.parts.isEmpty { for p in s.parts { parts.append(SgnValue(p, isTrivial(p) ? .none : push(.destroy(p)))) } } else {
+                let v: SgnValue
+                if let room = s.room { v = SgnValue(room, isTrivial(room) ? .none : push(.destroy(room))) } else {
+                    guard next < made.count else { throw error("internal error: a result too few") }
+                    v = managed(made[next])
+                    next += 1
+                }
+                parts = s.leaves.count != 1 || v.type.getObjectType().sgnIsTuple && !s.leaves[0].type.sgnIsTuple ? try flat(v, 0) : [v]
             }
-            var parts = [v]
-            if s.leaves.count != 1 || v.type.getObjectType().sgnIsTuple && !s.leaves[0].type.sgnIsTuple { parts = try flat(v, 0) }
             guard parts.count == s.leaves.count else { throw unsupported("a function whose results come in other tuples") }
             for (p, l) in zip(parts, s.leaves) {
-                v = try plusOne(try converted(try loaded(p), l.type))
+                let v = try plusOne(try converted(try loaded(p), l.type))
                 if let a = l.address { try initialize(a, v, isInit: true) } else { out[l.index] = try forward(v.isAddress ? managed(try load(try forward(v), take: true)) : v) }
             }
         }
@@ -190,6 +195,11 @@ extension SgnFunction {
     private func loaded(_ v: SgnValue) throws(SgnError) -> SgnValue {
         guard v.isAddress, let a = v.value, isLoadable(a) else { return v }
         return managed(try load(try forward(v), take: true))
+    }
+    private func explode(_ a: Value, _ out: inout [Value], _ depth: Int) throws(SgnError) {
+        let t = a.bridged.getType().getObjectType()
+        guard t.sgnIsTuple, depth < 50 else { return out.append(a) }
+        for i in 0..<t.getNumTupleElements() { try explode(try tupleElementAddr(a, i), &out, depth + 1) }
     }
     private func flat(_ v: SgnValue, _ depth: Int) throws(SgnError) -> [SgnValue] {
         guard v.type.getObjectType().sgnIsTuple, depth < 50 else { return [v] }

@@ -181,7 +181,7 @@ public struct BridgedGenericSignature {
 
   /// The requirements whose subject is this type: the signature's, and for `T.A` those that
   /// the protocols of T have for A.
-  private func forEachRequirement(of subject: BridgedASTType, _ body: (NsilRequirement) -> ()) {
+  func forEachRequirement(of subject: BridgedASTType, _ body: (NsilRequirement) -> ()) {
     func subjectOf(_ r: NsilRequirement) -> BridgedASTType? {
       switch r {
       case .conformance(let t, _), .superclass(let t, _), .layout(let t, _, _): return t

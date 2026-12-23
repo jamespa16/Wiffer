@@ -152,7 +152,15 @@ extension SgnEmitter {
     /// The accessors that are made for a stored property are, if a struct's or a final one's.
     private func isTransparentAccessor(_ d: SwlDecl) -> Bool {
         guard let storage = d.storage, storage.parent?.selfNominal != nil else { return false }
-        switch sema.storage(of: storage).write {
+        let how = sema.storage(of: storage)
+        // One that only calls another.
+        switch d.accessorKind {
+        case .read where !sema.isStored(storage): return !isOnlyForProtocol(d) && storage.parent?.kind != .protocol
+        case .get where how.read == .read || how.read == .yieldingBorrow || how.read == .address: return true
+        case .set where how.write == .modify || how.write == .yieldingMutate || how.write == .address: return true
+        default: break
+        }
+        switch how.write {
         // What others do in terms of it isn't more than two calls.
         case _ where d.accessorKind == .modify || d.accessorKind == .yieldingMutate: return !(hasSimpleDidSet(storage) && sema.storage(of: storage).write != .setter)
         case .storedWithObservers, .inheritedWithObservers: return d.accessorKind == .get && !hasSimpleDidSet(storage)
@@ -201,6 +209,8 @@ extension SgnEmitter {
     /// Made only because a protocol asks for one (hasForcedStaticDispatch).
     func isOnlyForProtocol(_ d: SwlDecl) -> Bool {
         guard d.kind == .accessor, d.syntax == nil, d.accessorKind == .read, let s = d.storage else { return false }
+        // What can't be copied is always lent to others.
+        if opaqueRead(s) == .read { return false }
         return !has(s, "_borrowed") && s.parent?.kind != .protocol
     }
 

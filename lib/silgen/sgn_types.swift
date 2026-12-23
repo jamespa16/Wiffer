@@ -97,7 +97,7 @@ final class SgnEmitter {
 
     var accessorTable: [Int64: SwlDecl] = [:]
     /// `tableType`'s answers.
-    var tableTypes: [SgnConstant: BridgedASTType] = [:]
+    var tableTypes: [SgnConstant: (type: BridgedASTType, base: SgnConstant)] = [:]
     var globals: [Int32: GlobalVariable] = [:]
     var tokens: [Int32: GlobalVariable] = [:]
     var libraryTable: [String: SwlDecl] = [:]
@@ -513,9 +513,19 @@ final class SgnEmitter {
         guard let decl = nominalOrigin[SwiftObject(p)] else { return [] }
         sema.ensureRules(for: decl)
         let me = types.param(0, 0)
-        return decl.requirementSignature.filter { r in
+        var out = decl.requirementSignature.filter { r in
             (r.subject != me || r.kind == .sameType) && !(r.kind == .conformance && sema.isInvertible(r.proto!))
         }.map { requirement($0) }
+        // Those that needn't be copyable; one that was there before says it itself.
+        for a in decl.members where a.kind == .associatedType {
+            if sema.allInheritedProtocols(of: decl).contains(where: { q in q.members.contains { $0.kind == .associatedType && $0.name == a.name } }) { continue }
+            let t = types.member(me, a)
+            for (name, inverse) in [("Copyable", "~Copyable"), ("Escapable", "~Escapable")] {
+                guard let q = sema.known(name), !decl.requirementSignature.contains(where: { $0.kind == .conformance && $0.subject == t && $0.proto === q }) else { continue }
+                out.append(.layout(type(t), name: ast.identifier(inverse), isClass: false))
+            }
+        }
+        return out
     }
 
     /// NsilASTContext.typeWitnessProvider: in terms of the conforming type's parameters.

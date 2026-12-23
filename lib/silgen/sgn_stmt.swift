@@ -9,6 +9,19 @@ extension SgnFunction {
     /// Whether what follows is nested too deeply.
     var isTooDeep: Bool { depth > SgnFunction.maxDepth || e.isStackUsed }
 
+    /// How often an expression may be begun again inside of itself, in other ways; how many
+    /// places may stand for each other. More is a mistake here that would never end.
+    static let maxAgain: Int32 = 20
+    static let maxSteps = 60
+    /// Around whatever hands a place to another function for the same place.
+    func step<T>(_ make: () throws(SgnError) -> T) throws(SgnError) -> T {
+        let before = (steps, stepsDepth)
+        (steps, stepsDepth) = (depth == stepsDepth ? steps + 1 : 0, depth)
+        defer { (steps, stepsDepth) = before }
+        if steps > SgnFunction.maxSteps || e.isStackUsed { throw error("internal error: this access needs itself") }
+        return try make()
+    }
+
     // MARK: The beginning
 
     /// The entry block with an argument for each SIL parameter.
@@ -854,7 +867,12 @@ extension SgnFunction {
                 // `x!` of a place is one as well, whose value is lent.
                 if !isPlace, !isIndirect, !v.isAddress, body[stripped(c)].kind == .forceValue, y.convention == .Direct_Guaranteed { v = try scopeBorrowed(v) }
                 var x = try converted(v, environment(t))
-                if isIndirect { x = try materialize(x) } else if x.isAddress { x = try load(x.value!, .guaranteed, isGuaranteed: true) }
+                if isIndirect { x = try materialize(x) } else if x.isAddress {
+                    if x.type.isMoveOnly() {
+                        x = SgnValue(try load(x.value!))
+                        if !isTrivial(x.type) { access(.destroy(x.value!)) }
+                    } else { x = try load(x.value!, .guaranteed, isGuaranteed: true) }
+                }
                 values.append(x.value!)
             }
             try yield(values, u)
