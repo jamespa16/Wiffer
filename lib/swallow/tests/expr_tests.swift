@@ -21,6 +21,8 @@ func swlExprTests(_ t: Tests) {
     t.equal(swlErrors(program), "", "private declarations in a main file")
     t.section("checker: bodies in every place")
     swlTestPlaces(t, stdlib)
+    t.section("checker: the kernel's header")
+    swlTestBridge(t)
     t.section("checker: closures in closures")
     swlTestNestedClosures(t, stdlib)
     t.section("checker: hostile bodies")
@@ -191,6 +193,22 @@ private struct SwlNestedClosures {
         for i in 0..<count { out += "func f\(i)(_ b: Bool, _ x: Int, _ n: Int, _ s: String, _ d: Double, _ u: UInt8, _ o: Int?, _ a: [Int]) { \(statement(2)) }\n" }
         return Array(out.utf8)
     }
+}
+
+/// shims/Bridge.swift has the functions of bridge.h, all and no others.
+private func swlTestBridge(_ t: Tests) {
+    /// The names after which there is a `(`, of the lines that `start` begins.
+    func names(_ path: String, _ start: String) -> [String] {
+        guard let text = t.readFile(path) else { return [] }
+        let mark = Array(start.utf8)
+        return text.split(separator: 10).filter { $0.starts(with: mark) }.compactMap { line -> String? in
+            guard let end = line.dropFirst(mark.count).indices.first(where: { line[$0] == 0x28 && line[$0 - 1] != 0x5f && line[$0 - 1] != 0x28 }) else { return nil }
+            return String(decoding: line[..<end].split(separator: 0x20).last ?? [], as: UTF8.self)
+        }.sorted()
+    }
+    let c = names("bridge.h", "static inline "), ours = names("lib/swallow/shims/Bridge.swift", "@_extern(c) public ")
+    t.check(c.count > 50, "bridge.h", "\(c.count) functions")
+    t.equal(ours.joined(separator: " "), c.joined(separator: " "), "shims/Bridge.swift and bridge.h")
 }
 
 /// A goal inside a closure is solved long before what is around it, and what is kept of it
