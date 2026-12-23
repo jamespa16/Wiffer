@@ -1,0 +1,15 @@
+// An arena with generations, a tree of views, random numbers.
+@frozen public struct Id<Tag>: Hashable { public let raw: UInt32; @inlinable public init(_ r: UInt32) { raw = r } }
+public enum FileTag {}; public typealias FileId = Id<FileTag>
+struct Arena<T> { private var slots: [(gen: UInt32, v: T?)] = []; private var free: [Int] = []; struct Key: Hashable { let i: Int, g: UInt32 }
+ mutating func add(_ v: T) -> Key { if let i = free.popLast() { slots[i].v = v; return Key(i: i, g: slots[i].gen) }; slots.append((0, v)); return Key(i: slots.count - 1, g: 0) }
+ subscript(k: Key) -> T? { _read { yield slots.indices.contains(k.i) && slots[k.i].gen == k.g ? slots[k.i].v : nil } _modify { precondition(slots[k.i].gen == k.g); yield &slots[k.i].v } }
+ @discardableResult mutating func remove(_ k: Key) -> T? { guard slots[k.i].gen == k.g else { return nil }; defer { slots[k.i].gen &+= 1; free.append(k.i) }; return slots[k.i].v.take() } }
+func a() -> Int { var r = Arena<[Int]>(); let k = r.add([1]), j = r.add([2, 3]); r[k]?.append(4); r[j]![0] *= 5; r.remove(k); let l = r.add([]); return (r[j]?.reduce(0, +) ?? 0) + (r[k] == nil ? 100 : 0) + l.i }
+class View { var frame: (x: Int, y: Int, w: Int, h: Int) = (0, 0, 0, 0) { didSet { if frame != oldValue { dirty = true } } }; private(set) var dirty = false; weak var parent: View?; private(set) var kids: [View] = []; var hidden: Bool { get { false } set { dirty = newValue || dirty } }
+ required init() {}; final func add<V: View>(_ v: V, _ f: (V) -> Void = { _ in }) -> Self { v.parent = self; kids.append(v); f(v); return self }; func draw(_ c: inout [String]) { c.append("\(type(of: self) == View.self ? "v" : "s")\(frame.x)"); for k in kids where !k.hidden { k.draw(&c) }; dirty = false }
+ var path: String { sequence(first: self, next: \.parent).map { "\($0.frame.x)" }.reversed().joined(separator: "/") }; func hit(_ x: Int, _ y: Int) -> View? { guard x >= frame.x, y >= frame.y, x < frame.x + frame.w, y < frame.y + frame.h else { return nil }; for k in kids.reversed() { if let h = k.hit(x - frame.x, y - frame.y) { return h } }; return self } }
+final class Label: View { var text = "" { willSet { if newValue.count > text.count { frame.w = newValue.count } } }; override var hidden: Bool { get { text.isEmpty } set { text = newValue ? "" : text; super.hidden = newValue } }; override func draw(_ c: inout [String]) { super.draw(&c); c[c.count - 1] += text } }
+func b() -> [String] { let r = View().add(Label()) { $0.text = "hi"; $0.frame.x = 3 }.add(View()); r.frame = (0, 0, 9, 9); var o: [String] = []; r.draw(&o); o.append(r.kids[0].path); if r.hit(3, 0) is Label { o += ["l"] }; return o }
+struct Gen: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s } }
+func c() -> [Int] { var g = Gen(s: 7), l = Array(0..<9); l.shuffle(using: &g); l.removeAll { $0 % 3 == 0 }; let i = l.partition { $0 > 4 }; l[..<i].sort(); return l + [Int.random(in: 0..<5, using: &g)] + (l.randomElement(using: &g).map { [$0] } ?? []) }

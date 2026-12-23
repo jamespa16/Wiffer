@@ -8,6 +8,8 @@
 struct SgnBodyNames {
     var closures: [Int32: SgnClosureName] = [:]
     var defers: [Int32: SgnContext] = [:]
+    /// Those of the values of local variables with observers: they are trees of their own.
+    var values: [Int32: SgnBodyNames] = [:]
 }
 
 private struct SgnCounters {
@@ -56,7 +58,7 @@ extension SgnNames {
         return (false, functions)
     }
     /// One statement of a file, say. `next`: the number to begin with, and the next one's.
-    func number(_ body: SwlBody, _ context: SgnContext, _ root: Int32, _ next: inout Int, _ out: inout SgnBodyNames) {
+    func number(_ whole: SwlBody, _ context: SgnContext, _ root: Int32, _ next: inout Int, _ out: inout SgnBodyNames) {
         guard root >= 0 else { return }
         // Contexts and their counters; a closure's own start at 0.
         var scopes: [(context: SgnContext, counters: Int)] = [(context, 0)]
@@ -71,22 +73,35 @@ extension SgnNames {
             for p in sema.params(of: d) where !p.name.isEmpty { counters[0].names[p.name.id] = 1 }
         }
         func isForC(_ t: SwlType) -> Bool { sema.types.kind(t) == .function && SwlFunctionFlags(rawValue: sema.types.payload(t)).contains(.conventionC) }
-        var forC: Set<Int32> = []
-        var stack: [(node: Int32, scope: Int)] = [(root, 0)]
-        while let (id, scope) = stack.popLast() {
+        var forC: Set<Int64> = [], evaluated: Set<Int64> = []
+        var body = whole, at: Int32 = -1, own = SgnBodyNames()
+        var stack: [(node: Int32, scope: Int, value: Int32)] = [(root, 0, -1)], values: [Int32: SwlBody] = [:]
+        while let (id, scope, value) = stack.popLast() {
+            if id == -2 {
+                // The end of such a value.
+                out.values[at] = own
+                (body, at) = (whole, -1)
+                continue
+            }
+            if value != at { (body, at, own) = (values[value]!, value, SgnBodyNames()) }
             let node = body[id]
             let c = scopes[scope].counters
             var inner = scope
             switch node.kind {
+            case .closure where !body.closures[Int(node.value)].captureList.isEmpty && evaluated.insert(Int64(at) << 32 | Int64(id)).inserted:
+                // What its capture list evaluates comes before it.
+                stack.append((id, scope, at))
+                for x in body.closures[Int(node.value)].captureList.reversed() { stack.append((x.value, scope, at)) }
+                continue
             case .closure:
                 var type = sema.types.sgnForSwift(node.type)
                 // A C function always escapes.
-                if isForC(node.type) || forC.contains(id) { type = sema.types.sgnEscaping(type) }
+                if isForC(node.type) || forC.contains(Int64(at) << 32 | Int64(id)) { type = sema.types.sgnEscaping(type) }
                 // The generator's result escapes, whatever the parameter is.
                 if case .defaultArgument = scopes[scope].context, isWhole(id, of: root, body) { type = sema.types.sgnEscaping(type) }
                 let name = SgnClosureName(type: type, index: counters[c].closures, isAuto: false, context: scopes[scope].context)
                 counters[c].closures += 1
-                out.closures[id] = name
+                if at < 0 { out.closures[id] = name } else { own.closures[id] = name }
                 counters.append(SgnCounters())
                 for p in body.closures[Int(node.value)].params { local(p, counters.count - 1) }
                 scopes.append((.closure(name), counters.count - 1))
@@ -94,23 +109,30 @@ extension SgnNames {
             case .autoclosure:
                 let name = SgnClosureName(type: node.type, index: counters[c].autoclosures, isAuto: true, context: scopes[scope].context)
                 counters[c].autoclosures += 1
-                out.closures[id] = name
+                if at < 0 { out.closures[id] = name } else { own.closures[id] = name }
                 scopes.append((.closure(name), c))
                 inner = scopes.count - 1
-                if node.value >= 0 { for p in body.closures[Int(node.value)].captureList { stack.append((p.value, scope)) } }
+                if node.value >= 0 { for p in body.closures[Int(node.value)].captureList { stack.append((p.value, scope, at)) } }
             case .deferStmt:
                 let place = SgnContext.deferred(counters[c].defers, scopes[scope].context)
                 counters[c].defers += 1
-                out.defers[id] = place
+                if at < 0 { out.defers[id] = place } else { own.defers[id] = place }
                 counters.append(SgnCounters())
                 scopes.append((place, counters.count - 1))
                 inner = scopes.count - 1
             case .localDecl, .namedPattern:
-                if node.decl >= 0, sema.decls[Int(node.decl)].isLocal {
+                // A value's own variable has its number.
+                if node.decl >= 0, node.decl != at, sema.decls[Int(node.decl)].isLocal {
                     local(sema.decls[Int(node.decl)], c)
                     switch scopes[scope].context {
                     case .closure, .deferred: localContext[node.decl] = scopes[scope].context
                     default: break
+                    }
+                    let d = sema.decls[Int(node.decl)]
+                    if node.kind == .localDecl, at < 0, d.kind == .variable, !d.modifiers.contains(.lazy), let v = body.nested.first(where: { $0.owner === d && $0.parameter < 0 }), v.root >= 0 {
+                        values[d.id] = v
+                        stack.append((-2, scope, d.id))
+                        stack.append((v.root, scope, d.id))
                     }
                 }
             case .caseClause:
@@ -124,14 +146,17 @@ extension SgnNames {
                 }
                 for n in names { count(n, 1, c) }
             case .functionConversion where isForC(node.type):
-                var at = body.child(id, 0)
-                while at >= 0, body[at].kind == .paren || body[at].kind == .functionConversion { at = body.child(at, 0) }
-                if at >= 0 { forC.insert(at) }
+                var x = body.child(id, 0)
+                while x >= 0, body[x].kind == .paren || body[x].kind == .functionConversion { x = body.child(x, 0) }
+                if x >= 0 { forC.insert(Int64(at) << 32 | Int64(x)) }
             case .forStmt: count(-2, 1, c)
             case .tap: count(-3, 1, c)
             default: break
             }
-            for child in body.children(id).reversed() { stack.append((child, inner)) }
+            var children = body.children(id)
+            // `x.f` that isn't called: `x` comes before the closure that is made for it.
+            if node.kind == .dotSyntaxCall, children.count == 2, body[children[0]].kind == .autoclosure { children.reverse() }
+            for child in children.reversed() { stack.append((child, inner, at)) }
         }
         next = counters[0].highest
     }

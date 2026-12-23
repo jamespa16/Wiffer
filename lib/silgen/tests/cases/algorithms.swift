@@ -1,0 +1,7 @@
+// A heap with a comparing function, shortest ways, a sieve, brackets.
+struct Heap<T> { var a: [T] = []; let less: (T, T) -> Bool; init(_ l: @escaping (T, T) -> Bool) { less = l }
+ mutating func push(_ x: T) { a.append(x); var i = a.count - 1; while i > 0, less(a[i], a[(i - 1) / 2]) { a.swapAt(i, (i - 1) / 2); i = (i - 1) / 2 } }
+ mutating func pop() -> T? { guard !a.isEmpty else { return nil }; a.swapAt(0, a.count - 1); let r = a.removeLast(); var i = 0; while true { var m = i; for c in [2 * i + 1, 2 * i + 2] where c < a.count && less(a[c], a[m]) { m = c }; if m == i { break }; a.swapAt(i, m); i = m }; return r } }
+func a(_ e: [Int: [(to: Int, w: Int)]], _ s: Int) -> [Int: Int] { var d = [s: 0]; var h = Heap<(Int, Int)> { $0.0 < $1.0 }; h.push((0, s)); while let (c, u) = h.pop() { if c > d[u] ?? .max { continue }; for (v, w) in e[u] ?? [] { let n = c + w; if n < d[v, default: .max] { d[v] = n; h.push((n, v)) } } }; return d }
+func b(_ n: Int) -> [Int] { var s = [Bool](repeating: true, count: n + 1); s[0] = false; if n >= 1 { s[1] = false }; var i = 2; while i * i <= n { if s[i] { for j in stride(from: i * i, through: n, by: i) { s[j] = false } }; i += 1 }; return s.indices.filter { s[$0] } }
+func c(_ s: [Character]) -> Bool { var st: [Character] = []; let m: [Character: Character] = [")": "(", "]": "["]; for x in s { switch x { case "(", "[": st.append(x); case ")", "]": if st.popLast() != m[x] { return false }; default: continue } }; return st.isEmpty }

@@ -20,6 +20,9 @@ final class SgnLetInit: SgnInit {
 
     init(_ s: SgnFunction, _ d: SwlDecl, isUninitialized: Bool, hasDebugValue: Bool) throws(SgnError) {
         decl = d; self.hasDebugValue = hasDebugValue
+        let place = s.location
+        defer { s.location = place }
+        s.move(to: d)
         let t = s.lowered(s.mapped(s.sema.valueType(of: d)))
         if isUninitialized || !s.isLoadable(t) || t.isMoveOnly() {
             var a = try s.allocStack(t, s.isDerived ? BridgedSILDebugVariable() : s.debugVariable(s.types.text(d.name), isLet: true), lexical: s.isLexical(t))
@@ -63,7 +66,9 @@ final class SgnLetInit: SgnInit {
             s.cleanups[Int(lent.index)].action = .endBorrow(b)
             s.addressBuffers[decl.id] = b
         }
-        if hasDebugValue, !decl.name.isEmpty, !s.isDerived { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
+        if hasDebugValue, !decl.name.isEmpty, !s.isDerived {
+            try s.at(decl) { () throws(SgnError) in try s.debugValue(value, s.types.text(self.decl.name), isLet: self.decl.modifiers.contains(.let)) }
+        }
     }
     override func finish(_ s: SgnFunction) throws(SgnError) {
         if let to { s.variables[decl.id] = SgnVarLoc(value: to, box: nil) }
@@ -75,6 +80,7 @@ final class SgnLetInit: SgnInit {
 
 /// A `var`: a box, which later passes put on the stack.
 final class SgnBoxInit: SgnAddressInit {
+    override var isVariable: Bool { true }
     let decl: SwlDecl
     let box: Value
     private let uninitialized: SgnCleanupHandle
@@ -82,12 +88,15 @@ final class SgnBoxInit: SgnAddressInit {
 
     init(_ s: SgnFunction, _ d: SwlDecl, _ mark: SgnMark?, argument: Int = 0, isDescribed: Bool = true, isFromVarDecl: Bool = true, isVar: Bool = false) throws(SgnError) {
         decl = d
+        let place = s.location
+        defer { s.location = place }
+        s.move(to: d)
         let formal = s.e.captureType(SgnCapture(decl: d, kind: .box)), isLet = d.modifiers.contains(.let) && !isVar
         let l = s.e.lowered(formal, s.sig), t = BridgedType(s.environment(l))
         let boxType = s.environment(s.e.box(l, s.sig, isMutable: !t.isMoveOnly() || !isLet))
         var a = NsilInstSpec(.allocBoxInst)
         a.types = [BridgedType(boxType)]
-        if isDescribed, !s.isDerived { a.variable = s.debugVariable(s.types.text(d.name), isLet: isLet, argument: argument) }
+        if isDescribed, !s.isDerived { a.variable = s.debugVariable(s.e.variableName(d), isLet: isLet, argument: argument) }
         if t.isMoveOnly() { a.flags |= 1 << UInt32(NsilBit.moveable) }
         var b = try s.value(a)
         if let mark { b = try s.markUninitialized(b, mark) }
@@ -116,9 +125,13 @@ final class SgnBoxInit: SgnAddressInit {
 
 /// A global variable where a file's statements give it its value.
 final class SgnGlobalInit: SgnAddressInit {
+    override var isVariable: Bool { true }
     let decl: SwlDecl
     init(_ s: SgnFunction, _ d: SwlDecl, isUninitialized: Bool) throws(SgnError) {
         decl = d
+        let place = s.location
+        defer { s.location = place }
+        s.move(to: d)
         guard let g = s.e.global(d) else { throw s.error("internal error: a global without a place") }
         var a = NsilInstSpec(.allocGlobalInst)
         a.global = g
@@ -175,7 +188,8 @@ final class SgnRefutableInit: SgnInit {
         let some = s.makeBlock(), other = s.makeBlock()
         let isAddress = v.isAddress, hadCleanup = v.hasCleanup
         let hasPayload = et.nsilHasPayload(index, s.fb)
-        let value = try s.forward(v)
+        // In memory it is there until the end of the expression, or until its payload is taken.
+        let value = isAddress ? v.value! : try s.forward(v)
         // With two cases the other one is named.
         try s.switchEnum(value, count == 2 ? (index == 1 ? [(1, some), (0, other)] : [(index, some), (1 - index, other)]) : [(index, some)], count == 2 ? nil : other)
         s.block = other
@@ -183,20 +197,21 @@ final class SgnRefutableInit: SgnInit {
             if count == 2 {
                 if et.nsilHasPayload(1 - index, s.fb) {
                     let a = s.forwardingArgument(other, et.getEnumCasePayload(1 - index, s.fb), value.ownership)
-                    if hadCleanup { try s.destroy(a) }
+                    if a.bridged.getOwnership() == .Owned { try s.destroy(a) }
                 }
             } else {
                 let a = s.forwardingArgument(other, et, value.ownership)
-                if hadCleanup { try s.destroy(a) }
+                if a.bridged.getOwnership() == .Owned { try s.destroy(a) }
             }
-        } else if hadCleanup { try s.destroy(value) }
+        }
         try s.branchThroughCleanups(failure)
         s.block = some
         guard hasPayload else { return }
         let pt = et.getEnumCasePayload(index, s.fb)
         var p: SgnValue
         if isAddress {
-            guard inner != nil else { if hadCleanup { try s.destroy(value) }; return }
+            guard inner != nil else { return }
+            _ = try s.forward(v)
             let a = try s.enumPayload(.uncheckedTakeEnumDataAddrInst, value, index)
             p = s.isTrivial(a) ? SgnValue(a) : SgnValue(a, s.push(.destroy(a)))
             if s.isLoadable(a) { p = s.managed(try s.load(try s.forward(p), take: true)) }
@@ -268,8 +283,7 @@ extension SgnFunction {
             var parts: [SgnInit] = []
             for c in body.children(id) { parts.append(try initialization(pattern: c, failure, isUninitialized: isUninitialized)) }
             return SgnTupleInit(parts)
-        case .isPattern where node.value == SwlCastKind.coercion.rawValue:
-            return node.first < 0 ? SgnIgnored() : try initialization(pattern: node.first, failure)
+        case .isPattern where isWildcardCast(node): return SgnIgnored()
         case .isPattern, .somePattern, .enumPattern, .boolPattern, .exprPattern:
             guard let failure else { throw error("internal error: a pattern that has to match", id) }
             let hasInner = node.kind != .exprPattern && node.first >= 0
@@ -304,15 +318,36 @@ extension SgnFunction {
 
     // MARK: Conditions
 
+    /// isWildcardIsPattern
+    func isWildcardCast(_ n: SwlNode) -> Bool { n.value == SwlCastKind.coercion.rawValue && (n.first < 0 || body[n.first].kind == .anyPattern) }
+    /// `is T` without a pattern below it looks at the value where it is
+    /// (IsPatternInitialization::tryInitializeFromStorageReference).
+    func testInPlace(_ p: Int32, _ failure: SgnJumpDest, _ operand: () throws(SgnError) -> SgnValue) throws(SgnError) -> Bool {
+        let n = body[p]
+        guard n.kind == .isPattern, n.value == SwlCastKind.value.rawValue, n.first < 0 || body[n.first].kind == .anyPattern,
+              !isMoveOnly(type(p)), isTestable(type(p), mapped(n.thrown)) else { return false }
+        try evaluation { () throws(SgnError) in
+            let v = try operand(), next = self.makeBlock()
+            try self.testBranch(v, self.type(p), self.mapped(n.thrown), next, try self.block(for: failure))
+            self.block = next
+        }
+        return true
+    }
     func emitConditions(_ list: [Int32], _ failure: SgnJumpDest) throws(SgnError) {
         for c in list {
             let node = body[c]
             if node.kind == .bindingCondition {
-                let i = try initialization(pattern: body.child(c, 0), failure)
+                let p = body.child(c, 0), i = try initialization(pattern: p, failure)
+                if try testInPlace(p, failure, { () throws(SgnError) in try self.testOperand(self.body.child(c, 1)) }) {
+                    try i.finish(self)
+                    continue
+                }
                 try scope { () throws(SgnError) in try self.emit(self.body.child(c, 1), into: i) }
                 continue
             }
-            let test: Value
+            let test: Value, place = location
+            defer { location = place }
+            if node.kind != .availableCondition { locate(c) } else { keepSource(c, at: location.getSourceLocation()) }
             if node.kind == .availableCondition { test = try integerLiteral(ast.builtinInteger(width: 1), 1) } else {
                 test = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(c, .none))), 0) }
             }
@@ -356,6 +391,11 @@ final class SgnMatch {
     var depth = 0
     /// Emits a case's body and what comes after it.
     let finish: (SgnCaseBody) throws(SgnError) -> Void
+    /// What a switch that consumes a noncopyable value takes apart once a case is found; until
+    /// then the value is lent, and the borrow's cleanups are those above `lent`.
+    var consumed: SgnValue?
+    var lent = 0
+    private var found: [(cases: SgnCaseBody, pattern: Int32, block: BasicBlock)] = []
     typealias Failure = () throws(SgnError) -> Void
     init(_ s: SgnFunction, _ node: Int32, _ finish: @escaping (SgnCaseBody) throws(SgnError) -> Void) { self.s = s; self.node = node; self.finish = finish }
 
@@ -421,7 +461,7 @@ final class SgnMatch {
             let n = s.body[at]
             switch n.kind {
             case .typedPattern: at = n.first
-            case .isPattern where n.value == SwlCastKind.coercion.rawValue: at = n.first
+            case .isPattern where s.isWildcardCast(n): return -1
             case .anyPattern: return -1
             default: return at
             }
@@ -513,6 +553,12 @@ final class SgnMatch {
         for (p, a) in zip(r.columns, args) {
             let q = plain(p)
             if q < 0 || s.body[q].kind != .exprPattern { continue }
+            let place = s.location, wasHeld = s.isPlaceHeld
+            defer { (s.location, s.isPlaceHeld) = (place, wasHeld) }
+            if s.e.isKeepingSources, [.switchStmt, .switchExpr].contains(s.body[node].kind) {
+                s.move(to: s.place(s.body.child(node, 0)))
+                s.isPlaceHeld = true
+            }
             try s.scope { () throws(SgnError) in
                 let outerValue = s.matchValue
                 try s.bindMatch(q, SgnValue(a.value.value!), isInit: false)
@@ -524,27 +570,131 @@ final class SgnMatch {
         for (p, a) in zip(r.columns, args) {
             let q = plain(p)
             if q < 0 || s.body[q].kind != .namedPattern { continue }
-            let d = s.sema.decls[Int(s.body[q].decl)]
-            let i = try s.initialization(d, isLet: isShared || d.modifiers.contains(.let), hasDebugValue: false)
-            let v = try s.natural(a.value, s.type(q))
+            if consumed != nil { continue }
+            let d = s.sema.decls[Int(s.body[q].decl)], v = try s.natural(a.value, s.type(q))
             let take = a.how == .takeAlways || a.how == .takeOnSuccess && isTake
-            if s.isMoveOnly(s.type(q)), !take {
-                // Only lent to the case.
-                guard let x = v.value else { continue }
-                s.variables[d.id] = SgnVarLoc(value: x.bridged.getType().isAddress() ? try s.markUnresolved(x, 2, isStrict: true) : x, box: nil)
-                continue
-            }
+            if s.isMoveOnly(s.type(q)), !take { try lend(v, to: d); continue }
+            let i = try s.initialization(d, isLet: isShared || d.modifiers.contains(.let), hasDebugValue: false)
             try i.store(s, take ? v : SgnValue(v.value!), isInit: take)
             try i.finish(s)
+        }
+        if consumed != nil {
+            if r.condition >= 0 {
+                try branch(on: r.condition, failure) { () throws(SgnError) in
+                    for (p, a) in zip(r.columns, args) {
+                        let q = self.plain(p)
+                        if q < 0 || self.s.body[q].kind != .namedPattern { continue }
+                        let d = self.s.sema.decls[Int(self.s.body[q].decl)], v = try self.s.natural(a.value, self.s.type(q))
+                        if self.s.isMoveOnly(self.s.type(q)) { try self.lend(v, to: d); continue }
+                        let i = try self.s.initialization(d, isLet: d.modifiers.contains(.let), hasDebugValue: false)
+                        try i.store(self.s, SgnValue(v.value!), isInit: false)
+                        try i.finish(self.s)
+                    }
+                }
+            }
+            try s.emitCleanups(to: lent)
+            if let b = s.block { found.append((r.cases, s.body.child(r.item, 0), b)) }
+            s.block = nil
+            return try restore(saved)
         }
         if r.condition >= 0 { try branch(on: r.condition, failure) }
         try complete(r)
         try restore(saved)
     }
-    private func branch(on condition: Int32, _ failure: @escaping Failure) throws(SgnError) {
+    /// bindBorrow: the case's variable is the value itself, which it can't consume.
+    private func lend(_ v: SgnValue, to d: SwlDecl) throws(SgnError) {
+        guard let x = v.value else { return }
+        let m = try s.markUnresolved(v.isAddress ? try s.lent(x) : try s.copy(x), 2, isStrict: true)
+        if !v.isAddress { s.push(.destroy(m)) }
+        s.variables[d.id] = SgnVarLoc(value: m, box: nil)
+    }
+
+    /// emitDestructiveCaseBlocks: the value is no longer lent, and each case takes it apart.
+    func emitConsuming() throws(SgnError) {
+        guard let value = consumed else { return }
+        try s.popCleanups(to: lent)
+        for (c, pattern, block) in found {
+            if c.shared != nil { throw s.unsupported("several patterns for one case of a noncopyable value", c.clause) }
+            s.block = block
+            var saved: [(SgnCleanupHandle, SgnCleanup.State)] = []
+            if value.hasCleanup {
+                saved.append((value.cleanup, try s.state(value.cleanup)))
+                try s.set(value.cleanup, .persistentlyActive)
+            }
+            try s.scope { () throws(SgnError) in
+                var subject = try self.s.forward(value)
+                if value.isAddress {
+                    subject = try self.s.beginAccess(subject, 3, 1, noNestedConflict: true)
+                    self.s.push(.endAccess(subject))
+                }
+                if !c.variables.isEmpty { try self.take(pattern, self.s.managed(subject)) } else { _ = self.s.managed(subject) }
+                try self.finish(c)
+            }
+            try restore(saved)
+        }
+        for c in cases { if let b = c.shared, !s.hasPredecessors(b) { s.erase(b); c.shared = nil } }
+        s.block = nil
+    }
+    /// ConsumingPatternBindingVisitor. No deeper than the pattern was in `dispatch`.
+    private func take(_ pattern: Int32, _ v: SgnValue) throws(SgnError) {
+        s.depth += 1
+        defer { s.depth -= 1 }
+        if s.isTooDeep { throw s.error("patterns nested too deeply", node) }
+        let q = plain(pattern)
+        if q < 0 { return }
+        let n = s.body[q]
+        switch n.kind {
+        case .namedPattern:
+            let d = s.sema.decls[Int(n.decl)], isLet = d.modifiers.contains(.let)
+            let i = try s.initialization(d, isLet: isLet, hasDebugValue: false)
+            try i.store(s, try s.natural(v, s.type(q)), isInit: true)
+            try i.finish(s)
+            if !s.isDerived, let at = s.variables[d.id] { try s.at(d) { () throws(SgnError) in try self.s.debugValue(at.value, self.s.types.text(d.name), isLet: isLet) } }
+        case .tuplePattern:
+            let parts = s.body.children(q), t = v.type
+            if v.isAddress {
+                let base = try s.forward(v)
+                for (i, p) in parts.enumerated() {
+                    let a = try s.tupleElementAddr(base, i)
+                    try take(p, s.managed(s.isLoadable(a) ? try s.load(a, take: true) : a))
+                }
+            } else {
+                var d = NsilInstSpec(.destructureTupleInst)
+                d.operands = [try s.forward(v)]
+                d.types = (0..<t.getNumTupleElements()).map { t.getTupleElementType($0) }
+                for (p, x) in zip(parts, Array(try s.add(d).results)) { try take(p, s.managed(x)) }
+            }
+        case .enumPattern, .somePattern:
+            guard let i = n.kind == .somePattern ? s.someIndex : s.e.caseIndex(s.sema.decls[Int(n.decl)]) else { throw s.error("internal error: no such case", q) }
+            if !v.type.nsilHasPayload(i, s.fb) { return }
+            let part: Value
+            if v.isAddress {
+                let a = try s.enumPayload(.uncheckedTakeEnumDataAddrInst, try s.forward(v), i)
+                part = s.isLoadable(a) ? try s.load(a, take: true) : a
+            } else {
+                var d = NsilInstSpec(.uncheckedEnumDataInst)
+                d.operands = [try s.forward(v)]; d.small = i
+                d.types = [v.type.getEnumCasePayload(i, s.fb)]
+                part = try s.value(d)
+            }
+            if part.bridged.getType().ast.node.kind == .box { throw s.unsupported("an indirect case of a consumed noncopyable value", q) }
+            if n.first >= 0 { try take(n.first, s.managed(part)) } else { _ = s.managed(part) }
+        case .exprPattern, .boolPattern: return
+        default: throw s.unsupported("this pattern for a consumed noncopyable value (\(n.kind.rawValue))", q)
+        }
+    }
+    private func branch(on condition: Int32, _ failure: @escaping Failure, bind: () throws(SgnError) -> Void = {}) throws(SgnError) {
         let no = s.makeBlock(), yes = s.makeBlock()
-        let test = try s.scope { () throws(SgnError) in try s.single(try s.emit(condition, .none)).value! }
+        let place = s.location
+        defer { s.location = place }
+        let test = try s.scope { () throws(SgnError) in
+            try bind()
+            return try s.single(try s.emit(condition, .none)).value!
+        }
+        s.locate(condition)
+        if [.switchStmt, .switchExpr].contains(s.body[node].kind) { s.move(to: s.place(s.body.child(node, 0))) }
         try s.condBranch(try s.structExtract(test, 0), yes, no)
+        s.location = place
         s.block = no
         try failure()
         s.block = yes
@@ -555,7 +705,7 @@ final class SgnMatch {
         guard let shared = r.cases.shared else {
             for d in own {
                 guard let at = s.variables[d.id] else { continue }
-                if !s.isDerived { try s.debugValue(at.value, s.types.text(d.name), isLet: d.modifiers.contains(.let)) }
+                if !s.isDerived { try s.at(d) { () throws(SgnError) in try self.s.debugValue(at.value, self.s.types.text(d.name), isLet: d.modifiers.contains(.let)) } }
             }
             return try finish(r.cases)
         }
@@ -589,7 +739,7 @@ final class SgnMatch {
                 if let t = c.temporaries[v.id] { value = t } else { value = arguments[next]; next += 1 }
                 if !s.isTrivial(value) { s.push(.destroy(value)) }
                 let isLet = v.modifiers.contains(.let)
-                try s.debugValue(value, s.types.text(v.name), isLet: isLet)
+                try s.at(v) { () throws(SgnError) in try self.s.debugValue(value, self.s.types.text(v.name), isLet: isLet) }
                 s.push(.endFormalScope(value))
                 var at = SgnVarLoc(value: value, box: nil)
                 if !isLet {
@@ -642,15 +792,28 @@ final class SgnMatch {
         case .boolPattern: try bools(list, arg, inner, failure)
         case .isPattern:
             // emitIsDispatch
+            if s.isMoveOnly(s.type(first)) { throw s.unsupported("a cast of a noncopyable value in a switch", first) }
             let from = s.type(first), to = s.mapped(s.body[first].thrown), rows = list.map { (row: $0.row, patterns: [s.body[$0.pattern].first]) }
+            // tryEmitNoncopyableIsDispatch, which is for copyable values too: without a use of the
+            // result there is no copy.
+            if arg.value.isAddress, s.isTestable(from, to), s.body[first].value == SwlCastKind.value.rawValue,
+               list.allSatisfy({ s.body[$0.pattern].first < 0 || s.body[s.body[$0.pattern].first].kind == .anyPattern }) {
+                let no = s.makeBlock(), yes = s.makeBlock()
+                try s.testBranch(SgnValue(arg.value.value!), from, to, yes, no)
+                s.block = no
+                try failure()
+                s.block = yes
+                try inner([SgnMatched(value: SgnValue(s.undef(s.lowered(to).getAddressType())), how: .copyOnSuccess)], rows, failure)
+                return try restore(saved)
+            }
             var operand = arg
             if s.isScalarCast(from, to) {
                 if arg.value.isAddress { operand.value = try s.load(arg.value.value!, .guaranteed, isGuaranteed: true) }
                 operand = SgnMatched(value: try s.scopeBorrowed(SgnValue(operand.value.value!)), how: .borrow)
             } else {
                 if !arg.value.isAddress {
-                    let t = try s.temporaryInit(arg.value.type)
-                    try s.store(try s.forward(try s.plusOne(arg.value)), t.to)
+                    let gf = s.general(from), t = try s.temporaryInit(gf)
+                    try s.store(try s.forward(try s.converted(try s.plusOne(arg.value), gf)), t.to)
                     try t.finish(s)
                     operand.value = SgnValue(t.to)
                 }
@@ -689,18 +852,18 @@ final class SgnMatch {
         }
         let isOwned = src.value.hasCleanup
         if isOwned { try s.forward(src.value.cleanup) }
-        var parts: [SgnMatched] = []
+        var parts: [SgnMatched] = [], kept: [SgnValue] = []
         for i in 0..<t.getNumTupleElements() {
             let a = try s.tupleElementAddr(v, i)
             if s.isLoadable(a) {
                 if src.how == .takeAlways { parts.append(SgnMatched(value: s.managed(try s.load(a, take: true)), how: .takeAlways)) }
                 else if src.how == .takeOnSuccess {
-                    if isOwned, !s.isTrivial(a) { s.push(.destroy(a)) }
+                    if isOwned, !s.isTrivial(a) { kept.append(SgnValue(a, s.push(.destroy(a)))) }
                     parts.append(SgnMatched(value: try s.load(a, .guaranteed, isGuaranteed: true), how: .borrow))
                 } else { parts.append(SgnMatched(value: try s.load(a, .guaranteed, isGuaranteed: true), how: .borrow)) }
             } else { parts.append(SgnMatched(value: isOwned && !s.isTrivial(a) ? SgnValue(a, s.push(.destroy(a))) : SgnValue(a), how: src.how)) }
         }
-        try inner(parts, rows, try undoing(src, parts.map(\.value), failure))
+        try inner(parts, rows, try undoing(src, parts.map(\.value) + kept, failure))
     }
     /// A failure after which the whole is there again, not its parts (ArgUnforwarder).
     private func undoing(_ whole: SgnMatched, _ parts: [SgnValue], _ failure: @escaping Failure) throws(SgnError) -> Failure {
@@ -772,7 +935,12 @@ final class SgnMatch {
                 case .takeAlways, .takeOnSuccess: if isOwned { try s.forward(src.value.cleanup) }
                 case .borrow: break
                 }
-                let a = try s.enumPayload(.uncheckedTakeEnumDataAddrInst, from, c.index)
+                let a: Value
+                if how == .borrow, s.isDestructive(t) {
+                    // Taking it out in place would change the value that is only lent.
+                    let scratch = try s.temporary(t)
+                    a = try s.single(s.builder().createUncheckedBorrowEnumDataAddr(from.bridged, scratch.bridged, c.index))
+                } else { a = try s.enumPayload(.uncheckedTakeEnumDataAddrInst, from, c.index) }
                 if s.isLoadable(a) { part = how == .borrow ? SgnMatched(value: try s.load(a, .guaranteed, isGuaranteed: true), how: .borrow) : SgnMatched(value: s.managed(try s.load(a, take: true)), how: .takeAlways) }
                 else { part = SgnMatched(value: how == .borrow || s.isTrivial(a) ? SgnValue(a) : SgnValue(a, s.push(.destroy(a))), how: how) }
             }
@@ -780,6 +948,10 @@ final class SgnMatch {
             if hasPayload, part.value.type.ast.node.kind == .box {
                 let a = try s.projectBox(part.value.value!)
                 part = s.isLoadable(a) ? SgnMatched(value: try s.load(a, .guaranteed, isGuaranteed: true), how: .borrow) : SgnMatched(value: SgnValue(a), how: .copyOnSuccess)
+            }
+            // Functions in it may be stored more abstractly (emitReabstractedSubobject).
+            if hasPayload, let own = try payload(c.pattern), own != part.value.type.getObjectType() {
+                part = SgnMatched(value: try s.converted(try s.plusOne(part.value), own), how: .takeAlways)
             }
             try inner([part], c.rows, fail)
             if s.block != nil { throw s.error("internal error: a case that goes on", node) }
@@ -800,6 +972,18 @@ final class SgnMatch {
         }
     }
 
+    /// What a case carries, as a value of its type is stored on its own.
+    private func payload(_ p: Int32) throws(SgnError) -> BridgedType? {
+        let n = s.body[p], t = s.type(p)
+        if n.kind == .somePattern { return nil }
+        guard n.decl >= 0, s.types.kind(t) == .nominal else { return nil }
+        let d = s.sema.decls[Int(n.decl)]
+        guard let own = s.e.payloadType(d), let owner = d.parent?.selfNominal else { return nil }
+        let (params, args) = s.sema.contextSubstitution(of: owner, for: t)
+        if args.isEmpty { return nil }
+        let r = s.lowered(s.sema.substitute(own, params, args)).getObjectType()
+        return s.leafTypes(r).contains { $0.ast.isLoweredFunction() || $0.ast.isOptional() || $0.ast.isMetatypeType() } ? r : nil
+    }
     private func bools(_ list: [(row: Int, pattern: Int32)], _ given: SgnMatched, _ inner: Inner, _ failure: @escaping Failure) throws(SgnError) {
         var out: [(isTrue: Bool, rows: [(row: Int, patterns: [Int32])], block: BasicBlock, literal: Value)] = [], last = s.block!
         for (row, p) in list {
@@ -818,7 +1002,10 @@ final class SgnMatch {
         s.block = nil
         for c in out {
             s.block = c.block
+            // What was borrowed for this case alone isn't there in the others.
+            let depth = s.cleanups.count
             try inner([SgnMatched(value: SgnValue(s.undef(BridgedType(s.e.voidType))), how: .borrow)], c.rows, failure)
+            if s.block == nil { try s.popCleanups(to: depth) }
         }
         if let other {
             s.block = other
@@ -838,23 +1025,15 @@ extension SgnFunction {
         let m = SgnMatch(self, id) { (c) throws(SgnError) in try self.caseBody(c.clause, id) }
         let rows = try m.rows(Array(children.dropFirst()))
         let next = makeBlock(), depth = cleanups.count, access = accesses.count
-        let v = try single(try emit(children[0], isMoveOnly(t) && isBorrowedPlace(children[0]) ? .guaranteed : .guaranteed))
+        if isMoveOnly(t) { return try emitNoncopyableSwitch(id, m, rows, next) }
+        let v = try single(try emit(children[0], .guaranteed))
         var subject: SgnMatched
         if isPlusOne(v) {
             var x = v
             if x.isAddress, isLoadable(x.type) { x = managed(try load(try forward(x), take: true)) }
             subject = SgnMatched(value: x, how: .takeAlways)
         } else if v.isAddress, isLoadable(v.type) { subject = SgnMatched(value: try load(v.value!, .guaranteed, isGuaranteed: true), how: .borrow) }
-        else if !v.isAddress || isMoveOnly(t) {
-            subject = SgnMatched(value: v, how: .borrow)
-            if !v.isAddress, let x = v.value, isMoveOnly(t) {
-                // The checker for noncopyable values keeps its hands off it.
-                let b = try beginBorrow(x)
-                b.definingInstruction?.flags[NsilBit.isFixed] = true
-                if isBorrowedPlace(children[0]) { self.access(.endBorrow(b)) } else { push(.endBorrow(b)) }
-                subject.value = SgnValue(b)
-            }
-        }
+        else if !v.isAddress { subject = SgnMatched(value: v, how: .borrow) }
         else { subject = SgnMatched(value: try plusOne(v), how: .takeAlways) }
         subject.value.isLValue = false
         jumps.append((node: id, breakDest: SgnJumpDest(block: next, depth: depth), continueDest: nil))
@@ -868,6 +1047,102 @@ extension SgnFunction {
         jumps.removeLast()
         block = nil
         if hasPredecessors(next) { block = next } else { erase(next) }
+    }
+    /// A noncopyable value is lent while the cases are tried. If the switch only borrows it, the
+    /// bodies are inside of the borrow; if not, each takes the value apart after it.
+    private func emitNoncopyableSwitch(_ id: Int32, _ m: SgnMatch, _ rows: [SgnRow], _ next: BasicBlock) throws(SgnError) {
+        let subject = body.child(id, 0), depth = cleanups.count, access = accesses.count
+        let isLent = isBorrowable(subject) && !rows.contains { bindsNoncopyableVar($0.columns[0]) }
+        if let c = m.cases.first(where: { $0.shared != nil }) { throw unsupported("several patterns for one case of a noncopyable value", c.clause) }
+        var value: SgnValue
+        if isLent {
+            if isBorrowedPlace(subject) {
+                let place = stripped(subject)
+                value = try borrowedValue(try lvalue(place, isLoadable(lowered(type(subject))) ? .borrowedObject : .borrowedAddress))
+            } else { value = try single(try emit(subject, .guaranteed)) }
+            if value.isAddress {
+                value = SgnValue(try lent(value.value!))
+                if isLoadable(value.type) {
+                    let b = try isTrivial(value.type) ? load(value.value!) : loadBorrow(value.value!)
+                    if !isTrivial(value.type) { self.access(.endBorrow(b)) }
+                    value = SgnValue(b)
+                }
+            } else {
+                let b = try fixedBorrow(value.value!)
+                self.access(.endBorrow(b))
+                value = SgnValue(b)
+            }
+        } else {
+            value = try evaluation { () throws(SgnError) in try self.plusOne(try self.single(try self.emit(subject, .none))) }
+            if value.isAddress, isLoadable(value.type) { value = managed(try load(try forward(value), take: true)) }
+            m.consumed = value
+            m.lent = cleanups.count
+            if value.isAddress { value = SgnValue(try lent(value.value!)) } else {
+                let b = try fixedBorrow(value.value!)
+                push(.endBorrow(b))
+                value = SgnValue(b)
+            }
+        }
+        value.isLValue = false
+        let inside = cleanups.count, insideAccess = accesses.count
+        jumps.append((node: id, breakDest: SgnJumpDest(block: next, depth: isLent ? inside : depth), continueDest: nil))
+        matches.append(m)
+        let failure: SgnMatch.Failure = { () throws(SgnError) in try self.unconditionalFail("unexpected enum case") }
+        try m.dispatch(rows, [SgnMatched(value: value, how: .borrow)], failure)
+        try m.emitConsuming()
+        matches.removeLast()
+        jumps.removeLast()
+        try endAccesses(to: isLent ? insideAccess : access)
+        try popCleanups(to: isLent ? inside : depth)
+        block = hasPredecessors(next) ? next : nil
+        if block == nil { erase(next) }
+        try endAccesses(to: access)
+        try popCleanups(to: depth)
+    }
+    /// createOpaqueBorrowBeginAccess: the move checker leaves what is inside alone.
+    func lent(_ v: Value) throws(SgnError) -> Value {
+        let a = try beginAccess(v, 1, 1, noNestedConflict: true)
+        push(.endAccess(a))
+        return a
+    }
+    private func fixedBorrow(_ v: Value) throws(SgnError) -> Value {
+        let b = try beginBorrow(v)
+        b.definingInstruction?.flags[NsilBit.isFixed] = true
+        return b
+    }
+    /// isBorrowableSubject
+    private func isBorrowable(_ id: Int32) -> Bool {
+        var at = id
+        while true {
+            let k = body[at].kind
+            guard k == .load || k == .forceValue || stripped(at) != at else { break }
+            at = k == .load || k == .forceValue ? body.child(at, 0) : stripped(at)
+        }
+        let n = body[at]
+        switch n.kind {
+        case .borrow: return true
+        case .declRef, .memberRef, .subscriptRef:
+            let d = sema.decls[Int(n.decl)]
+            guard d.kind == .variable || d.kind == .subscript else { return false }
+            if n.kind == .declRef, variables[d.id] != nil, !isThroughAccessor(d, .borrowedObject) { return true }
+            switch strategy(d, isDirect: n.flags.contains(.direct), .borrowedObject) {
+            case .storage: return true
+            case .accessor(let k, _): return k != .get
+            case .materialize: return false
+            }
+        default: return false
+        }
+    }
+    /// Pattern::getOwnership: a `var` of a noncopyable type takes the value.
+    private func bindsNoncopyableVar(_ pattern: Int32) -> Bool {
+        var work = [pattern]
+        while let p = work.popLast() {
+            if p < 0 { continue }
+            let n = body[p]
+            if n.kind == .namedPattern { if !sema.decls[Int(n.decl)].modifiers.contains(.let), isMoveOnly(type(p)) { return true } }
+            else if n.kind != .exprPattern { work += body.children(p) }
+        }
+        return false
     }
     func unconditionalFail(_ message: String) throws(SgnError) {
         var s = NsilInstSpec(.condFailInst)

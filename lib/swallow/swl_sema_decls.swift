@@ -188,6 +188,9 @@ public final class SwlDecl {
     /// What the inheritance clause lists.
     var inherited: [SwlInherited] = []
     var inheritedState = SwlState.none
+    /// A protocol with more than `maxInherited`: an error, after which it inherits nothing.
+    /// Otherwise each one below it would be as much work, and an error too.
+    var inheritsTooMany = false
     var superclass = SwlType.none
     var superclassState = SwlState.none
     var rawType = SwlType.none
@@ -206,6 +209,8 @@ public final class SwlDecl {
     var params: [SwlParamDecl] = []
     /// The type was written `T!`.
     var isUnwrapped = false
+    /// Also `init!`.
+    var isImplicitlyUnwrapped: Bool { isUnwrapped || modifiers.contains(.failableIUO) }
     /// A parameter, as the body sees it.
     var isParameter = false
     var hasSendingResult = false
@@ -239,6 +244,9 @@ public final class SwlDecl {
     /// Rewrite system bookkeeping of a protocol (swl_sema_rewrite.swift).
     var protocolState = SwlState.none
     var protocolComponent: Int32 = -1
+    /// Its requirements were given up, or those of one that it names: nothing is worked
+    /// out from them any more.
+    var isTooComplicated = false
     var writtenRequirements: [SwlRequirement] = []
     var hasWrittenRequirements = false
     var requirementSignature: [SwlRequirement] = []
@@ -447,6 +455,10 @@ extension SwlSema {
         var out: [SwlDecl] = []
         let bindings = Array(d.bindings)
         let isLet = d.bindingSpecifier.tokenKind == .keyword(.let)
+        if bindings.contains(where: { $0.accessorBlock != nil }) {
+            if bindings.count > 1 { report("'var' declarations with multiple variables cannot have explicit getters/setters", d.bindingSpecifier, file) }
+            else if bindings[0].pattern.is(TuplePatternSyntax.self) { report("getter/setter can only be defined for a single variable", bindings[0].pattern, file) }
+        }
         for (i, binding) in bindings.enumerated() {
             // `var a, b: Int`: one without a type or a value has the next one's type.
             var type = binding.typeAnnotation?.type

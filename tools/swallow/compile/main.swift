@@ -2,9 +2,11 @@
 // lib/silgen, lib/silopt, lib/sillower and lib/codegen, all in memory. A host tool.
 // SELF_HOST_ROADMAP.md SH9.
 //   swallow [-Onone] [--kernel] [-D condition] [--sil file] [--verify] -o out.o
-//       --library name file... --module name file...
+//       [--outline file] --stdlib @list --module name file...
 // The standard library's sources are given like every module's, or as @list, a file with a
-// path in each line. --sil: the SIL after `--stop raw|canonical|optimized` (the last one).
+// path in each line; --stdlib: as modules SwiftShims and Swift, with their conditions.
+// --sil: the SIL after `--stop raw|canonical|optimized` (the last one). --outline: what the
+// passes leave, for `silroute check`. SWALLOW_TIMES=1 prints how long each part and pass takes.
 
 private var cmpStart: UInt = 0
 private func cmpLap(_ what: String) {
@@ -15,7 +17,7 @@ private func cmpLap(_ what: String) {
 struct CmpArguments {
     var modules: [(name: String, paths: [String])] = []
     var conditions: Set<String> = []
-    var out = "", sil = "", stop = "", isKernel = false, isOptimized = true, isVerified = false, isLibrary = false, disabled: [String] = []
+    var out = "", sil = "", stop = "", outline = "", isKernel = false, isOptimized = true, isVerified = false, isLibrary = false, disabled: [String] = []
 
     init?(_ args: [String]) {
         var i = 0
@@ -31,18 +33,28 @@ struct CmpArguments {
             case "-o": out = next()
             case "--sil": sil = next()
             case "--stop": stop = next()
+            case "--outline": outline = next()
+            case "--stdlib":
+                conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
+                modules += [("SwiftShims", ["lib/swallow/shims/SwiftShims.swift"]), ("Swift", [])]
+                guard add(next()) else { return nil }
             case "--without": disabled.append(next())
             case "--module": modules.append((next(), []))
             default:
                 if modules.isEmpty { print("a file without a module: \(a)"); return nil }
-                if a.utf8.first == UInt8(ascii: "@") {
-                    guard let list = hostReadFile(String(a.dropFirst())) else { print("can't read \(a.dropFirst())"); return nil }
-                    modules[modules.count - 1].paths += list.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
-                } else { modules[modules.count - 1].paths.append(a) }
+                if !add(a) { return nil }
             }
             i += 1
         }
         if modules.isEmpty { return nil }
+    }
+
+    /// A file of the last module, or @ and a file with their names.
+    private mutating func add(_ a: String) -> Bool {
+        if a.utf8.first != UInt8(ascii: "@") { modules[modules.count - 1].paths.append(a); return true }
+        guard let list = hostReadFile(String(a.dropFirst())) else { print("can't read \(a.dropFirst())"); return false }
+        modules[modules.count - 1].paths += list.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+        return true
     }
 }
 
@@ -70,17 +82,14 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     // The module refers to the emitter, and types to its context: to the end of the process.
     _ = Unmanaged.passRetained(emitter)
     let module = emitter.module
+    emitter.keepSources()
     let files = front.modules.first { $0.name == name }?.files ?? []
     let main = a.isLibrary ? nil : files.count == 1 ? files[0] : files.first { $0.path == "main.swift" || $0.path.hasSuffix("/main.swift") }
     emitter.emitModule(main: main.map { Int32($0.index) } ?? -1)
     cmpLap("SILGen, the program: \(module.functions.count) functions")
+    let own = Set(module.functions.filter { $0.isDefinition }.map { SwiftObject($0) })
     var reach = CmpReach(emitter)
-    // The runtime's functions that no SIL refers to: lib/sillower calls them.
-    // Those that only SIL can refer to come when it does.
-    let onlyFromSIL = ["eyPath", "AnyHashable", "_stdlib_", "DownCast", "Mangled", "Type", "Extents", "OpaqueSummary", "EnumCaseName"]
-    let runtime = emitter.runtimeNames.keys.filter { n in
-        (n.hasPrefix("swift_") || n.hasPrefix("_swift_")) && !onlyFromSIL.contains { n.contains($0) }
-    }.sorted()
+    let runtime = cmpRuntime.map { $0.withUTF8Buffer { String(decoding: $0, as: UTF8.self) } }
     for n in runtime { reach.add(n) }
     cmpLap("SILGen, the runtime: \(module.functions.count) functions")
     reach.follow(module.functions.filter { $0.isDefinition })
@@ -94,6 +103,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         }
         print("\(place): error: \(x.message)")
     }
+    // What isn't the program's own is another module's: it goes once nothing uses it.
+    for f in module.functions where !own.contains(SwiftObject(f)) { f.bridged.node.nsilLinkage = f.bridged.node.nsilLinkage.withExternal }
     let context = NsilContext(module)
     func verify(_ after: String) -> Bool {
         if !a.isVerified { return true }
@@ -112,6 +123,18 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         return a.stop == stage
     }
     _ = verify("raw")
+    if getenv("SWALLOW_PLACES") != nil {
+        // For a comparison with swiftc's `-emit-silgen -Xllvm -sil-print-debuginfo`.
+        for f in module.functions where f.isDefinition && own.contains(SwiftObject(f)) {
+            print("places of \(f.name.string)")
+            for i in f.instructions {
+                let p = i.location.bridged.getSourceLocation().position, at = Int(p & 0xFFFF_FFFF) - 1, file = Int(p >> 32) - 1
+                let l = p > 0 && file >= 0 && file < front.files.count ? front.files[file].location(at) : (line: 0, column: 0)
+                print("  \(l.line):\(l.column) \(i)")
+            }
+        }
+        return true
+    }
     if write("raw") { return emitter.errors.isEmpty }
 
     // Swift's own passes.
@@ -124,7 +147,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     o.isEmbedded = true
     o.assertConfiguration = a.isOptimized ? .Release : .Debug
     o.preservesDebugInfo = !a.isOptimized
-    o.linkedFunctions = runtime
+    o.enableStackProtection = false
+    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string }
     o.disabledPasses = a.disabled
     o.verifyEach = getenv("SWALLOW_VERIFY") != nil
     if let s = getenv("SWALLOW_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
@@ -134,6 +158,13 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     }
     var failed = 0
     module.ast.diagnosticHandler = { d in
+        // Only `-no-allocations` asks for these.
+        switch d.id {
+        case .embedded_swift_allocating, .embedded_swift_allocating_async, .embedded_swift_allocating_closure, .embedded_swift_allocating_coroutine,
+             .embedded_swift_allocating_existential_box, .embedded_swift_allocating_existential_metatype_box, .embedded_swift_allocating_type,
+             .embedded_swift_allocation_raw: return
+        default: break
+        }
         let isError = d.id.severity == .error
         if isError { failed += 1 }
         // SgnEmitter.sourceLoc
@@ -142,36 +173,67 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         if front.files.indices.contains(file) {
             let p = front.files[file].location(Int(at & 0xFFFF_FFFF) - 1)
             place = "\(front.files[file].path):\(p.line):\(p.column)"
-        }
-        if isError || !a.isOptimized { print("\(place): \(isError ? "error" : "note"): \(d.message)") }
+        } else if let p = d.filePosition { place = "\(String(p.path)):\(p.line):\(p.column)" }
+        // Warnings about the library are upstream's.
+        if isError || at != 0 { print("\(place): \(isError ? "error" : d.id.severity == .warning ? "warning" : "note"): \(d.message)") }
     }
     let manager = SoptPassManager(module, o)
+    // A call that a pass erases without a reason is an error.
+    manager.watchesCalls = !a.outline.isEmpty
     _ = Unmanaged.passRetained(manager)
-    // CmpReach has made all that is reached: what comes now would miss the passes for raw SIL.
-    var isRaw = true, late: Set<String> = []
+    var running = ""
+    // CmpReach has made all that is reached. The linker also asks for what is only in tables;
+    // that stays a declaration.
+    var isLinked = false, late: Set<String> = []
     manager.functionLoader = { n, _ in
         if let f = module.function(named: n), f.isDefinition { return f }
-        if !isRaw { late.insert(n); return nil }
-        return emitter.load(n)
+        if isLinked, emitter.waiting[n] != nil || emitter.later[n] != nil { late.insert(n + " by " + running) }
+        return nil
     }
-    if getenv("SWALLOW_TRACE") != nil { manager.willRun = { n, f in print(f.map { "run \(n) " + $0.name.string } ?? "run " + n); fflush(nil) } }
+    func explain(_ stage: String) {
+        if getenv("SWALLOW_TIMES") == nil { return }
+        for f in module.functions where f.isDefinition && !f.isGeneric {
+            for i in f.instructions {
+                guard let x = i as? ApplySite, !x.callee.type.hasValidSignatureForEmbedded else { continue }
+                print("\(stage): generic call in \(f.name.string): \(i)")
+            }
+        }
+    }
+    let isTraced = getenv("SWALLOW_TRACE") != nil
+    var times: [String: (micros: UInt, runs: Int)] = [:], t0: UInt = 0
+    manager.willRun = { n, f in
+        isLinked = n != "mandatory-linker"
+        running = f.map { "\(n) of " + $0.name.string } ?? n
+        if isTraced { print("run " + running); fflush(nil) }
+        t0 = clock()
+    }
+    manager.didRun = { n, _, _ in
+        times[n, default: (0, 0)].micros += clock() - t0
+        times[n]!.runs += 1
+    }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
-    isRaw = false
     cmpLap("canonical: \(module.functions.count) functions")
+    explain("canonical")
     _ = verify("canonical")
     if write("canonical") { return true }
     if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) + manager.run(pipelines: SoptPipelines.lowering()) }
     cmpLap("optimized: \(module.functions.count) functions")
+    explain("optimized")
+    for l in manager.lostCalls.prefix(20) { print("\(l.pass) lost a call of @\(l.callee) in @\(l.caller)") }
+    if getenv("SWALLOW_TIMES") != nil {
+        for (n, t) in times.sorted(by: { $0.value.micros > $1.value.micros }).prefix(40) { print("  \(t.micros / 1000) ms in \(t.runs) runs of \(n)") }
+    }
     for e in manager.errors.prefix(20) { print("after \(e.pass): \(e.message) in @\(e.function)") }
-    if getenv("SWALLOW_TIMES") != nil && !late.isEmpty { print("asked for after the passes for raw SIL: " + late.sorted().joined(separator: " ")) }
+    if getenv("SWALLOW_TIMES") != nil && !late.isEmpty { print("missed by CmpReach: " + late.sorted().joined(separator: "\n  ")) }
     if getenv("SWALLOW_TIMES") != nil { print("not here: " + missing.joined(separator: " ")) }
-    if !verify("optimized") || !manager.errors.isEmpty || failed > 0 { _ = write("optimized"); return false }
+    if !verify("optimized") || !manager.errors.isEmpty || !manager.lostCalls.isEmpty || failed > 0 { _ = write("optimized"); return false }
+    if !a.outline.isEmpty, !slrWriteOutline(module, to: a.outline) { print("can't write \(a.outline)"); return false }
     if write("optimized") || a.out.isEmpty { return true }
 
     // The object.
     let m = SlwModule(module, layouts, a.isKernel ? .kernel : SlwOptions())
     m.lower(roots: module.functions.filter { $0.isDefinition && m.isRoot($0) })
-    for x in m.problems.prefix(40) { print("not lowered: \(x.message) [\(x.item)]") }
+    for x in m.problems.prefix(400) { print("not lowered: \(x.message) [\(x.item)]") }
     do throws(SlwError) {
         let bytes = try m.finish()
         guard hostWriteFile(a.out, bytes) else { print("can't write \(a.out)"); return false }
@@ -198,7 +260,7 @@ func cmpMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CC
     for k in 1 ..< max(1, Int(argc)) { if let p = argv[k] { cmpArguments.append(String(cString: p)) } }
     cmpParsed = CmpArguments(cmpArguments)
     guard cmpParsed != nil else {
-        print("usage: swallow [-Onone] [--kernel] [--parse-as-library] [-D condition]... [--verify] [--sil file [--stop raw|canonical|optimized]] [-o out.o] --module name file|@list...")
+        print("usage: swallow [-Onone] [--kernel] [--parse-as-library] [-D condition]... [--verify] [--sil file [--stop raw|canonical|optimized]] [--outline file] [-o out.o] [--stdlib @list] --module name file|@list...")
         return 2
     }
     // The checker's recursion is bounded by requests, not by the host's 8 MB.

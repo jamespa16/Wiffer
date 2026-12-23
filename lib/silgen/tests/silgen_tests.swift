@@ -13,16 +13,44 @@ func libTests(_ t: Tests) {
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
                  "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
-                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "trees", "classtables", "leasefields", "halfwaythrows"]
+                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch", "trees",
+                 "boundmethods", "weakvalues", "collectioncasts", "sorting", "lazyandmodify", "errorkinds", "ownsequences",
+                 "noncopyables", "classkinds", "subscriptkinds", "enumkinds", "stringkinds", "globalkinds",
+                 "genericnoncopyable", "capturelists", "genericcollection", "optionalkinds", "arithmetic", "memorykinds", "hashkinds",
+                 "attributekinds", "matrices", "genericclasses", "assignments", "pools", "handlers2", "lexers",
+                 "readaccessors", "functionreferences", "classinits", "dynamicself", "ownliterals",
+                 "linkedlists", "optionsets", "codecs", "geometry", "drawings", "buffers", "algorithms", "statemachines", "configurations",
+                 "parsers", "handles", "abstractstores", "windows", "failableinits", "jumpkinds", "blockdevices", "balancedtrees",
+                 "eventreaders", "extensionkinds", "chainedwrites", "indexedwrites", "foreigninits", "tupleparams", "nestedtuples", "loopelements",
+                 "generictuples", "genericenums", "payloadless", "yieldedplaces", "yieldedvalues", "hardware", "queues", "views",
+                 "shapes", "textkinds", "numerics", "interpreters", "valuegenerics", "slottables", "parameterkinds", "keptfunctions",
+                 "visitors", "packets", "nodelists", "genericinits", "genericinits2", "registries", "calendars", "typedthunks", "thrownkinds",
+                 "autoclosures", "results", "components", "pictures", "inflaters", "documenttrees", "valuetuples", "pathreads", "jsontrees", "ringqueues",
+                 "matrices2", "calculators", "networkcards", "filesystems", "graphs", "textcodecs",
+                 "arenas", "classbound", "classbound2", "combinators", "observables", "commandtables", "codecpairs", "leases", "halfwaythrows", "classtables", "leasefields",
+                 "leaseuses", "lentvalues", "noncopyableclasses", "classtables2", "leasefields2", "accesses", "readoverrides",
+                 "conditionalshapes", "rawpointers", "wordsandlevels", "errorflows", "dynamictypes", "nodetrees", "noncopyablerequirements", "noncopyableaccessors", "noncopyableassociated",
+                 "noncopyablechains", "labelledloops", "closurekinds", "noncopyableowners", "words", "rings", "associatedthunks", "randompatterns", "tuplesinmemory",
+                 "randomexpressions", "owncasts", "castpatterns", "openedvalues", "functionfields", "captureorder", "throwingelements", "unownedcaptures",
+                 "matrixcaches", "shapesandnodes", "filestacks", "ownaccessors", "genericlinks", "subscriptdefaults", "parsersandstates", "devices",
+                 "castfunctions", "worldsandviews", "animals",
+                 "sortedvalues", "weakselfmembers", "publicinlines", "conditionclosures", "thrownerrors", "voidclosures", "treeequality", "arrayliterals", "optionalhooks", "classfeatures", "editors", "commonstatements",
+                 "storedfunctions", "functionresults", "nonmutatingsetters", "randomfunctions", "returnedhooks", "throwingpairs", "keptinlists", "nonmutatingmodify", "genericoverrides", "observeroverrides", "emptyvalues", "optionalassociated", "tupleoverrides", "functionwitnesses", "throwingtuples", "randomcleanups",
+                 "memberbases", "closureerrors", "genericmetatypes", "abstractinout", "returnedtuples", "keptresults", "tuplepayloads", "methodresults", "tupleparameters", "ignoredmembers",
+                 "storedtuples", "ignoredforces", "optionalclosures", "voidparameters", "calledmembers", "calledelements", "ignoredelements", "chainedcalls", "randomgenerics",
+                 "abstractfields", "genericerrors", "keypathuses", "spans", "superclasses"]
+    // Each case that is there is in the list.
+    let files = hostLines("git ls-files -co --exclude-standard 'lib/silgen/tests/cases/*.swift'")
+    t.equal(files.count, Set(cases).count, "cases in the list")
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")
-    t.section("overrides")
-    silgenOverrides(t, stdlib)
     t.section("errors")
     silgenErrors(t, stdlib)
     t.section("hostile")
     silgenHostile(t, stdlib)
+    t.section("doubling")
+    silgenDoubling(t, stdlib)
     t.section("deep")
     silgenDeep(t, stdlib)
     t.section("fuzz")
@@ -111,50 +139,6 @@ private func silgenCase(_ t: Tests, _ stdlib: [SwlSource], _ name: String) -> In
     return e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }
 }
 
-/// Noncopyable properties that a subclass overrides, through the class above: all tables and
-/// functions are swiftc's but for the ones named here, which lack marks and copies that only
-/// the check of noncopyable values reads.
-private func silgenOverrides(_ t: Tests, _ stdlib: [SwlSource]) {
-    let path = "lib/silgen/tests/cases/readoverrides", unmarked = [
-        "@$e4main3EndC2ncAA2NPVvM",
-        "@$e4main3FarC2ncAA2NPVvM",
-        "@$e4main3LowCyAA2NPVSiciM",
-        "@$e4main3MidC2ncAA2NPVvM",
-        "@$e4main3TopCyAA2NPVSiciM",
-        "@$e4main3allySiAA3MidC_AA3LowCAA3EndCAA3FarCtF",
-        "@$e4main6modifyyyAA3TopCF",
-        "@$e4main3TopC2ncAA2NPVvr",
-        "@$e4main4readySiAA3TopCF",
-    ]
-    let e = silgenEmit(silgenSema(stdlib, [("main", SwlSource(path: path + ".swift", bytes: t.readFile(path + ".swift") ?? []))]), "main")
-    t.equal(e.errors.first?.message ?? "", "", "overrides: errors")
-    t.equal(silgenVerify(e).first ?? "", "", "overrides: valid")
-    let text = SldPrinter(e.module, StxContext(), SldNames()).text(), got = silgenFacts(text)
-    let want = String(decoding: t.readFile(path + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
-    t.equal(got.count, want.count, "overrides: items")
-    t.check(want.count > unmarked.count, "overrides: fixture read")
-    var different: [String] = []
-    for (a, b) in zip(got, want) where a != b { different.append(String(b.split(separator: " ")[2])) }
-    different.sort()
-    t.equal(different.joined(separator: " "), unmarked.sorted().joined(separator: " "), "overrides: functions that aren't swiftc's")
-    // Those that use them ask the table.
-    var inside = false, asked = 0, direct = 0
-    let start = Array("sil hidden [ossa] @$e4main4readySiAA3TopCF ".utf8), method = Array("class_method %0, #Top.nc!read".utf8), own = Array("@$e4main3TopC2ncAA2NPVvr".utf8)
-    for line in text.split(separator: 10) {
-        if line.starts(with: start) { inside = true } else if line.starts(with: [125]) { inside = false }
-        guard inside else { continue }
-        if silgenHas(line, method) { asked += 1 }
-        if silgenHas(line, own) { direct += 1 }
-    }
-    t.equal(asked, 2, "overrides: reads through the table")
-    t.equal(direct, 0, "overrides: reads of the class above")
-}
-private func silgenHas(_ line: ArraySlice<UInt8>, _ part: [UInt8]) -> Bool {
-    var i = line.startIndex
-    while i + part.count <= line.endIndex { if line[i..<(i + part.count)].elementsEqual(part) { return true }; i += 1 }
-    return false
-}
-
 /// What can't be made says so, with its place; the rest of the module is made.
 private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
     // Tuples deeper than SILGen takes apart: thunks that fail half-way, when their function
@@ -166,6 +150,7 @@ private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
         ("a subscript in a key path", "func f() -> Int { 2 }\nfunc h() {}\nfunc g(_ s: [Int]) -> Int { let k = \\[Int].[1]; return s[keyPath: k] }", 3, 2),
         ("a witness thunk", "protocol P { associatedtype A; func f() -> A }\nstruct S: P { func f() -> \(deep) { \(value) } }\nfunc g() -> Int { 1 }", 2, 2),
         ("a witness thunk with arguments", "protocol P { associatedtype A; func f(_ x: A); subscript(_ i: Int) -> A { get } }\nstruct S: P { func f(_ x: \(deep)) {}; subscript(_ i: Int) -> \(deep) { \(value) } }\nfunc g() -> Int { 1 }", 2, 3),
+        ("an override's thunk", "class A<T> { func f(_ x: T) {} }\nclass B: A<\(deep)> { override func f(_ x: \(deep)) {} }\nfunc g() -> Int { 1 }", 2, 9),
         ("a reabstraction thunk", "func call<T>(_ f: () -> T) -> T { f() }\nfunc h(_ f: () -> \(deep)) { _ = call(f) }\nfunc g() -> Int { 1 }", 2, 2),
     ]
     // Once, although the function is checked before its closure is.
@@ -222,6 +207,51 @@ private func silgenHostile(_ t: Tests, _ stdlib: [SwlSource]) {
         if took > slowest.0 { slowest = (took, p.name) }
     }
     print("silgen: hostile programs, slowest \(slowest.0) ms (\(slowest.1))")
+}
+/// Types that hold two of the one before, or themselves twice: whatever walks over fields or
+/// payloads (trivial or not, in memory or not, noncopyable, empty, conformances, switches, the
+/// verifier) must not walk over each path to a type. 40 levels have 2^40 of them.
+private func silgenDoubling(_ t: Tests, _ stdlib: [SwlSource]) {
+    let n = 40
+    func chain(_ first: String, _ n: Int = 40, _ step: (Int) -> String) -> String { first + "\n" + (0..<n).map(step).joined(separator: "\n") + "\n" }
+    func uses(_ t: String) -> String {
+        "func f(_ x: \(t)) -> \(t) { let y = x; var z = y; z = x; return z }\nfunc g(_ x: consuming \(t), _ o: \(t)?) { x = o ?? x }\nfinal class H { var v: \(t); init(_ v: \(t)) { self.v = v } }\n"
+    }
+    let programs: [(name: String, source: String)] = [
+        ("structs", chain("struct S0 { var a = 1 }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
+        ("structs with arrays", chain("struct S0 { var a: [Int] }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
+        ("structs with existentials", chain("protocol Q { func m() }\nstruct S0 { var a: any Q }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
+        ("structs with optionals", chain("struct S0 { var a: [Int]? }") { "struct S\($0 + 1) { var a: S\($0)??, b: (S\($0), S\($0))? }" } + uses("S\(n)")),
+        ("enums", chain("enum E0 { case a([Int]), b }") { "enum E\($0 + 1) { case a(E\($0), E\($0)), b((E\($0), E\($0))) }" } + uses("E\(n)")),
+        ("generic structs", chain("struct S0<T, U> { var a: T; var b: U }") { "struct S\($0 + 1)<T, U> { var a: S\($0)<T, U>, b: S\($0)<U, T> }" } + uses("S\(n)<Int, [Int]>") + "func k<T, U>(_ x: S\(n)<T, U>) -> S\(n)<T, U> { let y = x; return y }"),
+        ("an enum in itself", "indirect enum T { case a(T, T), b((T, T)), c([T], T), d }\n" + uses("T")),
+        ("a generic enum in itself", "indirect enum T<A> { case a(T, T), b((T, T)), c([T], T), d(A), e(T<A>?) }\n" + uses("T<Int>") + "func k<A>(_ x: T<A>) -> T<A> { let y = x; return y }"),
+        ("an enum that grows", "struct P<A> { var a: A }\nindirect enum T<A> { case a(T<P<A>>, T<P<A>>), d(A) }\n" + uses("T<Int>")),
+        ("enums in each other", "indirect enum A { case a(B, B), x }\nindirect enum B { case b(A, C, A), y }\nstruct C { var a: A, b: B, c: A }\n" + uses("C")),
+        ("a class in itself", "final class K<T> { var a: K<T>?, b: K<T>?; var t: T; init(_ t: T) { self.t = t } }\nstruct S<T> { var a: K<T>, b: K<S<T>>, c: K<S<T>> }\n" + uses("S<Int>")),
+        ("noncopyable structs", chain("struct S0: ~Copyable { var a = 1; deinit {} }") { "struct S\($0 + 1): ~Copyable { var a: S\($0), b: S\($0) }" } + "func f(_ x: consuming S\(n)) -> S\(n) { let y = x; return y }\nfunc g(_ x: consuming S\(n)) {}"),
+        ("noncopyable enums", chain("enum E0: ~Copyable { case a(Int), b }") { "enum E\($0 + 1): ~Copyable { case a(E\($0)), b(E\($0)) }" } + "func f(_ x: consuming E\(n)) -> E\(n) { switch consume x { case .a(let y): return .b(y); case .b(let y): return .a(y) } }"),
+        ("equal structs", chain("struct S0: Hashable { var a = 1 }") { "struct S\($0 + 1): Hashable { var a: S\($0), b: S\($0) }" } + "func f(_ x: S\(n), _ y: S\(n)) -> Bool { x == y && x.hashValue == 1 }"),
+        ("equal generic structs", chain("struct S0<T> { var a: T }\nextension S0: Equatable where T: Equatable {}") { "struct S\($0 + 1)<T> { var a: S\($0)<T>, b: S\($0)<T> }\nextension S\($0 + 1): Equatable where T: Equatable {}" } + "func f(_ x: S\(n)<Int>, _ y: S\(n)<Int>) -> Bool { x == y }"),
+        ("implied conformances", chain("struct S0 { var a = 1 }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + "func g<T: Sendable>(_ x: T) {}\nfunc h<T: BitwiseCopyable>(_ x: T) {}\nfunc f(_ x: S\(n)) { g(x); h(x) }"),
+        ("a switch of enums in themselves", "indirect enum T { case a(T, T), d, e(T) }\nfunc f(_ x: T, _ y: T) -> Int { switch (x, y) { case (.a(.a, .d), .d): 1; case (.a(.d, .a(.a, _)), .e): 2; case (_, .a(.e(.e), .e(.d))): 3; case (.a, .a), (.d, .d): 4; case (.e(let p), .e(.a(let q, _))): f(p, q); default: 0 } }"),
+        ("a switch of enums that double", chain("enum E0 { case a(Int), b }") { "enum E\($0 + 1) { case a(E\($0)), b(E\($0)) }" } + "func f(_ x: E\(n)) -> Int { switch x { case .a(.a): 1; case .a(.b(.a)): 2; case .a(.b(.b)): 3; case .b(_): 4 } }"),
+        ("protocols", chain("protocol P0 { associatedtype A }", 6) { "protocol P\($0 + 1): P\($0) { associatedtype B\($0): P\($0); associatedtype C\($0): P\($0) }" } + "func f<T: P6>(_ x: T, _ y: T.B5) {}"),
+    ]
+    var slowest = (0, "")
+    silgenOnStack {
+        let sema = silgenSema(stdlib, programs.enumerated().map { ("w\($0.offset)", SwlSource(path: "w\($0.offset).swift", bytes: Array($0.element.source.utf8))) })
+        for (i, p) in programs.enumerated() {
+            let start = hostMillis(), before = sema.diagnostics.count
+            let e = silgenEmit(sema, "w\(i)")
+            t.equal(sema.diagnostics.dropFirst(before).first?.message ?? e.errors.first?.message ?? "", "", p.name + ": no messages")
+            t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid")
+            let took = hostMillis() - start
+            t.check(took < 10000, p.name, "took \(took) ms")
+            if took > slowest.0 { slowest = (took, p.name) }
+        }
+    }
+    print("silgen: \(programs.count) programs with types that double, slowest \(slowest.0) ms (\(slowest.1))")
 }
 /// Deep trees by every path that calls itself: too deep is an error with a place, on 1 MB.
 private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {

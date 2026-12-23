@@ -83,6 +83,9 @@ class Walk:
         s = re.sub(r'\(in _[0-9A-F]+\)\.', '', s)
         # `x : Swift.Int in main.f(_:).Raw` for a member of a type in a function.
         s, _, owner = s.partition(' in ') if any(s.endswith(' in ' + x) for x in oracle.LOCALS.values()) else (s, '', '')
+        # A `static inline` function of a C header: `c:bridge.h@F@wm_cli`.
+        c = re.match(r'c:[\w.]+\.h@F@(\w+)$', s)
+        if c: return 'implicit ' + c[1]
         i = s.find('(')
         name, rest = (s, '') if i < 0 else (s[:i], s[i:])
         if rest and '->' in rest:
@@ -232,12 +235,13 @@ def facts(argv):
     finally: shutil.rmtree(d)
 
 SHIMS = 'lib/swallow/shims/SwiftShims.swift'
+BRIDGE = 'lib/swallow/shims/Bridge.swift'  # bridge.h, for the kernel
 
-def shims():
-    """The names of what is declared at each place of our Swift file for the C module
-    SwiftShims, as `c_name` writes swiftc's."""
+def shims(path):
+    """The names of what is declared at each place of one of our Swift files for C
+    declarations, as `c_name` writes swiftc's."""
     out, owner, at = {}, '', 0
-    for line in open(SHIMS, 'rb').read().decode('latin-1').split('\n'):
+    for line in open(path, 'rb').read().decode('latin-1').split('\n'):
         m = re.match(r'(@frozen )?public struct (\w+)', line)
         if m: owner = m[2]
         elif line.startswith('}'): owner = ''
@@ -292,10 +296,11 @@ def diff(argv):
     # The type's path is in the fact already, and a demangled name has it in many ways.
     bare = lambda t: re.sub(r'\| implicit \S.*?\binit\(', '| implicit init(', t)
     for v in theirs.values(): v[:] = [bare(sugared(t)) for t in v]
-    places = shims()
+    places = {p: shims(p) for p in (SHIMS, BRIDGE)}
     for v in mine.values():
         for i, t in enumerate(v):
-            if SHIMS in t: v[i] = re.sub(re.escape(SHIMS) + r':(\d+)', lambda m: 'implicit ' + places.get(int(m[1]), '?' + m[1]), t)
+            for p in places:
+                if p in t: t = v[i] = re.sub(re.escape(p) + r':(\d+)', lambda m: 'implicit ' + places[p].get(int(m[1]), '?' + m[1]), t)
         v[:] = [bare(t) for t in v]
     same, bad, unread, allowed, files = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
     for k in list(theirs) + [k for k in mine if k not in theirs]:

@@ -9,6 +9,9 @@ struct SwlJump {
     var isLoop: Bool
     /// `break` without a label leaves it.
     var isDefault: Bool
+    var isSwitch = false
+    /// The `fallthrough`s of the case of a switch that is being made.
+    var falls: [Int32] = []
 }
 
 /// What a pattern whose meaning depends on the type it is matched with was written as.
@@ -146,7 +149,11 @@ extension SwlExprChecker {
             }
         case .breakStmt(let s): return jump(.breakStmt, s.label, range)
         case .continueStmt(let s): return jump(.continueStmt, s.label, range)
-        case .fallThroughStmt: return body.add(.fallthroughStmt, range)
+        case .fallThroughStmt:
+            let id = body.add(.fallthroughStmt, range)
+            if let at = jumps.lastIndex(where: { $0.isSwitch }) { jumps[at].falls.append(id) }
+            else { fail(range, "'fallthrough' is only allowed inside a switch") }
+            return id
         case .deferStmt(let s):
             let outer = (jumps, isInDefer)
             (jumps, isInDefer) = ([], true)
@@ -255,6 +262,14 @@ extension SwlExprChecker {
                 var pattern = inPattern(c.bindingSpecifier.tokenKind == .keyword(.let)) { make(pattern: c.pattern) }
                 if let type = c.typeAnnotation?.type { pattern = typed(pattern, type) }
                 for decl in patternDecls { declare(decl) }
+                if let me = selfDecl, patternDecls.count == 1, patternDecls[0].name == me.name, body[value].kind == .declRef || body[value].kind == .paren {
+                    var at = value
+                    while body[at].kind == .paren { at = body[at].first }
+                    if body[at].kind == .declRef, sema.decls[Int(body[at].decl)].name == me.name {
+                        selves.unwrapped.insert(patternDecls[0].id)
+                        if sema.decls[Int(body[at].decl)].modifiers.contains(.weak) { selves.valid.insert(patternDecls[0].id) }
+                    }
+                }
                 pattern = body.add(.somePattern, at: pattern, [pattern])
                 let id = body.add(.bindingCondition, range, [pattern, value])
                 body[id].flags.insert(.explicit)
@@ -302,8 +317,15 @@ extension SwlExprChecker {
         let subject = make(e.subject)
         inJump(id, label, isLoop: false) {
             var cases: [Int32] = []
+            let here = jumps.count - 1
+            jumps[here].isSwitch = true
+            // The variables of the case before.
+            var before: [SwlDecl] = []
+            var hasDefault = false, isLate = false
             for element in e.cases {
                 guard case .switchCase(let c) = element else { continue }
+                if hasDefault, !isLate { fail(span(c), "additional 'case' blocks cannot appear after the 'default' block of a 'switch'"); isLate = true }
+                if case .default = c.label { hasDefault = true }
                 cases.append(inScope {
                     var items: [Int32] = []
                     var shared: [SwlDecl] = []
@@ -315,6 +337,15 @@ extension SwlExprChecker {
                             items.append(make(item: item.pattern, item.whereClause, SwlRange(span(item).start, span(item).end), &shared, isFirst: items.isEmpty))
                         }
                     }
+                    // What falls into this case has all its variables.
+                    for fall in jumps[here].falls {
+                        for d in shared {
+                            if let same = before.first(where: { $0.name == d.name }) { fallsInto.append((id, same, d)) }
+                            else { fail(fall, "'fallthrough' from a case which doesn't bind variable '\(types.text(d.name))'") }
+                        }
+                    }
+                    jumps[here].falls = []
+                    before = shared
                     let block = body.add(.brace, span(c.statements), make(statements: c.statements))
                     if c.statements.isEmpty { fail(span(c), "'case' label in a 'switch' must have at least one executable statement") }
                     let made = body.add(.caseClause, span(c), items + [block])
@@ -322,6 +353,7 @@ extension SwlExprChecker {
                     return made
                 })
             }
+            for fall in jumps[here].falls { fail(fall, "'fallthrough' without a following 'case' or 'default' block") }
             body.setChildren(id, [subject] + cases)
         }
         return id
@@ -359,7 +391,9 @@ extension SwlExprChecker {
                 declare(decl)
                 let pattern = body.add(.namedPattern, SwlRange(range.start, range.start), [], .implicit)
                 body[pattern].decl = decl.id
-                items = [body.add(.caseItem, range, [pattern, body.add(.none, range)], .implicit)]
+                // `catch where ...` has a condition and no pattern.
+                let condition = c.catchItems.first?.whereClause.map { make($0.condition) } ?? body.add(.none, range)
+                items = [body.add(.caseItem, range, [pattern, condition], .implicit)]
             }
             let id = body.add(.caseClause, range, items + [make(block: c.body)])
             body[id].value = Int32(items.count)

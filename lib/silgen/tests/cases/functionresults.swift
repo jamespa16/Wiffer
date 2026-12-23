@@ -1,0 +1,5 @@
+struct B<T> { var v: T; var o: T? }
+func a(_ x: B<() -> (Int, String)>, _ y: B<() -> ((), Int)>, _ z: B<((Int, String)) -> ()>, _ w: B<(Int, String) -> (Int, (Int, String))>) -> Int { let (n, s) = x.v(); let t = x.v(); z.v((n, s)); z.v(t); let (_, k) = y.v(); let (p, q) = w.v(n, s); let u = w.o?(1, "a"); return n + k + p + q.0 + (u?.0 ?? 0) + (x.o?().1.utf8.count ?? 0) + w.v(1, "").1.0 }
+func b(_ x: B<() throws -> (Int, Int)>, _ y: B<() -> Void>, _ z: B<() throws -> Void>) throws -> (Int, Int) { y.v(); y.o?(); try z.v(); try? z.o?(); let u: Void = y.v(); _ = u; if x.o == nil { return try x.v() }; return (try? x.v()) ?? (0, 0) }
+func c(_ x: B<(Int?) -> Int?>, _ y: B<([Int]) -> [Int]>, _ z: B<(B<Int>) -> B<Int>?>) -> Int { (x.v(nil) ?? 0) + (x.v(3) ?? 1) + y.v([1])[0] + (z.v(B(v: 1))?.v ?? z.v(B(v: 2, o: 3))!.o!) }
+func e(_ x: B<(Int) -> (Int) -> Int>, _ y: B<(Int) -> ((Int) -> Int)?>, _ z: B<() -> Never>) -> Int { if x.v(1)(2) == 3 { z.v() }; return x.v(3)(4) + (y.v(1)?(2) ?? 0) + x.o!(1)(y.v(2)!(1)) }

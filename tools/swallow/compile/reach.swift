@@ -11,6 +11,7 @@ struct CmpReach {
     private var asked: Set<String> = [], tables: Set<UnsafeMutableRawPointer> = [], classes: Set<SwiftObject> = []
     private var work: [SwiftObject] = []
     private struct Requirement: Hashable { var decl: SwiftObject, kind: UInt8 }
+    private var seen: Set<UnsafeMutableRawPointer> = []
     private var called: Set<Requirement> = [], uncalled: [Requirement: [String]] = [:], whole: Set<UnsafeMutableRawPointer> = []
 
     init(_ e: SgnEmitter) {
@@ -55,7 +56,16 @@ struct CmpReach {
     private mutating func add(_ first: BridgedConformance, isWhole: Bool = false) {
         var list = [first]
         while let c = list.popLast() {
-            for a in c.isSpecializedConformance() ? c.getSpecializedSubstitutions().conformances : [] { list.append(a) }
+            guard let own = c.opaqueValue, isWhole || seen.insert(own).inserted else { continue }
+            if c.node.kind == .inherited { list.append(c.node.base); continue }
+            if c.isSpecializedConformance() {
+                let subs = c.getSpecializedSubstitutions()
+                list += subs.conformances
+                // What it depends on isn't among the type's own substitutions.
+                for r in c.getGenericConformance().node.conditionalRequirements {
+                    if case .conformance(let subject, let q) = r { list.append(emitter.ast.lookupConformance(subject.subst(subs), q)) }
+                }
+            }
             let root = c.isSpecializedConformance() ? c.getGenericConformance() : c
             guard root.isConcrete(), let key = root.opaqueValue, isWhole ? whole.insert(key).inserted : tables.insert(key).inserted, let t = emitter.module.witnessTable(of: root) else { continue }
             for x in t.entries {

@@ -183,9 +183,10 @@ extension SwlExprChecker {
         }
         var x = types.functionParams(a), y = types.functionParams(b)
         if x.count != y.count {
-            // `{ (a, b) in }` for a function of one pair.
-            guard kind.strength >= 3 || kind.strength == 2 else { return .failed }
-            if y.count == 1, y[0].flags.rawValue == 0, x.count > 1 {
+            // `{ (a, b) in }` for a function of one pair, `{ }` for one of a `Void`: only as
+            // an argument itself.
+            guard kind.strength >= 3 else { return .failed }
+            if y.count == 1, y[0].flags.rawValue == 0, x.count != 1 {
                 let whole = resolved(y[0].type)
                 if isVariableOrMember(whole) {
                     // Whatever it will be, the parameters are its elements.
@@ -199,8 +200,7 @@ extension SwlExprChecker {
             } else if x.count == 1, y.count == 0, resolved(x[0].type) == .void {
                 x = []
                 score.add(.functionConversion)
-            } else if x.count == 0, y.count == 1, resolved(y[0].type) == .void { return .failed }
-            else { return .failed }
+            } else { return .failed }
         }
         for (p, q) in zip(x, y) {
             if p.flags.contains(.variadic) != q.flags.contains(.variadic) { return .failed }
