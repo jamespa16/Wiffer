@@ -46,12 +46,16 @@ extension SlwModule {
 }
 
 extension SlwLayouts {
-    /// A heap object with these fields behind its header.
+    /// A heap object with these fields behind its header: one layout for equal lists, which
+    /// lives as long as this, and its fields with it. Tables have layouts' identities as keys.
     func context(_ list: [SlwLayout]) throws(SlwError) -> SlwLayout {
+        let key = list.map { ObjectIdentifier($0) }
+        if let l = contexts[key] { return l }
         var b = SlwRecordBuilder(heapObject: ())
         for l in list { try b.add(l) }
         let l = b.finish()
         l.isTrivial = !list.contains { !$0.isTrivial }
+        if !l.isDynamic { contexts[key] = l }
         return l
     }
 }

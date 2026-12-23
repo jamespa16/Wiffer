@@ -68,6 +68,9 @@ final class SlwModule {
     private var strings: [[UInt8]: Int32] = [:]
     /// Code that belongs to no SIL function.
     var helpers: [(symbol: Int32, helper: SlwHelper)] = []
+    /// The layouts whose identity is a key in `counters`, `boxMetadata` or `witnessesByLayout`:
+    /// if one went away, another one could be at its address and get its functions.
+    var keyLayouts: [SlwLayout] = []
     var counters: [SlwCountKey: Int32] = [:]
     var forwarders: [SlwForwarderKey: Int32] = [:]
     var vtables: [UInt: NsilVTable]? = nil
