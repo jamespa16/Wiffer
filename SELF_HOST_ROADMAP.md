@@ -990,12 +990,12 @@ the optimiser; see "size and speed" below.
 - At -Onone upstream's code needs `_swift_reportErrorAt`, `_swift_typedAllocate`,
   `_swift_typedDeallocate`, `__udivti3` and `__umodti3`, which libwiffer doesn't have;
   ours needs only the first.
-- **`test/embedded`: 134 of the 159 programs that can be compared pass** (210 tests; the
-  other 51 have nothing to compare, 25 of them because they are about concurrency).
-  `tools/swallow/embedded/floor.txt` has every test with its cause. The 25 that fail: key
-  paths (11), opaque types (3), the order of two releases (2, where `swiftc` with our
-  `-disable-swift-specific-llvm-optzns` does as we do), and nine more, among
-  them `simd`, `Atomic`'s raw layout and `CollectionDifference`.
+- **`test/embedded`: 145 of the 160 programs that can be compared pass** (210 tests; the
+  other 50 have nothing to compare, half of them because they are about concurrency).
+  `tools/swallow/embedded/floor.txt` has every test with its cause. The 15 that fail: key
+  paths (2), opaque types (3), the order of two releases (2, where `swiftc` with our
+  `-disable-swift-specific-llvm-optzns` does as we do), and eight more, among
+  them `simd` and `CollectionDifference`.
 - **Checks in the build:** every program is searched for functions that were left out;
   `WIFFER_COMPILER=sil-route-verified` verifies each of the 31,397 functions' SIL too.
 - **Copies by words** in boot.swift and libwiffer's `start.S`, for both compilers: under
@@ -1023,7 +1023,17 @@ and jump threading in `lib/asm`.
 - **A box or closure could get another one's destroyer:** tables were keyed by the address of
   layouts that had been freed. `boxes.py` compares every destroyer with what it has to
   release.
-- **Open:** the back end's inliner is off (js: 1.3% bigger, richards 17% faster).
+- **Key paths, done** (`slw_keypaths.swift`): static objects that equal `swiftc`'s word for word
+  (`keypaths.py` compares them), and the value witnesses that KeyPath.swift asks for.
+- **Large structs stay in memory** (`slw_fields.swift`): optimized SIL takes a struct apart to
+  change one field, and passes the others along as block arguments. They are fields of the
+  struct's slot now, and neighbours are copied together. From the same SIL browse's `.text`
+  goes from 6,833,702 to 6,384,875 bytes. A page program with grid, custom properties and SVG
+  prints what `swiftc`'s build prints, and its 38 million events, retains and releases
+  among them, come in the same order as before.
+- **One epilogue** for returns that differ in the carry flag only.
+- **Open:** the back end's inliner is off (js: 1.3% bigger, richards 17% faster); page times
+  before and after the change to large structs aren't measured.
 
 ---
 

@@ -1,4 +1,4 @@
-# 136 pass, 24 fail, 50 other: tools/swallow/embedded/run.py --update
+# 145 pass, 15 fail, 50 other: tools/swallow/embedded/run.py --update
 TBD/specializations  pass
 accessors  pass
 anyobject  pass
