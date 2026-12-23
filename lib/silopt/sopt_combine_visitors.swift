@@ -253,6 +253,12 @@ extension SoptCombiner {
   /// A stack location that is only written.
   private func visitAllocStack(_ a: AllocStackInst) {
     if a.type.isMoveOnly { return }
+    if a.type.isTrivial(in: function), let users = usersIfOnlyWritten(a) {
+      // Projections come before their users.
+      for x in users.reversed() { edit.erase(instruction: x) }
+      edit.erase(instruction: a)
+      return
+    }
     var users: [Instruction] = [], takes: [CopyAddrInst] = []
     for u in a.uses {
       switch u.instruction {
@@ -266,6 +272,29 @@ extension SoptCombiner {
     for x in takes { Builder(before: x, edit).createDestroyAddr(address: x.source) }
     for x in users { edit.erase(instruction: x) }
     edit.erase(instruction: a)
+  }
+
+  /// All that uses a location or a part of it, if nothing reads it (DeadObjectElimination.cpp).
+  /// What initialize-static-globals leaves of an initialiser is like that, and only without it
+  /// the initialiser has no effects and needn't be called.
+  private func usersIfOnlyWritten(_ a: AllocStackInst) -> [Instruction]? {
+    var users: [Instruction] = [], work: [Value] = [a]
+    while let v = work.popLast() {
+      for u in v.uses {
+        switch u.instruction {
+        case is DebugValueInst, is DestroyAddrInst, is DeallocStackInst, is EndAccessInst: break
+        case let x as StoreInst where x.destination == v: break
+        case let x as BuiltinInst where (x.id == .PrepareInitialization || x.id == .ZeroInitializer) && x.uses.isEmpty: break
+        case let x as StructElementAddrInst: work.append(x)
+        case let x as TupleElementAddrInst: work.append(x)
+        case let x as BeginAccessInst: work.append(x)
+        case let x as IndexAddrInst where x.base == v: work.append(x)
+        default: return nil
+        }
+        users.append(u.instruction)
+      }
+    }
+    return users
   }
 
   private func ownership(ofStoring t: Type) -> StoreInst.StoreOwnership {

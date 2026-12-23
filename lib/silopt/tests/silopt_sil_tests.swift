@@ -66,6 +66,49 @@ func stTestSil(_ t: Tests) {
     """, ["sil-combine"]) { f in
         t.check(stCount(f["twice"], "strong_re") == 0 && stCount(f["twice"], "struct") == 0, "nothing counts it", f["twice"] ?? "")
     }
+    t.section("an initialiser that is empty but for memory that nobody reads")
+    let initializer = { (last: String) in """
+    import Builtin
+    struct Row { @_hasStorage var a: Builtin.Int64; @_hasStorage var b: Builtin.Int64 }
+    sil_global private @token : $Builtin.Word
+    sil_global @row : $Row
+    sil_global @other : $Builtin.Int64
+    sil [global_init_once_fn] @start : $@convention(c) (Builtin.RawPointer) -> () {
+    bb0(%0 : $Builtin.RawPointer):
+      %1 = alloc_stack $Row
+      %2 = struct_element_addr %1 : $*Row, #Row.a
+      %3 = builtin "prepareInitialization"(%2 : $*Builtin.Int64) : $()
+      %4 = integer_literal $Builtin.Int64, 1
+      store %4 to %2 : $*Builtin.Int64
+      %6 = struct_element_addr %1 : $*Row, #Row.b
+      store %4 to %6 : $*Builtin.Int64
+      \(last)
+      dealloc_stack %1 : $*Row
+      %20 = tuple ()
+      return %20 : $()
+    }
+    sil @get : $@convention(thin) () -> Builtin.Int64 {
+    bb0:
+      %0 = global_addr @token : $*Builtin.Word
+      %1 = address_to_pointer %0 : $*Builtin.Word to $Builtin.RawPointer
+      %2 = function_ref @start : $@convention(c) (Builtin.RawPointer) -> ()
+      %3 = builtin "once"(%1 : $Builtin.RawPointer, %2 : $@convention(c) (Builtin.RawPointer) -> ()) : $Builtin.SILToken
+      %4 = global_addr @row : $*Row depends_on %3
+      %5 = struct_element_addr %4 : $*Row, #Row.b
+      %6 = load %5 : $*Builtin.Int64
+      return %6 : $Builtin.Int64
+    }
+    """ }
+    stRun(t, library, initializer(""), ["sil-combine"]) { f in
+        t.check(!stHas(f["start"], "alloc_stack") && !stHas(f["start"], "store") && !stHas(f["get"], "once") && stHas(f["get"], "global_addr @row"), "nothing is called", (f["start"] ?? "") + (f["get"] ?? ""))
+    }
+    stRun(t, library, initializer("""
+    %8 = load %6 : $*Builtin.Int64
+          %9 = global_addr @other : $*Builtin.Int64
+          store %8 to %9 : $*Builtin.Int64
+    """), ["sil-combine"]) { f in
+        t.check(stHas(f["start"], "alloc_stack") && stHas(f["get"], "once"), "what is read stays, and so does the call", (f["start"] ?? "") + (f["get"] ?? ""))
+    }
     t.section("an argument in parts")
     stRun(t, library, """
     import Builtin
