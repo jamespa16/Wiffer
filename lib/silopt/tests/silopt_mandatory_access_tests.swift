@@ -279,3 +279,106 @@ func stTestAccessesAndLifetimes(_ t: Tests) {
         t.equal(stKinds(l, "wrapped_memory"), "alloc_stack store load[trivial] dealloc_stack", "memory")
     }
 }
+
+/// "diagnose-invalid-escaping-captures" and "diagnose-static-exclusivity": the errors and lines are sil-opt's.
+func stTestCapturesAndExclusivity(_ t: Tests) {
+    guard let header = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
+    let library = StxTypeTable(StxContext())
+    library.add(header); library.addShims(); library.endLibrary()
+
+    t.section("closures that escape, and overlapping accesses")
+    var said: [String] = []
+    stMandatory(t, library, """
+    sil_stage raw
+    import Builtin
+    import Swift
+    struct Two {
+      @_hasStorage var a: Int
+      @_hasStorage var b: Int
+    }
+    sil @escape : $@convention(thin) (@owned @callee_guaranteed () -> ()) -> ()
+    sil @run : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> ()
+    sil @touch : $@convention(thin) (@inout Int) -> ()
+    // The symbols say that the closures are inside.
+    sil [ossa] @$s1m5outeryyFyycfU_ : $@convention(thin) (@inout_aliasable Two) -> () {
+    bb0(%0 : @closureCapture $*Two):
+      %1 = begin_access [modify] [unknown] %0 : $*Two
+      %2 = struct_element_addr %1 : $*Two, #Two.a
+      %3 = function_ref @touch : $@convention(thin) (@inout Int) -> ()
+      %4 = apply %3(%2) : $@convention(thin) (@inout Int) -> ()
+      end_access %1 : $*Two
+      %6 = tuple ()
+      return %6 : $()
+    }
+    // An `inout` parameter in a closure that something keeps.
+    sil [ossa] @$s1m5outeryyF : $@convention(thin) (@inout Two) -> () {
+    bb0(%0 : $*Two):
+      debug_value %0 : $*Two, var, name "two", argno 1, expr op_deref
+      %2 = function_ref @$s1m5outeryyFyycfU_ : $@convention(thin) (@inout_aliasable Two) -> ()
+      %3 = partial_apply [callee_guaranteed] %2(%0) : $@convention(thin) (@inout_aliasable Two) -> ()
+      %4 = function_ref @escape : $@convention(thin) (@owned @callee_guaranteed () -> ()) -> ()
+      %5 = apply %4(%3) : $@convention(thin) (@owned @callee_guaranteed () -> ()) -> ()
+      %6 = tuple ()
+      return %6 : $()
+    }
+    // One that nothing keeps, while a part of the variable is changed: the other part, then the same one.
+    sil [ossa] @$s1m4partyyF : $@convention(thin) () -> () {
+    bb0:
+      %0 = alloc_box ${ var Two }, var, name "pair"
+      %1 = mark_uninitialized [var] %0 : ${ var Two }
+      %2 = project_box %1 : ${ var Two }, 0
+      %3 = function_ref @$s1m5outeryyFyycfU_ : $@convention(thin) (@inout_aliasable Two) -> ()
+      %4 = partial_apply [callee_guaranteed] %3(%2) : $@convention(thin) (@inout_aliasable Two) -> ()
+      %5 = convert_escape_to_noescape [not_guaranteed] %4 : $@callee_guaranteed () -> () to $@noescape @callee_guaranteed () -> ()
+      %6 = function_ref @run : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> ()
+      %7 = begin_access [modify] [unknown] %2 : $*Two
+      %8 = struct_element_addr %7 : $*Two, #Two.b
+      %9 = apply %6(%5) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> ()
+      %10 = function_ref @touch : $@convention(thin) (@inout Int) -> ()
+      %11 = apply %10(%8) : $@convention(thin) (@inout Int) -> ()
+      end_access %7 : $*Two
+      %13 = begin_access [read] [unknown] %2 : $*Two
+      %14 = struct_element_addr %13 : $*Two, #Two.a
+      %15 = apply %6(%5) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> ()
+      %16 = load [trivial] %14 : $*Int
+      end_access %13 : $*Two
+      destroy_value %5 : $@noescape @callee_guaranteed () -> ()
+      destroy_value %4 : $@callee_guaranteed () -> ()
+      destroy_value %1 : ${ var Two }
+      %21 = tuple ()
+      return %21 : $()
+    }
+    // Two accesses in one function: of different parts, then of the whole and a part.
+    sil [ossa] @$s1m4bothyyF : $@convention(thin) (@inout Two) -> () {
+    bb0(%0 : $*Two):
+      debug_value %0 : $*Two, var, name "two", argno 1, expr op_deref
+      %2 = begin_access [modify] [unknown] %0 : $*Two
+      %3 = struct_element_addr %2 : $*Two, #Two.a
+      %4 = begin_access [modify] [unknown] %0 : $*Two
+      %5 = struct_element_addr %4 : $*Two, #Two.b
+      %6 = function_ref @touch : $@convention(thin) (@inout Int) -> ()
+      %7 = apply %6(%3) : $@convention(thin) (@inout Int) -> ()
+      %8 = apply %6(%5) : $@convention(thin) (@inout Int) -> ()
+      end_access %4 : $*Two
+      %10 = begin_access [read] [unknown] %0 : $*Two
+      %11 = load [trivial] %10 : $*Two
+      end_access %10 : $*Two
+      end_access %2 : $*Two
+      %14 = tuple ()
+      return %14 : $()
+    }
+    """, ["diagnose-invalid-escaping-captures", "diagnose-static-exclusivity"], prepare: { l in
+        l.module.ast.diagnosticHandler = { said.append("\($0.location.position): \($0.message)") }
+    }) { l in
+        t.check(l.module.function(named: "$s1m5outeryyFyycfU_")!.hasSemanticsAttribute("sil.optimizer.moveonly.diagnostic.ignore"), "the closure is marked")
+    }
+    t.equal(said.joined(separator: "\n"), """
+    28: escaping closure captures 'inout' parameter 'two'
+    23: parameter 'two' is declared 'inout'
+    14: captured here
+    14: overlapping accesses to 'pair.a', but modification requires exclusive access; consider copying to a local variable
+    49: conflicting access is here
+    64: overlapping accesses to 'two.a', but modification requires exclusive access; consider copying to a local variable
+    72: conflicting access is here
+    """, "errors")
+}
