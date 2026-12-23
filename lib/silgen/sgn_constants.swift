@@ -521,7 +521,6 @@ extension SgnEmitter {
             var i = i
             if i.scope.contains(p.at) { return i }
             i.scope.append(p.at)
-            if p.param.flags.contains(.inout) { return i }
             let q = properties(lowered(p.param.type, sig), sig)
             if q.contains(.addressableForDeps) { i.conditionallyAddressable.append(p.at) }
             return i

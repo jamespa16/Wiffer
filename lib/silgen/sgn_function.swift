@@ -106,6 +106,10 @@ final class SgnFunction {
     var evaluationDepth = 0
 
     var variables: [Int32: SgnVarLoc] = [:]
+    /// Memory for variables that are values, and which ones of `pointedBody` need it (sgn_addressable.swift).
+    var addressBuffers: [Int32: Value] = [:]
+    var pointed: Set<Int32>?
+    var pointedBody: SwlBody?
     var opaqueValues: [Int32: SgnValue] = [:]
     var argumentCount = 0
     /// The variable that the next stack slot is for.

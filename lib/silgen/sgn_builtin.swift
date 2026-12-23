@@ -72,7 +72,9 @@ extension SgnFunction {
             return try nothing()
         case "sizeof", "strideof", "alignof":
             // The type is in the substitutions.
-            if body[stripped(try node(0))].kind != .typeRef { return nil }
+            var x = stripped(try node(0))
+            while body[x].kind == .dotSelf { x = stripped(body.child(x, 0)) }
+            if body[x].kind != .typeRef { return nil }
             return SgnRValue(t, SgnValue(try builtin(name, wordType, [], subs.map { formal($0) })))
         case "convertUnownedUnsafeToGuaranteed":
             let base = try borrowed(try single(try emit(try node(0), .guaranteed)))

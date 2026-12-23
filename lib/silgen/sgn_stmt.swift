@@ -130,6 +130,7 @@ extension SgnFunction {
         } else { try debugValue(value, name, isLet: true, argument: n) }
         variables[d.id] = SgnVarLoc(value: held, box: nil, enforcement: -1)
         push(.endFormalScope(isCopy ? value : held))
+        try holdInMemory(d, held)
     }
     /// begin_access of an `inout` parameter: later passes find out that it is static.
     var staticEnforcement: Int { 0 }

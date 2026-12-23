@@ -143,10 +143,11 @@ extension SgnFunction {
         case .arrayToPointer, .stringToPointer, .inoutToPointer, .pointerToPointer: return SgnRValue(t, try pointer(id))
         case .consume:
             if body[child()].kind == .load || types.kind(body[child()].type) == .lvalue {
-                if !isLoadable(lowered(t)) {
+                if !isLoadable(lowered(t)) || body[child()].kind == .load {
                     return try evaluation { () throws(SgnError) in
                         let a = try self.addressOf(try self.lvalue(child(), .readWrite))
-                        return try self.rvalue(t, try self.moved(a.value!))
+                        let to = try self.moved(a.value!)
+                        return try self.rvalue(t, self.isLoadable(to.type) ? self.managed(try self.load(try self.forward(to), take: true)) : to)
                     }
                 }
                 return try evaluation { () throws(SgnError) in

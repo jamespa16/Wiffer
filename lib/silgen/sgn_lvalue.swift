@@ -267,10 +267,13 @@ extension SgnFunction {
         // Of a tuple that got its value late only the part is loaded.
         if n.kind == .load, types.kind(t) == .tuple || isField && body[stripped(body.child(s, 0))].kind == .tupleElement, isLateLet(s) { return try lvalue(body.child(s, 0), kind) }
         if isField, n.kind == .tupleElement, isLateLet(body.child(s, 0)) { return try lvalue(s, kind) }
-        if isMoveOnly(t) || returnPlace != 0 {
+        // A member of a noncopyable value isn't copied either.
+        let isPart = (n.kind == .memberRef || n.kind == .subscriptRef) && isMoveOnly(type(body.child(s, 0)))
+        if isMoveOnly(t) || returnPlace != 0 || isPart {
             // Noncopyable values stay where they are.
             let lent = returnPlace == 2 ? SgnAccessKind.borrowedAddress : .borrowedObject
             switch n.kind {
+            case .memberRef where !isMoveOnly(t) && returnPlace == 0, .subscriptRef where !isMoveOnly(t) && returnPlace == 0: return try lvalue(s, lent)
             case .load:
                 var l = try lvalue(body.child(s, 0), .borrowedAddress)
                 l.parts.append(.borrow)
@@ -353,6 +356,12 @@ extension SgnFunction {
         var isField = d.parent?.selfNominal?.kind != .class
         if case .accessor = s { isField = false }
         if case .materialize = s { isField = false }
+        // What it lends may point into the base.
+        if case .accessor = s, !isMoveOnly(baseType), !escapes(t), isPointedInto(baseType), up.isRead, let a = try addressable(children[0]) {
+            var u = SgnAccessorUse(storage: d, strategy: s, subs: subs, isSuper: false, indices: [], baseType: baseType, type: t)
+            for (i, c) in children.dropFirst().enumerated() { u.indices.append(try index(c, d, i, subs)) }
+            return SgnLValue(parts: [.value(a, enforcement: -1, isRValue: true), .accessor(u)], kind: kind, type: t)
+        }
         var l = try base(children[0], up, isField: isField)
         l.kind = kind; l.type = t
         switch s {
@@ -547,7 +556,7 @@ extension SgnFunction {
         let isIndirect = isSelfIndirect(a)
         if v.bridged.getType().isAddress() {
             // What changes later isn't lent as it is (shouldLoadBaseAddress).
-            let isLent = isIndirect && (!base.isLValue || a.accessorKind == .borrow)
+            let isLent = isIndirect && (!base.isLValue || a.accessorKind == .borrow || !escapes(u.type) && isPointedInto(u.baseType))
             if isLent || !isLoadable(v) { return SgnRValue(u.baseType, SgnValue(v)) }
             let b = SgnValue(try isTrivial(v) ? load(v) : loadBorrow(v))
             if !isTrivial(v) { access(.endBorrow(b.value!)) }
@@ -558,8 +567,9 @@ extension SgnFunction {
         return SgnRValue(u.baseType, isIndirect ? try inMemory(b) : b)
     }
     /// Memory for as long as the access (formallyMaterialize).
-    private func inMemory(_ v: SgnValue) throws(SgnError) -> SgnValue {
-        let t = try temporary(v.type)
+    func inMemory(_ v: SgnValue, untilThen: Bool = false) throws(SgnError) -> SgnValue {
+        let t: Value
+        if untilThen { t = try allocStack(v.type); access(.deallocStack(t)) } else { t = try temporary(v.type) }
         if isTrivial(v.type) {
             try store(v.value!, t)
             return SgnValue(t)

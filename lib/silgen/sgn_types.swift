@@ -55,6 +55,8 @@ final class SgnEmitter {
     /// Closures and local functions still to be made: they need the body around them.
     var inner: [SgnConstant] = []
     /// Of the functions inside the one that is being made, by declaration.
+    /// Whether types can be kept, by type.
+    var escaping: [SwlType: Bool] = [:]
     var localBodies: [Int32: SwlBody] = [:]
     var localUses: [Int32: [SwlDecl]] = [:]
     var localCaptures: [Int32: [SgnCapture]] = [:]

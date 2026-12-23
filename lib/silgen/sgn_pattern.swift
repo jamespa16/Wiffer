@@ -14,6 +14,9 @@ final class SgnLetInit: SgnInit {
     let hasDebugValue: Bool
     /// The same place, if its elements are initialised one by one.
     private var whole: SgnAddressInit?
+    /// Memory for a value that something points into, and its loan.
+    private var buffer: Value?
+    private var lent = SgnCleanupHandle.none
 
     init(_ s: SgnFunction, _ d: SwlDecl, isUninitialized: Bool, hasDebugValue: Bool) throws(SgnError) {
         decl = d; self.hasDebugValue = hasDebugValue
@@ -27,6 +30,12 @@ final class SgnLetInit: SgnInit {
         } else {
             to = nil
             cleanup = s.push(.nothing, .dormant)
+            if s.isPointedInto(d) {
+                let a = try s.allocStack(t, BridgedSILDebugVariable(), isFromVarDecl: false)
+                s.push(.deallocStack(a))
+                buffer = a
+                lent = s.push(.nothing, .dormant)
+            }
         }
     }
     override func address(_ s: SgnFunction) throws(SgnError) -> Value? { to }
@@ -49,12 +58,18 @@ final class SgnLetInit: SgnInit {
         }
         s.variables[decl.id] = SgnVarLoc(value: value, box: nil)
         s.cleanups[Int(cleanup.index)].action = .endLet(value)
+        if let buffer {
+            let b = try s.single(s.builder().createStoreBorrow(value.bridged, buffer.bridged))
+            s.cleanups[Int(lent.index)].action = .endBorrow(b)
+            s.addressBuffers[decl.id] = b
+        }
         if hasDebugValue, !decl.name.isEmpty, !s.isDerived { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
     }
     override func finish(_ s: SgnFunction) throws(SgnError) {
         if let to { s.variables[decl.id] = SgnVarLoc(value: to, box: nil) }
         if let whole { try whole.finish(s) }
         try s.set(cleanup, .active)
+        if lent.index >= 0 { try s.set(lent, .active) }
     }
 }
 
@@ -839,7 +854,16 @@ extension SgnFunction {
             if x.isAddress, isLoadable(x.type) { x = managed(try load(try forward(x), take: true)) }
             subject = SgnMatched(value: x, how: .takeAlways)
         } else if v.isAddress, isLoadable(v.type) { subject = SgnMatched(value: try load(v.value!, .guaranteed, isGuaranteed: true), how: .borrow) }
-        else if !v.isAddress || isMoveOnly(t) { subject = SgnMatched(value: v, how: .borrow) }
+        else if !v.isAddress || isMoveOnly(t) {
+            subject = SgnMatched(value: v, how: .borrow)
+            if !v.isAddress, let x = v.value, isMoveOnly(t) {
+                // The checker for noncopyable values keeps its hands off it.
+                let b = try beginBorrow(x)
+                b.definingInstruction?.flags[NsilBit.isFixed] = true
+                if isBorrowedPlace(children[0]) { self.access(.endBorrow(b)) } else { push(.endBorrow(b)) }
+                subject.value = SgnValue(b)
+            }
+        }
         else { subject = SgnMatched(value: try plusOne(v), how: .takeAlways) }
         subject.value.isLValue = false
         jumps.append((node: id, breakDest: SgnJumpDest(block: next, depth: depth), continueDest: nil))

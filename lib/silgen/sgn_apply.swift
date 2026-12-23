@@ -86,6 +86,9 @@ extension SgnFunction {
         var delayed: [(slot: Int, arg: SgnArg, type: SwlType, flags: SwlParamFlags)] = []
         guard args.count == c.shape.params.count else { throw error("internal error: \(args.count) arguments for \(c.shape.params.count) parameters") }
 
+        // What the result points into isn't copied.
+        let places = pointedInto(c.type)
+
         func isDelayed(_ a: SgnArg, _ flags: SwlParamFlags) -> Bool {
             if flags.contains(.inout) { return true }
             guard case .node(let id) = a else { return false }
@@ -101,7 +104,7 @@ extension SgnFunction {
             }
         }
         func one(_ a: SgnArg, _ k: Int, _ pattern: SwlType, _ flags: SwlParamFlags) throws(SgnError) {
-            if isDelayed(a, flags) {
+            if isDelayed(a, flags), !places.contains(k) || flags.contains(.inout) || isConsumed(f.parameters[k].convention) {
                 var a = a
                 // The place is found now, the access starts later.
                 if flags.contains(.inout), case .node(let id) = a {
@@ -111,6 +114,9 @@ extension SgnFunction {
                 }
                 delayed.append((k, a, pattern, flags))
                 return
+            }
+            if places.contains(k), case .node(let id) = a, !isConsumed(f.parameters[k].convention), let v = try addressable(id) {
+                return slots[k] = expected[k].isAddress() ? v : try load(v.value!, .guaranteed, isGuaranteed: true)
             }
             slots[k] = try argument(a, expected[k], f.parameters[k].convention)
         }
@@ -179,6 +185,8 @@ extension SgnFunction {
         if case .node(let id) = a, isBorrowedPlace(id) {
             let v = try borrowedValue(try lvalue(stripped(id), t.isAddress() ? .borrowedAddress : .borrowedObject))
             // The move checker turns the copy into a borrow.
+            // Memory for a value that is only lent: for as long as the access.
+            if !v.isAddress, t.isAddress(), !v.hasCleanup, v.type.isMoveOnly() { return try adjusted(try inMemory(v, untilThen: true), t, c) }
             if v.isAddress, !t.isAddress(), body[stripped(id)].kind == .load { return try formal(managed(try load(v.value!))) }
             return try adjusted(v, t, c)
         }
