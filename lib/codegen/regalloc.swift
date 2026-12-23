@@ -120,6 +120,8 @@ final class CgAllocator {
         if f < 0 { return -1 }
         return segs[f].reg >= 0 ? segs[f].reg : slotOf[p] >= 0 ? cgSlotBase + slotOf[p] : -1
     }
+    /// Its spill slot, or -1.
+    func slot(of v: Int32) -> Int32 { slotOf[v] >= 0 ? cgSlotBase + slotOf[v] : -1 }
     var bytesReserved: Int {
         var n = uses.bytesReserved + useStart.bytesReserved + defPos.bytesReserved + defOp.bytesReserved + blockOf.bytesReserved
         n += want.bytesReserved + origin.bytesReserved + lastReg.bytesReserved + segs.bytesReserved + firstSeg.bytesReserved

@@ -32,7 +32,7 @@ extension SlwModule {
         let key = SlwCountKey(layout: ObjectIdentifier(l), op: op, inMemory: inMemory)
         if let s = counters[key] { return s }
         let s = module.symbol((op == .copy ? ".Lslw.copy." : ".Lslw.destroy.") + "\(counters.count)", .internal)
-        counters[key] = s
+        counters[key] = s; keyLayouts.append(l)
         helpers.append((s, .count(op, l, inMemory: inMemory)))
         return s
     }
@@ -41,7 +41,7 @@ extension SlwModule {
         let key = SlwCountKey(layout: ObjectIdentifier(l), op: .copy, inMemory: true)
         if let s = counters[key] { return s }
         let s = module.symbol(".Lslw.copy.\(counters.count)", .internal)
-        counters[key] = s
+        counters[key] = s; keyLayouts.append(l)
         helpers.append((s, .placeCopier(l)))
         return s
     }

@@ -15,6 +15,10 @@ func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions
         return false
         #endif
     }
+    // SILROUTE_BOXES=<file>: what each box and closure has to release, for boxes.py.
+    let boxes = getenv("SILROUTE_BOXES").map { String(cString: $0) }
+    var options = options
+    options.listsBoxes = boxes != nil
     let m = SlwModule(p.loader.module, p.layouts, options, defined: p.defined)
     var invalid = SlrTally(), verified = 0
     m.loadBody = { f in
@@ -33,14 +37,24 @@ func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions
     var tally = SlrTally()
     for x in m.problems { tally.add(x.message, "@" + x.item) }
     tally.report("not lowered")
-    print("\(m.functionCount) functions, \(m.globalCount) globals, \(m.module.stats.codeBytes) bytes of code")
-    print("largest frames: " + m.largestFrames.map { "\($0.bytes) \($0.item)" }.joined(separator: ", "))
+    func report() {
+        let away = m.inlinedAway.count
+        print("\(m.functionCount) functions, \(m.globalCount) globals, \(m.module.stats.codeBytes) bytes of code" + (away == 0 ? "" : "; \(m.module.stats.inlinedCalls) calls and all of \(away) functions inlined"))
+        print("largest frames: " + m.largestFrames.map { "\($0.bytes) \($0.item)" }.joined(separator: ", "))
+    }
     if verify { print("\(verified) functions verified") }
-    guard let out else { return true }
+    guard let out else { report(); return true }
     if invalid.total > 0 { print("no object: invalid SIL"); return false }
     do throws(SlwError) {
         let bytes = try m.finish()
         guard hostWriteFile(out, bytes) else { print("can't write \(out)"); return false }
+        // For `silroute check`, which would miss them.
+        let unreached = m.unreached.reduce(into: "") { $0 += $1 + "\n" }
+        if !hostWriteFile(out + ".unreached", Array(unreached.utf8)) { print("can't write \(out).unreached"); return false }
+        let away = m.inlinedAway.reduce(into: "") { $0 += $1 + "\n" }
+        if options.codegen.inline, !hostWriteFile(out + ".inlined", Array(away.utf8)) { print("can't write \(out).inlined"); return false }
+        if let boxes, !hostWriteFile(boxes, Array(m.boxes.reduce(into: "") { $0 += $1 + "\n" }.utf8)) { print("can't write \(boxes)"); return false }
+        report()
         return true
     } catch { print("no object: \(error.message)"); return false }
 }

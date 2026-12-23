@@ -26,9 +26,6 @@ struct SlwDeclInfo {
     var alignment = 0
     /// Imported from C: size includes tail padding; enums are their raw type.
     var isC = false
-    /// `@_rawLayout(like: T)`, T the type's own parameter of this number; NativeSIL's own
-    /// `rawLayoutLike` goes first.
-    var rawLayoutParameter: Int? = nil
 }
 
 /// How copies and destroys treat a scalar.
@@ -259,6 +256,7 @@ final class SlwLayouts {
 
     private var cache: [UnsafeMutableRawPointer: SlwLayout] = [:]
     private var classCache: [UnsafeMutableRawPointer: SlwLayout] = [:]
+    var contexts: [[ObjectIdentifier]: SlwLayout] = [:]
     private var inProgress: Set<UnsafeMutableRawPointer> = []
     private var depth = 0
 
@@ -493,24 +491,24 @@ final class SlwLayouts {
     private func nominal(_ t: BridgedASTType, _ d: NominalTypeDecl) throws(SlwError) -> SlwLayout {
         let info = declInfo(d), traits = d.nsilTraits
         if traits.contains(.unreferenceableStorage) {
-            let i = d.nsilResolve()
-            if i.rawLayoutLike.type == nil, let k = info.rawLayoutParameter, t.node.children.indices.contains(k) {
-                let like = try layout(ast.lower(t.node.children[k], opaquePattern: false))
-                let l = SlwLayout(.opaque, size: like.size, align: like.align, spare: SlwBits(count: like.size * 8))
-                l.isTrivial = false; l.isLoadable = false
-                return l
+            func unknown() -> SlwError { SlwError("the raw layout of " + slwName(t) + " is not known") }
+            guard let raw = d.nsilRawLayout else { throw unknown() }
+            var size = raw.size, align = raw.alignment
+            if raw.like.type != nil {
+                let subs = t.getContextSubstitutionMap()
+                let like = try layout(ast.lower(raw.like.subst(subs), opaquePattern: false))
+                if like.isDynamic { throw unknown() }
+                size = like.size; align = like.align
+                if raw.count.type != nil {
+                    let n = raw.count.subst(subs).node
+                    guard n.kind == .integer, n.a >= 0, n.a <= SlwLayouts.maxSize / max(1, like.stride) else { throw unknown() }
+                    size = like.stride * n.a
+                }
             }
-            guard i.rawLayoutLike.type != nil else { throw SlwError("the raw layout of " + slwName(t) + " is not known") }
-            let subs = t.getContextSubstitutionMap()
-            let like = try layout(ast.lower(i.rawLayoutLike.subst(subs), opaquePattern: false))
-            var size = like.size
-            if i.rawLayoutCount.type != nil {
-                let n = i.rawLayoutCount.subst(subs).node
-                guard n.kind == .integer, n.a >= 0, n.a <= SlwLayouts.maxSize / like.stride else { throw SlwError("the raw layout of " + slwName(t) + " is not known") }
-                size = like.stride * n.a
-            }
-            let l = SlwLayout(.opaque, size: size, align: like.align, spare: SlwBits(count: size * 8))
+            guard size >= 0, size <= SlwLayouts.maxSize, align > 0, align <= 1 << 16, align & (align - 1) == 0 else { throw unknown() }
+            let l = SlwLayout(.opaque, size: size, align: align, spare: SlwBits(count: size * 8))
             l.isTrivial = false; l.isLoadable = false
+            if d.nsilResolve().destructor != nil { l.deinitOf = t }
             return l
         }
         guard d.nsilLayoutIsKnown else { throw SlwError("the layout of " + slwName(t) + " is not known") }

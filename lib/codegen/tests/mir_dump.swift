@@ -6,7 +6,7 @@ func cgDumpMIR(_ m: CgMIR, _ from: Int = 0, _ to: Int = Int.max) -> String {
         .aluMI: "aluMI", .cmpRR: "cmpRR", .cmpRI: "cmpRI", .cmpRM: "cmpRM", .cmpMR: "cmpMR", .cmpMI: "cmpMI", .testRR: "testRR",
         .testRI: "testRI", .setcc: "setcc", .cmov: "cmov", .fcmov: "fcmov", .jcc: "jcc", .jmp: "jmp", .trapcc: "trapcc", .trap: "trap",
         .call: "call", .callR: "callR", .callM: "callM", .ret: "ret", .fload: "fload", .fstore: "fstore", .farith: "farith", .farithM: "farithM",
-        .shiftRI: "shiftRI", .shiftRC: "shiftRC", .mulWide: "mulWide", .div: "div", .unary: "unary", .imulRR: "imulRR", .imulRI: "imulRI",
+        .shiftRI: "shiftRI", .shiftRC: "shiftRC", .mulWide: "mulWide", .div: "div", .unary: "unary", .bitRI: "bitRI", .imulRR: "imulRR", .imulRI: "imulRI",
         .adjustSP: "adjustSP", .alloca: "alloca", .yield: "yield", .coend: "coend", .switchTable: "switchTable", .switchTree: "switchTree",
         .cmpxchg: "cmpxchg", .xadd: "xadd", .xchg: "xchg", .rmwLoop: "rmwLoop", .tail: "tail", .tailR: "tailR", .ucomis: "ucomis",
         .saveSP: "saveSP", .restoreSP: "restoreSP", .cvtIF: "cvtIF", .cvtFI: "cvtFI", .flogic: "flogic", .flogicM: "flogicM"]
