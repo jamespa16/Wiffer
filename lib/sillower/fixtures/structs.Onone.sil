@@ -38,6 +38,7 @@ struct Grid {
 @inline(never) func add(_ x: Grid)
 @inline(never) func rotated(_ x: Grid, _ n: Int) -> Grid
 @inline(never) func parts(_ x: Grid, _ n: Int) -> Grid
+@inline(never) func take3(_ a: Int, _ b: Int, _ c: Int)
 @inline(never) func shuffled(_ x: Grid, _ n: Int) -> Int
 @inline(never) func blocks(_ x: Nest, _ n: Int) -> Int
 @inline(never) func turned(_ x: Grid, _ n: Int) -> Grid
@@ -2227,6 +2228,25 @@ bb3:
   return %239
 }
 
+sil [noinline] @$e7structs5take3yySi_S2itF : $@convention(thin) (Int, Int, Int) -> () {
+bb0(%0 : $Int, %1 : $Int, %2 : $Int):
+  %3 = global_addr @$e7structs3logAA3LogVvp : $*Log
+  %7 = function_ref @$e7structs3LogV3addyySiF : $@convention(method) (Int, @inout Log) -> ()
+  %8 = apply %7(%0, %3) : $@convention(method) (Int, @inout Log) -> ()
+  %9 = struct_extract %1, #Int._value
+  %10 = integer_literal $Builtin.Int64, 3
+  %11 = integer_literal $Builtin.Int1, 0
+  %12 = builtin "smul_with_overflow_Int64"(%10, %9, %11) : $(Builtin.Int64, Builtin.Int1)
+  %13 = tuple_extract %12, 0
+  %14 = struct $Int (%13)
+  %15 = function_ref @$e7structs3LogV3addyySiF : $@convention(method) (Int, @inout Log) -> ()
+  %16 = apply %15(%14, %3) : $@convention(method) (Int, @inout Log) -> ()
+  %17 = function_ref @$e7structs3LogV3addyySiF : $@convention(method) (Int, @inout Log) -> ()
+  %18 = apply %17(%2, %3) : $@convention(method) (Int, @inout Log) -> ()
+  %19 = tuple ()
+  return %19
+}
+
 sil [noinline] @$e7structs8shuffledySiAA4GridV_SitF : $@convention(thin) (Grid, Int) -> Int {
 bb0(%0 : $Grid, %1 : $Int):
   %4 = alloc_stack [var_decl] $Int, var, name "b", type $Int
@@ -2275,139 +2295,166 @@ bb0(%0 : $Grid, %1 : $Int):
   %47 = integer_literal $Builtin.Int64, 0
   %48 = struct $Int (%47)
   store %48 to %46
-  br bb1(%47, %41, %44, %38, %35, %32, %12, %29, %20, %26, %1, %23, %17)
-bb1(%51 : $Builtin.Int64, %52 : $Int, %53 : $Int, %54 : $Int, %55 : $Int, %56 : $Int, %57 : $Bool, %58 : $Int, %59 : $Int, %60 : $Int, %61 : $Int, %62 : $Int, %63 : $UInt16):
-  %64 = metatype $@thin Grid.Type
-  %65 = begin_access [read] [static] %22
-  end_access %65
-  %67 = begin_access [read] [static] %4
-  end_access %67
-  %69 = begin_access [read] [static] %25
-  end_access %69
-  %71 = struct_extract %0, #Grid.d
-  %72 = struct_extract %0, #Grid.e
-  %73 = begin_access [read] [static] %19
-  end_access %73
-  %75 = begin_access [read] [static] %28
-  end_access %75
-  %77 = begin_access [read] [static] %6
-  end_access %77
-  %79 = begin_access [read] [static] %31
-  end_access %79
-  %81 = struct_extract %0, #Grid.j
-  %82 = begin_access [read] [static] %34
-  end_access %82
-  %84 = begin_access [read] [static] %14
-  end_access %84
-  %86 = begin_access [read] [static] %37
+  br bb1(%47, %41, %44, %12, %20, %29, %38, %32, %35, %1, %23, %26, %17)
+bb1(%51 : $Builtin.Int64, %52 : $Int, %53 : $Int, %54 : $Bool, %55 : $Int, %56 : $Int, %57 : $Int, %58 : $Int, %59 : $Int, %60 : $Int, %61 : $Int, %62 : $Int, %63 : $UInt16):
+  %64 = begin_access [read] [static] %25
+  end_access %64
+  %66 = begin_access [read] [static] %22
+  end_access %66
+  %68 = begin_access [read] [static] %4
+  end_access %68
+  %70 = function_ref @$e7structs5take3yySi_S2itF : $@convention(thin) (Int, Int, Int) -> ()
+  %71 = apply %70(%62, %61, %60) : $@convention(thin) (Int, Int, Int) -> ()
+  %72 = begin_access [read] [static] %34
+  end_access %72
+  %74 = begin_access [read] [static] %31
+  end_access %74
+  %76 = begin_access [read] [static] %37
+  end_access %76
+  %78 = function_ref @$e7structs5take3yySi_S2itF : $@convention(thin) (Int, Int, Int) -> ()
+  %79 = apply %78(%59, %58, %57) : $@convention(thin) (Int, Int, Int) -> ()
+  %80 = begin_access [read] [static] %14
+  end_access %80
+  %83 = struct_extract %63, #UInt16._value
+  %84 = builtin "zextOrBitCast_Int16_Int64"(%83) : $Builtin.Int64
+  %85 = struct $Int (%84)
+  %86 = begin_access [read] [static] %28
   end_access %86
-  %88 = struct_extract %0, #Grid.n
-  %89 = struct_extract %0, #Grid.o
-  %90 = begin_access [read] [static] %43
-  end_access %90
-  %92 = struct_extract %0, #Grid.q
-  %93 = begin_access [read] [static] %40
+  %88 = begin_access [read] [static] %19
+  end_access %88
+  %90 = function_ref @$e7structs5take3yySi_S2itF : $@convention(thin) (Int, Int, Int) -> ()
+  %91 = apply %90(%85, %56, %55) : $@convention(thin) (Int, Int, Int) -> ()
+  %92 = metatype $@thin Grid.Type
+  %93 = begin_access [read] [static] %22
   end_access %93
-  %95 = struct_extract %0, #Grid.s
-  %96 = struct_extract %0, #Grid.t
-  %97 = function_ref @$e7structs4GridV1a1b1c1d1e1f1g1h1i1j1k1l1m1n1o1p1q1r1s1tACSi_S2is5UInt8Vs5Int32VS2iSbS3is6UInt16VS4iAYS3itcfC : $@convention(method) (Int, Int, Int, UInt8, Int32, Int, Int, Bool, Int, Int, Int, UInt16, Int, Int, Int, Int, UInt8, Int, Int, Int, @thin Grid.Type) -> Grid
-  %98 = apply %97(%62, %61, %60, %71, %72, %59, %58, %57, %56, %81, %55, %63, %54, %88, %89, %53, %92, %52, %95, %96, %64) : $@convention(method) (Int, Int, Int, UInt8, Int32, Int, Int, Bool, Int, Int, Int, UInt16, Int, Int, Int, Int, UInt8, Int, Int, Int, @thin Grid.Type) -> Grid
-  %99 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
-  %100 = apply %99(%98) : $@convention(thin) (Grid) -> ()
-  %101 = integer_literal $Builtin.Int64, 1
-  %102 = begin_access [modify] [static] %46
-  %103 = integer_literal $Builtin.Int1, 0
-  %104 = builtin "sadd_with_overflow_Int64"(%51, %101, %103) : $(Builtin.Int64, Builtin.Int1)
-  %105 = tuple_extract %104, 0
-  %106 = struct $Int (%105)
-  store %106 to %102
-  end_access %102
-  %109 = begin_access [read] [static] %22
-  end_access %109
-  %111 = struct_extract %62, #Int._value
-  %112 = begin_access [modify] [static] %4
-  %113 = struct_extract %61, #Int._value
-  %114 = integer_literal $Builtin.Int1, 0
-  %115 = builtin "sadd_with_overflow_Int64"(%113, %111, %114) : $(Builtin.Int64, Builtin.Int1)
-  %116 = tuple_extract %115, 0
-  %117 = struct $Int (%116)
-  store %117 to %112
+  %95 = begin_access [read] [static] %4
+  end_access %95
+  %97 = begin_access [read] [static] %25
+  end_access %97
+  %99 = struct_extract %0, #Grid.d
+  %100 = struct_extract %0, #Grid.e
+  %101 = begin_access [read] [static] %19
+  end_access %101
+  %103 = begin_access [read] [static] %28
+  end_access %103
+  %105 = begin_access [read] [static] %6
+  end_access %105
+  %107 = begin_access [read] [static] %31
+  end_access %107
+  %109 = struct_extract %0, #Grid.j
+  %110 = begin_access [read] [static] %34
+  end_access %110
+  %112 = begin_access [read] [static] %14
   end_access %112
-  %120 = begin_access [read] [static] %6
-  end_access %120
-  %122 = struct_extract %57, #Bool._value
-  %123 = integer_literal $Builtin.Int1, -1
-  %124 = builtin "xor_Int1"(%122, %123) : $Builtin.Int1
-  %125 = struct $Bool (%124)
-  %126 = begin_access [modify] [static] %6
-  store %125 to %126
-  end_access %126
-  %129 = begin_access [read] [static] %14
-  end_access %129
-  %131 = struct_extract %63, #UInt16._value
-  %132 = integer_literal $Builtin.Int16, 3
-  %133 = integer_literal $Builtin.Int1, 0
-  %134 = builtin "uadd_with_overflow_Int16"(%131, %132, %133) : $(Builtin.Int16, Builtin.Int1)
-  %135 = tuple_extract %134, 0
-  %136 = struct $UInt16 (%135)
-  %137 = begin_access [modify] [static] %14
-  store %136 to %137
+  %114 = begin_access [read] [static] %37
+  end_access %114
+  %116 = struct_extract %0, #Grid.n
+  %117 = struct_extract %0, #Grid.o
+  %118 = begin_access [read] [static] %43
+  end_access %118
+  %120 = struct_extract %0, #Grid.q
+  %121 = begin_access [read] [static] %40
+  end_access %121
+  %123 = struct_extract %0, #Grid.s
+  %124 = struct_extract %0, #Grid.t
+  %125 = function_ref @$e7structs4GridV1a1b1c1d1e1f1g1h1i1j1k1l1m1n1o1p1q1r1s1tACSi_S2is5UInt8Vs5Int32VS2iSbS3is6UInt16VS4iAYS3itcfC : $@convention(method) (Int, Int, Int, UInt8, Int32, Int, Int, Bool, Int, Int, Int, UInt16, Int, Int, Int, Int, UInt8, Int, Int, Int, @thin Grid.Type) -> Grid
+  %126 = apply %125(%61, %60, %62, %99, %100, %55, %56, %54, %58, %109, %59, %63, %57, %116, %117, %53, %120, %52, %123, %124, %92) : $@convention(method) (Int, Int, Int, UInt8, Int32, Int, Int, Bool, Int, Int, Int, UInt16, Int, Int, Int, Int, UInt8, Int, Int, Int, @thin Grid.Type) -> Grid
+  %127 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %128 = apply %127(%126) : $@convention(thin) (Grid) -> ()
+  %129 = integer_literal $Builtin.Int64, 1
+  %130 = begin_access [modify] [static] %46
+  %131 = integer_literal $Builtin.Int1, 0
+  %132 = builtin "sadd_with_overflow_Int64"(%51, %129, %131) : $(Builtin.Int64, Builtin.Int1)
+  %133 = tuple_extract %132, 0
+  %134 = struct $Int (%133)
+  store %134 to %130
+  end_access %130
+  %137 = begin_access [read] [static] %22
   end_access %137
-  %140 = begin_access [read] [static] %25
+  %139 = struct_extract %61, #Int._value
+  %140 = begin_access [modify] [static] %4
+  %141 = struct_extract %60, #Int._value
+  %142 = integer_literal $Builtin.Int1, 0
+  %143 = builtin "sadd_with_overflow_Int64"(%141, %139, %142) : $(Builtin.Int64, Builtin.Int1)
+  %144 = tuple_extract %143, 0
+  %145 = struct $Int (%144)
+  store %145 to %140
   end_access %140
-  %142 = begin_access [read] [static] %22
-  end_access %142
-  %144 = begin_access [read] [static] %28
-  end_access %144
-  %146 = begin_access [read] [static] %19
-  end_access %146
-  %148 = begin_access [read] [static] %34
+  %148 = begin_access [read] [static] %6
   end_access %148
-  %150 = begin_access [read] [static] %31
-  end_access %150
-  %152 = begin_access [read] [static] %40
-  end_access %152
-  %154 = begin_access [read] [static] %37
+  %150 = struct_extract %54, #Bool._value
+  %151 = integer_literal $Builtin.Int1, -1
+  %152 = builtin "xor_Int1"(%150, %151) : $Builtin.Int1
+  %153 = struct $Bool (%152)
+  %154 = begin_access [modify] [static] %6
+  store %153 to %154
   end_access %154
-  %156 = begin_access [read] [static] %43
-  end_access %156
-  %158 = begin_access [modify] [static] %22
-  store %60 to %158
-  end_access %158
-  %161 = begin_access [modify] [static] %25
-  store %62 to %161
-  end_access %161
-  %164 = begin_access [modify] [static] %19
-  store %58 to %164
-  end_access %164
-  %167 = begin_access [modify] [static] %28
-  store %59 to %167
-  end_access %167
-  %170 = begin_access [modify] [static] %31
-  store %55 to %170
+  %157 = begin_access [read] [static] %14
+  end_access %157
+  %159 = struct_extract %63, #UInt16._value
+  %160 = integer_literal $Builtin.Int16, 3
+  %161 = integer_literal $Builtin.Int1, 0
+  %162 = builtin "uadd_with_overflow_Int16"(%159, %160, %161) : $(Builtin.Int16, Builtin.Int1)
+  %163 = tuple_extract %162, 0
+  %164 = struct $UInt16 (%163)
+  %165 = begin_access [modify] [static] %14
+  store %164 to %165
+  end_access %165
+  %168 = begin_access [read] [static] %25
+  end_access %168
+  %170 = begin_access [read] [static] %22
   end_access %170
-  %173 = begin_access [modify] [static] %34
-  store %56 to %173
-  end_access %173
-  %176 = begin_access [modify] [static] %37
-  store %52 to %176
+  %172 = begin_access [read] [static] %28
+  end_access %172
+  %174 = begin_access [read] [static] %19
+  end_access %174
+  %176 = begin_access [read] [static] %34
   end_access %176
-  %179 = begin_access [modify] [static] %43
-  store %54 to %179
-  end_access %179
-  %182 = begin_access [modify] [static] %40
-  store %53 to %182
+  %178 = begin_access [read] [static] %31
+  end_access %178
+  %180 = begin_access [read] [static] %40
+  end_access %180
+  %182 = begin_access [read] [static] %37
   end_access %182
-  %185 = begin_access [read] [static] %46
-  end_access %185
-  %187 = struct_extract %1, #Int._value
-  %188 = builtin "cmp_slt_Int64"(%105, %187) : $Builtin.Int1
-  cond_br %188, bb2, bb3
+  %184 = begin_access [read] [static] %43
+  end_access %184
+  %186 = begin_access [modify] [static] %22
+  store %62 to %186
+  end_access %186
+  %189 = begin_access [modify] [static] %25
+  store %61 to %189
+  end_access %189
+  %192 = begin_access [modify] [static] %19
+  store %56 to %192
+  end_access %192
+  %195 = begin_access [modify] [static] %28
+  store %55 to %195
+  end_access %195
+  %198 = begin_access [modify] [static] %31
+  store %59 to %198
+  end_access %198
+  %201 = begin_access [modify] [static] %34
+  store %58 to %201
+  end_access %201
+  %204 = begin_access [modify] [static] %37
+  store %52 to %204
+  end_access %204
+  %207 = begin_access [modify] [static] %43
+  store %57 to %207
+  end_access %207
+  %210 = begin_access [modify] [static] %40
+  store %53 to %210
+  end_access %210
+  %213 = begin_access [read] [static] %46
+  end_access %213
+  %215 = struct_extract %1, #Int._value
+  %216 = builtin "cmp_slt_Int64"(%133, %215) : $Builtin.Int1
+  cond_br %216, bb2, bb3
 bb2:
-  br bb1(%105, %53, %54, %52, %56, %55, %125, %59, %58, %62, %117, %60, %136)
+  br bb1(%133, %53, %57, %153, %56, %55, %52, %59, %58, %145, %62, %61, %164)
 bb3:
-  %191 = begin_access [read] [static] %4
-  end_access %191
+  %219 = begin_access [read] [static] %4
+  end_access %219
   dealloc_stack %46
   dealloc_stack %43
   dealloc_stack %40
@@ -2421,7 +2468,7 @@ bb3:
   dealloc_stack %14
   dealloc_stack %6
   dealloc_stack %4
-  return %117
+  return %145
 }
 
 sil [noinline] @$e7structs6blocksySiAA4NestV_SitF : $@convention(thin) (Nest, Int) -> Int {

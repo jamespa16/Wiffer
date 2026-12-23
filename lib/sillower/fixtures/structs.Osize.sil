@@ -38,6 +38,7 @@ struct Grid {
 @inline(never) func add(_ x: Grid)
 @inline(never) func rotated(_ x: Grid, _ n: Int) -> Grid
 @inline(never) func parts(_ x: Grid, _ n: Int) -> Grid
+@inline(never) func take3(_ a: Int, _ b: Int, _ c: Int)
 @inline(never) func shuffled(_ x: Grid, _ n: Int) -> Int
 @inline(never) func blocks(_ x: Nest, _ n: Int) -> Int
 @inline(never) func turned(_ x: Grid, _ n: Int) -> Grid
@@ -1455,6 +1456,44 @@ bb3:
   return %68
 }
 
+sil [noinline] @$e7structs5take3yySi_S2itF : $@convention(thin) (Int, Int, Int) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $Int, %1 : $Int, %2 : $Int):
+  %3 = global_addr @$e7structs3logAA3LogVvp : $*Log
+  %9 = struct_element_addr %3, #Log.h
+  %10 = struct_element_addr %9, #UInt64._value
+  %11 = load %10
+  %12 = struct_extract %0, #Int._value
+  %13 = builtin "xor_Int64"(%11, %12) : $Builtin.Int64
+  %14 = integer_literal $Builtin.Int64, 1099511628211
+  %15 = integer_literal $Builtin.Int1, 0
+  %16 = builtin "umul_with_overflow_Int64"(%14, %13, %15) : $(Builtin.Int64, Builtin.Int1)
+  %17 = tuple_extract %16, 0
+  %18 = integer_literal $Builtin.Int64, 31
+  %19 = builtin "lshr_Int64"(%17, %18) : $Builtin.Int64
+  %20 = builtin "xor_Int64"(%17, %19) : $Builtin.Int64
+  %21 = struct_extract %1, #Int._value
+  %22 = integer_literal $Builtin.Int64, 3
+  %23 = builtin "smul_with_overflow_Int64"(%22, %21, %15) : $(Builtin.Int64, Builtin.Int1)
+  %24 = tuple_extract %23, 0
+  %27 = builtin "xor_Int64"(%20, %24) : $Builtin.Int64
+  %28 = builtin "umul_with_overflow_Int64"(%14, %27, %15) : $(Builtin.Int64, Builtin.Int1)
+  %29 = tuple_extract %28, 0
+  %30 = builtin "lshr_Int64"(%29, %18) : $Builtin.Int64
+  %31 = builtin "xor_Int64"(%29, %30) : $Builtin.Int64
+  %34 = struct_extract %2, #Int._value
+  %35 = builtin "xor_Int64"(%31, %34) : $Builtin.Int64
+  %36 = builtin "umul_with_overflow_Int64"(%14, %35, %15) : $(Builtin.Int64, Builtin.Int1)
+  %37 = tuple_extract %36, 0
+  %38 = builtin "lshr_Int64"(%37, %18) : $Builtin.Int64
+  %39 = builtin "xor_Int64"(%37, %38) : $Builtin.Int64
+  %40 = struct $UInt64 (%39)
+  %41 = struct $Log (%40)
+  store %41 to %3
+  %43 = tuple ()
+  return %43
+}
+
 sil [noinline] @$e7structs8shuffledySiAA4GridV_SitF : $@convention(thin) (Grid, Int) -> Int {
 [global: read,write,deinit_barrier]
 bb0(%0 : $Grid, %1 : $Int):
@@ -1473,41 +1512,47 @@ bb0(%0 : $Grid, %1 : $Int):
   %25 = struct_extract %0, #Grid.m
   %27 = struct_extract %0, #Grid.r
   %29 = struct_extract %0, #Grid.p
-  %32 = struct_extract %0, #Grid.d
-  %33 = struct_extract %0, #Grid.e
-  %34 = struct_extract %0, #Grid.j
-  %35 = struct_extract %0, #Grid.n
-  %36 = struct_extract %0, #Grid.o
-  %37 = struct_extract %0, #Grid.q
-  %38 = struct_extract %0, #Grid.s
-  %39 = struct_extract %0, #Grid.t
-  %40 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
-  %41 = integer_literal $Builtin.Int64, 1
-  %42 = integer_literal $Builtin.Int1, 0
-  %43 = integer_literal $Builtin.Int1, -1
-  %44 = integer_literal $Builtin.Int16, 3
-  br bb1(%8, %27, %29, %25, %23, %21, %9, %19, %13, %17, %1, %15, %11)
-bb1(%46 : $Builtin.Int64, %47 : $Int, %48 : $Int, %49 : $Int, %50 : $Int, %51 : $Int, %52 : $Builtin.Int1, %53 : $Int, %54 : $Int, %55 : $Int, %56 : $Int, %57 : $Int, %58 : $Builtin.Int16):
-  %59 = struct $UInt16 (%58)
-  %60 = struct $Bool (%52)
-  %61 = struct $Grid (%57, %56, %55, %32, %33, %54, %53, %60, %51, %34, %50, %59, %49, %35, %36, %48, %37, %47, %38, %39)
-  %62 = apply %40(%61) : $@convention(thin) (Grid) -> ()
-  %63 = builtin "sadd_with_overflow_Int64"(%46, %41, %42) : $(Builtin.Int64, Builtin.Int1)
-  %64 = tuple_extract %63, 0
-  %66 = struct_extract %57, #Int._value
-  %67 = struct_extract %56, #Int._value
-  %68 = builtin "sadd_with_overflow_Int64"(%67, %66, %42) : $(Builtin.Int64, Builtin.Int1)
-  %69 = tuple_extract %68, 0
-  %70 = struct $Int (%69)
-  %72 = builtin "xor_Int1"(%52, %43) : $Builtin.Int1
-  %74 = builtin "uadd_with_overflow_Int16"(%58, %44, %42) : $(Builtin.Int16, Builtin.Int1)
+  %32 = function_ref @$e7structs5take3yySi_S2itF : $@convention(thin) (Int, Int, Int) -> ()
+  %33 = struct_extract %0, #Grid.d
+  %34 = struct_extract %0, #Grid.e
+  %35 = struct_extract %0, #Grid.j
+  %36 = struct_extract %0, #Grid.n
+  %37 = struct_extract %0, #Grid.o
+  %38 = struct_extract %0, #Grid.q
+  %39 = struct_extract %0, #Grid.s
+  %40 = struct_extract %0, #Grid.t
+  %41 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %42 = integer_literal $Builtin.Int64, 1
+  %43 = integer_literal $Builtin.Int1, 0
+  %44 = integer_literal $Builtin.Int1, -1
+  %45 = integer_literal $Builtin.Int16, 3
+  br bb1(%8, %27, %29, %9, %13, %19, %25, %21, %23, %1, %15, %17, %11)
+bb1(%47 : $Builtin.Int64, %48 : $Int, %49 : $Int, %50 : $Builtin.Int1, %51 : $Int, %52 : $Int, %53 : $Int, %54 : $Int, %55 : $Int, %56 : $Int, %57 : $Int, %58 : $Int, %59 : $Builtin.Int16):
+  %60 = struct $UInt16 (%59)
+  %61 = struct $Bool (%50)
+  %62 = apply %32(%58, %57, %56) : $@convention(thin) (Int, Int, Int) -> ()
+  %63 = apply %32(%55, %54, %53) : $@convention(thin) (Int, Int, Int) -> ()
+  %64 = builtin "zextOrBitCast_Int16_Int64"(%59) : $Builtin.Int64
+  %65 = struct $Int (%64)
+  %66 = apply %32(%65, %52, %51) : $@convention(thin) (Int, Int, Int) -> ()
+  %67 = struct $Grid (%57, %56, %58, %33, %34, %51, %52, %61, %54, %35, %55, %60, %53, %36, %37, %49, %38, %48, %39, %40)
+  %68 = apply %41(%67) : $@convention(thin) (Grid) -> ()
+  %69 = builtin "sadd_with_overflow_Int64"(%47, %42, %43) : $(Builtin.Int64, Builtin.Int1)
+  %70 = tuple_extract %69, 0
+  %72 = struct_extract %57, #Int._value
+  %73 = struct_extract %56, #Int._value
+  %74 = builtin "sadd_with_overflow_Int64"(%73, %72, %43) : $(Builtin.Int64, Builtin.Int1)
   %75 = tuple_extract %74, 0
-  %86 = builtin "cmp_slt_Int64"(%64, %6) : $Builtin.Int1
-  cond_br %86, bb2, bb3
+  %76 = struct $Int (%75)
+  %78 = builtin "xor_Int1"(%50, %44) : $Builtin.Int1
+  %80 = builtin "uadd_with_overflow_Int16"(%59, %45, %43) : $(Builtin.Int16, Builtin.Int1)
+  %81 = tuple_extract %80, 0
+  %92 = builtin "cmp_slt_Int64"(%70, %6) : $Builtin.Int1
+  cond_br %92, bb2, bb3
 bb2:
-  br bb1(%64, %48, %49, %47, %51, %50, %72, %54, %53, %57, %70, %55, %75)
+  br bb1(%70, %49, %53, %78, %52, %51, %48, %55, %54, %76, %58, %57, %81)
 bb3:
-  return %70
+  return %76
 }
 
 sil [noinline] @$e7structs6blocksySiAA4NestV_SitF : $@convention(thin) (Nest, Int) -> Int {

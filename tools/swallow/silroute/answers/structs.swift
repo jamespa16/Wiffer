@@ -44,11 +44,14 @@ struct Grid {
     } while i < n
     return last
 }
+@inline(never) func take3(_ a: Int, _ b: Int, _ c: Int) { log.add(a); log.add(b &* 3); log.add(c) }
 /// The arguments are in another order than the fields: b, h and l come first and from elsewhere,
 /// and what is on both sides of each comes from one place.
 @inline(never) func shuffled(_ x: Grid, _ n: Int) -> Int {
     var b = n, h = n & 2 == 0, l = UInt16(truncatingIfNeeded: n), f = x.f, a = x.a, c = x.c, g = x.g, i = x.i, k = x.k, m = x.m, r = x.r, p = x.p, z = 0
     repeat {
+        // The block has them in the order of their uses, or the other way around.
+        take3(c, a, b); take3(k, i, m); take3(Int(l), g, f)
         add(Grid(a: a, b: b, c: c, d: x.d, e: x.e, f: f, g: g, h: h, i: i, j: x.j, k: k, l: l, m: m, n: x.n, o: x.o, p: p, q: x.q, r: r, s: x.s, t: x.t))
         z &+= 1; b &+= a; h = !h; l = l &+ 3
         (a, c, f, g, i, k, m, p, r) = (c, a, g, f, k, i, r, m, p)
