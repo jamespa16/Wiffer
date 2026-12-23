@@ -469,7 +469,10 @@ func ntTestErasingMany(_ t: Tests, _ w: NtWorld) {
     w.module.flushDeleted()
 
     for n in ["eg", "eh", "ek"] { _ = w.module.makeGlobal(n, w.int.bridged) }
+    let gone = w.module.global(named: "eh").map { SwiftObject($0) }
     w.module.eraseGlobals { $0.name.string == "eh" }
+    // Addresses are keys in clients' tables.
+    t.check((0 ..< 50).allSatisfy { w.module.makeGlobal("em\($0)", w.int.bridged).map { SwiftObject($0) } != gone }, "no new global where an erased one was")
     t.check(w.module.global(named: "eg")!.bridged.node.nextInModule == w.module.global(named: "ek").map { SwiftObject($0) }
             && w.module.global(named: "eh") == nil, "globals")
 }

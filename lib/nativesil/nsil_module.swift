@@ -25,7 +25,9 @@ public final class NsilModule {
   private(set) var functionList: [SwiftObject] = []
   private var functionsByName: [swift.Identifier: SwiftObject] = [:]
   /// Without their bodies. Debug scopes of what was inlined still refer to them.
-  private var erasedFunctions: [SwiftObject] = []
+  /// They stay until the module goes, so that no later one gets the address: clients have
+  /// tables by it that outlive a pass (SldLoader.defined).
+  private var erasedFunctions: [SwiftObject] = [], erasedGlobals: [SwiftObject] = []
   var hasErasedFunctions = false
   private(set) var globalList: [SwiftObject] = []
   private var globalsByName: [swift.Identifier: SwiftObject] = [:]
@@ -82,6 +84,7 @@ public final class NsilModule {
     for g in globalList { freeGlobal(g) }
     for f in functionList { nsilFree(f) }
     for f in erasedFunctions { nsilFree(f) }
+    for g in erasedGlobals { nsilFree(g) }
     if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
     for s in scopes { s.parent = nil; s.inlinedCallSite = nil }
     for s in specializations { s.caller = nil }     // a long chain would be released recursively
@@ -178,8 +181,8 @@ public final class NsilModule {
     let gone = Set(dead)
     for p in dead {
       globalsByName[p.getAs(NsilGlobalNode.self).nameIdentifier] = nil
-      nsilFree(p)
     }
+    erasedGlobals += dead
     globalList.removeAll { gone.contains($0) }
     var next: SwiftObject? = nil
     for p in globalList.reversed() { p.getAs(NsilGlobalNode.self).nextInModule = next; next = p }
