@@ -462,11 +462,9 @@ public final class SoptPassManager {
            e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
         if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
         // `==` of enums with raw values that compares the cases instead (SimplifyApply.swift).
-        if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("rawrepresentable.is_equal"),
-           l.tagsRead.contains(where: { $0.isSamePlace(as: e.location) }) { continue }
+        if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("rawrepresentable.is_equal"), l.takesTags(of: e) { continue }
         // The cast of an array to its own type, which becomes a copy in an optional (there, too).
-        if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("array.conditional_cast"),
-           l.enumsMade.contains(where: { $0.isSamePlace(as: e.location) }) { continue }
+        if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("array.conditional_cast"), l.takesEnum(of: e) { continue }
         lostCalls.append((currentPass, e.caller.getAs(Function.self).name.string, e.callee?.getAs(Function.self).name.string ?? "?"))
       }
       l.erased = []
