@@ -420,53 +420,59 @@ extension SgnFunction {
             location = place
             try endAccesses(to: access)
             try popCleanups(to: depth)
-            // The direct results in one piece or in parts.
-            let direct = info.results.filter { $0.convention != .Indirect }.count
-            var parts: [Value] = made
-            if direct == 0 { parts = [] } else if direct > 1 {
-                var s = NsilInstSpec(.destructureTupleInst)
-                s.operands = made
-                let tt = made[0].bridged.getType()
-                s.types = (0..<direct).map { tt.getTupleElementType($0) }
-                parts = Array(try add(s).results)
-            }
-            var leaves: [SgnValue] = [], next = 0, group = 0
-            func close(_ i: Int) throws(SgnError) {
-                while group < groups.count, groups[group].end <= i {
-                    let g = groups[group]
-                    group += 1
-                    if g.isSplit { try g.to.finish(self); continue }
-                    try self.into(try self.plusOne(SgnRValue(g.type, leaves)), g.to)
-                    leaves = []
-                }
-            }
-            // All of them are held before the first goes anywhere: that may be the way out.
-            var results: [SgnValue] = []
-            for s in out where s.address == nil && !s.isInContext {
-                guard next < parts.count else { throw error("internal error: a result is missing") }
-                let d = parts[next]
-                next += 1
-                results.append(s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d)))
-            }
-            next = 0
-            try close(0)
-            for (i, s) in out.enumerated() {
-                var v: SgnValue
-                if s.isInContext { try s.to?.finish(self); try close(i + 1); continue }
-                if let a = s.address {
-                    v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
-                } else {
-                    v = results[next]
-                    next += 1
-                }
-                v = try natural(v, s.type, kept: want.kept)
-                // It goes where it is wanted before the accesses around the call end.
-                if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else { leaves += try rvalue(s.type, v).values }
-                try close(i + 1)
-            }
-            if want.initialization != nil, !isNever(result) { return .inContext }
-            return SgnRValue(result, leaves)
+            return try self.received(made, info, out, groups, result, want)
         }
+    }
+    /// What a call returned, put where it is wanted. Apart from the call, whose frame is on the
+    /// stack for each call in a call's arguments.
+    @inline(never)
+    private func received(_ made: [Value], _ info: NsilFunctionInfo, _ out: [SgnResultSlot], _ groups: [SgnResultGroup], _ result: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+        // The direct results in one piece or in parts.
+        let direct = info.results.filter { $0.convention != .Indirect }.count
+        var parts: [Value] = made
+        if direct == 0 { parts = [] } else if direct > 1 {
+            var s = NsilInstSpec(.destructureTupleInst)
+            s.operands = made
+            let tt = made[0].bridged.getType()
+            s.types = (0..<direct).map { tt.getTupleElementType($0) }
+            parts = Array(try add(s).results)
+        }
+        var leaves: [SgnValue] = [], next = 0, group = 0
+        func close(_ i: Int) throws(SgnError) {
+            while group < groups.count, groups[group].end <= i {
+                let g = groups[group]
+                group += 1
+                if g.isSplit { try g.to.finish(self); continue }
+                try into(try plusOne(SgnRValue(g.type, leaves)), g.to)
+                leaves = []
+            }
+        }
+        // All of them are held before the first goes anywhere: that may be the way out.
+        var results: [SgnValue] = []
+        for s in out where s.address == nil && !s.isInContext {
+            guard next < parts.count else { throw error("internal error: a result is missing") }
+            let d = parts[next]
+            next += 1
+            results.append(s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d)))
+        }
+        next = 0
+        try close(0)
+        for (i, s) in out.enumerated() {
+            var v: SgnValue
+            if s.isInContext { try s.to?.finish(self); try close(i + 1); continue }
+            if let a = s.address {
+                v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
+            } else {
+                v = results[next]
+                next += 1
+            }
+            v = try natural(v, s.type, kept: want.kept)
+            // It goes where it is wanted before the accesses around the call end.
+            if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else { leaves += try rvalue(s.type, v).values }
+            try close(i + 1)
+        }
+        if want.initialization != nil, !isNever(result) { return .inContext }
+        return SgnRValue(result, leaves)
     }
     func isNever(_ t: SwlType) -> Bool { t == types.never }
 

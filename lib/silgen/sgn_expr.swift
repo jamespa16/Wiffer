@@ -13,10 +13,22 @@ extension SgnFunction {
         // What follows a call that doesn't return is still made, and removed later.
         if block == nil { block = makeBlock() }
         locate(id)
+        // What nests deeply in ordinary programs, with little on the stack; the rest has a large frame.
+        switch body[id].kind {
+        case .paren, .unsafeExpr, .tryExpr, .dotSelf, .coerce: return try emit(body.child(id, 0), want)
+        case .call, .binary, .prefixUnary, .postfixUnary: return try emitCall(id, want)
+        case .tuple: return try tuple(id, want)
+        case .ternary: return try ternary(id, want)
+        case .ifExpr, .switchExpr: return try statementValue(id, want)
+        case .optionalEvaluation: return try optionalEvaluation(id, want)
+        default: return try emitOther(id, want)
+        }
+    }
+    @inline(never)
+    private func emitOther(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let node = body[id], t = type(id)
         func child(_ i: Int = 0) -> Int32 { body.child(id, i) }
         switch node.kind {
-        case .paren, .unsafeExpr, .tryExpr, .dotSelf, .coerce: return try emit(child(), want)
         case .integerLiteral, .floatLiteral, .booleanLiteral, .stringLiteral, .magicLiteral: return try literal(id, want)
         case .nilLiteral:
             if object(t) != nil { return try nothing(t, want) }
@@ -47,7 +59,6 @@ extension SgnFunction {
             guard node.value >= 0, Int(node.value) < list.count else { throw error("internal error: no such element", id) }
             if want.isPart { for (i, x) in list.enumerated() where i != Int(node.value) { for y in x.values { try SgnIgnored().store(self, y, isInit: true) } } }
             return list[Int(node.value)]
-        case .call, .binary, .prefixUnary, .postfixUnary: return try emitCall(id, want)
         case .dotSyntaxBaseIgnored:
             try ignored(child(), isMetatype: types.kind(type(child())) == .metatype)
             return try emit(child(1), want)
@@ -55,7 +66,6 @@ extension SgnFunction {
         case .rebindSelf: return try rebindSelf(id)
         case .superRef: return SgnRValue(t, try upcast(try single(try reference(id, want)), lowered(t)))
         case .typeRef: return try metatypeValue(t)
-        case .tuple: return try tuple(id, want)
         case .array:
             let t0 = types.kind(t), element = t0 == .nominal && types.payload(t) == sema.known("Array")?.id ? types.typeOperand(t, 0) : nil
             if t0 == .nominal, ["InlineArray", "_InlineArray"].contains(where: { sema.known($0)?.id == types.payload(t) }) { return SgnRValue(t, try preserving { () throws(SgnError) in try self.inlineArray(id, t) }) }
@@ -73,8 +83,6 @@ extension SgnFunction {
         case .closure, .autoclosure:
             let k = try closure(id, want.function ?? lowered(t))
             return SgnRValue(t, try closureValue(k, e.identity(owner), t, want.function))
-        case .ternary: return try ternary(id, want)
-        case .ifExpr, .switchExpr: return try statementValue(id, want)
         case .assign:
             try assignment(id)
             return SgnRValue(.void, [])
@@ -82,7 +90,6 @@ extension SgnFunction {
         case .forceTry: return try forceTry(id, want)
         case .optionalTry: return try optionalTry(id, want)
         case .bindOptional: return try rvalue(t, try bindOptional(try single(try emit(child(), .none))))
-        case .optionalEvaluation: return try optionalEvaluation(id, want)
         case .forceValue: return try rvalue(t, try natural(try forced(try single(try emit(child(), .none)), isLValue: false, at: id), t))
         case .injectIntoOptional: return try some(t, want) { (w) throws(SgnError) in try self.emit(child(), w) }
         case .defaultArgument: return try defaultArgument(id, want)
