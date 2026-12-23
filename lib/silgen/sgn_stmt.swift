@@ -861,7 +861,7 @@ extension SgnFunction {
     func locate(_ id: Int32) {
         guard id >= 0 else { return }
         // What stands for `#line` in a library's default argument is where the call is.
-        if callSite != nil { return }
+        if callSite != nil || isPlaceHeld { return }
         placed = (body.file, body[id].start)
         guard e.hasLocations else { return }
         if e.isKeepingSources {

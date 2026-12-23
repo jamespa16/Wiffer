@@ -726,6 +726,7 @@ extension SgnFunction {
         try scope { () throws(SgnError) in
             let to = try self.initialization(pattern: self.body.child(binding, 0), nil)
             try self.emit(self.body.child(binding, 1), into: to)
+            self.moveToEnd(of: self.body.child(binding, 1))
         }
         try emitEpilog()
     }

@@ -213,7 +213,9 @@ extension SgnFunction {
     func emit(_ id: Int32, into i: SgnInit) throws(SgnError) {
         if body[id].kind == .load || body[id].kind == .tupleElement && isLateLet(body.child(id, 0)) {
             return try evaluation { () throws(SgnError) in
-                let from = self.body[id].kind == .load ? self.body.child(id, 0) : id
+                let from = self.body[id].kind == .load ? self.body.child(id, 0) : id, place = self.location
+                defer { self.location = place }
+                self.move(to: self.place(from))
                 let l = try self.lvalue(from, .ownedAddress, at: self.position(from))
                 if l.parts.allSatisfy({ $0.isPhysical }), let to = try i.address(self) {
                     try self.copyAddr(try self.addressOf(l).value!, to, take: false, initialize: true)

@@ -93,13 +93,13 @@ extension SgnFunction {
 
     /// Somewhere else in the program's own code: for the instructions that follow.
     func move(to offset: Int32, isCleanup: Bool = false) {
-        guard e.isKeepingSources, callSite == nil, scopeOfFunction != nil, offset >= 0 else { return }
+        guard e.isKeepingSources, !isPlaceHeld, callSite == nil, scopeOfFunction != nil, offset >= 0 else { return }
         location = BridgedLocation(e.sourceLoc(body.file, offset), scope: scopeOfFunction)
         if isCleanup { location = location.getCleanupLocation() }
     }
     /// To a stored property's name or to its initial value, which an initialiser starts with.
     func move(toProperty d: SwlDecl, isValue: Bool) {
-        guard e.isKeepingSources, callSite == nil, scopeOfFunction != nil, let f = e.file(d.file), d.offset >= 0 else { return }
+        guard e.isKeepingSources, !isPlaceHeld, callSite == nil, scopeOfFunction != nil, let f = e.file(d.file), d.offset >= 0 else { return }
         var at = d.offset
         if isValue, let v = d.syntax?.as(PatternBindingSyntax.self)?.initializer?.value { at = Int32(clamping: f.offset(of: v.positionAfterSkippingLeadingTrivia)) }
         location = BridgedLocation(e.sourceLoc(d.file, at), scope: scopeOfFunction)
@@ -107,7 +107,11 @@ extension SgnFunction {
     /// An initialiser that nobody wrote.
     var isUnwritten: Bool { info.constant.kind != .closure && owner.kind == .initializer && owner.modifiers.contains(.implicit) }
     /// `self` of an initialiser is where the initialiser is.
-    func moveToInit() { if owner.kind == .initializer, owner.file == body.file || body.root < 0 { move(to: nameOffset(owner)) } }
+    func moveToInit() {
+        guard e.isKeepingSources, !isPlaceHeld, callSite == nil, scopeOfFunction != nil, owner.kind == .initializer, e.file(owner.file) != nil else { return }
+        let at = nameOffset(owner)
+        if at >= 0 { location = BridgedLocation(e.sourceLoc(owner.file, at), scope: scopeOfFunction) }
+    }
     /// What an initialiser returns, and its cleanups, are at its closing brace.
     func moveToInitEnd() {
         if bodyEnd >= 0 { ending = bodyEnd; move(to: bodyEnd) } else if isUnwritten { moveToInit(); ending = nameOffset(owner) }
@@ -176,7 +180,7 @@ extension SgnFunction {
     }
     /// Default arguments are where the arguments begin.
     func moveToArguments(_ b: SwlBody, _ id: Int32) {
-        guard e.isKeepingSources, callSite == nil else { return }
+        guard e.isKeepingSources, !isPlaceHeld, callSite == nil else { return }
         guard let call = calls.last, b.children(call).contains(id) else { return move(to: b[id].start) }
         move(to: next(UInt8(ascii: "("), b[call].first))
     }

@@ -542,6 +542,12 @@ final class SgnMatch {
         for (p, a) in zip(r.columns, args) {
             let q = plain(p)
             if q < 0 || s.body[q].kind != .exprPattern { continue }
+            let place = s.location, wasHeld = s.isPlaceHeld
+            defer { (s.location, s.isPlaceHeld) = (place, wasHeld) }
+            if s.e.isKeepingSources, [.switchStmt, .switchExpr].contains(s.body[node].kind) {
+                s.move(to: s.place(s.body.child(node, 0)))
+                s.isPlaceHeld = true
+            }
             try s.scope { () throws(SgnError) in
                 let outerValue = s.matchValue
                 try s.bindMatch(q, SgnValue(a.value.value!), isInit: false)
