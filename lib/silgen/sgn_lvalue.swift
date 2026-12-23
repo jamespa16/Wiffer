@@ -221,6 +221,7 @@ extension SgnFunction {
         case .tupleElement:
             var l = try base(body.child(id, 0), kind == .write ? .readWrite : kind)
             l.parts.append(.tupleElement(Int(node.value)))
+            l.stored = l.stored.flatMap { $0.sgnIsTuple ? $0.getTupleElementType(Int(node.value)).getObjectType() : nil }
             l.type = objectType(type(id)); l.kind = kind
             return l
         case .forceValue:
@@ -231,6 +232,7 @@ extension SgnFunction {
             } else { l = try lvalue(c, kind == .write ? .readWrite : kind) }
             let isObject = kind != .readWrite && kind != .write && !(l.parts.last?.isPhysical ?? true)
             l.parts.append(.forceValue(isObject: isObject, id))
+            l.stored = l.stored.flatMap { $0.ast.isOptional() ? $0.getEnumCasePayload(someIndex, fb).getObjectType() : nil }
             l.type = objectType(type(id)); l.kind = kind
             return l
         case .bindOptional:
@@ -391,17 +393,17 @@ extension SgnFunction {
             return SgnLValue(parts: [.value(a, enforcement: -1, isRValue: true), .accessor(u)], kind: kind, type: t)
         }
         var l = try base(children[0], up, isField: isField, isLent: isLent)
-        l.kind = kind; l.type = t
+        l.kind = kind; l.type = t; l.stored = nil
         switch s {
         case .storage:
             let isClass = d.parent?.selfNominal?.kind == .class
             l.parts.append(isClass ? .classField(d) : .structField(d))
-            if kind == .write, isFunction(t), let i = e.fieldIndex(d) { l.stored = lowered(baseType).getFieldType(i + (isClass ? inheritedFields(d) : 0), fb, false).getObjectType() }
-            if sema.referenceType(of: d) != sema.valueType(of: d) { l.parts.append(.ownership(t)) }
+            if kind == .write || kind == .readWrite, let i = e.fieldIndex(d) { l.stored = lowered(baseType).getFieldType(i + (isClass ? inheritedFields(d) : 0), fb, false).getObjectType() }
+            if sema.referenceType(of: d) != sema.valueType(of: d) { l.stored = nil; l.parts.append(.ownership(t)) }
         default:
             let indices = try indices(children.dropFirst(), d, subs)
             l.parts.append(.accessor(SgnAccessorUse(storage: d, strategy: s, subs: subs, isSuper: node.flags.contains(.viaSuper), indices: indices, baseType: baseType, type: t)))
-            if kind == .write, isFunction(t), case .accessor(let k, _) = s, k != .set { l.stored = yielded(d, t) }
+            if kind == .write || kind == .readWrite, isFunction(t), case .accessor(let k, _) = s, k != .set { l.stored = yielded(d, t) }
         }
         return l
     }
@@ -609,7 +611,14 @@ extension SgnFunction {
             return SgnRValue(u.baseType, b)
         }
         if a.selfFlags.contains(.owned) { return SgnRValue(u.baseType, base) }
-        let b = isSet && !isIndirect ? SgnValue(v) : try borrowed(base)
+        // A setter that doesn't change its value gets a copy of one that isn't in memory.
+        if isSet, isIndirect, !isTrivial(v) { return SgnRValue(u.baseType, try materialize(managed(try copy(v)))) }
+        // A case without a payload has nothing to destroy, but is lent as the others are.
+        var b = isSet && !isIndirect ? SgnValue(v) : try borrowed(base)
+        if !isSet, !base.hasCleanup, v.bridged.getOwnership() == .None, !isTrivial(v.bridged.getType()) {
+            b = SgnValue(try beginBorrow(v))
+            access(.endBorrow(b.value!))
+        }
         return SgnRValue(u.baseType, isIndirect ? try inMemory(b) : b)
     }
     /// Memory for as long as the access (formallyMaterialize).
@@ -730,9 +739,10 @@ extension SgnFunction {
             var v = try project(p, base, l)
             let isValue = !v.isAddress
             if v.isAddress {
-                let inner = l.kind == .borrowedAddress || l.kind == .borrowedObject || l.kind == .ignoredRead ? want : SgnWant(want.initialization, zero: isBaseGuaranteed || want.zero == .immediate ? want.zero : .none)
+                let isAbstract = isLoadable(v.type) && v.type.getObjectType() != lowered(l.type).getObjectType()
+                let inner = isAbstract ? SgnWant.none : l.kind == .borrowedAddress || l.kind == .borrowedObject || l.kind == .ignoredRead ? want : SgnWant(want.initialization, zero: isBaseGuaranteed || want.zero == .immediate ? want.zero : .none)
                 v = try load(v.value!, inner, isGuaranteed: isBaseGuaranteed)
-                if want.function != v.type, want.kept == nil, v.value != nil, !v.isAddress, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
+                if v.value != nil, !v.isAddress, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
             } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject {
                 // A function in another abstraction: the thunk for it holds the copy.
                 if !want.isCalled, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
@@ -740,17 +750,29 @@ extension SgnFunction {
                     // The same for each part of a tuple.
                     var parts = try rvalue(l.type, v), own = leafTypes(l.type)
                     if own.count != parts.values.count { own = [] }
+                    // Each goes to its place as it is made.
+                    if !own.isEmpty, let list = try want.initialization?.split(self, l.type), list.count == own.count {
+                        for (i, x) in parts.values.enumerated() {
+                            let y = x.type.getObjectType() == lowered(own[i]).getObjectType() ? x : try converted(x, lowered(own[i]))
+                            try into(SgnRValue(own[i], try plusOne(y)), list[i])
+                        }
+                        try want.initialization!.finish(self)
+                        return .inContext
+                    }
                     for (i, x) in parts.values.enumerated() where i < own.count && !isPlusOne(x) && !x.isAddress && x.value != nil {
                         if isFunction(own[i]), x.type.ast.isLoweredFunction(), x.type != lowered(own[i]) { parts.values[i] = try converted(x, lowered(own[i])) }
                         if !isPlusOne(parts.values[i]) { parts.values[i] = managed(try copy(parts.values[i].value!)) }
+                        if x.type.ast.isOptional(), x.type != lowered(own[i]) { parts.values[i] = try converted(parts.values[i], lowered(own[i])) }
                     }
                     return parts
                 }
                 if !isPlusOne(v) { v = managed(try copy(v.value!)) }
             }
             // An optional with a function of another abstraction in it becomes its own type here.
-            if isValue && !want.isCalled || want.function == nil && want.kept == nil, v.value != nil, !v.isAddress, v.type.ast.isOptional(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
+            if !isValue || !want.isCalled, v.value != nil, !v.isAddress, v.type.ast.isOptional(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
             let r = try rvalue(l.type, v)
+            // What converts it is part of the access.
+            if isValue, l.kind != .ignoredRead, let i = want.initialization as? SgnTupleInit, i.isConverting { try into(try plusOne(r), i); return .inContext }
             if l.kind == .ignoredRead { for x in r.values { try SgnIgnored().store(self, x, isInit: true) } }
             return r
         } }
@@ -877,7 +899,11 @@ extension SgnFunction {
             }
             var v: SgnRValue
             if case .node(let id) = value { v = try emit(id, .none) } else if case .value(let r) = value { v = r } else { throw error("internal error: an assignment of a place") }
-            if let to = l.stored { v = SgnRValue(v.type, try converted(try single(v), to)) }
+            if let to = l.stored, to != lowered(l.type).getObjectType() {
+                let parts = leafTypes(to)
+                if v.values.count == parts.count { for (i, t) in parts.enumerated() { v.values[i] = try converted(v.values[i], t) } }
+                else { v = SgnRValue(v.type, try converted(try single(v), to)) }
+            }
             let base = try drill(l)
             guard last.isPhysical else { return try set(last, .value(v), base) }
             let to = try project(last, base, l)

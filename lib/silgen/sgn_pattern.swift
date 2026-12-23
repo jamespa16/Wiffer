@@ -195,11 +195,11 @@ final class SgnRefutableInit: SgnInit {
             if count == 2 {
                 if et.nsilHasPayload(1 - index, s.fb) {
                     let a = s.forwardingArgument(other, et.getEnumCasePayload(1 - index, s.fb), value.ownership)
-                    if hadCleanup { try s.destroy(a) }
+                    if a.bridged.getOwnership() == .Owned { try s.destroy(a) }
                 }
             } else {
                 let a = s.forwardingArgument(other, et, value.ownership)
-                if hadCleanup { try s.destroy(a) }
+                if a.bridged.getOwnership() == .Owned { try s.destroy(a) }
             }
         }
         try s.branchThroughCleanups(failure)
@@ -947,6 +947,10 @@ final class SgnMatch {
                 let a = try s.projectBox(part.value.value!)
                 part = s.isLoadable(a) ? SgnMatched(value: try s.load(a, .guaranteed, isGuaranteed: true), how: .borrow) : SgnMatched(value: SgnValue(a), how: .copyOnSuccess)
             }
+            // Functions in it may be stored more abstractly (emitReabstractedSubobject).
+            if hasPayload, let own = try payload(c.pattern), own != part.value.type.getObjectType() {
+                part = SgnMatched(value: try s.converted(try s.plusOne(part.value), own), how: .takeAlways)
+            }
             try inner([part], c.rows, fail)
             if s.block != nil { throw s.error("internal error: a case that goes on", node) }
             try s.endAccesses(to: access)
@@ -966,6 +970,18 @@ final class SgnMatch {
         }
     }
 
+    /// What a case carries, as a value of its type is stored on its own.
+    private func payload(_ p: Int32) throws(SgnError) -> BridgedType? {
+        let n = s.body[p], t = s.type(p)
+        if n.kind == .somePattern { return nil }
+        guard n.decl >= 0, s.types.kind(t) == .nominal else { return nil }
+        let d = s.sema.decls[Int(n.decl)]
+        guard let own = s.e.payloadType(d), let owner = d.parent?.selfNominal else { return nil }
+        let (params, args) = s.sema.contextSubstitution(of: owner, for: t)
+        if args.isEmpty { return nil }
+        let r = s.lowered(s.sema.substitute(own, params, args)).getObjectType()
+        return s.leafTypes(r).contains { $0.ast.isLoweredFunction() || $0.ast.isOptional() } ? r : nil
+    }
     private func bools(_ list: [(row: Int, pattern: Int32)], _ given: SgnMatched, _ inner: Inner, _ failure: @escaping Failure) throws(SgnError) {
         var out: [(isTrue: Bool, rows: [(row: Int, patterns: [Int32])], block: BasicBlock, literal: Value)] = [], last = s.block!
         for (row, p) in list {

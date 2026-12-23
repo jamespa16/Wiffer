@@ -387,7 +387,7 @@ extension SgnFunction {
             // A tuple for a generic result.
             if returnAddresses.count == 1, i.results.count == 1, isTuple(t) {
                 let to = place(returnAddresses[0])
-                if lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { try emit(.node(id), original: to) } else { try emit(id, into: to) }
+                if lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { try emit(id, as: returnAddresses[0].bridged.getType(), to, isReturned: true) } else { try emit(id, into: to) }
                 for c in made { try set(c, .dead) }
                 return
             }
@@ -395,7 +395,7 @@ extension SgnFunction {
             if returnAddresses.count == i.results.count, i.results.count == leafCount(t) {
                 let list = returnAddresses.map { place($0) }
                 let o = isTuple(t) ? tupleInit(t, list) : list[0]
-                if !isTuple(t), lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(.node(id), original: returnAddresses[0], isElement: true) }
+                if !isTuple(t), lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(id, as: returnAddresses[0].bridged.getType(), SgnAddressInit(returnAddresses[0]), isReturned: true) }
                 try emit(id, into: o)
                 for c in made { try set(c, .dead) }
                 return

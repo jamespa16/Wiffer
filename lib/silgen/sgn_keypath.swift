@@ -154,8 +154,10 @@ extension SgnFunction {
             let use = SgnAccessorUse(storage: d, strategy: self.strategy(d, isDirect: false, kind), subs: subs, isSuper: false, indices: [], baseType: type, type: t)
             let l = self.continuing(from, use, use.strategy, kind)
             if isSetter { return try self.assign(.value(try self.rvalue(t, value!)), l) }
-            let r = try self.converted(try self.single(try self.load(l, .none)), self.returnAddresses[0].bridged.getType().getObjectType())
-            try self.initialize(self.returnAddresses[0], try self.plusOne(r), isInit: true)
+            try self.evaluation { () throws(SgnError) in
+                let r = try self.converted(try self.single(try self.load(l, .none)), self.returnAddresses[0].bridged.getType().getObjectType())
+                try self.initialize(self.returnAddresses[0], try self.plusOne(r), isInit: true)
+            }
         }
         try emitReturn(value: try emptyTuple())
     }

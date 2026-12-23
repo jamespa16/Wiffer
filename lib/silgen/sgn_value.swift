@@ -49,6 +49,8 @@ class SgnInit {
     func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) {}
     func finish(_ s: SgnFunction) throws(SgnError) {}
     var isBlackHole: Bool { false }
+    /// Changes the form of what it gets.
+    var isConverting: Bool { false }
 }
 
 /// Memory, with the cleanup that takes effect once it has its value.
@@ -83,6 +85,7 @@ class SgnAddressInit: SgnInit {
 final class SgnTupleInit: SgnInit {
     let parts: [SgnInit]
     init(_ p: [SgnInit]) { parts = p }
+    override var isConverting: Bool { parts.contains { $0.isConverting } }
     override func split(_ s: SgnFunction, _ type: SwlType) throws(SgnError) -> [SgnInit]? { parts }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) {
         for (x, p) in zip(try s.elements(v), parts) {
@@ -97,6 +100,7 @@ final class SgnTupleInit: SgnInit {
 final class SgnConvertedInit: SgnInit {
     let to: SgnInit, type: BridgedType
     init(_ i: SgnInit, _ t: BridgedType) { to = i; type = t }
+    override var isConverting: Bool { true }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try to.store(s, try s.converted(v, type), isInit: isInit) }
     override func finish(_ s: SgnFunction) throws(SgnError) { try to.finish(s) }
 }
@@ -243,6 +247,7 @@ extension SgnFunction {
         return out
     }
     func leafTypes(_ t: SwlType) -> [SwlType] { isTuple(t) ? types.tupleElements(t).flatMap { leafTypes($0.type) } : [t] }
+    func leafTypes(_ t: BridgedType) -> [BridgedType] { t.sgnIsTuple ? (0..<t.getNumTupleElements()).flatMap { leafTypes(t.getTupleElementType($0).getObjectType()) } : [t] }
     func leafCount(_ t: SwlType) -> Int { isTuple(t) ? types.tupleElements(t).reduce(0) { $0 + leafCount($1.type) } : 1 }
 
     /// The elements of a tuple's rvalue.

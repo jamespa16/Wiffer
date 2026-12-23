@@ -186,7 +186,7 @@ extension SgnFunction {
         try emitOtherWaysOut()
     }
 
-    private func nsilResultTypes(_ t: BridgedASTType) -> [BridgedType] {
+    func nsilResultTypes(_ t: BridgedASTType) -> [BridgedType] {
         let f = t.node.function!
         return f.results.map { r in
             let u = r.type.getRawType().substLowered(f.patternSubstitutions)

@@ -247,20 +247,30 @@ extension SgnFunction {
     }
 
     /// emitExprInto
-    func emit(_ id: Int32, into i: SgnInit) throws(SgnError) {
+    func emit(_ id: Int32, into i: SgnInit, kept: BridgedType? = nil, function: BridgedType? = nil) throws(SgnError) {
         if body[id].kind == .load || body[id].kind == .tupleElement && isLateLet(body.child(id, 0)) {
-            return try evaluation { () throws(SgnError) in
+            var other: SgnRValue?
+            try evaluation { () throws(SgnError) in
                 let from = self.body[id].kind == .load ? self.body.child(id, 0) : id, place = self.location
                 defer { self.location = place }
                 self.move(to: self.place(from))
                 let l = try self.lvalue(from, .borrowedAddress, at: self.position(from))
                 if l.parts.allSatisfy({ $0.isPhysical }), let to = try i.address(self) {
-                    try self.copyAddr(try self.addressOf(l).value!, to, take: false, initialize: true)
+                    let a = try self.addressOf(l).value!, t = a.bridged.getType(), own = to.bridged.getType()
+                    // Stored in another abstraction: a value of its own type is made of it in the access.
+                    if t != own, self.isLoadable(t) {
+                        return other = try self.rvalue(self.type(id), try self.converted(self.managed(try self.load(a)), own.getObjectType()))
+                    }
+                    try self.copyAddr(a, to, take: false, initialize: true)
                     return try i.finish(self)
                 }
-                let v = try self.load(l, SgnWant(i))
+                var want = SgnWant(i, function: function)
+                want.kept = kept
+                let v = try self.load(l, want)
                 if !v.isInContext { try self.into(try self.plusOne(v), i) }
             }
+            if let other { try into(try plusOne(other), i) }
+            return
         }
         try evaluation { () throws(SgnError) in
             let v = try self.emit(id, SgnWant(i)), place = self.location

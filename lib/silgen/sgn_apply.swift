@@ -76,6 +76,17 @@ extension SgnFunction {
         var s = SgnShape()
         s.params = types.functionParams(t)
         s.result = types.typeOperand(t, 0)
+        // A tuple that is a generic parameter's stays in one piece.
+        if let f = v.type.ast.node.function, isTuple(s.result) || s.params.contains(where: { isTuple($0.type) }) {
+            if let r = nsilResultTypes(v.type.ast).first, r.sgnIsTuple { s.result = types.anyError }
+            let own = Array(nsilArgumentTypes(v.type.ast, module.hasLoweredAddresses).suffix(f.parameters.count))
+            var at = 0
+            for (i, p) in s.params.enumerated() where at < own.count {
+                if isTuple(p.type), !own[at].sgnIsTuple { at += leafCount(p.type); continue }
+                if isTuple(p.type) { s.params[i].type = types.anyError }
+                at += 1
+            }
+        }
         s.thrown = thrown(by: t)
         return SgnCallee(target: .value(v), shape: s, type: v.type.ast, substitutions: BridgedSubstitutionMap())
     }
@@ -242,13 +253,21 @@ extension SgnFunction {
         let v: SgnValue
         switch a {
         case .value(let r):
-            let x = try single(r)
+            var x = try single(r)
+            let isStored = t.isAddress() && !x.isAddress && x.value != nil && x.type != t.getObjectType() && !t.sgnIsTuple && isLoadable(t)
+            // Another abstraction: the memory comes first.
+            let to = isStored ? try temporaryInit(t.getObjectType()) : nil
             // An initialiser's own parameter that it passes on is lent for the call.
             if let a = x.value as? FunctionArgument, !x.hasCleanup, a.bridged.getOwnership() == .Owned {
                 let b = try beginBorrow(a)
                 push(.endBorrow(b))
-                v = SgnValue(b)
-            } else { v = x }
+                x = SgnValue(b)
+            }
+            if let to {
+                try into(SgnRValue(r.type, try plusOne(try converted(x, t))), to)
+                return SgnValue(to.to, to.cleanup)
+            }
+            v = x
         case .place(let l):
             let here = location
             defer { location = here }
@@ -260,27 +279,16 @@ extension SgnFunction {
             var want = isConsumed(c) ? SgnWant.none : .guaranteed
             if t.isAddress(), t.ast.isLoweredFunction() || t.ast.isOptional() || t.getObjectType().sgnIsTuple, t.getObjectType() != lowered(type(id)) {
                 // Another abstraction: the memory comes first.
-                want = SgnWant(function: functionInside(t))
-                want.kept = t.getObjectType()
-                let to = try temporaryInit(t.getObjectType()), w = want
-                if t.ast.isOptional() {
-                    let i = SgnConvertedInit(to, t)
-                    want.initialization = i
-                    let w = want
-                    try evaluation { () throws(SgnError) in
-                        let v = try self.emit(id, w)
-                        if !v.isInContext { try self.into(try self.plusOne(v), i) }
-                    }
-                    return SgnValue(to.to, to.cleanup)
-                }
-                try evaluation { () throws(SgnError) in
-                    let v = try self.plusOne(try self.converted(try self.single(try self.emit(id, w)), t))
-                    if v.type.sgnIsTuple { try self.into(try self.rvalue(self.type(id), v), to) } else {
-                        try self.store(try self.forward(v), to.to)
-                        try to.finish(self)
-                    }
-                }
+                let to = try temporaryInit(t.getObjectType())
+                try emit(id, as: t, to)
                 return SgnValue(to.to, to.cleanup)
+            }
+            // The other elements are ignored once this one has been converted.
+            if isPart, !t.isAddress(), body[stripped(id)].kind == .tupleElement, functionInside(t) != nil, t != lowered(type(id)) {
+                let held = SgnResultInit()
+                try emit(id, as: t, held)
+                guard let v = held.value else { throw error("internal error: no value for a case", id) }
+                return v
             }
             // A closure that becomes an existential is one of its own type first.
             if !isErased { want.function = functionInside(t) }
@@ -290,7 +298,7 @@ extension SgnFunction {
             if isElement, !t.isAddress(), t.sgnIsTuple, t != lowered(type(id)) { want.kept = t }
             want.isPart = isPart
             // What a conversion needs ends with it, but not an element's of a literal.
-            if isConsumed(c), !isDelayed, !isElement, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
+            if isConsumed(c), !isDelayed, !isElement, !isPart, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
                 let r = want
                 return try preserving { () throws(SgnError) in try self.adjusted(try self.single(try self.emit(id, r)), t, c) }
             }
@@ -443,9 +451,12 @@ extension SgnFunction {
             // A function that is a value is lent after that.
             var failed: Value?
             if case .value = c.target, let r = info.errorResult, r.convention == .Indirect { failed = try errorAddress(all[addresses]) }
+            var indirect: [Value] = [], isValue = false
+            if case .value = c.target { isValue = true }
+            // One that is a value is lent after that, too.
+            if isValue { for s in out { if let a = s.isInContext ? try s.to!.address(self) : s.address { indirect.append(a) } } }
             if let known { f = known } else { f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count]) }
-            var indirect: [Value] = []
-            for s in out { if let a = s.isInContext ? try s.to!.address(self) : s.address { indirect.append(a) } }
+            if !isValue { for s in out { if let a = s.isInContext ? try s.to!.address(self) : s.address { indirect.append(a) } } }
             if let failed { indirect.append(failed) } else if let r = info.errorResult, r.convention == .Indirect { indirect.append(try errorAddress(all[addresses])) }
             let place = location
             if case .node(let id)? = me, id == sequence { move(to: body[id].start) }
@@ -829,6 +840,30 @@ extension SgnFunction {
         }
         for h in held where h.index >= 0 { try set(h, .dead) }
     }
+    /// Into memory of a type that is another abstraction of the value's own, converted on the way.
+    func emit(_ id: Int32, as t: BridgedType, _ to: SgnInit, isReturned: Bool = false) throws(SgnError) {
+        var want = SgnWant(function: functionInside(t))
+        want.kept = t.getObjectType()
+        // What is loaded is converted before its object goes.
+        if isReturned, body[id].kind == .load { return try emit(id, into: SgnConvertedInit(to, t), kept: want.kept, function: want.function) }
+        if !t.sgnIsTuple {
+            let i = SgnConvertedInit(to, t)
+            want.initialization = i
+            let w = want
+            return try evaluation { () throws(SgnError) in
+                let v = try self.emit(id, w)
+                if !v.isInContext { try self.into(try self.plusOne(v), i) }
+            }
+        }
+        let w = want
+        try evaluation { () throws(SgnError) in
+            let r = try self.emit(id, w), isWhole = r.values.count == 1 && r.values[0].type == t.getObjectType()
+            let v = try self.plusOne(try self.converted(try self.single(r), t))
+            guard isWhole || isReturned, let a = try to.address(self) else { return try self.into(try self.rvalue(self.type(id), v), to) }
+            try self.store(try self.forward(v), a)
+            try to.finish(self)
+        }
+    }
     /// Into memory whose type may be more abstract than the value's own.
     func emit(_ a: SgnArg, original to: Value, isElement: Bool = false) throws(SgnError) { try emit(a, original: SgnAddressInit(to), isElement: isElement) }
     /// `isValue`: a variable's value is loaded first (emitRValueAsOrig), not copied from there to here.
@@ -842,6 +877,7 @@ extension SgnFunction {
                 if !v.isInContext { try into(try plusOne(v), i) }
                 return
             }
+            if isElement, !isValue, !t.sgnIsTuple { return try emit(id, as: t, i) }
             let v = try argument(a, t, .Direct_Owned, isElement: isElement, isErased: isElement && isValue)
             // An element of a literal that has been converted is put there in pieces.
             if isElement, !isValue, v.value is TupleInst { return try into(try rvalue(type(id), v), i) }
