@@ -19,8 +19,6 @@ final class SgnEmitter {
     let sema: SwlSema
     unowned(unsafe) let types: SwlTypes
     let names: SgnNames
-    let ast: NsilASTContext
-    let module: NsilModule
 
     // MARK: Tables
     private var typeTable: [SwlType: BridgedASTType] = [:]
@@ -95,6 +93,12 @@ final class SgnEmitter {
     var visited: Set<Int32> = []
 
     let voidType: BridgedASTType
+
+    /// The last ones: they free every function, global and declaration that the tables above
+    /// refer to, and stored properties are released in this order (lib/nativesil/README.md,
+    /// "Rules for a client").
+    let module: NsilModule
+    let ast: NsilASTContext
 
     init(_ sema: SwlSema, moduleName: String) {
         self.sema = sema
