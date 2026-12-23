@@ -124,6 +124,8 @@ extension SgnFunction {
             let v = try translated(&queue, t, p.convention, 0)
             args.append(p.convention == .Direct_Guaranteed ? try scopeBorrowed(v) : v)
         }
+        // A closure without parameters for one `Void`: nothing is passed on.
+        while let g = queue.first, g.next < 0, isEmpty(g.type) { queue.removeFirst() }
         guard queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
         if theirs.coroutineKind != 0 { return try yielding(c, args) }
 
@@ -260,6 +262,7 @@ extension SgnFunction {
             let whole = SgnValue(to, isTrivial(to) ? .none : push(.destroy(to)))
             return try adjusted(whole, t, c)
         }
+        if !want.sgnIsTuple { while let g = queue.first, g.next < 0, isEmpty(g.type) { queue.removeFirst() } }
         guard !queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
         let v = try pop(&queue)
         // One that isn't `mutating` only reads what it gets for one that is.
