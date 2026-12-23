@@ -352,7 +352,7 @@ extension SgnFunction {
         }
     }
     /// The declaration of a variable with such accessors, as a statement.
-    func emitLocalStorage(_ d: SwlDecl, _ id: Int32) throws(SgnError) {
+    func emitLocalStorage(_ d: SwlDecl) throws(SgnError) {
         if e.isLocalLazy(d) {
             // Its value is made by the getter.
             let i = try SgnBoxInit(self, d, nil)
@@ -365,10 +365,9 @@ extension SgnFunction {
         guard let own = body.nested.first(where: { $0.owner === d && $0.parameter < 0 }) else {
             return try initialization(d, isLet: false, isUninitialized: true).finish(self)
         }
-        if !own.closures.isEmpty { throw unsupported("a closure in the value of a local variable with observers", id) }
-        let outer = body
-        body = own
-        defer { body = outer }
+        let outer = (body, bodyNames)
+        (body, bodyNames) = (own, bodyNames.values[d.id] ?? SgnBodyNames())
+        defer { (body, bodyNames) = outer }
         try emitBinding(own.root)
     }
     private func captures(ofFunction d: SwlDecl) -> [SgnCapture] {

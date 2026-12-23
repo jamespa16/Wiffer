@@ -459,7 +459,7 @@ extension SgnFunction {
         case .bindingDecl: try emitBinding(id)
         case .localDecl:
             try declare(id)
-            if node.decl >= 0, e.hasLocalAccessors(sema.decls[Int(node.decl)]) { try emitLocalStorage(sema.decls[Int(node.decl)], id) }
+            if node.decl >= 0, e.hasLocalAccessors(sema.decls[Int(node.decl)]) { try emitLocalStorage(sema.decls[Int(node.decl)]) }
         default:
             if node.kind.isStatement || node.kind.isPattern { throw error("internal error: a \(node.kind.rawValue) as a statement", id) }
             try ignored(id)

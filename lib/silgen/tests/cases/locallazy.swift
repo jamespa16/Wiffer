@@ -53,3 +53,11 @@ func list() -> [Int] {
 }
 func u() { lazy var never: Int = 5 }
 func o<T>(_ t: T) -> T { let k = t; lazy var g: T = k; return g }
+func values(_ o: Int?) -> Int {
+    let first = { 0 }
+    var x: () -> Int = { 1 } { didSet { say(x()) } }
+    x = { 2 }
+    var y: Int = Optional(3) ?? 4 { didSet { say(y) } }
+    y += o ?? 5
+    return x() + y + first()
+}
