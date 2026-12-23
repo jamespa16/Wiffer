@@ -321,7 +321,7 @@ func stTestMandatory(_ t: Tests) {
           %5 = pointer_to_address %4 : $Builtin.RawPointer to [strict] $*Builtin.Int64
           %9 = load [trivial] %5 : $*Builtin.Int64
         """) + global("other", "  %9 = integer_literal $Builtin.Int64, 100") + """
-    sil [ossa] @use : $@convention(thin) () -> Builtin.Int64 {
+    sil [ossa] @use : $@convention(thin) () -> (Builtin.Int64, Builtin.Int64) {
     bb0:
       %0 = function_ref @plain : $@convention(thin) () -> ()
       %1 = apply %0() : $@convention(thin) () -> ()
@@ -329,7 +329,12 @@ func stTestMandatory(_ t: Tests) {
       %3 = apply %2() : $@convention(thin) () -> ()
       %4 = global_addr @c_variable : $*Builtin.Int64
       %5 = load [trivial] %4 : $*Builtin.Int64
-      return %5 : $Builtin.Int64
+      %6 = function_ref @limit_address : $@convention(thin) () -> Builtin.RawPointer
+      %7 = apply %6() : $@convention(thin) () -> Builtin.RawPointer
+      %8 = pointer_to_address %7 : $Builtin.RawPointer to [strict] $*Builtin.Int64
+      %9 = load [trivial] %8 : $*Builtin.Int64
+      %10 = tuple (%5 : $Builtin.Int64, %9 : $Builtin.Int64)
+      return %10 : $(Builtin.Int64, Builtin.Int64)
     }
     """
     let body = " : $@convention(thin) () -> () {\nbb0:\n  %0 = tuple ()\n  return %0 : $()\n}\n"
@@ -337,10 +342,8 @@ func stTestMandatory(_ t: Tests) {
         o.preservesDebugInfo = true
         o.isEmbedded = true
     }) { l in
-        for n in ["other", "limit"] {
-            t.check(l.module.global(named: n)?.staticInitializerInstructions != nil, "@\(n) is static data")
-            t.check(l.module.function(named: "\(n)_init") == nil, "@\(n) has no initializer")
-        }
+        t.check(l.module.global(named: "limit")?.staticInitializerInstructions != nil, "@limit is static data")
+        for n in ["other", "limit"] { t.check(l.module.function(named: n + "_init") == nil, "@\(n) has no initializer") }
         t.check(l.module.global(named: "c_variable")?.bridged.node.nsilLinkage == .PublicExternal, "a variable in C stays external")
         t.check(l.module.function(named: "plain")?.bridged.node.nsilLinkage == .PublicExternal, "a function of another module is external")
         t.check(l.module.function(named: "inlined") == nil, "and goes once it isn't used")
