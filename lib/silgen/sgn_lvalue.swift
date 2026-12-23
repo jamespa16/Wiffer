@@ -325,9 +325,18 @@ extension SgnFunction {
         var want = SgnWant.none
         if n.kind == .declRef, let d = Optional(sema.decls[Int(n.decl)]), d.kind == .variable, d.modifiers.contains(.let) || d.isParameter {
             want = .guaranteed
-        } else if !isLoadable(lowered(mapped(t))) { want = .guaranteed }
+        } else if isIndirectSelf(mapped(t)) { want = .guaranteed }
         let v = try single(try emit(id, want))
         return SgnLValue(parts: [.value(try formal(v), enforcement: -1, isRValue: true)], kind: kind, type: mapped(t))
+    }
+    /// isIndirectPlusZeroSelfParameter
+    private func isIndirectSelf(_ t: SwlType) -> Bool {
+        !isLoadable(lowered(t)) && (types.kind(t) == .existential || types.isTypeParameter(t) || [.opened, .opaque, .member].contains(types.kind(t)))
+    }
+    /// `var v: T` in a type with `T: ~Copyable`, whatever T is here.
+    private func isNoncopyableAsDeclared(_ d: SwlDecl) -> Bool {
+        guard let t = d.type, types.kind(t) != .nominal || types.operandCount(t) > 0, let copyable = sema.known(sema.names.Copyable) else { return false }
+        return !sema.satisfies(t, copyable, sema.signature(of: d))
     }
     /// The value for as long as the access lasts (emitFormalAccessManagedRValueWithCleanup).
     func formal(_ v: SgnValue) throws(SgnError) -> SgnValue {
@@ -361,6 +370,10 @@ extension SgnFunction {
         }
         if case .value(let v, _, _) = out.parts[0], v.type.ast.node.kind.isReference { out.parts.append(.ownership(t)) }
         return out
+    }
+    /// Whether what is stored as `x` is a function or a metatype in another form than `t`'s own.
+    private func isAbstracted(_ t: SwlType, _ x: BridgedType) -> Bool {
+        (isFunction(t) && x.ast.isLoweredFunction() || types.kind(t) == .metatype) && x.getObjectType() != lowered(t).getObjectType()
     }
     /// Whether it is a function, maybe in an optional.
     private func isFunction(_ t: SwlType) -> Bool {
@@ -481,7 +494,7 @@ extension SgnFunction {
             var a = try refElementAddr(object.value!, d)
             if !d.modifiers.contains(.let) {
                 if e.has(d, "exclusivity"), e.argument(e.attribute(d, "exclusivity")!) == "checked" { a = try enterAccess(a, l.kind, 2) }
-                else if a.bridged.getType().isMoveOnly() { a = try enterAccess(a, l.kind, 3) }
+                else if a.bridged.getType().isMoveOnly() || isNoncopyableAsDeclared(d) { a = try enterAccess(a, l.kind, 3) }
             }
             return SgnValue(try marked(a, l.kind), isLValue: !l.kind.isRead)
         case .tupleElement(let i):
@@ -711,7 +724,14 @@ extension SgnFunction {
             return try get(u, base, want)
         case .translated(let own):
             guard let from = base?.value else { throw error("internal error: a function that is nowhere") }
-            return SgnRValue(t, try converted(managed(try load(from)), own))
+            let v = managed(try load(from))
+            guard isTuple(t), own.sgnIsTuple else { return SgnRValue(t, try converted(v, own)) }
+            // Each element goes to its place as it is made (emitTransformedTuple).
+            let list = try rvalue(t, v).values, forms = leafTypes(own)
+            guard list.count == forms.count, let to = try want.initialization?.split(self, t), to.count == list.count else { return SgnRValue(t, try converted(v, own)) }
+            for (i, x) in list.enumerated() { try into(SgnRValue(leafTypes(t)[i], try plusOne(try converted(x, forms[i]))), to[i]) }
+            try want.initialization!.finish(self)
+            return .inContext
         case .opened(let to, _):
             guard let base else { throw error("internal error: an existential that is nowhere") }
             return SgnRValue(to, try open(base, to, isRead: true))
@@ -735,17 +755,21 @@ extension SgnFunction {
     func load(_ l: SgnLValue, _ want: SgnWant, isBaseGuaranteed: Bool = false) throws(SgnError) -> SgnRValue {
         let out = try step { () throws(SgnError) in try evaluation { () throws(SgnError) -> SgnRValue in
             let base = try drill(l), p = l.parts[l.parts.count - 1]
-            guard p.isPhysical else { return try get(p, base, l.type, want) }
+            guard p.isPhysical else {
+                let r = try get(p, base, l.type, want)
+                if l.kind == .ignoredRead, self.block != nil { for x in r.values { try SgnIgnored().store(self, x, isInit: true) } }
+                return r
+            }
             var v = try project(p, base, l)
             let isValue = !v.isAddress
             if v.isAddress {
                 let isAbstract = isLoadable(v.type) && v.type.getObjectType() != lowered(l.type).getObjectType()
                 let inner = isAbstract ? SgnWant.none : l.kind == .borrowedAddress || l.kind == .borrowedObject || l.kind == .ignoredRead ? want : SgnWant(want.initialization, zero: isBaseGuaranteed || want.zero == .immediate ? want.zero : .none)
                 v = try load(v.value!, inner, isGuaranteed: isBaseGuaranteed)
-                if v.value != nil, !v.isAddress, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
-            } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject {
+                if v.value != nil, !v.isAddress, isAbstracted(l.type, v.type) { v = try converted(v, lowered(l.type)) }
+            } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject || l.kind == .borrowedAddress && want.zero != .immediate && !isMoveOnly(l.type) {
                 // A function in another abstraction: the thunk for it holds the copy.
-                if !want.isCalled, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
+                if !want.isCalled, isAbstracted(l.type, v.type) { v = try converted(v, lowered(l.type)) }
                 if isTuple(l.type), v.type != lowered(l.type) {
                     // The same for each part of a tuple.
                     var parts = try rvalue(l.type, v), own = leafTypes(l.type)
@@ -760,7 +784,7 @@ extension SgnFunction {
                         return .inContext
                     }
                     for (i, x) in parts.values.enumerated() where i < own.count && !isPlusOne(x) && !x.isAddress && x.value != nil {
-                        if isFunction(own[i]), x.type.ast.isLoweredFunction(), x.type != lowered(own[i]) { parts.values[i] = try converted(x, lowered(own[i])) }
+                        if isAbstracted(own[i], x.type) { parts.values[i] = try converted(x, lowered(own[i])) }
                         if !isPlusOne(parts.values[i]) { parts.values[i] = managed(try copy(parts.values[i].value!)) }
                         if x.type.ast.isOptional(), x.type != lowered(own[i]) { parts.values[i] = try converted(parts.values[i], lowered(own[i])) }
                     }
@@ -769,8 +793,13 @@ extension SgnFunction {
                 if !isPlusOne(v) { v = managed(try copy(v.value!)) }
             }
             // An optional with a function of another abstraction in it becomes its own type here.
-            if !isValue || !want.isCalled, v.value != nil, !v.isAddress, v.type.ast.isOptional(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
-            let r = try rvalue(l.type, v)
+            if !isValue || !want.isCalled, v.value != nil, !v.isAddress, v.type.ast.isOptional() || v.type.ast.isMetatypeType(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
+            var r = try rvalue(l.type, v)
+            if isTuple(l.type), !v.isInContext {
+                // Metatypes in a tuple are made again in their own form.
+                let own = leafTypes(l.type)
+                for i in r.values.indices where own.count == r.values.count && r.values[i].value != nil && !r.values[i].isAddress && types.kind(own[i]) == .metatype && isAbstracted(own[i], r.values[i].type) { r.values[i] = try converted(r.values[i], lowered(own[i])) }
+            }
             // What converts it is part of the access.
             if isValue, l.kind != .ignoredRead, let i = want.initialization as? SgnTupleInit, i.isConverting { try into(try plusOne(r), i); return .inContext }
             if l.kind == .ignoredRead { for x in r.values { try SgnIgnored().store(self, x, isInit: true) } }
@@ -790,7 +819,7 @@ extension SgnFunction {
     func addressOf(_ l: SgnLValue, as t: BridgedType) throws(SgnError) -> SgnValue {
         let v = try addressOf(l)
         if v.type.getObjectType() == t.getObjectType() { return v }
-        guard v.type.ast.isLoweredFunction() || v.type.ast.isOptional(), isLoadable(v.type) else { throw unsupported("`inout` with another abstraction") }
+        guard isLoadable(v.type), isLoadable(t) else { throw unsupported("`inout` with another abstraction") }
         var whole = l
         whole.kind = .readWrite
         return try project(.translated(t.getObjectType()), v, whole)
@@ -834,7 +863,14 @@ extension SgnFunction {
             try set(u, value, base)
         case .translated:
             guard let to = base?.value, case .value(let r) = value else { throw error("internal error: a function that is nowhere") }
-            try assign(try converted(try single(r), to.bridged.getType().getObjectType()), to)
+            let form = to.bridged.getType().getObjectType()
+            guard isTuple(r.type), form.sgnIsTuple, r.values.count == leafCount(r.type) else { return try assign(try converted(try single(r), form), to) }
+            if r.values.isEmpty { return }
+            var s = NsilInstSpec(.tupleAddrConstructorInst), parts: [SgnValue] = []
+            for (x, f) in zip(r.values, leafTypes(form)) { parts.append(try plusOne(try converted(x, f))) }
+            s.operands = [to]
+            for x in parts { s.operands.append(try forward(x)) }
+            _ = try add(s)
         case .opened(let t, _):
             guard let to = base?.value, case .value(let r) = value else { throw error("internal error: an existential that is nowhere") }
             let lt = to.bridged.getType().getObjectType(), inside = formal(t), isMeta = types.kind(t) == .metatype

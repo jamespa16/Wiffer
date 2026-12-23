@@ -255,12 +255,8 @@ extension SgnFunction {
         if let g = queue.first, g.next < 0, g.value.isLValue, want.sgnIsTuple { return try lent(try pop(&queue), want) }
         if want.sgnIsTuple, queue.first?.type != want {
             if let g = queue.first, g.type.sgnIsTuple { try split(try pop(&queue), &queue) }
-            let to = try temporary(want), depthOfCleanups = cleanups.count
-            for i in 0..<want.getNumTupleElements() {
-                let at = try tupleElementAddr(to, i)
-                try initialize(at, try plusOne(try translated(&queue, isLoadable(at) ? at.bridged.getType().getObjectType() : at.bridged.getType(), .Direct_Owned, depth + 1)), isInit: true)
-            }
-            _ = depthOfCleanups
+            let to = try temporary(want)
+            for i in 0..<want.getNumTupleElements() { try translate(&queue, into: try tupleElementAddr(to, i), depth + 1) }
             let whole = SgnValue(to, isTrivial(to) ? .none : push(.destroy(to)))
             return try adjusted(whole, t, c)
         }
@@ -274,18 +270,22 @@ extension SgnFunction {
             try split(v, &queue)
             return try translated(&queue, t, c, depth + 1)
         }
-        if t.isAddress(), c == .Indirect_In_Guaranteed, v.type.getObjectType() != want, isLoadable(v.type), isLoadable(want), !isTrivial(want) {
-            // Its memory comes first, and is only lent what is made (StoreBorrowInitialization).
-            let to = try temporary(want)
-            let given = !v.isAddress ? v : v.hasCleanup ? managed(try load(try forward(v), take: true)) : try load(v.value!, .guaranteed, isGuaranteed: true)
-            let made = try converted(given, want).value!
+        if t.isAddress(), isConsumed(c) || c == .Indirect_In_Guaranteed, v.type.getObjectType() != want, isLoadable(v.type), isLoadable(want) {
+            // Its memory comes first.
+            let to = try temporary(want), x = try converted(try read(v), want)
+            if isConsumed(c) || isTrivial(want) {
+                try store(try forward(try plusOne(x)), to)
+                return isTrivial(to) ? SgnValue(to) : SgnValue(to, push(.destroy(to)))
+            }
+            // It is only lent what is made (StoreBorrowInitialization).
+            let made = x.value!
             let b = try single(builder().createStoreBorrow(made.bridged, to.bridged))
             push(.endBorrow(b))
             return SgnValue(b)
         }
         // Another function has to be a value.
         if v.isAddress, v.type.getObjectType() != want, isLoadable(v.type) {
-            return try adjusted(v.hasCleanup ? managed(try load(try forward(v), take: true)) : try load(v.value!, .guaranteed, isGuaranteed: true), t, c)
+            return try adjusted(try read(v), t, c)
         }
         if v.isAddress, v.hasCleanup, !t.isAddress(), !isConsumed(c), isLoadable(v.type) {
             // The caller's to give away, and only lent on.
@@ -299,6 +299,29 @@ extension SgnFunction {
             return SgnValue(to)
         }
         return r
+    }
+
+    private func read(_ v: SgnValue) throws(SgnError) -> SgnValue {
+        !v.isAddress ? v : v.hasCleanup ? managed(try load(try forward(v), take: true)) : try load(v.value!, .guaranteed, isGuaranteed: true)
+    }
+    /// The next argument, or as many as its elements need, into memory (processSingleInto).
+    private func translate(_ queue: inout [SgnGiven], into at: Value, _ depth: Int) throws(SgnError) {
+        guard depth < 50 else { throw unsupported("tuples in tuples") }
+        let want = at.bridged.getType().getObjectType()
+        if want.sgnIsTuple, queue.first?.type != want {
+            if let g = queue.first, g.type.sgnIsTuple { try split(try pop(&queue), &queue) }
+            for i in 0..<want.getNumTupleElements() { try translate(&queue, into: try tupleElementAddr(at, i), depth + 1) }
+            return
+        }
+        if !want.sgnIsTuple { while let g = queue.first, g.next < 0, isEmpty(g.type) { queue.removeFirst() } }
+        guard !queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
+        let v = try pop(&queue)
+        if v.type.getObjectType() == want { return try initialize(at, v, isInit: v.hasCleanup) }
+        if v.type.getObjectType().sgnIsTuple, !want.sgnIsTuple {
+            try split(v, &queue)
+            return try translate(&queue, into: at, depth + 1)
+        }
+        try initialize(at, try plusOne(try converted(try read(v), want)), isInit: true)
     }
 
     /// Something that can be changed, for one who sees it in another abstraction: a changed

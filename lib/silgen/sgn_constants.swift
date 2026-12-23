@@ -330,7 +330,7 @@ extension SgnEmitter {
             // A class without a deinit of its own has them too.
             let isDeallocating = c.kind == .deallocator
             if d.kind == .deinitializer { return mangled(d) { $0.deinitializer(d, deallocating: isDeallocating) } }
-            return mangled(nil) { $0.nominal(d); $0.op(isDeallocating ? "fD" : "fd") }
+            return mangled(d) { $0.deinitializer(of: d, deallocating: isDeallocating) }
         case .globalAccessor: return mangled(d) { $0.accessor("au", d, isStatic: false) }
         case .onceFunction: return mangled(nil) { $0.globalInitializer(sema.siblings(of: d), isFunction: true) }
         case .defaultArgument: return mangled(d) { $0.defaultArgument(d, Int(c.index)) }

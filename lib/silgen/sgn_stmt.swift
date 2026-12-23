@@ -384,6 +384,11 @@ extension SgnFunction {
                 made.append(push(.destroy(a), .dormant))
                 return SgnAddressInit(a, made[made.count - 1])
             }
+            /// The same for an element, which may be there in another abstraction.
+            func place(_ a: Value, _ t: SwlType) -> SgnInit {
+                let own = a.bridged.getType().getObjectType()
+                return own == lowered(t).getObjectType() ? place(a) : SgnConvertedInit(place(a), own)
+            }
             // A tuple for a generic result.
             if returnAddresses.count == 1, i.results.count == 1, isTuple(t) {
                 let to = place(returnAddresses[0])
@@ -393,7 +398,8 @@ extension SgnFunction {
             }
             // One indirect result for all of it: made in place.
             if returnAddresses.count == i.results.count, i.results.count == leafCount(t) {
-                let list = returnAddresses.map { place($0) }
+                let own = leafTypes(t)
+                let list = isTuple(t) ? returnAddresses.enumerated().map { place($1, own[$0]) } : [place(returnAddresses[0])]
                 let o = isTuple(t) ? tupleInit(t, list) : list[0]
                 if !isTuple(t), lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(id, as: returnAddresses[0].bridged.getType(), SgnAddressInit(returnAddresses[0]), isReturned: true) }
                 try emit(id, into: o)
@@ -404,8 +410,9 @@ extension SgnFunction {
                 // The ones in memory are made there.
                 let wanted = directResultTypes()
                 var list: [SgnInit] = [], held: [SgnResultInit] = [], next = 0
-                for r in i.results {
-                    if r.convention == .Indirect { list.append(place(returnAddresses[next])); next += 1 } else { held.append(SgnResultInit()); list.append(held[held.count - 1]) }
+                let own = leafTypes(t)
+                for (k, r) in i.results.enumerated() {
+                    if r.convention == .Indirect { list.append(place(returnAddresses[next], own[k])); next += 1 } else { held.append(SgnResultInit()); list.append(held[held.count - 1]) }
                 }
                 try emit(id, into: tupleInit(t, list))
                 for c in made { try set(c, .dead) }

@@ -391,6 +391,12 @@ extension SgnMangler {
         context(of: decl, &base)
         if deallocating { op("fD") } else { op("fd") }
     }
+    /// Of a class that has none of its own.
+    mutating func deinitializer(of decl: SwlDecl, deallocating: Bool) {
+        var base = SgnMangleBase(decl, names)
+        context(decl, &base)
+        if deallocating { op("fD") } else { op("fd") }
+    }
     mutating func initialValue(_ decl: SwlDecl) {
         var base = SgnMangleBase(decl, names)
         context(of: decl, &base)

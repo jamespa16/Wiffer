@@ -4,13 +4,13 @@
 // with Runtime Library Exception; swift.org).
 
 extension BridgedASTType {
-    /// Whether a function type of SIL is anywhere in it.
+    /// Whether a function type of SIL, or a metatype in one of its representations, is anywhere in it.
     var sgnHasLoweredFunction: Bool {
         var list = [self], next = 0
         while next < list.count {
             let n = list[next].node
             next += 1
-            if n.kind == .silFunction { return true }
+            if n.kind == .silFunction || n.kind == .metatype && n.a != 0 { return true }
             if n.kind == .function { continue }
             list += n.children
             if list.count > 10_000 { return true }
@@ -73,6 +73,9 @@ extension SgnMangler {
         }
         switch n.kind {
         case .silFunction: function(n.function!, sig, e, &isGood, depth)
+        case .metatype:
+            lowered(n.children[0], sig, e, &isGood, depth + 1)
+            op(n.a == 1 ? "XMt" : n.a == 2 ? "XMT" : "XMo")
         case .tuple:
             var isFirst = true
             for (i, c) in n.children.enumerated() {

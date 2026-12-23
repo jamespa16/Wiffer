@@ -982,7 +982,7 @@ final class SgnMatch {
         let (params, args) = s.sema.contextSubstitution(of: owner, for: t)
         if args.isEmpty { return nil }
         let r = s.lowered(s.sema.substitute(own, params, args)).getObjectType()
-        return s.leafTypes(r).contains { $0.ast.isLoweredFunction() || $0.ast.isOptional() } ? r : nil
+        return s.leafTypes(r).contains { $0.ast.isLoweredFunction() || $0.ast.isOptional() || $0.ast.isMetatypeType() } ? r : nil
     }
     private func bools(_ list: [(row: Int, pattern: Int32)], _ given: SgnMatched, _ inner: Inner, _ failure: @escaping Failure) throws(SgnError) {
         var out: [(isTrue: Bool, rows: [(row: Int, patterns: [Int32])], block: BasicBlock, literal: Value)] = [], last = s.block!

@@ -277,7 +277,7 @@ extension SgnFunction {
             v = try single(try load(SgnLValue(parts: l.parts, kind: .ownedObject, type: l.type), .none))
         case .node(let id):
             var want = isConsumed(c) ? SgnWant.none : .guaranteed
-            if t.isAddress(), t.ast.isLoweredFunction() || t.ast.isOptional() || t.getObjectType().sgnIsTuple, t.getObjectType() != lowered(type(id)) {
+            if t.isAddress(), t.ast.isLoweredFunction() || t.ast.isOptional() || t.ast.node.kind == .metatype || t.getObjectType().sgnIsTuple, t.getObjectType() != lowered(type(id)) {
                 // Another abstraction: the memory comes first.
                 let to = try temporaryInit(t.getObjectType())
                 try emit(id, as: t, to)

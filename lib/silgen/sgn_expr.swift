@@ -64,11 +64,13 @@ extension SgnFunction {
                 if held.index >= 0 { try set(held, .dead) }
                 return .inContext
             }
-            if want.isPart {
-                // The other elements are ignored one by one here, too.
+            let isConverted = want.function.map { $0.getObjectType() != lowered(t).getObjectType() } ?? false
+            if want.isPart || isConverted {
+                // The other elements are ignored one by one here, too; what is wanted is converted before they come.
                 let n = types.tupleElements(type(child())).count, held = SgnResultInit()
                 guard node.value >= 0, Int(node.value) < n else { throw error("internal error: no such element", id) }
-                let list: [SgnInit] = (0..<n).map { $0 == Int(node.value) ? held : SgnIgnored() }
+                let mine: SgnInit = isConverted ? SgnConvertedInit(held, want.function!) : held
+                let list: [SgnInit] = (0..<n).map { $0 == Int(node.value) ? mine : SgnIgnored() }
                 try emit(child(), into: SgnTupleInit(list))
                 if let v = held.value { return SgnRValue(t, v) }
                 throw error("internal error: no value for a case", id)
@@ -136,7 +138,7 @@ extension SgnFunction {
                 let v = try single(try emit(inner, SgnWant(zero: want.zero)))
                 return SgnRValue(t, try converted(try converted(v, lowered(types.sgnEscaping(t))), wanted))
             }
-            if body[inner].kind == .closure || body[inner].kind == .autoclosure, wanted.ast.node.function?.representation != .CFunctionPointer, !isSameButEffects(inner, t) {
+            if body[inner].kind == .closure || body[inner].kind == .autoclosure, wanted.ast.node.function?.representation != .CFunctionPointer, !isSameButEffects(inner, t) || throwsInOwnWay(inner, t, wanted) {
                 // It keeps its own type (canEmitClosureFunctionUnderConversion).
                 return SgnRValue(t, try closureAsWritten(inner, as: wanted))
             }
@@ -727,6 +729,13 @@ extension SgnFunction {
     }
     /// Whether a closure's type is `t` but for `throws` and `@escaping`: not with `consuming`,
     /// `__owned` or `__shared` on one side only.
+    /// Whether an error of another type would have to go where the closure can't put it: its
+    /// place is the caller's (canEmitSpecializedClosureFunction).
+    private func throwsInOwnWay(_ id: Int32, _ t: SwlType, _ want: BridgedType) -> Bool {
+        func error(_ t: SwlType) -> SwlType { let x = thrown(by: t); return x == types.anyError || x == types.never ? .none : x }
+        guard types.kind(type(id)) == .function, types.kind(t) == .function, error(type(id)) != error(t) else { return false }
+        return body[id].kind == .autoclosure || want.ast.node.function?.errorResult?.convention == .Indirect
+    }
     private func isSameButEffects(_ id: Int32, _ t: SwlType) -> Bool {
         let owns: SwlParamFlags = [.owned, .shared], a = type(id)
         guard types.kind(a) == .function, types.kind(t) == .function else { return true }
