@@ -67,6 +67,15 @@ struct SwlLocalBlock {
     var variables: [SwlName: (name: SwlName, decl: SwlDecl, closure: Int32)] = [:]
 }
 
+/// What is in scope somewhere: the first of a list that others share, then its own. A
+/// function can have thousands of local ones, each of which sees all the others.
+struct SwlScopeSnapshot {
+    var base: [(name: SwlName, decl: SwlDecl, closure: Int32)]
+    var count: Int
+    var own: [(name: SwlName, decl: SwlDecl, closure: Int32)]
+    var entries: [(name: SwlName, decl: SwlDecl, closure: Int32)] { Array(base[..<count]) + own }
+}
+
 final class SwlExprChecker {
     unowned(unsafe) let sema: SwlSema
     unowned(unsafe) let types: SwlTypes
@@ -87,7 +96,8 @@ final class SwlExprChecker {
     var hasErrors = false
     /// Local functions and types, with what is in scope where they are.
     var localIDs: [Int32] = []
-    var snapshots: [Int32: [(name: SwlName, decl: SwlDecl, closure: Int32)]] = [:]
+    var snapshots: [Int32: SwlScopeSnapshot] = [:]
+    var snapshotBase: [(name: SwlName, decl: SwlDecl, closure: Int32)] = []
     var jumps: [SwlJump] = []
     /// What `let` and `var` have declared in the block being made.
     var blockNames: [SwlName] = []
@@ -149,8 +159,6 @@ final class SwlExprChecker {
     /// What `localValue` has checked.
     var localValues: [Int32: SwlExprChecker] = [:]
     var pendingSwitches: [Int32] = []
-    /// Declarations of the functions around a local one.
-    var outer: Set<Int32> = []
     /// Nodes of expressions whose turn hasn't come (`make`), and the types that
     /// expressions name; `none` is a value.
     var premade: [SyntaxIdentifier: Int32] = [:]
