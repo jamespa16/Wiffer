@@ -31,6 +31,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_cow.swift` | `cow-opts`: a buffer that nobody can have retained since its last mutation is unique without a check |
 | `sopt_loop_rotate.swift`, `sopt_loop_unroll.swift` | `loop-rotate`: the test that ends a loop goes to its end, and each loop gets one way in and one way back; `loop-unroll`: short loops between two literals |
 | `sopt_bounds.swift` | `bcopts`: checks of indices of arrays, spans and inline arrays that an earlier check covers, or that one check in front of the loop can stand for |
+| `sopt_array_count.swift` | `array-count-propagation`: the count of an array that the function has just made |
 | `sopt_phi_args.swift` | `redundant-phi-elimination`: two arguments of a block with the same value, also around a loop; `phi-expansion`: a struct of which only one field is read is passed on as that field |
 | `sopt_access_markers.swift` | `access-marker-elim` |
 | `sopt_fast.swift` | quick answers to what passes ask about most instructions |
@@ -108,6 +109,9 @@ functions of the library are inlined there, so the result doesn't depend on whic
 asks first. `isLibrary` is asked long after functions have been added: answer from a set made
 before the first pass. Not with -Onone, where swiftc's bodies are optimised, too.
 
+A transparent function of the library goes into others as the library's own mandatory passes
+leave it (`finishTransparent`), as swiftc's serialised bodies do. That is also done with -Onone.
+
 ## Which passes need ownership SSA
 
 swiftc lowers ownership at the end of the "ClosureSpecialize" pipeline. The passes in
@@ -167,8 +171,8 @@ goes again when nobody uses it any more, and destroys in it stay where they are.
 199 of the 321 runs in swiftc's performance pipeline are passes in C++. `sil-deadfuncelim`,
 `serialize-sil`, the inliner (`early-inline`, `inline`), `devirtualizer`, `sil-combine`, the
 `simplify-cfg` family, SROA, `dce`, `copy-propagation`, `arc-sequence-opts`, the motion of retains
-and releases, `loop-rotate`, `loop-unroll`, `bcopts`, `redundant-phi-elimination` and `phi-expansion`
-are written (`soptPerformancePasses` in `sopt_registry.swift`); `manager.run` returns the others as
+and releases, `loop-rotate`, `loop-unroll`, `array-count-propagation`, `bcopts`, `redundant-phi-elimination`
+and `phi-expansion` are written (`soptPerformancePasses` in `sopt_registry.swift`); `manager.run` returns the others as
 missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
@@ -211,8 +215,7 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 
 Missing, in the pipeline's order:
 
-- **loops and arrays:** `for-each-loop-unroll`, `array-count-propagation`, `cowarray-opt`,
-  `array-property-opt`
+- **loops and arrays:** `for-each-loop-unroll`, `cowarray-opt`, `array-property-opt`
 - **values and code:** `outliner`, `performance-constant-propagation`, `condition-forwarding`,
   `early-codemotion`, `late-codemotion`, `string-optimization`, `code-sinking`
 - **memory and objects:** `destroy-addr-hoisting`, `access-enforcement-release`,

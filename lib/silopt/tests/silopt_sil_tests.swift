@@ -1114,6 +1114,57 @@ private func stTestBounds(_ t: Tests, _ library: StxTypeTable) {
         t.check(stChecks(f["straight"]).before == 3, "the same check again", f["straight"] ?? "")
     }
 
+    // The count of an array that is made in the function.
+    func made(_ name: String, _ make: String, _ uses: String) -> String {
+        """
+        sil [ossa] @\(name) : $@convention(thin) (Int, Int, @inout Array<Int>) -> Int {
+        bb0(%0 : $Int, %1 : $Int, %2 : $*Array<Int>):
+          %c = function_ref @count : $@convention(method) (@guaranteed Array<Int>) -> Int
+          \(make)
+          \(uses)
+          %n = apply %c(%a) : $@convention(method) (@guaranteed Array<Int>) -> Int
+          destroy_value %a : $Array<Int>
+          return %n : $Int
+        }
+
+        """
+    }
+    let room = """
+    %f = function_ref @room : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+      %t = apply %f(%0) : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+      (%a, %p) = destructure_tuple %t : $(Array<Int>, UnsafeMutablePointer<Int>)
+    """
+    let borrow = "%b = begin_borrow %a : $Array<Int>\n  end_borrow %b : $Array<Int>"
+    let repeated = """
+    %m = metatype $@thin Array<Int>.Type
+      %f = function_ref @repeated : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+      %a = apply %f(%1, %0, %m) : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+    """
+    let counts: [(StaticString, Bool, String)] = [
+        ("roomCount", true, made("roomCount", room, borrow)),
+        ("repeatedCount", true, made("repeatedCount", repeated, "")),
+        ("keptCount", false, made("keptCount", room, "%k = function_ref @keep : $@convention(thin) (@guaranteed Array<Int>) -> ()\n  %r = apply %k(%a) : $@convention(thin) (@guaranteed Array<Int>) -> ()")),
+        ("copiedCount", false, made("copiedCount", room, "%k = copy_value %a : $Array<Int>\n  store %k to [assign] %2 : $*Array<Int>")),
+        ("givenCount", false, made("givenCount", "%a = load [copy] %2 : $*Array<Int>", "")),
+    ]
+    var countSIL = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    sil [_semantics "array.get_count"] @count : $@convention(method) (@guaranteed Array<Int>) -> Int
+    sil [_semantics "array.uninitialized"] @room : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+    sil [_semantics "array.init"] @repeated : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+    sil @keep : $@convention(thin) (@guaranteed Array<Int>) -> ()
+
+    """
+    for c in counts { countSIL += c.2 }
+    stRun(t, library, countSIL, ["array-count-propagation"]) { f in
+        for (n, known, _) in counts {
+            let text = f["\(n)"] ?? ""
+            t.check(stHas(text, "return %0") == known && stHas(text, "apply %3") != known, "the count of an array: \(n)", text)
+        }
+    }
+
     // Loops with the test at the start.
     func early(_ name: String, header: String = "", body: String = "", exit: String = "", result: String = "%i") -> String {
         """

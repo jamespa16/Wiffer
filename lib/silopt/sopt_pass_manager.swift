@@ -502,6 +502,8 @@ public final class SoptPassManager {
         // The initialiser of a global has effects once: another call of it will do.
         if let f = e.callee?.getAs(Function.self), f.isGlobalInitFunction,
            e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
+        // How many elements an array has that was made here.
+        if let f = e.callee?.getAs(Function.self), currentPass == "array-count-propagation", f.hasSemanticsAttribute("array.get_count") { continue }
         // The same question about an array twice, whose answer the first call gives. (In the library's
         // own passes the effects of what the callee calls aren't known yet.)
         if let f = e.callee?.getAs(Function.self), currentPass == "high-level-common-subexpression-elimination",
