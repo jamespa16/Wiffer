@@ -597,7 +597,9 @@ public struct BridgedFunction {
   public func specializationLevel() -> Int { node.nsilSpecializationLevel }
   public func isTrapNoReturn() -> Bool { hasSemanticsAttr(BridgedStringRef("trap_noreturn")) }
   public func isConvertPointerToPointerArgument() -> Bool {
+    // $e: Embedded Swift.
     getName().isSame(BridgedStringRef("$ss30_convertPointerToPointerArgumentyq_xs01_B0RzsABR_r0_lF"))
+      || getName().isSame(BridgedStringRef("$es30_convertPointerToPointerArgumentyq_xs01_B0RzsABR_r0_lF"))
   }
   public func isAddressor() -> Bool {
     let n = node.nsilAccessorName

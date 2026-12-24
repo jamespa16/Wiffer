@@ -23,7 +23,7 @@ func invalidFunctions(_ t: Tests, _ library: StxTypeTable) {
             t.equal(sldVerify(f, context, limit: 1).count, 1, "@\(name): the limit")
         }
     }
-    t.check(count >= 65, "functions", "\(count)")
+    t.check(count >= 68, "functions", "\(count)")
     print("  \(count) functions")
 }
 

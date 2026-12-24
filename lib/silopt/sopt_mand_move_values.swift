@@ -60,10 +60,9 @@ struct SoptMovedValue {
         continue
       }
       for x in copies {
-        // Consuming a part would take the value apart.
+        // SoptTakingApart has seen to those that consume a part.
         let uses = x.uses.ignoreDebugUses
         if uses.contains(where: { $0.endsLifetime && !($0.instruction is DestroyValueInst) }) {
-          if x.operand.value == b { x.operand.set(to: b.operand.value, c); continue }
           return false
         }
         for d in Array(x.uses.users(ofType: DestroyValueInst.self)) { c.erase(instruction: d) }

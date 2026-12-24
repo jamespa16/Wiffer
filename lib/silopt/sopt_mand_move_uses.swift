@@ -18,33 +18,36 @@ struct SoptPartMap {
 private struct SoptAddressWalk: AddressUseVisitor {
   let context: Context
   private(set) var found: [Operand] = []
-  private var work: [Value] = []
+  private var work: [Operand] = []
 
   init(_ c: Context) { context = c }
 
+  /// The oldest use comes first, as in TransitiveAddressWalker, and what is done with a
+  /// projection before the next use. Which errors there are depends on it: SILGen's
+  /// `drop_deinit` at the end of a deinit comes after what its body does.
   mutating func run(_ v: Value) -> Bool {
-    work.append(v)
-    while let a = work.popLast() {
-      for u in a.uses where !u.isTypeDependent {
-        if found.count > 100_000 { return false }
-        switch u.instruction {
-        case let i as BeginAccessInst:
-          // `switch` looks at a noncopyable value through such an access. It hides what is inside.
-          if i.enforcement == .static && i.bridged.node.flags[NsilBit.noNestedConflict] { found.append(u) } else { work.append(i) }
-        case let i as DropDeinitInst: found.append(u); work.append(i)
-        case let i as UncheckedEnumDataAddrInstBase: found.append(u); work.append(i)
-        case is PartialApplyInst, is AddressToPointerInst, is FixLifetimeInst, is DebugValueInst: found.append(u)
-        case let i as MarkDependenceInst where i.baseOperand == u: found.append(u)
-        default: if classifyAddress(operand: u) == .abortWalk { return false }
-        }
+    look(through: v)
+    while let u = work.popLast() {
+      if u.isTypeDependent { continue }
+      if found.count > 100_000 { return false }
+      switch u.instruction {
+      case let i as BeginAccessInst:
+        // `switch` looks at a noncopyable value through such an access. It hides what is inside.
+        if i.enforcement == .static && i.bridged.node.flags[NsilBit.noNestedConflict] { found.append(u) } else { look(through: i) }
+      case let i as DropDeinitInst: found.append(u); look(through: i)
+      case let i as UncheckedEnumDataAddrInstBase: found.append(u); look(through: i)
+      case is PartialApplyInst, is AddressToPointerInst, is FixLifetimeInst, is DebugValueInst: found.append(u)
+      case let i as MarkDependenceInst where i.baseOperand == u: found.append(u)
+      default: if classifyAddress(operand: u) == .abortWalk { return false }
       }
     }
     return true
   }
-  mutating func projectedAddressUse(of o: Operand, into v: Value) -> WalkResult { work.append(v); return .continueWalk }
+  private mutating func look(through v: Value) { for u in v.uses { work.append(u) } }
+  mutating func projectedAddressUse(of o: Operand, into v: Value) -> WalkResult { look(through: v); return .continueWalk }
   mutating func scopedAddressUse(of o: Operand) -> WalkResult {
     found.append(o)
-    if let s = o.instruction as? StoreBorrowInst { work.append(s) }
+    if let s = o.instruction as? StoreBorrowInst { look(through: s) }
     return .continueWalk
   }
   private mutating func leaf(_ o: Operand) -> WalkResult { found.append(o); return .continueWalk }

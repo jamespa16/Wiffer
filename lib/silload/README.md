@@ -131,9 +131,11 @@ is one, `devirtualize_coroutine_accessors.sil @utilize_begin_apply`, for its `cl
 `vendor/swift-tests/SIL/memory_lifetime.sil` and `memory_lifetime_failures.sil` are upstream's tests of its
 MemoryLifetimeVerifier: ours (`sld_verify_memory.swift`) rejects the same 62 functions with the same
 kinds of errors, and each kind as often in each function.
+One rule is stricter: memory that was destroyed or taken on some way must not be destroyed again.
+Upstream says nothing about that if it holds an enum with a trivial case.
 
 `fixtures/invalid.sil` has a function per kind of error, with the first error that we find in the line
-before it. sil-opt accepts none of them. `brokenGraphs` does the same with changes to the graph that
+before it. sil-opt accepts none of them but the three under "destroyed twice". `brokenGraphs` does the same with changes to the graph that
 no text can say. `graphMutants` changes loaded functions at random, 40 times each, and expects no trap
 and the function to be valid when it's changed back; `SILLOAD_MUTANTS=1000` for more, `SILLOAD_TRACE=1`
 prints what was changed.
