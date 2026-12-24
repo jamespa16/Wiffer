@@ -335,7 +335,7 @@ extension SwlSema {
             }
         case .nominal where decls[Int(types.payload(type))].kind == .class: out.append(.superclass(subject, type))
         default:
-            report("type '\(text(subject))' constrained to non-protocol, non-class type '\(text(type))'", syntax, in: scope.decl)
+            report("type '\(shown(subject))' constrained to non-protocol, non-class type '\(shown(type))'", syntax, in: scope.decl)
         }
     }
 
@@ -524,13 +524,13 @@ extension SwlSema {
                 if types.isTypeParameter(r.type) { out.append(.same(r.type, r.subject)); continue }
                 var conflict: (SwlType, SwlType)?
                 splitSame(r.subject, r.type, &queue, &conflict)
-                if let conflict { report("same-type requirement makes '\(text(conflict.0))' and '\(text(conflict.1))' equal, which they are not", decl) }
+                if let conflict { report("same-type requirement makes '\(shown(conflict.0))' and '\(shown(conflict.1))' equal, which they are not", decl) }
             case .conformance:
                 // Its own requirements remain: `[T]: Equatable` needs `T: Equatable`.
                 if r.subject.isError { continue }
                 if let conformance = conformance(of: r.subject, to: r.proto!, allowMissing: true) { queue += conditionalRequirements(of: conformance).reversed() }
                 else if types.flags(r.subject).isDisjoint(with: [.hasNameMember, .hasError]) {
-                    report("type '\(text(r.subject))' does not conform to protocol '\(types.text(r.proto!.name))'", decl)
+                    report("type '\(shown(r.subject))' does not conform to protocol '\(types.text(r.proto!.name))'", decl)
                 }
             case .superclass:
                 if let up = asSuperclass(r.subject, of: r.type) { queue.append(.same(up, r.type)) }
@@ -575,7 +575,7 @@ extension SwlSema {
         let system = makeSystem(requirements)
         if let decl {
             if let conflict = system.conflict {
-                report("no type for a generic parameter can be both '\(text(conflict.0))' and '\(text(conflict.1))'", decl)
+                report("no type for a generic parameter can be both '\(shown(conflict.0))' and '\(shown(conflict.1))'", decl)
             }
             if system.gaveUp { report("the generic requirements are too complicated", decl) }
         }

@@ -141,6 +141,10 @@ extension SwlExprChecker {
     private func tuple(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         let x = types.tupleElements(a), y = types.tupleElements(b)
         guard x.count == y.count else { return .failed }
+        // `(a, a)` of one again and again has few types and very many elements, and each takes
+        // as long as several other steps. (Many such conversions go over `maxWork`, one doesn't.)
+        work += 8 * x.count
+        if work > SwlExprChecker.maxWork { isTooComplex = true; return .failed }
         for (p, q) in zip(x, y) {
             if p.label != q.label {
                 // Labels can be left out or added, not changed, except in subtypes.
@@ -160,7 +164,8 @@ extension SwlExprChecker {
         if isConversion {
             if fb.contains(.escaping), !fa.contains(.escaping) { return .failed }
             if fa.contains(.async), !fb.contains(.async) { return .failed }
-            if fb.contains(.conventionC) != fa.contains(.conventionC), !(fb.contains(.conventionC) && kind.strength >= 2) , !(fa.contains(.conventionC) && kind.strength >= 2) { return .failed }
+            // A C function is a subtype of a Swift one; the other way it takes a conversion.
+            if fb.contains(.conventionC), !fa.contains(.conventionC), kind.strength < 2 { return .failed }
         } else {
             if fa.contains(.async) != fb.contains(.async) || fa.contains(.conventionC) != fb.contains(.conventionC) { return .failed }
         }
@@ -204,6 +209,7 @@ extension SwlExprChecker {
         }
         for (p, q) in zip(x, y) {
             if p.flags.contains(.variadic) != q.flags.contains(.variadic) { return .failed }
+            if p.flags.contains(.autoclosure) != q.flags.contains(.autoclosure), types.kind(p.flags.contains(.autoclosure) ? q.type : p.type) == .function { score.add(.functionToAutoclosure) }
             if p.flags.contains(.inout) != q.flags.contains(.inout), !isVariable(resolved(p.type)) || !isVariable(resolved(q.type)) {
                 // A closure's parameter without a type takes the flag from here.
                 return .failed
@@ -253,10 +259,12 @@ extension SwlExprChecker {
         if kind.strength >= 3 {
             let inner = withoutOptionals(b)
             if let to = pointerKind(inner), body[loc.node].kind != .none {
+                // Not for an operator, whose pointer would have to be written.
+                let isPassed = kind == .argument && !loc.inAutoclosure
                 let from = withoutOptionals(a), fits = object(a) == nil || object(b) != nil
                 switch behavior(from) {
-                case .array where to == 0 || to == 2: if fits { list.append(.arrayToPointer) }
-                case .string where to == 0 || to == 2: if fits { list.append(.stringToPointer) }
+                case .array where to == 0 || to == 2: if fits, isPassed { list.append(.arrayToPointer) }
+                case .string where to == 0 || to == 2: if fits, isPassed { list.append(.stringToPointer) }
                 // Mutable to immutable, typed to raw; also `UnsafePointer<T>` while `T` isn't known.
                 case .pointer where fits && kind == .argument && from != inner:
                     switch (pointerKind(from)!, to) {
@@ -297,9 +305,18 @@ extension SwlExprChecker {
         return n
     }
 
+    /// Whether it is or has in it a function that must not outlive a call.
+    private func isNoEscape(_ t: SwlType) -> Bool {
+        switch types.kind(t) {
+        case .function: return !functionFlags(t).contains(.escaping)
+        case .tuple: return types.tupleElements(t).contains { isNoEscape(resolved($0.type)) }
+        default: return false
+        }
+    }
     private func inoutToPointer(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         let inner = withoutOptionals(b)
         guard let to = pointerKind(inner) else { return isVariableOrMember(inner) ? .unsolved : .failed }
+        if loc.inAutoclosure { return .failed }
         let from = resolved(argument(a, 0))
         if isVariableOrMember(from) { return .unsolved }
         guard behavior(from) == .array else { return simplify(restriction: .inoutToPointer, a, b, kind, loc) }
@@ -338,17 +355,22 @@ extension SwlExprChecker {
                     require(.bind, found, m.type, loc)
                 }
             }
-            if failed || !fits(a, existential: b) { return .failed }
+            // `[1, $T]: Equatable`, `($T, $U): P`: what `fits` can't tell yet.
+            if hasVariables(a), types.kind(a) != .existential {
+                for id in types.existentialProtocols(b) where !sema.isSendable(sema.decls[Int(id)]) { requireConformance(a, sema.decls[Int(id)], loc) }
+            }
+            if failed || !fits(a, existential: b) || isNoEscape(a) { return .failed }
             if r == .existential, kind.strength >= SwlConstraintKind.conversion.strength, types.existentialProtocols(b).isEmpty, types.operand(b, 0) < 0 { score.add(.emptyExistential) }
             note()
             return .solved
         case .valueToOptional:
             score.add(.valueToOptional)
             note()
-            return later(kind, a, object(b)!, loc)
+            // `{ x }` for a `() -> ()?` gives an `x`: only for a `() -> ()` nothing.
+            return later(kind, a, object(b)!, payload(loc))
         case .optionalToOptional:
             note()
-            return later(kind.inner == .conversion && kind != .conversion ? kind : kind, object(a)!, object(b)!, loc)
+            return later(kind, object(a)!, object(b)!, payload(loc))
         case .arrayToPointer:
             for _ in 0..<wraps() { score.add(.valueToOptional) }
             score.add(.valueToPointer)
@@ -363,7 +385,7 @@ extension SwlExprChecker {
             if pointerKind(to) == 2 { return .solved }
             let type = resolved(pointee(to))
             if isVariableOrMember(type) { return .unsolved }
-            return type == known("Int8") || type == known("UInt8") || type == known("CChar") ? .solved : .failed
+            return type == .void || type == known("Int8") || type == known("UInt8") || type == known("CChar") ? .solved : .failed
         case .inoutToPointer:
             for _ in 0..<optionalDepth(b) { score.add(.valueToOptional) }
             score.add(.valueToPointer)
@@ -391,6 +413,7 @@ extension SwlExprChecker {
         }
     }
     /// What a pointer to `from` can point to: the same, or anything if it's raw.
+    private func payload(_ loc: SwlLoc) -> SwlLoc { loc.part == .contextual || loc.part == .branch ? loc.with(.optionalPayload) : loc }
     private func pointees(_ from: SwlType, _ pointer: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
         if types.operandCount(pointer) == 0 || resolved(pointee(pointer)) == .void {
             // Any will do: `[]` has elements of type `()` then.

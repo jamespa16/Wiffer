@@ -151,6 +151,7 @@ struct SwlTypeFlags: OptionSet {
     static let hasMember = SwlTypeFlags(rawValue: 16)
     static let hasDynamicSelf = SwlTypeFlags(rawValue: 32)
     static let hasPack = SwlTypeFlags(rawValue: 64)
+    static let hasLValue = SwlTypeFlags(rawValue: 128)
 }
 
 /// Every name and type of a program.
@@ -174,6 +175,8 @@ public final class SwlTypes {
     /// A type taller than this is an error: nothing real comes close.
     static let maxDepth = 120
     static let maxSize = 1 << 16
+    /// Less in a test that wants every type to be too large somewhere.
+    var sizeLimit = maxSize
     /// Set when a type went over `maxDepth` or `maxSize`, and cleared by whoever reports it.
     var overflowed = false
     /// `Never` and `any Error`, once the stdlib's declarations are known: a function
@@ -263,9 +266,10 @@ public final class SwlTypes {
         case .variable: flags.insert(.hasVariable)
         case .dynamicSelf: flags.insert(.hasDynamicSelf)
         case .pack, .packExpansion: flags.insert(.hasPack)
+        case .lvalue where a == 0: flags.insert(.hasLValue)
         default: break
         }
-        if depth >= SwlTypes.maxDepth || size > SwlTypes.maxSize || nodes.count >= 1 << 30 { overflowed = true; return .error }
+        if depth >= SwlTypes.maxDepth || size > sizeLimit || nodes.count >= 1 << 30 { overflowed = true; return .error }
         let id = Int32(nodes.count)
         nodes.append(Node(kind: kind, flags: flags, depth: UInt8(depth + 1), a: a, first: Int32(operands.count), count: Int32(ops.count), size: Int32(size)))
         operands.append(contentsOf: ops)
@@ -297,14 +301,25 @@ public final class SwlTypes {
     /// `none` is as good as an error.
     @inline(__always) func kind(_ t: SwlType) -> SwlTypeKind { t.id < 0 ? .error : nodes[Int(t.id)].kind }
     @inline(__always) func flags(_ t: SwlType) -> SwlTypeFlags { t.id < 0 ? .hasError : nodes[Int(t.id)].flags }
-    @inline(__always) func payload(_ t: SwlType) -> Int32 { nodes[Int(t.id)].a }
-    @inline(__always) func operandCount(_ t: SwlType) -> Int { Int(nodes[Int(t.id)].count) }
-    @inline(__always) func operand(_ t: SwlType, _ i: Int) -> Int32 { operands[Int(nodes[Int(t.id)].first) + i] }
+    @inline(__always) func payload(_ t: SwlType) -> Int32 { t.id < 0 ? 0 : nodes[Int(t.id)].a }
+    @inline(__always) func operandCount(_ t: SwlType) -> Int { t.id < 0 ? 0 : Int(nodes[Int(t.id)].count) }
+    /// None (-1) if there is none: a type can be an error where a function or tuple was meant.
+    @inline(__always) func operand(_ t: SwlType, _ i: Int) -> Int32 {
+        if t.id < 0 { return -1 }
+        let node = nodes[Int(t.id)]
+        return i < Int(node.count) ? operands[Int(node.first) + i] : -1
+    }
     func allOperands(_ t: SwlType) -> [Int32] {
+        if t.id < 0 { return [] }
         let node = nodes[Int(t.id)]
         return Array(operands[Int(node.first)..<Int(node.first + node.count)])
     }
-    func typeOperand(_ t: SwlType, _ i: Int) -> SwlType { SwlType(id: operand(t, i)) }
+    /// `Array` without its argument has none: an error, not what is stored after it.
+    func typeOperand(_ t: SwlType, _ i: Int) -> SwlType {
+        if t.id < 0 { return .error }
+        let node = nodes[Int(t.id)]
+        return i < Int(node.count) ? SwlType(id: operands[Int(node.first) + i]) : .error
+    }
 
     func param(_ depth: Int, _ index: Int, _ modifiers: SwlModifiers = []) -> SwlType {
         make(.param, Int32(depth << 16 | index << 2 | (modifiers.contains(.pack) ? 1 : modifiers.contains(.value) ? 2 : 0)))
@@ -362,7 +377,7 @@ public final class SwlTypes {
         for m in members { ops.append(m.member.id); ops.append(m.type.id) }
         return make(.existential, flags.rawValue, ops)
     }
-    func existentialProtocols(_ t: SwlType) -> [Int32] { (0..<Int(operand(t, 1))).map { operand(t, 2 + $0) } }
+    func existentialProtocols(_ t: SwlType) -> [Int32] { (0..<max(0, Int(operand(t, 1)))).map { operand(t, 2 + $0) } }
     func existentialMembers(_ t: SwlType) -> [(member: SwlType, type: SwlType)] {
         let start = 2 + Int(operand(t, 1))
         return stride(from: start, to: operandCount(t), by: 2).map { (typeOperand(t, $0), typeOperand(t, $0 + 1)) }

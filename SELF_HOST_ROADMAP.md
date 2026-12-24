@@ -987,9 +987,9 @@ the optimiser; see "size and speed" below.
   and a console flush took 179M cycles. They are now instructions at the call site.
 - **Decided:** a non-throwing function can be converted to a throwing type, and a throw
   is the carry flag. So every non-throwing function returns with carry clear (one byte, `clc`); no thunks.
-- At -Onone upstream's code needs `_swift_reportErrorAt`, `_swift_typedAllocate`,
-  `_swift_typedDeallocate`, `__udivti3` and `__umodti3`, which libwiffer doesn't have;
-  ours needs only the first.
+- At -Onone upstream's code needs `_swift_typedAllocate`, `_swift_typedDeallocate`,
+  `__udivti3` and `__umodti3`, which libwiffer doesn't have. Ours needs none of them;
+  `_swift_reportErrorAt`, which both need, is there since SH9.
 - **`test/embedded`: 145 of the 160 programs that can be compared pass** (210 tests; the
   other 50 have nothing to compare, half of them because they are about concurrency).
   `tools/swallow/embedded/floor.txt` has every test with its cause. The 15 that fail: key
@@ -1206,7 +1206,9 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   have the problem.
 - **Not reused:** the stdlib's ready-made specialisations, which are found by mangled name.
 - **Memory-lifetime verifier, done** (`lib/silload/sld_verify_memory.swift`): on upstream's
-  failure tests it rejects the 62 functions of 75 that `sil-opt` does.
+  failure tests it rejects the 62 functions of 75 that `sil-opt` does. It is stricter in one
+  thing: an enum with a trivial case that is destroyed or taken twice is an error. No
+  function of `swiftc`'s SIL for our programs fails because of it.
 - **Mandatory inlining, the mandatory linker and the passes right after SILGen, done**
   (`lib/silopt/sopt_mand_*.swift`): silgen-cleanup, raw-sil-inst-lowering, capture-promotion,
   closure-lifetime-fixup, noreturn-folding, lower-tuple-addr-constructor. On hello, fetch and
@@ -1225,7 +1227,15 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   their messages, access enforcement, the checker of noncopyable types, `mandatory-arc-opts` and
   the missing `return` are there, too. From `swiftc -emit-silgen` through our passes and our
   back end, eight programs give `swiftc`'s answers (`answers.sh`, `OPTS=Silgen`), and fetch
-  passed its HTTP and HTTPS checks in QEMU (on a branch).
+  passed its HTTP and HTTPS checks in QEMU. **Open:** `swallow` builds no program at -Onone
+  yet. It doesn't run the lowering passes there, and the back end stops at `switch_value`,
+  `COWBufferForReading` or `mark_dependence_addr`.
+- **Key paths in the passes, done** (`sopt_specialize_keypaths.swift`): reads and writes through
+  a key path written down in the same function become direct accesses. In 33 functions the
+  instructions are `sil-opt`'s.
+- **`swiftc`'s Embedded build loses `root[keyPath: k] += x`** if `root` is a struct, and so does
+  ours, which has the same library. Plain assignment works. Our own sources don't use the
+  compound form.
 - **Same SIL as `swiftc`** after that pipeline: 843 of 850 functions of hello, 2,015 of 2,152 of
   fetch. What is still missing of the pipeline is in `lib/silopt/README.md`.
 - **Errors that our passes report stop a build now.** Until then silroute dropped them.

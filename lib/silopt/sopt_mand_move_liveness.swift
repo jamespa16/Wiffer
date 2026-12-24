@@ -93,6 +93,7 @@ struct SoptPartLiveness {
   private(set) var blocks: [BasicBlock] = []
   private var users: [User] = [], userIndex: [SwiftObject: Int] = [:]
   private var definitions: [SwiftObject: SoptParts] = [:], definingBlocks: [SwiftObject: SoptParts] = [:]
+  private var argumentBlocks: Set<SwiftObject> = []
 
   init(count n: Int) { count = n }
 
@@ -109,6 +110,12 @@ struct SoptPartLiveness {
   mutating func define(_ i: Instruction, _ parts: SoptParts) {
     let b = (i as? TryApplyInst)?.normalBlock ?? i.parentBlock
     definitions[SwiftObject(i), default: SoptParts(count: count)].formUnion(parts)
+    definingBlocks[SwiftObject(b), default: SoptParts(count: count)].formUnion(parts)
+    for p in parts.numbers { set(b, p, .within) }
+  }
+  /// An argument of the block, which nothing else in the block defines.
+  mutating func define(argumentOf b: BasicBlock, _ parts: SoptParts) {
+    argumentBlocks.insert(SwiftObject(b))
     definingBlocks[SwiftObject(b), default: SoptParts(count: count)].formUnion(parts)
     for p in parts.numbers { set(b, p, .within) }
   }
@@ -131,7 +138,7 @@ struct SoptPartLiveness {
     let b = i.parentBlock
     if state(b, part) != .dead {
       // Before the definition in its block, the life goes on from the blocks before.
-      if !isDefiningBlock(b, part) || isDefinedAtBegin(b, part) != nil { return }
+      if !isDefiningBlock(b, part) || argumentBlocks.contains(SwiftObject(b)) || isDefinedAtBegin(b, part) != nil { return }
       var x = i.previous
       while let y = x { if defines(y, part) { return }; x = y.previous }
     } else { set(b, part, .within) }
@@ -193,6 +200,7 @@ struct SoptPartLiveness {
     /// The parts are alive at the end of a block before this one, and nothing here needs them.
     var edges: [(block: BasicBlock, parts: SoptParts)] = []
     var deadDefinitions: [(instruction: Instruction, parts: SoptParts)] = []
+    var deadArguments: [BasicBlock] = []
     fileprivate var index: [[SwiftObject: Int]] = [[:], [:], [:]]
 
     fileprivate mutating func user(_ i: Instruction, _ part: Int, _ n: Int) {
@@ -209,14 +217,15 @@ struct SoptPartLiveness {
     }
   }
 
-  var boundary: Boundary {
+  var boundary: Boundary { boundary(withDeadEnds: false) }
+  func boundary(withDeadEnds: Bool) -> Boundary {
     var r = Boundary()
     for b in blocks {
       for part in 0..<count {
         let s = state(b, part)
         if s == .dead { continue }
         if s == .liveOut {
-          for n in b.successors where state(n, part) == .dead && !(n.terminator is UnreachableInst) { r.edge(n, part, count) }
+          for n in b.successors where state(n, part) == .dead && (withDeadEnds || !(n.terminator is UnreachableInst)) { r.edge(n, part, count) }
           if !isDefiningBlock(b, part) { continue }
         }
         var live = s == .liveOut
@@ -228,6 +237,7 @@ struct SoptPartLiveness {
           if !live && use(i, part) != .none { r.user(i, part, count); live = true }
         }
         if live || !isDefiningBlock(b, part) { continue }
+        if argumentBlocks.contains(SwiftObject(b)) { r.deadArguments.append(b); continue }
         if let t = isDefinedAtBegin(b, part) { r.dead(t, part, count); continue }
         // The value of before ends here, and a new one begins.
         let before = Array(b.predecessors)

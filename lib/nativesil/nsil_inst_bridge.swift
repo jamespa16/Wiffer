@@ -740,7 +740,7 @@ public struct BridgedInstruction {
     }
     results.pointee = r
   }
-  public func KeyPathInst_getStaticInstanceClassType() -> BridgedType { node.detail?.loweredTypes.first ?? BridgedType() }
+  public func KeyPathInst_getStaticInstanceClassType() -> BridgedType { node.staticKeyPathClass ?? BridgedType() }
   public func TypeValueInst_getParamType() -> BridgedCanType { detailType(0) }
   public func AllocPackInst_getPackType() -> BridgedCanType { node.nsilValueType.getCanType() }
   public func PackLengthInst_getPackType() -> BridgedCanType { detailType(0) }

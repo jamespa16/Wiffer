@@ -46,13 +46,14 @@ func megabytes() -> Int {
         var modules: [(name: String, paths: [String])] = []
         var conditions: Set<String> = []
         var wanted: Set<String> = []
-        var time = false, quiet = false, tables = false, expressions = false
+        var sizeLimit = SwlTypes.maxSize, time = false, quiet = false, tables = false, expressions = false
         var args = Array(CommandLine.arguments.dropFirst())
         while !args.isEmpty {
             let a = args.removeFirst()
             switch a {
             case "-D": conditions.insert(args.removeFirst())
             case "--facts": wanted.insert(args.removeFirst())
+            case "--max-type-size": sizeLimit = Int(args.removeFirst()) ?? sizeLimit
             case "--time": time = true
             case "--conformances": tables = true
             case "--expressions": expressions = true
@@ -88,6 +89,7 @@ func megabytes() -> Int {
         if expressions {
             var nodes = 0, bodies = 0, slowest = 0.0, worst = "", last = seconds()
             for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
+                sema.types.sizeLimit = sizeLimit
                 sema.expressionFacts(of: module, { if !quiet { print($0) } }) { d, body in
                     nodes += body.nodes.count
                     bodies += 1

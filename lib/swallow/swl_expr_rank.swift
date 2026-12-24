@@ -79,6 +79,10 @@ extension SwlExprChecker {
             if sa, sb, da.kind == .initializer, db.kind == .initializer {
                 let ca = da.modifiers.contains(.convenience), cb = db.modifiers.contains(.convenience)
                 if ca != cb { if cb { x += w } else { y += w } }
+                else if ca, let na = da.nominalParent, let nb = db.nominalParent, na !== nb {
+                    // The one of the subclass.
+                    if isSubclass(sema.selfType(of: na), sema.selfType(of: nb)) { x += w } else if isSubclass(sema.selfType(of: nb), sema.selfType(of: na)) { y += w }
+                }
             }
             func isInstance(_ d: SwlDecl) -> Bool { d.isInTypeContext && !d.isStatic && d.kind != .initializer && d.kind != .enumElement }
             if !isInstance(da), isInstance(db) { x += w }
@@ -158,7 +162,7 @@ extension SwlExprChecker {
             let fa = functionFlags(a), fb = functionFlags(b)
             if fb.contains(.escaping), !fa.contains(.escaping) { return false }
             if fa.contains(.async), !fb.contains(.async) { return false }
-            if fa.contains(.conventionC) != fb.contains(.conventionC) || fa.contains(.thin) != fb.contains(.thin) { return false }
+            if fb.contains(.conventionC) && !fa.contains(.conventionC) || fa.contains(.thin) != fb.contains(.thin) { return false }
             let ta = throwsType(a), tb = throwsType(b)
             if ta != tb, !ta.isNone, ta != types.never {
                 if tb.isNone || tb == types.never { return false }
@@ -182,8 +186,9 @@ extension SwlExprChecker {
         let pa = sema.genericParams(of: a), pb = sema.genericParams(of: b)
         guard !pa.isEmpty, pa.count == pb.count, let sa = sema.signature(of: a), let sb = sema.signature(of: b) else { return false }
         for (p, q) in zip(pa, pb) {
-            let na = sa.protocols(of: sema.type(of: p)).filter { !sema.isInvertible($0) }.count
-            let nb = sb.protocols(of: sema.type(of: q)).filter { !sema.isInvertible($0) }.count
+            // Without those that another one inherits: `Collection` is one, as `Sequence` is.
+            let na = sema.canonical(sa.protocols(of: sema.type(of: p)).filter { !sema.isInvertible($0) }).count
+            let nb = sema.canonical(sb.protocols(of: sema.type(of: q)).filter { !sema.isInvertible($0) }).count
             if na != nb { return na > nb }
         }
         return false

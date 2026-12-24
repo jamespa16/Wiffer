@@ -3,13 +3,25 @@
 // of BindingSet::computeJoinsAndMeets, with what they leave out or do in an odd order: which
 // `T` there is for `f(1, x)` and `[a, b]` depends on it.
 
+struct SwlJoin: Hashable {
+    let op: SwlExprChecker.Operation
+    let a: SwlType, b: SwlType
+}
+
 extension SwlExprChecker {
     enum Operation { case join, meet }
 
     /// `any Any` for a join and `Never` for a meet, with `failed`, if there is nothing better;
     /// nil if it can't be said.
+    ///
+    /// How deep it calls itself is bounded by `SwlTypes.maxDepth` (120): `SwlTypes.make` makes
+    /// no type that is deeper, whether written or put together by the solver, and gives an
+    /// error for it. How often is bounded by `maxWork`, since a type can have `maxSize` parts
+    /// and there can be many of them.
     func combine(_ op: Operation, _ a: SwlType, _ b: SwlType, _ failed: inout Bool) -> SwlType? {
         if a == b { return a }
+        work += 1
+        if work > SwlExprChecker.maxWork { return nil }
         var a = a, b = b, ka = behavior(a), kb = behavior(b)
         if ka == .unknown || kb == .unknown { return nil }
         func fail() -> SwlType { failed = true; return op == .join ? types.existential([]) : types.never }
@@ -34,15 +46,22 @@ extension SwlExprChecker {
                 guard let k = combine(op, argument(a, 0), argument(b, 0), &failed), let v = combine(op, argument(a, 1), argument(b, 1), &failed) else { return nil }
                 return types.nominal(decl(a), [k, v])
             case .tuple:
+                // Once for `(a, a)` of `(b, b)` of ..., which has few types and very many elements.
+                let key = SwlJoin(op: op, a: a, b: b)
+                if let known = joined[key] { failed = failed || known.hasFailed; return known.type }
                 let x = types.tupleElements(a), y = types.tupleElements(b)
                 guard x.count == y.count else { return fail() }
+                var isBad = false
                 let hasLabels = x.contains { !$0.label.isEmpty } && y.contains { !$0.label.isEmpty }
                 var out: [(type: SwlType, label: SwlName)] = []
                 for (p, q) in zip(x, y) {
-                    guard let t = combine(op, p.type, q.type, &failed) else { return nil }
+                    guard let t = combine(op, p.type, q.type, &isBad) else { return nil }
                     out.append((t, hasLabels ? p.label : .empty))
                 }
-                return types.tuple(out)
+                let whole = types.tuple(out)
+                joined[key] = (whole, isBad)
+                failed = failed || isBad
+                return whole
             case .function: return combineFunctions(op, a, b, &failed)
             case .metatype:
                 let x = argument(a, 0), y = argument(b, 0)
@@ -194,6 +213,7 @@ extension SwlExprChecker {
         var upper = out.bindings.filter { $0.kind == .supertypes && isViable($0) }
         let lower = out.bindings.filter { $0.kind == .subtypes && isViable($0) }
         guard upper.count > 1 || lower.count > 1 else { return }
+        joined.removeAll(keepingCapacity: true)
         let any = types.existential([])
         // `Any??` counts as something in common, as it does upstream.
         func isAny(_ t: SwlType) -> Bool { t == any || object(t) == any }

@@ -11,6 +11,7 @@
 //                        that import Foundation
 //   SILOPT_RUN='-pass …' runs this on every file in place of its RUN lines, for the comparison
 //                        with SILOPT_ORACLE; the file's own features and options of types stay
+//   SILOPT_PRINTED=1     the files are swiftc's output: the names of functions in comments count
 //   SILOPT_NAMES=1       with SILOPT_ORACLE: prints lines for upstream-names.txt
 
 /// The module as `sil-opt` prints it.
@@ -130,6 +131,7 @@ struct StUpstreamRun {
         case "RawLayout": features.append(.RawLayout)
         case "CoroutineAccessors": features.append(.CoroutineAccessors)
         case "MoveOnlyPartialReinitialization": features.append(.MoveOnlyPartialReinitialization)
+        case "MutateAndConsumeInDeinit": features.append(.MutateAndConsumeInDeinit)
         case "ConsumeSelfInDeinit": features.append(.ConsumeSelfInDeinit)
         case "StaticExclusiveOnly": features.append(.StaticExclusiveOnly)
         default: break
@@ -182,14 +184,17 @@ struct StUpstreamRun {
             if a == "sil-partial-specialization" { continue }
             switch a {
             case "wmo": wholeModule = true
-            case "enable-sil-verify-all", "sil-verify-all", "O", "Osize": continue
+            case "enable-sil-verify-all", "sil-verify-all", "O", "Osize", "move-only-diagnostics-silently-emit-diagnostics",
+                 "enable-experimental-move-only": continue
             case "Onone": options.preservesDebugInfo = true
             case "sil-disable-copy-elimination-of-copyable-closure-capture=true": options.keepsClosureCopies = true
             case "module-name": if i < args.count { moduleName = args[i] }; i += 1; continue
             case "I", "enable-upcoming-feature": i += 1; continue
+            case "o" where i < args.count && args[i] == "/dev/null": i += 1; continue
             case "enable-experimental-feature": if i < args.count { feature(args[i]) }; i += 1; continue
             case "sil-disable-input-verify": verifiesInput = false; continue
-            case "enforce-exclusivity=none", "enforce-exclusivity=unchecked": options.enforcesDynamicExclusivity = false
+            case "enforce-exclusivity=none": options.enforcesDynamicExclusivity = false; options.enforcesStaticExclusivity = false
+            case "enforce-exclusivity=unchecked": options.enforcesDynamicExclusivity = false
             case "enforce-exclusivity=checked": options.enforcesDynamicExclusivity = true
             // The functions of the files that say so are in the order of their names already.
             case "emit-sorted-sil": continue
@@ -450,7 +455,7 @@ func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: S
     }
     if host_pclose(f) != 0 { return ([:], "sil-opt fails", [:], [:]) }
     var items: [StxItem] = []
-    let reader = StxReader(library.ctx, text, mode: .source)
+    let reader = StxReader(library.ctx, text, mode: getenv("SILOPT_PRINTED") != nil ? .printed : .source)
     do { while let i = try reader.next() { items.append(i) } } catch { return ([:], "siltext: \(error.message)", [:], [:]) }
     var r: (bodies: [String: String], names: [String: [String]]) = ([:], [:]), problem = ""
     stLoad(library, items, run) { l, e in
@@ -631,7 +636,7 @@ func stTestUpstream(_ t: Tests) {
             r.applicable += 1
             host_guard_label("silopt: \(name):\(run.line)")
             var items: [StxItem] = [], what = ""
-            let reader = StxReader(types.ctx, text, mode: .source)
+            let reader = StxReader(types.ctx, text, mode: getenv("SILOPT_PRINTED") != nil ? .printed : .source)
             reader.recordsLines = true
             do { while let i = try reader.next() { items.append(i) } } catch { what = "siltext: \(error.message)" }
             run.declarationLines = reader.declarationLines

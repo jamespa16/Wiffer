@@ -51,7 +51,7 @@ extension SwlSema {
             guard params.count == use.args.count else { continue }
             for (param, arg) in zip(params, use.args) where !param.modifiers.contains(.pack) && (types.kind(arg) == .integer) != param.modifiers.contains(.value) {
                 if types.isTypeParameter(arg) || arg.isError { continue }
-                report("cannot pass type '\(text(arg))' as a \(param.modifiers.contains(.value) ? "value for generic value" : "type for generic parameter") '\(types.text(param.name))'", use.syntax, in: use.owner, id: "arguments")
+                report("cannot pass type '\(shown(arg))' as a \(param.modifiers.contains(.value) ? "value for generic value" : "type for generic parameter") '\(types.text(param.name))'", use.syntax, in: use.owner, id: "arguments")
             }
             for r in wanted.requirements {
                 let subject = substitute(r.subject, params, use.args)
@@ -59,10 +59,10 @@ extension SwlSema {
                 if subject.isError || other.isError || isSatisfied(r.with(subject, other), mine) { continue }
                 let name = types.text(use.decl.name)
                 switch r.kind {
-                case .conformance: report("type '\(text(subject))' does not conform to protocol '\(types.text(r.proto!.name))'", use.syntax, in: use.owner, id: "arguments")
-                case .sameType: report("'\(name)' requires the types '\(text(subject))' and '\(text(other))' be equivalent", use.syntax, in: use.owner, id: "arguments")
-                case .superclass: report("'\(name)' requires that '\(text(subject))' inherit from '\(text(other))'", use.syntax, in: use.owner, id: "arguments")
-                case .layout: report("'\(name)' requires that '\(text(subject))' be a class type", use.syntax, in: use.owner, id: "arguments")
+                case .conformance: report("type '\(shown(subject))' does not conform to protocol '\(types.text(r.proto!.name))'", use.syntax, in: use.owner, id: "arguments")
+                case .sameType: report("'\(name)' requires the types '\(shown(subject))' and '\(shown(other))' be equivalent", use.syntax, in: use.owner, id: "arguments")
+                case .superclass: report("'\(name)' requires that '\(shown(subject))' inherit from '\(shown(other))'", use.syntax, in: use.owner, id: "arguments")
+                case .layout: report("'\(name)' requires that '\(shown(subject))' be a class type", use.syntax, in: use.owner, id: "arguments")
                 }
                 break
             }
@@ -73,7 +73,7 @@ extension SwlSema {
     private func checkInheritance(_ decl: SwlDecl) {
         for (i, entry) in inherited(by: decl).enumerated() where entry.suppressed == nil {
             if entry.type.isError || types.kind(entry.type) == .existential { continue }
-            let what = text(entry.type)
+            let what = shown(entry.type)
             if types.kind(entry.type) == .nominal, decl.kind == .class {
                 let base = decls[Int(types.payload(entry.type))]
                 if base.kind == .class {
@@ -102,7 +102,7 @@ extension SwlSema {
             func check(_ type: SwlType, _ decl: SwlDecl, _ what: String) {
                 if type.isError || satisfies(type, proto, mine) { return }
                 let p = types.text(name)
-                report("\(what) '\(types.text(decl.name))' of '\(p)'-conforming \(kindText(nominal)) '\(types.text(nominal.name))' has non-'\(p)' type '\(text(type))'", decl, id: "stored")
+                report("\(what) '\(types.text(decl.name))' of '\(p)'-conforming \(kindText(nominal)) '\(types.text(nominal.name))' has non-'\(p)' type '\(shown(type))'", decl, id: "stored")
             }
             if nominal.kind == .enum { for e in enumElements(of: nominal) { for p in e.payload { check(p.type, e.decl, "associated value") } } }
             else { for p in storedProperties(of: nominal) { check(p.type, p.decl, "stored property") } }
@@ -150,14 +150,14 @@ extension SwlSema {
     private func checkParams(_ decl: SwlDecl) {
         guard decl.kind == .function || decl.kind == .initializer, !decl.modifiers.contains(.implicit), let copyable = known(names.Copyable) else { return }
         for p in params(of: decl) where p.flags.isDisjoint(with: [.inout, .owned, .shared, .noImplicitCopy]) && !satisfies(p.type, copyable, signature(of: decl)) {
-            report("parameter of noncopyable type '\(text(p.type))' must specify ownership", decl, id: "ownership")
+            report("parameter of noncopyable type '\(shown(p.type))' must specify ownership", decl, id: "ownership")
         }
     }
 
     private func checkThrown(_ decl: SwlDecl) {
         let type = thrownType(of: decl)
         guard !type.isNone, type != types.anyError, let error = known(names.Error), !satisfies(type, error, signature(of: decl)) else { return }
-        report("thrown type '\(text(type))' does not conform to the 'Error' protocol", decl, id: "thrown")
+        report("thrown type '\(shown(type))' does not conform to the 'Error' protocol", decl, id: "thrown")
     }
 
     private func checkOverride(_ decl: SwlDecl) {

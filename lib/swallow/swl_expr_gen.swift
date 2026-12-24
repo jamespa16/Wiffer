@@ -51,7 +51,7 @@ extension SwlExprChecker {
         return part(root)
     }
     /// The type of a part, which there is already.
-    private func part(_ id: Int32) -> SwlType {
+    func part(_ id: Int32) -> SwlType {
         guard id >= 0, Int(id) < typedAt.count, typedAt[Int(id)] >= 0, Int(typedAt[Int(id)]) < typed.count, typed[Int(typedAt[Int(id)])].node == id else { return .error }
         return typed[Int(typedAt[Int(id)])].type
     }
@@ -66,10 +66,6 @@ extension SwlExprChecker {
         switch body[id].kind {
         case .interpolatedString, .closure, .ifExpr, .switchExpr, .tap: return []
         case .binary: return [children[1], children[0], children[2]]
-        case .forceTry, .optionalTry, .optionalEvaluation: early[id] = fresh(loc, [.subtype, .noescape])
-        case .inoutRef: early[id] = fresh(loc, .noescape)
-        case .bindOptional: early[id] = fresh(loc, [.subtype, .lvalue, .noescape])
-        case .forceValue: early[id] = fresh(loc, body[children[0]].kind == .unresolvedDot ? [.lvalue, .noescape, .subtype] : [.lvalue, .noescape])
         case .coerce, .forcedCast, .conditionalCast:
             let to = openUnbounds(in: body[id].type, loc)
             early[id] = to
@@ -179,12 +175,14 @@ extension SwlExprChecker {
             return node.kind == .paren || node.kind == .unsafeExpr ? t : rvalue(resolved(t))
         case .tryExpr: return part(id, 0)
         case .rebindSelf: _ = part(id, 0); return .void
+        // Their own variable comes after their operand's, as upstream makes them: of two that
+        // turn out to be one the older one's place counts.
         case .forceTry:
-            let v = early[id]!
+            let v = fresh(loc, [.subtype, .noescape])
             require(.equal, v, part(id, 0), loc)
             return v
         case .optionalTry, .optionalEvaluation:
-            let t = optional(early[id]!)
+            let t = optional(fresh(loc, [.subtype, .noescape]))
             require(.conversion, part(id, 0), t, loc)
             return t
         case .tuple:
@@ -197,7 +195,7 @@ extension SwlExprChecker {
         case .dictionary: return dictionary(id, wanted)
         case .closure: return closure(id, wanted)
         case .inoutRef:
-            let v = early[id]!
+            let v = fresh(loc, .noescape)
             require(.conversion, part(id, 0), lvalue(v), loc)
             return inout_(v)
         case .call, .binary, .prefixUnary, .postfixUnary: return call(id)
@@ -235,13 +233,13 @@ extension SwlExprChecker {
             require(.conversion, value, to, loc)
             return .void
         case .bindOptional:
-            let v = early[id]!
+            let v = fresh(loc, [.subtype, .lvalue, .noescape])
             add(SwlConstraint(kind: .optionalObject, a: part(id, 0), b: v, loc: loc), active: true)
             // At once, as upstream does it: `a[b!]` asks what type `b!` has.
             simplifyAll()
             return v
         case .forceValue:
-            let v = early[id]!
+            let v = fresh(loc, body[body[id].first].kind == .unresolvedDot ? [.lvalue, .noescape, .subtype] : [.lvalue, .noescape])
             add(SwlConstraint(kind: .optionalObject, a: part(id, 0), b: v, loc: loc), active: true)
             // At once, as upstream does it: `a[b!]` asks what type `b!` has.
             simplifyAll()
@@ -451,7 +449,9 @@ extension SwlExprChecker {
         }
         if failed || function.isError { return .error }
         let out = fresh(loc.with(.result), .noescape)
-        add(SwlConstraint(kind: .applicable, a: types.function(params, out, .escaping), b: function, loc: loc.with(.function)), active: true)
+        // What is called doesn't wait for what it gives, also if it could be set.
+        let called = resolved(function)
+        add(SwlConstraint(kind: .applicable, a: types.function(params, out, .escaping), b: isLValue(called) ? rvalue(called) : function, loc: loc.with(.function)), active: true)
         reconsider(function)
         simplifyAll()
         return out
@@ -493,10 +493,11 @@ extension SwlExprChecker {
         var thrown = SwlType.none
         let known = types.kind(wanted.isNone ? .void : wanted) == .function ? wanted : .none
         if closure.hasExplicitThrows { flags.insert(.throwing); if closure.throwsClause != types.anyError { thrown = closure.throwsClause } }
-        else if canThrow(id) {
+        else if !known.isNone, functionFlags(known).contains(.throwing), types.operand(known, 1) >= 0 {
+            // `let f: () throws(E) -> () = { }`: also if nothing in it throws.
             flags.insert(.throwing)
-            if !known.isNone, types.operand(known, 1) >= 0 { thrown = throwsOperand(known) }
-        }
+            thrown = throwsOperand(known)
+        } else if canThrow(id) { flags.insert(.throwing) }
         let out: SwlType
         if !closure.resultType.isNone {
             if closure.resultType.isError { return bad(id, "the closure's result has no valid type") }
@@ -514,7 +515,9 @@ extension SwlExprChecker {
         while let c = stack.popLast() {
             switch body[c].kind {
             case .tryExpr, .throwStmt: return true
-            case .forceTry, .optionalTry, .closure: continue
+            case .forceTry, .optionalTry: continue
+            // What a closure captures by value is worked out here, outside of it.
+            case .closure: stack += body.closures[Int(body[c].value)].captureList.map(\.value).filter { $0 >= 0 }
             case .doStmt:
                 let parts = body.children(c)
                 let isExhaustive = parts.dropFirst().contains { clause in
