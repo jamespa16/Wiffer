@@ -52,7 +52,7 @@ func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions
         let unreached = m.unreached.reduce(into: "") { $0 += $1 + "\n" }
         if !hostWriteFile(out + ".unreached", Array(unreached.utf8)) { print("can't write \(out).unreached"); return false }
         let away = m.inlinedAway.reduce(into: "") { $0 += $1 + "\n" }
-        if options.codegen.inline, !hostWriteFile(out + ".inlined", Array(away.utf8)) { print("can't write \(out).inlined"); return false }
+        if !hostWriteFile(out + ".inlined", Array(away.utf8)) { print("can't write \(out).inlined"); return false }
         if let boxes, !hostWriteFile(boxes, Array(m.boxes.reduce(into: "") { $0 += $1 + "\n" }.utf8)) { print("can't write \(boxes)"); return false }
         report()
         return true
