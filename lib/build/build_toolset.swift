@@ -117,7 +117,7 @@ func buildOwnMemoryMB(_ program: String) -> Int {
     switch program {
     case "alloc", "args", "cat", "clock", "crash", "echo", "gputest", "hello", "hexdump", "host", "iotest", "ls", "nc", "nettest",
          "ping", "sleep", "spin", "sysmon", "wc", "wintest": return 1450
-    case "wbuild": return 2350
+    case "bigtest", "vkcompute", "vkinfo", "vkspin", "vktest", "wbuild": return 2350
     default: return 3000
     }
 }

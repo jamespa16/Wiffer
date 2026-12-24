@@ -1,5 +1,6 @@
 alloc
 args
+bigtest
 cat
 clock
 crash
@@ -17,6 +18,10 @@ ping
 sleep
 spin
 sysmon
+vkcompute
+vkinfo
+vkspin
+vktest
 wbuild
 wc
 wintest
