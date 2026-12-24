@@ -1096,6 +1096,7 @@ extension SwlExprChecker {
                     else { decl.modifiers.insert(specifier.detail?.tokenKind == .keyword(.unsafe) ? .unmanaged : .unowned) }
                 }
                 captured.append((decl, value))
+                if !decl.modifiers.isDisjoint(with: [.weak, .unowned, .unmanaged]) { ownedLocals.append(decl) }
                 guard let me = selfDecl, name == me.name else { continue }
                 if decl.modifiers.contains(.weak) { weakClosures.insert(index) }
                 // `[self]` of the function's own, not `[self = other]`.
