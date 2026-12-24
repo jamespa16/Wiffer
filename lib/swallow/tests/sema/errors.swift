@@ -58,3 +58,7 @@ func z3(_: borrowing T1, _: consuming T1, _: inout T1, _: __shared T1) {}
 func z4<T: ~Copyable>(_: T) {}  // ! parameter of noncopyable type 'A' must specify ownership
 class Z5 { required init() {}; convenience init(b: Int) { self.init() } }; class Z6: Z5 { init(b: Int) {}; required init() {} }
 struct Z7: Collection { var startIndex: Int { 0 } }  // ! type 'main.Z7' does not conform to protocol 'Collection': nothing witnesses 'endIndex' | type 'main.Z7' does not conform to protocol 'Collection': nothing witnesses 'index(after:)' | type 'main.Z7' does not conform to protocol 'Collection': nothing witnesses 'subscript(_:)'
+protocol DA { associatedtype E = Int }; protocol DB { associatedtype E = String }; protocol DC: DA { associatedtype E = Bool }
+struct D1: DA, DB { var e: E }  // ! 'E' has different defaults in 'DA' and 'DB', and which one counts here is not supported; add a typealias to 'D1'
+struct D2: DA, DB { func f() { let e: E? = nil; _ = e } }; func d2(_: D2.E) {}; struct D3: DC, DA { var e: E }
+struct D4: DA, DB { typealias E = Int; var e: E }

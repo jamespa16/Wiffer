@@ -207,7 +207,9 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
   have only `Any` in common: `f([1, 2]) { strings }`.
 - `swiftc`'s warnings.
 
-Refused though right: a nested type whose outer type's arguments are left out where only
+Refused though right: naming an associated type inside or before a type that conforms to two
+unrelated protocols with different defaults for it, without a typealias (in `swiftc` the
+answer depends on what is asked first); a nested type whose outer type's arguments are left out where only
 the context gives them, a local generic typealias without arguments, and members of
 `any P & C` that use an associated type which only `C`, or another protocol, says. The
 parser refuses `infix operator +++; func f() { }` on one line.

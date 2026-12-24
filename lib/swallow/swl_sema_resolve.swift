@@ -591,6 +591,7 @@ extension SwlSema {
         if decl.kind == .associatedType {
             if base.isNone { return .error }  // outside a protocol: checkPlace reports it
             if types.isTypeParameter(base) { return reduce(member(base, decl), scope) }
+            checkDefault(decl, base, syntax, scope)
             let type = memberType(decl, of: base)
             if type.isError { fail("type '\(shown(base))' has no '\(types.text(decl.name))': its conformance to '\(types.text(decl.parent!.name))' is incomplete", syntax, scope) }
             return type
@@ -602,6 +603,30 @@ extension SwlSema {
         // One of an extension with conditions, which have to hold here too.
         if !base.isNone, let ext = decl.parent { note(member: ext, of: base, syntax, scope) }
         return use(decl, params, outer, args, syntax, scope)
+    }
+
+    /// Two protocols that have nothing to do with each other give an associated type of one name
+    /// different defaults. Which one counts depends in swiftc on who asks first: a declaration
+    /// that names it, or the check of the conformances once the type's own declarations are done.
+    /// After the type that's always the latter, which is what there is here; before that
+    /// it has to be written.
+    private func checkDefault(_ assoc: SwlDecl, _ base: SwlType, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) {
+        guard !scope.isBody, !scope.isSilent, types.kind(base) == .nominal else { return }
+        let nominal = decls[Int(types.payload(base))]
+        guard let whole = nominal.syntax, nominal.file >= 0, scope.decl.file >= 0,
+              (scope.decl.file, syntax.position.utf8Offset) < (nominal.file, whole.endPosition.utf8Offset) else { return }
+        func written(_ proto: SwlDecl) -> SwlType? {
+            guard let own = proto.memberTable[assoc.name]?.first(where: { $0.kind == .associatedType }), own.typeSyntax != nil else { return nil }
+            let type = underlyingType(of: own)
+            return type.isError ? nil : type
+        }
+        let all = conformances(of: nominal).list.map(\.proto).filter { written($0) != nil }
+        for (i, a) in all.enumerated() {
+            for b in all[(i + 1)...] where a !== b && written(a) != written(b) && !inherits(a, from: b) && !inherits(b, from: a) {
+                fail("'\(types.text(assoc.name))' has different defaults in '\(types.text(a.name))' and '\(types.text(b.name))', and which one counts here is not supported; add a typealias to '\(types.text(nominal.name))'", syntax, scope, id: "associatedType")
+                return
+            }
+        }
     }
 
     private func use(_ decl: SwlDecl, _ params: [SwlDecl], _ outer: [SwlType], _ args: [SwlType]?, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) -> SwlType {
@@ -733,7 +758,10 @@ extension SwlSema {
                 let nominal = decls[Int(types.payload(base))]
                 let all = (nominal.memberTable[name] ?? []).filter { $0.kind == .typealias && isVisible($0, from: scope.decl) }
                 if all.count > 1, all.contains(where: { underlyingType(of: $0) != underlyingType(of: all[0]) }) { fail("ambiguous type name '\(types.text(name))' in '\(shown(base))'", t, scope) }
-                if let ext = lookupMemberType(name, in: nominal, from: scope.decl)?.decl.parent { note(member: ext, of: base, t, scope) }
+                if let found = lookupMemberType(name, in: nominal, from: scope.decl)?.decl {
+                    if let ext = found.parent { note(member: ext, of: base, t, scope) }
+                    if found.kind == .associatedType { checkDefault(found, base, t, scope) }
+                }
             }
             return reduce(type, scope)
         }
