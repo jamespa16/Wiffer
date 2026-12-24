@@ -19,6 +19,16 @@ private let swlSimpleAttributes = """
 extension SwlSema {
     func makeSimpleAttributes() -> Set<String> { Set(swlSimpleAttributes.split { $0 == " " || $0 == "\n" }.map { String($0) }) }
 
+    /// What goes somewhere of its own in a file has to be one thing. (visitUsedAttr, visitSectionAttr)
+    private func checkPlacedSymbol(_ decl: SwlDecl, _ name: String, _ say: (String) -> Void) {
+        guard decl.kind == .variable || name == "used" else { return }
+        if decl.isLocal { say("'@\(name)' can only be used in a non-local scope") }
+        else if decl.parent.flatMap({ signature(of: $0) }).map({ s in s.params.contains { types.isTypeParameter(s.reduce($0)) } }) == true { say("'@\(name)' cannot be used in a generic context") }
+        else if decl.kind != .variable { return }
+        else if !decl.isStatic, decl.isInTypeContext { say("properties with '@\(name)' must be static") }
+        else if !isStored(decl) { say("'@\(name)' must not be used on computed properties") }
+    }
+
     func checkArguments(of attribute: SwlAttribute, _ decl: SwlDecl, _ say: (String) -> Void) {
         let name = types.text(attribute.name), syntax = attribute.syntax
         let words = (syntax.arguments?.tokens(viewMode: .sourceAccurate)).map { $0.map { $0.text } } ?? []
@@ -49,6 +59,9 @@ extension SwlSema {
         case "_silgen_name", "_semantics", "_cdecl", "_section", "section":
             if words.first != "\"" || words.count > 3 { say("expected string literal in '@\(name)' attribute") }
             else if name == "_cdecl", words.count < 3 || words[1].isEmpty { say("'@_cdecl' symbol name cannot be empty") }
+            else if name.hasSuffix("section"), words.count < 3 || words[1].isEmpty { say("'@\(name)' section name cannot be empty") }
+            else if name.hasSuffix("section") { checkPlacedSymbol(decl, name, say) }
+        case "used": checkPlacedSymbol(decl, name, say)
         case "_alignment":
             guard words.count == 1, let n = swlIntegerValue(words[0]), n > 0 else { return say("alignment value must be a positive integer literal") }
             if n & (n - 1) != 0 { say("alignment value must be a power of two") }

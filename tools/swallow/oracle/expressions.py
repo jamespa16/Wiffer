@@ -337,8 +337,9 @@ def diff(argv):
         same[k[1]] += (a & b).total(); file[0] += (a & b).total()
         x, y = sorted((a - b).elements()), sorted((b - a).elements())
         # In `[String : some P]` it doesn't say whose opaque type it is: compared but for that.
+        opaque = re.compile(r'([\[ ])<<opaque return type of [^<>]*>>\.\d+\]')
         for t in [t for t in x if re.search(r'[\[ ]some\]', t)]:
-            u = next((u for u in y if re.sub(r'([\[ ])<<opaque return type of [^<>]*>>\.\d+\]', r'\1some]', u) == t), None)
+            u = next((u for u in y if opaque.sub(r'\1some]', u) == opaque.sub(r'\1some]', t)), None)
             if u is not None: x.remove(t); y.remove(u); allowed[k[1] + ": swiftc writes only `some` for an opaque type in `[]`"] += 1
         if not x and not y: continue
         if any('<?>' in v or v == '?' or v.startswith('? |') for v in x): unread[k[1]] += len(x); continue

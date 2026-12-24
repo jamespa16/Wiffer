@@ -49,3 +49,53 @@ func demo() -> String { let m = Matrix([[1, 1], [1, 0]])!; let f = power(m, 10)[
   let a = (try? c["a", 1]) ?? 0, b = try! c["b", a + 1]; _ = try? c["c", { throw EvalError.zero }()]; let s = words("the cat and the hat and the bat").prefix(2).map { "\($0.word)=\($0.count)" }.joined(separator: ",")
   let r = calc("max(1, 2 * x) - -3", ["x": 4.5]); if case .success(let v) = r, v > 10 { gone += ["\(v)"] } else if case .failure(.unknown(let n)) = r { gone.append(n) }
   let g = groups(["ant", "bee", "crab"], by: \.count); let t = g.keys.sorted(by: >).map { "\($0): \(g[$0]!.count)" }; return [String(f), "\(a)\(b)", s, t.joined(separator: ";"), gone.reversed().joined(), "\(Clamped.clamp(5, 1...3))", "\(c.ratio > 0.5)"].filter { !$0.isEmpty }.joined(separator: "|") }
+
+/// Closures and autoclosures in default arguments are made as escaping ones.
+enum DefaultedClosures {
+    struct Place { func at(_ i: Int) -> Bool { i > 0 }; func end() -> Bool { false }; var next: Int? }
+    static func one(_ x: @autoclosure () -> Bool) -> Bool { x() }
+    static func kept(_ x: @autoclosure @escaping () -> Bool) -> Bool { x() }
+    static func called(_ x: () -> Bool) -> Bool { x() }
+    static func until(_ p: Place, _ c: (Place) -> Bool = { $0.at(1) || $0.end() }) -> Bool { c(p) }
+    static func value(_ x: Bool = Place().at(1) || Place().end(), _ y: Bool = one(true), _ z: Bool = kept(true)) -> Bool { x && y && z }
+    static func inside(_ a: () -> Bool = { one(true) || (one(false) || true) }, _ b: () -> Int = { Place().next ?? 1 }) -> Bool { a() && b() > 0 }
+    static func several(_ c: () -> Bool = { let x = one(true); if one(x) { return one(false) }; return x }) -> Bool { c() }
+    static func nested(_ c: () -> Bool = { called { one(true) } }, _ d: Bool = called { one(true) }) -> Bool { c() && d }
+    static func local(_ c: () -> Bool = { func q() -> Bool { one(true) }; return q() }) -> Bool { c() }
+    static func generic<T>(_ t: T, _ c: () -> Bool = { one(true) }) -> Bool { c() }
+    struct Holder {
+        var a = one(true), b: () -> Bool = { one(true) }
+        lazy var c = one(true)
+        static let d = one(true)
+        init(_ c: () -> Bool = { one(true) }) { }
+        subscript(i: Int, c: () -> Bool = { one(true) }) -> Int { i }
+    }
+    enum Choice { case a(c: () -> Bool = { one(true) }) }
+}
+
+/// Which of two sets of overloads is looked at first when both have as many left.
+protocol NodeLike: Hashable { init?(_ n: some NodeLike) }
+extension NodeLike { func `as`<S: NodeLike>(_ t: S.Type) -> S? { S(self) } }
+protocol TermLike: NodeLike { }
+extension TermLike {
+    func `as`<S: TermLike>(_ t: S.Type) -> S? { S(self) }
+    @available(*, deprecated) func `as`(_ t: Self.Type) -> Self? { self }
+}
+struct Term: TermLike { init?(_ n: some NodeLike) { nil }; init(x: Int) { } }
+struct MemberTerm: TermLike { init?(_ n: some NodeLike) { nil }; var base: Term? { Term(x: 1) } }
+func hasBase(_ e: Term) -> Int {
+    var s: Set<Int> = []
+    if e.as(MemberTerm.self)?.base != nil { s.insert(1) }
+    if nil == e.as(MemberTerm.self)?.base { s.insert(2) }
+    return s.count
+}
+struct Edit { var bytes: [UInt8] = []
+    func around(_ y: Edit, _ i: Int) -> [UInt8] { bytes.prefix(max(0, i - 1)) + y.bytes + bytes.suffix(max(0, i)) }
+    func between(_ y: Edit, _ i: Int) -> [UInt8] { bytes.prefix(i - 1) + y.bytes + bytes.suffix(i + 1) }
+    func after(_ y: Edit, _ i: Int) -> [UInt8] { bytes + y.bytes.prefix(min(i, 3)) + bytes }
+}
+
+/// Defaults of an initializer that is inherited.
+class Based { init(w: Int? = nil, i: Int = 2, m: Int) { } ; func v(_ t: Int) -> Int { t } }
+final class Derived: Based { let z = 1; override func v(_ t: Int) -> Int { 1 } }
+func inheritedDefaults(_ t: [Int]) -> Int { t.map { Derived(m: 1).v($0) }.count + Derived(w: 1, m: 2).z }

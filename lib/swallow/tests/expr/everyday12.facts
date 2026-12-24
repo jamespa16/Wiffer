@@ -1,0 +1,2011 @@
+1011-1011	declref	main.Vec | self
+1011-1057	binary	main.Vec
+1016-1016	declref	(main.Vec.Type) -> (main.Vec, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:489
+1016-1016	dot_syntax_call	(main.Vec, Swift.Float) -> main.Vec
+1016-1016	type	main.Vec.Type
+1019-1019	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+1019-1056	binary	Swift.Float
+1021-1021	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+1021-1021	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+1021-1021	type	Swift.Float.Type
+1023-1023	declref	(Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Algorithm.swift:1984<Swift.Float>
+1023-1056	call	Swift.Float
+1027-1027	declref	main.Vec | self
+1027-1027	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:950
+1035-1035	type	Swift.Float.Type
+1035-1036	member_ref	Swift.Float | vendor/swift-stdlib/core/Float.swift:7687
+105	pattern_named	Swift.Float | x
+105	pattern_named	Swift.Float | y
+105	pattern_named	Swift.Float | z
+105	pattern_typed	Swift.Float
+105	pattern_typed	Swift.Float
+105	pattern_typed	Swift.Float
+1105-1105	declref	Swift.Int | axis
+1105-1113	binary	Swift.Bool
+1105-1137	ternary	Swift.Float
+1110-1110	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+1110-1110	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+1110-1110	type	Swift.Int.Type
+1113-1113	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1117-1117	declref	main.Vec | self
+1117-1117	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+1121-1121	declref	Swift.Int | axis
+1121-1129	binary	Swift.Bool
+1121-1137	ternary	Swift.Float
+1126-1126	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+1126-1126	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+1126-1126	type	Swift.Int.Type
+1129-1129	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1133-1133	declref	main.Vec | self
+1133-1133	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+1137-1137	declref	main.Vec | self
+1137-1137	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+1154-1154	declref	Swift.Int | axis
+1161	pattern_expr	Swift.Int
+1166-1166	binary	Swift.Bool
+1166-1166	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+1166-1166	declref	Swift.Int | $match
+1166-1166	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1169-1169	declref	main.Vec | self
+1169-1169	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+1169-1173	assign	()
+1173-1173	declref	Swift.Float | newValue
+1183	pattern_expr	Swift.Int
+1188-1188	binary	Swift.Bool
+1188-1188	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+1188-1188	declref	Swift.Int | $match
+1188-1188	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1191-1191	declref	main.Vec | self
+1191-1191	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+1191-1195	assign	()
+1195-1195	declref	Swift.Float | newValue
+1205	pattern_any	Swift.Int
+1214-1214	declref	main.Vec | self
+1214-1214	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+1214-1218	assign	()
+1218-1218	declref	Swift.Float | newValue
+1248	pattern_named	main.Vec | direction
+1248	pattern_named	main.Vec | origin
+1248	pattern_typed	main.Vec
+1248	pattern_typed	main.Vec
+1310-1310	declref	main.Ray | self
+1310-1310	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1252
+1310-1323	binary	main.Vec
+1317-1317	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:319
+1317-1317	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+1317-1317	type	main.Vec.Type
+1319-1319	declref	Swift.Float | t
+1319-1323	binary	main.Vec
+1321-1321	declref	(main.Vec.Type) -> (Swift.Float, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:570
+1321-1321	dot_syntax_call	(Swift.Float, main.Vec) -> main.Vec
+1321-1321	type	main.Vec.Type
+1323-1323	declref	main.Ray | self
+1323-1323	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1265
+1350	pattern_named	Swift.Float | t
+1350	pattern_named	main.Material | material
+1350	pattern_named	main.Vec | normal
+1350	pattern_typed	Swift.Float
+1350	pattern_typed	main.Material
+1350	pattern_typed	main.Vec
+1401	pattern_named	main.Vec | point
+1413-1413	type	main.Vec.Type
+1413-1417	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:288
+1502	pattern_named	(low: main.Vec, high: main.Vec) | bounds
+1502	pattern_typed	(low: main.Vec, high: main.Vec)
+1680	pattern_named	main.Vec | glow
+1680	pattern_typed	main.Vec
+171-171	declref	main.Vec | self
+171-176	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109 | direct
+171-180	assign	()
+1725	pattern_named	main.Vec | glow
+1725	pattern_typed	main.Vec
+1741-1741	type	main.Vec.Type
+1741-1742	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:288
+1787	pattern_named	Swift.UInt64 | s
+1787	pattern_typed	Swift.UInt64
+180-180	declref	Swift.Float | x
+1803-1803	integer_literal	Swift.UInt64 | vendor/swift-stdlib/core/IntegerTypes.swift:257087
+183-183	declref	main.Vec | self
+183-188	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112 | direct
+183-192	assign	()
+1840-1840	declref	main.LCG | self
+1840-1840	member_ref	Swift.UInt64 | lib/swallow/tests/expr/everyday12.swift:1791
+1840-1872	assign	()
+1844-1844	declref	main.LCG | self
+1844-1844	load	Swift.UInt64
+1844-1844	member_ref	Swift.UInt64 | lib/swallow/tests/expr/everyday12.swift:1791
+1844-1849	binary	Swift.UInt64
+1844-1872	binary	Swift.UInt64
+1846-1846	declref	(Swift.UInt64.Type) -> (Swift.UInt64, Swift.UInt64) -> Swift.UInt64 | vendor/swift-stdlib/core/Integers.swift:97586<Swift.UInt64>
+1846-1846	dot_syntax_call	(Swift.UInt64, Swift.UInt64) -> Swift.UInt64
+1846-1846	type	Swift.UInt64.Type
+1849-1849	integer_literal	Swift.UInt64 | vendor/swift-stdlib/core/IntegerTypes.swift:257087
+1869-1869	declref	(Swift.UInt64.Type) -> (Swift.UInt64, Swift.UInt64) -> Swift.UInt64 | vendor/swift-stdlib/core/Integers.swift:123260<Swift.UInt64>
+1869-1869	dot_syntax_call	(Swift.UInt64, Swift.UInt64) -> Swift.UInt64
+1869-1869	type	Swift.UInt64.Type
+1872-1872	integer_literal	Swift.UInt64 | vendor/swift-stdlib/core/IntegerTypes.swift:257087
+1900-1900	declref	main.LCG | self
+1900-1900	load	Swift.UInt64
+1900-1900	member_ref	Swift.UInt64 | lib/swallow/tests/expr/everyday12.swift:1791
+192-192	declref	Swift.Float | y
+195-195	declref	main.Vec | self
+195-200	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115 | direct
+195-204	assign	()
+1976-1976	constructor_ref_call	(Swift.UInt64) -> Swift.Float
+1976-1976	declref	(Swift.Float.Type) -> (Swift.UInt64) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20714<Swift.UInt64>
+1976-1976	type	Swift.Float.Type
+1976-1994	call	Swift.Float
+1976-2011	binary	Swift.Float
+1982-1982	declref	(inout A) -> () -> Swift.UInt64 | vendor/swift-stdlib/core/Random.swift:2845<A>
+1982-1982	declref	A | self
+1982-1982	dot_syntax_call	() -> Swift.UInt64
+1982-1982	inout	inout A
+1982-1987	call	Swift.UInt64
+1982-1992	binary	Swift.UInt64
+1989-1989	declref	(Swift.UInt64.Type) -> (Swift.UInt64, Swift.Int) -> Swift.UInt64 | vendor/swift-stdlib/core/Integers.swift:39525<Swift.UInt64, Swift.Int>
+1989-1989	dot_syntax_call	(Swift.UInt64, Swift.Int) -> Swift.UInt64
+1989-1989	type	Swift.UInt64.Type
+1992-1992	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1996-1996	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+1996-1996	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+1996-1996	type	Swift.Float.Type
+1998-1998	constructor_ref_call	(Swift.Int) -> Swift.Float
+1998-1998	declref	(Swift.Float.Type) -> (Swift.Int) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20264
+1998-1998	type	Swift.Float.Type
+1998-2011	call	Swift.Float
+2004-2004	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2004-2009	binary	Swift.Int
+2006-2006	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:43371<Swift.Int, Swift.Int>
+2006-2006	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+2006-2006	type	Swift.Int.Type
+2009-2009	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+204-204	declref	Swift.Float | z
+2059-2059	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+2066	pattern_named	main.Vec | p
+2074-2074	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+2074-2074	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+2074-2074	type	main.Vec.Type
+2074-2100	call	main.Vec
+2074-2104	binary	main.Vec
+2074-2118	binary	main.Vec
+2078-2078	declref	(inout A) -> () -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:1953<A>
+2078-2078	declref	A | self
+2078-2078	dot_syntax_call	() -> Swift.Float
+2078-2078	inout	inout A
+2078-2083	call	Swift.Float
+2086-2086	declref	(inout A) -> () -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:1953<A>
+2086-2086	declref	A | self
+2086-2086	dot_syntax_call	() -> Swift.Float
+2086-2086	inout	inout A
+2086-2091	call	Swift.Float
+2094-2094	declref	(inout A) -> () -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:1953<A>
+2094-2094	declref	A | self
+2094-2094	dot_syntax_call	() -> Swift.Float
+2094-2094	inout	inout A
+2094-2099	call	Swift.Float
+2102-2102	declref	(main.Vec.Type) -> (main.Vec, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:489
+2102-2102	dot_syntax_call	(main.Vec, Swift.Float) -> main.Vec
+2102-2102	type	main.Vec.Type
+2104-2104	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+2106-2106	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:404
+2106-2106	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+2106-2106	type	main.Vec.Type
+2108-2108	constructor_ref_call	(all: Swift.Float) -> main.Vec
+2108-2108	declref	(main.Vec.Type) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:212
+2108-2108	type	main.Vec.Type
+2108-2118	call	main.Vec
+2117-2117	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+2124-2124	declref	main.Vec | p
+2124-2126	dot_syntax_call	(main.Vec) -> Swift.Float
+2124-2131	call	Swift.Float
+2124-2135	binary	Swift.Bool
+2126-2126	declref	(main.Vec) -> (main.Vec) -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:783
+2130-2130	declref	main.Vec | p
+2133-2133	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Bool | vendor/swift-stdlib/core/Comparable.swift:6446<Swift.Float>
+2133-2133	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Bool
+2133-2133	type	Swift.Float.Type
+2135-2135	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+2146-2146	declref	main.Vec | p
+2186	pattern_named	main.Vec | tint
+2186	pattern_typed	main.Vec
+2221-2221	declref	main.Matte | self
+2221-2226	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:2190 | direct
+2221-2233	assign	()
+2233-2233	declref	main.Vec | tint
+233-233	declref	main.Vec | self
+233-233	inout	inout main.Vec
+233-238	dot_syntax_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+233-250	call	main.Vec
+233-250	rebind_self_in_constructor	()
+2348-2416	inject_into_optional	(ray: main.Ray, tint: main.Vec)?
+2348-2416	tuple	(ray: main.Ray, tint: main.Vec)
+2349-2349	constructor_ref_call	(origin: main.Vec, direction: main.Vec) -> main.Ray
+2349-2349	declref	(main.Ray.Type) -> (main.Vec, main.Vec) -> main.Ray | implicit Ray.init(origin:direction:)
+2349-2349	type	main.Ray.Type
+2349-2409	call	main.Ray
+2361-2361	declref	main.Hit | h
+2361-2363	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1405
+238-238	other_constructor_ref	(inout main.Vec) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+2381-2381	declref	main.Hit | h
+2381-2383	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1364
+2381-2405	binary	main.Vec
+2390-2390	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:319
+2390-2390	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+2390-2390	type	main.Vec.Type
+2392-2392	declref	A | g
+2392-2392	inout	inout A
+2392-2394	dot_syntax_call	() -> main.Vec
+2392-2403	call	main.Vec
+2392-2405	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:999
+2394-2394	declref	(inout A) -> () -> main.Vec | lib/swallow/tests/expr/everyday12.swift:2028<A>
+2412-2412	declref	main.Matte | self
+2412-2412	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:2190
+243-243	declref	Swift.Float | v
+2452	pattern_named	Swift.Float | fuzz
+2452	pattern_named	main.Vec | tint
+2452	pattern_typed	Swift.Float
+2452	pattern_typed	main.Vec
+246-246	declref	Swift.Float | v
+249-249	declref	Swift.Float | v
+2512-2512	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+2517-2538	tuple	(main.Vec, Swift.Float)
+2517-2561	assign	()
+2518-2518	declref	main.Metal | self
+2518-2523	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:2456 | direct
+2529-2529	declref	main.Metal | self
+2529-2534	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:2467 | direct
+2542-2561	tuple	(main.Vec, Swift.Float)
+2543-2543	declref	main.Vec | tint
+2549-2549	declref	(Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Algorithm.swift:773<Swift.Float>
+2549-2560	call	Swift.Float
+2553-2553	declref	Swift.Float | fuzz
+2559-2559	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+258	pattern_named	main.Vec | up
+258	pattern_named	main.Vec | zero
+2682	pattern_named	main.Vec | d
+2682	pattern_named	main.Vec | out
+2690-2690	declref	main.Ray | r
+2690-2692	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1265
+2690-2702	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:999
+2714-2714	declref	main.Vec | d
+2714-2742	binary	main.Vec
+2714-2769	binary	main.Vec
+2716-2716	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:404
+2716-2716	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+2716-2716	type	main.Vec.Type
+2718-2718	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+2718-2736	binary	Swift.Float
+2718-2742	binary	main.Vec
+2720-2720	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+2720-2720	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+2720-2720	type	Swift.Float.Type
+2722-2722	declref	main.Vec | d
+2722-2724	dot_syntax_call	(main.Vec) -> Swift.Float
+2722-2736	call	Swift.Float
+2724-2724	declref	(main.Vec) -> (main.Vec) -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:783
+2728-2728	declref	main.Hit | h
+2728-2730	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1364
+2738-2738	declref	(main.Vec.Type) -> (Swift.Float, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:570
+2738-2738	dot_syntax_call	(Swift.Float, main.Vec) -> main.Vec
+2738-2738	type	main.Vec.Type
+274-274	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+274-274	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+274-274	type	main.Vec.Type
+274-285	call	main.Vec
+2740-2740	declref	main.Hit | h
+2740-2742	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1364
+2749-2749	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:319
+2749-2749	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+2749-2749	type	main.Vec.Type
+2751-2751	declref	main.Metal | self
+2751-2751	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:2467
+2751-2769	binary	main.Vec
+2756-2756	declref	(main.Vec.Type) -> (Swift.Float, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:570
+2756-2756	dot_syntax_call	(Swift.Float, main.Vec) -> main.Vec
+2756-2756	type	main.Vec.Type
+2758-2758	declref	A | g
+2758-2758	inout	inout A
+2758-2760	dot_syntax_call	() -> main.Vec
+2758-2769	call	main.Vec
+2760-2760	declref	(inout A) -> () -> main.Vec | lib/swallow/tests/expr/everyday12.swift:2028<A>
+278-278	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+2786-2786	declref	main.Vec | out
+2786-2790	dot_syntax_call	(main.Vec) -> Swift.Float
+2786-2802	call	Swift.Float
+2786-2806	binary	Swift.Bool
+2786-2859	ternary	(ray: main.Ray, tint: main.Vec)?
+2790-2790	declref	(main.Vec) -> (main.Vec) -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:783
+2794-2794	declref	main.Hit | h
+2794-2796	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1364
+2804-2804	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Bool | vendor/swift-stdlib/core/Comparable.swift:7375<Swift.Float>
+2804-2804	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Bool
+2804-2804	type	Swift.Float.Type
+2806-2806	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+281-281	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+2810-2855	inject_into_optional	(ray: main.Ray, tint: main.Vec)?
+2810-2855	tuple	(ray: main.Ray, tint: main.Vec)
+2811-2811	type	main.Ray.Type
+2811-2812	constructor_ref_call	(origin: main.Vec, direction: main.Vec) -> main.Ray
+2811-2848	call	main.Ray
+2812-2812	declref	(main.Ray.Type) -> (main.Vec, main.Vec) -> main.Ray | implicit Ray.init(origin:direction:)
+2825-2825	declref	main.Hit | h
+2825-2827	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1405
+284-284	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+2845-2845	declref	main.Vec | out
+2851-2851	declref	main.Metal | self
+2851-2851	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:2456
+2859-2859	nil_literal	(ray: main.Ray, tint: main.Vec)?
+2900	pattern_named	main.Vec | glow
+2900	pattern_typed	main.Vec
+2932-2932	declref	main.Lamp | self
+2932-2932	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:2904 | direct
+2932-2939	assign	()
+2939-2939	declref	main.Vec | g
+295-295	constructor_ref_call	(all: Swift.Float) -> main.Vec
+295-295	declref	(main.Vec.Type) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:212
+295-295	type	main.Vec.Type
+295-306	call	main.Vec
+3044-3044	nil_literal	(ray: main.Ray, tint: main.Vec)?
+305-305	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+3078	pattern_named	Swift.Float | radius
+3078	pattern_named	main.Vec | center
+3078	pattern_typed	Swift.Float
+3078	pattern_typed	main.Vec
+3118	pattern_named	main.Material | material
+3118	pattern_typed	main.Material
+3149	pattern_named	(low: main.Vec, high: main.Vec) | bounds
+3149	pattern_typed	(low: main.Vec, high: main.Vec)
+3185-3238	tuple	(low: main.Vec, high: main.Vec)
+3186-3186	declref	main.Sphere | self
+3186-3186	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:3082
+3186-3210	binary	main.Vec
+3193-3193	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:404
+3193-3193	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+3193-3193	type	main.Vec.Type
+3195-3195	constructor_ref_call	(all: Swift.Float) -> main.Vec
+3195-3195	declref	(main.Vec.Type) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:212
+3195-3195	type	main.Vec.Type
+3195-3210	call	main.Vec
+3204-3204	declref	main.Sphere | self
+3204-3204	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:3095
+3213-3213	declref	main.Sphere | self
+3213-3213	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:3082
+3213-3237	binary	main.Vec
+3220-3220	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:319
+3220-3220	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+3220-3220	type	main.Vec.Type
+3222-3222	constructor_ref_call	(all: Swift.Float) -> main.Vec
+3222-3222	declref	(main.Vec.Type) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:212
+3222-3222	type	main.Vec.Type
+3222-3237	call	main.Vec
+3231-3231	declref	main.Sphere | self
+3231-3231	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:3095
+3313	pattern_named	Swift.Float | a
+3313	pattern_named	Swift.Float | b
+3313	pattern_named	Swift.Float | c
+3313	pattern_named	main.Vec | oc
+3322-3322	declref	main.Ray | r
+3322-3324	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1252
+3322-3333	binary	main.Vec
+3331-3331	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:404
+3331-3331	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+3331-3331	type	main.Vec.Type
+3333-3333	declref	main.Sphere | self
+3333-3333	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:3082
+3345-3345	declref	main.Ray | r
+3345-3347	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1265
+3345-3357	dot_syntax_call	(main.Vec) -> Swift.Float
+3345-3372	call	Swift.Float
+3357-3357	declref	(main.Vec) -> (main.Vec) -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:783
+3361-3361	declref	main.Ray | r
+3361-3363	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1265
+3379-3379	declref	main.Vec | oc
+3379-3382	dot_syntax_call	(main.Vec) -> Swift.Float
+3379-3397	call	Swift.Float
+3382-3382	declref	(main.Vec) -> (main.Vec) -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:783
+3386-3386	declref	main.Ray | r
+3386-3388	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1265
+3404-3404	declref	main.Vec | oc
+3404-3407	dot_syntax_call	(main.Vec) -> Swift.Float
+3404-3413	call	Swift.Float
+3404-3426	binary	Swift.Float
+3407-3407	declref	(main.Vec) -> (main.Vec) -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:783
+3411-3411	declref	main.Vec | oc
+3415-3415	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+3415-3415	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3415-3415	type	Swift.Float.Type
+3417-3417	declref	main.Sphere | self
+3417-3417	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:3095
+3417-3426	binary	Swift.Float
+3424-3424	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+3424-3424	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3424-3424	type	Swift.Float.Type
+3426-3426	declref	main.Sphere | self
+3426-3426	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:3095
+3441	pattern_named	Swift.Float | d
+3449-3449	declref	Swift.Float | b
+3449-3453	binary	Swift.Float
+3449-3461	binary	Swift.Float
+3451-3451	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+3451-3451	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3451-3451	type	Swift.Float.Type
+3453-3453	declref	Swift.Float | b
+3455-3455	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+3455-3455	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3455-3455	type	Swift.Float.Type
+3457-3457	declref	Swift.Float | a
+3457-3461	binary	Swift.Float
+3459-3459	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+3459-3459	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3459-3459	type	Swift.Float.Type
+3461-3461	declref	Swift.Float | c
+3477-3477	declref	Swift.Float | d
+3477-3481	binary	Swift.Bool
+3479-3479	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Bool | vendor/swift-stdlib/core/Comparable.swift:7375<Swift.Float>
+3479-3479	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Bool
+3479-3479	type	Swift.Float.Type
+3481-3481	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+3497-3497	nil_literal	main.Hit?
+3511	pattern_named	Swift.Float | t
+3511-3695	for	vendor/swift-stdlib/core/Collection.swift:39951<[Swift.Float]> vendor/swift-stdlib/core/Collection.swift:4676<[Swift.Float]>
+352-352	type	main.Vec.Type
+352-353	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+352-389	call	main.Vec
+3520-3573	array	[Swift.Float] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Float>
+3521-3545	binary	Swift.Float
+3522-3522	declref	(Swift.Float.Type) -> (Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:19857
+3522-3522	dot_syntax_call	(Swift.Float) -> Swift.Float
+3522-3522	type	Swift.Float.Type
+3522-3523	prefix_unary	Swift.Float
+3522-3540	binary	Swift.Float
+3523-3523	declref	Swift.Float | b
+3525-3525	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+3525-3525	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3525-3525	type	Swift.Float.Type
+3527-3527	declref	Swift.Float | d
+3527-3529	dot_syntax_call	() -> Swift.Float
+3527-3540	call	Swift.Float
+3529-3529	declref	(Swift.Float) -> () -> Swift.Float | vendor/swift-stdlib/core/FloatingPoint.swift:64462<Swift.Float>
+353-353	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+3543-3543	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+3543-3543	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3543-3543	type	Swift.Float.Type
+3545-3545	declref	Swift.Float | a
+3548-3572	binary	Swift.Float
+3549-3549	declref	(Swift.Float.Type) -> (Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:19857
+3549-3549	dot_syntax_call	(Swift.Float) -> Swift.Float
+3549-3549	type	Swift.Float.Type
+3549-3550	prefix_unary	Swift.Float
+3549-3567	binary	Swift.Float
+3550-3550	declref	Swift.Float | b
+3552-3552	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+3552-3552	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3552-3552	type	Swift.Float.Type
+3554-3554	declref	Swift.Float | d
+3554-3556	dot_syntax_call	() -> Swift.Float
+3554-3567	call	Swift.Float
+3556-3556	declref	(Swift.Float) -> () -> Swift.Float | vendor/swift-stdlib/core/FloatingPoint.swift:64462<Swift.Float>
+3570-3570	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+3570-3570	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3570-3570	type	Swift.Float.Type
+3572-3572	declref	Swift.Float | a
+358-358	declref	main.Vec | a
+358-360	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+358-366	binary	Swift.Float
+3581-3581	declref	Swift.ClosedRange<Swift.Float> | range
+3581-3590	binary	Swift.Bool
+3587-3587	declref	(Swift.ClosedRange<Swift.Float>.Type) -> (Swift.ClosedRange<Swift.Float>, Swift.Float) -> Swift.Bool | vendor/swift-stdlib/core/Range.swift:4074<Swift.ClosedRange<Swift.Float>>
+3587-3587	dot_syntax_call	(Swift.ClosedRange<Swift.Float>, Swift.Float) -> Swift.Bool
+3587-3587	type	Swift.ClosedRange<Swift.Float>.Type
+3590-3590	declref	Swift.Float | t
+3594	pattern_named	main.Vec | p
+3602-3602	declref	main.Ray | r
+3602-3604	dot_syntax_call	(Swift.Float) -> main.Vec
+3602-3608	call	main.Vec
+3604-3604	declref	(main.Ray) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:1281
+3607-3607	declref	Swift.Float | t
+3618-3618	constructor_ref_call	(t: Swift.Float, normal: main.Vec, material: main.Material, point: main.Vec) -> main.Hit
+3618-3618	declref	(main.Hit.Type) -> (Swift.Float, main.Vec, main.Material, main.Vec) -> main.Hit | implicit Hit.init(t:normal:material:point:)
+3618-3618	type	main.Hit.Type
+3618-3693	call	main.Hit
+3618-3693	inject_into_optional	main.Hit?
+362-362	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+362-362	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+362-362	type	Swift.Float.Type
+3625-3625	declref	Swift.Float | t
+3636-3662	binary	main.Vec
+3637-3637	declref	main.Vec | p
+3637-3641	binary	main.Vec
+3639-3639	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:404
+3639-3639	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+3639-3639	type	main.Vec.Type
+364-364	declref	main.Vec | b
+364-366	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+3641-3641	declref	main.Sphere | self
+3641-3641	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:3082
+3649-3649	declref	(main.Vec.Type) -> (main.Vec, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:489
+3649-3649	dot_syntax_call	(main.Vec, Swift.Float) -> main.Vec
+3649-3649	type	main.Vec.Type
+3652-3652	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+3652-3656	binary	Swift.Float
+3654-3654	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+3654-3654	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+3654-3654	type	Swift.Float.Type
+3656-3656	declref	main.Sphere | self
+3656-3656	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:3095
+3675-3675	declref	main.Sphere | self
+3675-3675	member_ref	main.Material | lib/swallow/tests/expr/everyday12.swift:3122
+369-369	declref	main.Vec | a
+369-371	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+369-377	binary	Swift.Float
+3692-3692	declref	main.Vec | p
+3712-3712	nil_literal	main.Hit?
+373-373	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+373-373	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+373-373	type	Swift.Float.Type
+375-375	declref	main.Vec | b
+375-377	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+380-380	declref	main.Vec | a
+380-382	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+380-388	binary	Swift.Float
+384-384	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+384-384	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+384-384	type	Swift.Float.Type
+3854-3854	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+386-386	declref	main.Vec | b
+386-388	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+3874-3874	declref	[main.Hittable] | list
+3874-3879	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<main.Hittable>
+3895	pattern_expr	Swift.Int
+3900-3900	binary	Swift.Bool
+3900-3900	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+3900-3900	declref	Swift.Int | $match
+3900-3900	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3922	pattern_expr	Swift.Int
+3927-3927	binary	Swift.Bool
+3927-3927	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+3927-3927	declref	Swift.Int | $match
+3927-3927	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3930-3930	declref	main.Tree | self
+3930-3950	assign	()
+3937-3937	type	main.Tree.Type
+3937-3938	dot_syntax_call	(main.Hittable) -> main.Tree
+3937-3950	call	main.Tree
+3938-3938	declref	(main.Tree.Type) -> (main.Hittable) -> main.Tree | lib/swallow/tests/expr/everyday12.swift:3750
+3943-3943	declref	[main.Hittable] | list
+3943-3949	subscript	main.Hittable | vendor/swift-stdlib/core/Array.swift:29911<main.Hittable>
+3948-3948	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3960	pattern_any	Swift.Int
+3981	pattern_named	Swift.Int | half
+3981	pattern_named	[main.Hittable] | sorted
+3994-3994	declref	[main.Hittable] | list
+3994-3999	dot_syntax_call	(by: (main.Hittable, main.Hittable) throws -> Swift.Bool) throws -> [main.Hittable]
+3994-4050	call	[main.Hittable]
+3999-3999	declref	([main.Hittable]) -> ((main.Hittable, main.Hittable) throws -> Swift.Bool) throws -> [main.Hittable] | vendor/swift-stdlib/core/Sort.swift:5719<[main.Hittable]>
+4006-4050	closure	(main.Hittable, main.Hittable) -> Swift.Bool | captures(axis)
+4006-4050	function_conversion	(main.Hittable, main.Hittable) throws -> Swift.Bool
+4008-4008	declref	main.Hittable | $0
+4008-4011	member_ref	(low: main.Vec, high: main.Vec) | lib/swallow/tests/expr/everyday12.swift:1506<main.Hittable>
+4008-4011	open_existential	(low: main.Vec, high: main.Vec)
+4008-4018	tuple_element	main.Vec | .0
+4008-4026	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4008-4048	binary	Swift.Bool
+4022-4022	declref	Swift.Int | axis
+4028-4028	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Bool | vendor/swift-stdlib/core/Comparable.swift:6446<Swift.Float>
+4028-4028	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Bool
+4028-4028	type	Swift.Float.Type
+4030-4030	declref	main.Hittable | $1
+4030-4033	member_ref	(low: main.Vec, high: main.Vec) | lib/swallow/tests/expr/everyday12.swift:1506<main.Hittable>
+4030-4033	open_existential	(low: main.Vec, high: main.Vec)
+4030-4040	tuple_element	main.Vec | .0
+4030-4048	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4044-4044	declref	Swift.Int | axis
+4060-4060	declref	[main.Hittable] | sorted
+4060-4067	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<main.Hittable>
+4060-4075	binary	Swift.Int
+4073-4073	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432459
+4073-4073	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+4073-4073	type	Swift.Int.Type
+4075-4075	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4089	pattern_named	main.Tree | a
+4089	pattern_named	main.Tree | b
+4089	pattern_optional_some	main.Tree?
+4089	pattern_optional_some	main.Tree?
+4103-4103	constructor_ref_call	([main.Hittable], axis: Swift.Int) -> main.Tree?
+4103-4103	declref	(main.Tree.Type) -> ([main.Hittable], Swift.Int) -> main.Tree? | lib/swallow/tests/expr/everyday12.swift:3812
+4103-4103	type	main.Tree.Type
+4103-4152	call	main.Tree?
+4108-4108	constructor_ref_call	(Swift.ArraySlice<main.Hittable>) -> [main.Hittable]
+4108-4108	declref	([main.Hittable].Type) -> (Swift.ArraySlice<main.Hittable>) -> [main.Hittable] | vendor/swift-stdlib/core/Array.swift:36421<main.Hittable, Swift.ArraySlice<main.Hittable>>
+4108-4108	type	[main.Hittable].Type
+4108-4129	call	[main.Hittable]
+4114-4114	declref	[main.Hittable] | sorted
+4114-4128	subscript	Swift.ArraySlice<main.Hittable> | vendor/swift-stdlib/core/Range.swift:33927<[main.Hittable], Swift.PartialRangeUpTo<Swift.Int>>
+4121-4121	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.PartialRangeUpTo<Swift.Int> | vendor/swift-stdlib/core/Range.swift:27235<Swift.Int>
+4121-4121	dot_syntax_call	(Swift.Int) -> Swift.PartialRangeUpTo<Swift.Int>
+4121-4121	type	Swift.Int.Type
+4121-4124	prefix_unary	Swift.PartialRangeUpTo<Swift.Int>
+4124-4124	declref	Swift.Int | half
+4138-4151	binary	Swift.Int
+4139-4139	declref	Swift.Int | axis
+4139-4146	binary	Swift.Int
+4144-4144	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+4144-4144	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+4144-4144	type	Swift.Int.Type
+4146-4146	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4149-4149	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432720
+4149-4149	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+4149-4149	type	Swift.Int.Type
+4151-4151	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4163-4163	constructor_ref_call	([main.Hittable], axis: Swift.Int) -> main.Tree?
+4163-4163	declref	(main.Tree.Type) -> ([main.Hittable], Swift.Int) -> main.Tree? | lib/swallow/tests/expr/everyday12.swift:3812
+4163-4163	type	main.Tree.Type
+4163-4212	call	main.Tree?
+4168-4168	type	[main.Hittable].Type
+4168-4169	constructor_ref_call	(Swift.ArraySlice<main.Hittable>) -> [main.Hittable]
+4168-4189	call	[main.Hittable]
+4169-4169	declref	([main.Hittable].Type) -> (Swift.ArraySlice<main.Hittable>) -> [main.Hittable] | vendor/swift-stdlib/core/Array.swift:36421<main.Hittable, Swift.ArraySlice<main.Hittable>>
+4174-4174	declref	[main.Hittable] | sorted
+4174-4188	subscript	Swift.ArraySlice<main.Hittable> | vendor/swift-stdlib/core/Range.swift:33927<[main.Hittable], Swift.PartialRangeFrom<Swift.Int>>
+4181-4181	declref	Swift.Int | half
+4181-4185	postfix_unary	Swift.PartialRangeFrom<Swift.Int>
+4185-4185	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.PartialRangeFrom<Swift.Int> | vendor/swift-stdlib/core/Range.swift:29711<Swift.Int>
+4185-4185	dot_syntax_call	(Swift.Int) -> Swift.PartialRangeFrom<Swift.Int>
+4185-4185	type	Swift.Int.Type
+4198-4211	binary	Swift.Int
+4199-4199	declref	Swift.Int | axis
+4199-4206	binary	Swift.Int
+4204-4204	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+4204-4204	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+4204-4204	type	Swift.Int.Type
+4206-4206	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4209-4209	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432720
+4209-4209	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+4209-4209	type	Swift.Int.Type
+4211-4211	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4246	pattern_named	main.Vec | ha
+4246	pattern_named	main.Vec | hb
+4246	pattern_named	main.Vec | la
+4246	pattern_named	main.Vec | lb
+4246	pattern_tuple	(main.Vec, main.Vec)
+4246	pattern_tuple	(main.Vec, main.Vec)
+4261-4261	declref	main.Tree | a
+4261-4263	destructure_tuple	(main.Vec, main.Vec)
+4261-4263	member_ref	(low: main.Vec, high: main.Vec) | lib/swallow/tests/expr/everyday12.swift:4520
+4261-4263	tuple	(main.Vec, main.Vec)
+4282-4282	declref	main.Tree | b
+4282-4284	destructure_tuple	(main.Vec, main.Vec)
+4282-4284	member_ref	(low: main.Vec, high: main.Vec) | lib/swallow/tests/expr/everyday12.swift:4520
+4282-4284	tuple	(main.Vec, main.Vec)
+4303	pattern_named	main.Vec | high
+4303	pattern_named	main.Vec | low
+4313-4313	declref	main.Vec | la
+4324-4324	declref	main.Vec | ha
+4339	pattern_named	Swift.Int | i
+4339-4412	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+4348-4348	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4348-4352	binary	Swift.Range<Swift.Int>
+4349-4349	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Range.swift:25959<Swift.Int>
+4349-4349	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Range<Swift.Int>
+4349-4349	type	Swift.Int.Type
+4352-4352	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4356-4356	declref	main.Vec | low
+4356-4356	inout	inout main.Vec
+4356-4361	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4356-4381	assign	()
+4360-4360	declref	Swift.Int | i
+4365-4365	declref	(Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Algorithm.swift:773<Swift.Float>
+4365-4381	call	Swift.Float
+4369-4369	declref	main.Vec | la
+4369-4373	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+437-437	type	main.Vec.Type
+437-438	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+437-474	call	main.Vec
+4372-4372	declref	Swift.Int | i
+4376-4376	declref	main.Vec | lb
+4376-4380	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4379-4379	declref	Swift.Int | i
+438-438	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+4384-4384	declref	main.Vec | high
+4384-4384	inout	inout main.Vec
+4384-4390	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4384-4410	assign	()
+4389-4389	declref	Swift.Int | i
+4394-4394	declref	(Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Algorithm.swift:1984<Swift.Float>
+4394-4410	call	Swift.Float
+4398-4398	declref	main.Vec | ha
+4398-4402	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4401-4401	declref	Swift.Int | i
+4405-4405	declref	main.Vec | hb
+4405-4409	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4408-4408	declref	Swift.Int | i
+4426-4426	declref	main.Tree | self
+4426-4465	assign	()
+443-443	declref	main.Vec | a
+443-445	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+443-451	binary	Swift.Float
+4433-4433	type	main.Tree.Type
+4433-4434	dot_syntax_call	(low: main.Vec, high: main.Vec, main.Tree, main.Tree) -> main.Tree
+4433-4465	call	main.Tree
+4434-4434	declref	(main.Tree.Type) -> (main.Vec, main.Vec, main.Tree, main.Tree) -> main.Tree | lib/swallow/tests/expr/everyday12.swift:3770
+4444-4444	declref	main.Vec | low
+4444-4444	load	main.Vec
+4455-4455	declref	main.Vec | high
+4455-4455	load	main.Vec
+4461-4461	declref	main.Tree | a
+4464-4464	declref	main.Tree | b
+447-447	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+447-447	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+447-447	type	Swift.Float.Type
+449-449	declref	main.Vec | b
+449-451	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+4516	pattern_named	(low: main.Vec, high: main.Vec) | bounds
+4516	pattern_typed	(low: main.Vec, high: main.Vec)
+454-454	declref	main.Vec | a
+454-456	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+454-462	binary	Swift.Float
+4552-4640	single_value_stmt	(low: main.Vec, high: main.Vec)
+4559-4559	declref	main.Tree | self
+4566	pattern_enum_element	main.Tree | leaf
+4566	pattern_named	main.Hittable | h
+458-458	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+458-458	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+458-458	type	Swift.Float.Type
+4585-4585	declref	main.Hittable | h
+4585-4587	member_ref	(low: main.Vec, high: main.Vec) | lib/swallow/tests/expr/everyday12.swift:1506<main.Hittable>
+4585-4587	open_existential	(low: main.Vec, high: main.Vec)
+4595	pattern_any	main.Tree
+4595	pattern_any	main.Tree
+4595	pattern_enum_element	main.Tree | node
+4595	pattern_named	main.Vec | high
+4595	pattern_named	main.Vec | low
+4595	pattern_tuple	(low: main.Vec, high: main.Vec, main.Tree, main.Tree)
+460-460	declref	main.Vec | b
+460-462	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+4628-4638	tuple	(low: main.Vec, high: main.Vec)
+4629-4629	declref	main.Vec | low
+4634-4634	declref	main.Vec | high
+465-465	declref	main.Vec | a
+465-467	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+465-473	binary	Swift.Float
+469-469	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+469-469	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+469-469	type	Swift.Float.Type
+471-471	declref	main.Vec | b
+471-473	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+4715	pattern_enum_element	main.Tree | node
+4715	pattern_named	main.Tree | a
+4715	pattern_named	main.Tree | b
+4715	pattern_named	main.Vec | high
+4715	pattern_named	main.Vec | low
+4715	pattern_tuple	(low: main.Vec, high: main.Vec, main.Tree, main.Tree)
+4767-4767	declref	main.Tree | self
+4779	pattern_enum_element	main.Tree | leaf
+4779	pattern_named	main.Hittable | h
+4802-4802	declref	main.Tree | self
+4816-4816	declref	main.Hittable | h
+4816-4818	dot_syntax_call	(main.Ray, in: Swift.ClosedRange<Swift.Float>) -> main.Hit?
+4816-4834	call	main.Hit?
+4816-4834	open_existential	main.Hit?
+4818-4818	declref	(main.Hittable) -> (main.Ray, Swift.ClosedRange<Swift.Float>) -> main.Hit? | lib/swallow/tests/expr/everyday12.swift:1444<main.Hittable>
+4822-4822	declref	main.Ray | r
+4829-4829	declref	Swift.ClosedRange<Swift.Float> | range
+4852-4852	nil_literal	main.Hit?
+4868	pattern_named	Swift.Float | from
+4868	pattern_named	Swift.Float | to
+4868	pattern_tuple	(Swift.Float, Swift.Float)
+4885-4920	tuple	(Swift.Float, Swift.Float)
+4886-4886	declref	Swift.ClosedRange<Swift.Float> | range
+4886-4892	member_ref	Swift.Float | vendor/swift-stdlib/core/ClosedRange.swift:2399<Swift.Float>
+4904-4904	declref	Swift.ClosedRange<Swift.Float> | range
+4904-4910	member_ref	Swift.Float | vendor/swift-stdlib/core/ClosedRange.swift:2462<Swift.Float>
+4930	pattern_named	Swift.Int | i
+4930-5209	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+4939-4939	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4939-4943	binary	Swift.Range<Swift.Int>
+4940-4940	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Range.swift:25959<Swift.Int>
+4940-4940	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Range<Swift.Int>
+4940-4940	type	Swift.Int.Type
+4943-4943	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4959	pattern_named	Swift.Float | k
+4967-4967	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+4967-4984	binary	Swift.Float
+4969-4969	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+4969-4969	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+4969-4969	type	Swift.Float.Type
+4971-4971	declref	main.Ray | r
+4971-4973	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1265
+4971-4984	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4983-4983	declref	Swift.Int | i
+4987	pattern_named	Swift.Float | t0
+4987	pattern_named	Swift.Float | t1
+4996-5021	binary	Swift.Float
+4997-4997	declref	main.Vec | low
+4997-5002	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+4997-5016	binary	Swift.Float
+5001-5001	declref	Swift.Int | i
+5004-5004	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+5004-5004	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5004-5004	type	Swift.Float.Type
+5006-5006	declref	main.Ray | r
+5006-5008	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1252
+5006-5016	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+5015-5015	declref	Swift.Int | i
+5019-5019	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+5019-5019	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5019-5019	type	Swift.Float.Type
+5021-5021	declref	Swift.Float | k
+5029-5055	binary	Swift.Float
+5030-5030	declref	main.Vec | high
+5030-5036	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+5030-5050	binary	Swift.Float
+5035-5035	declref	Swift.Int | i
+5038-5038	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+5038-5038	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5038-5038	type	Swift.Float.Type
+5040-5040	declref	main.Ray | r
+5040-5042	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1252
+5040-5050	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+5049-5049	declref	Swift.Int | i
+5053-5053	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+5053-5053	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5053-5053	type	Swift.Float.Type
+5055-5055	declref	Swift.Float | k
+5072-5072	declref	Swift.Float | k
+5072-5076	binary	Swift.Bool
+5074-5074	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Bool | vendor/swift-stdlib/core/Comparable.swift:6446<Swift.Float>
+5074-5074	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Bool
+5074-5074	type	Swift.Float.Type
+5076-5076	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+5080-5080	declref	(inout Swift.Float, inout Swift.Float) -> () | vendor/swift-stdlib/core/MutableCollection.swift:21304<Swift.Float>
+5080-5093	call	()
+5085-5086	inout	inout Swift.Float
+5086-5086	declref	Swift.Float | t0
+5090-5091	inout	inout Swift.Float
+5091-5091	declref	Swift.Float | t1
+5109-5109	declref	Swift.Float | from
+5109-5134	assign	()
+5116-5134	call	Swift.Float
+5122-5122	declref	(Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Algorithm.swift:1984<Swift.Float>
+5126-5126	declref	Swift.Float | from
+5126-5126	load	Swift.Float
+5132-5132	declref	Swift.Float | t0
+5132-5132	load	Swift.Float
+5137-5137	declref	Swift.Float | to
+5137-5158	assign	()
+5142-5158	call	Swift.Float
+5148-5148	declref	(Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Algorithm.swift:773<Swift.Float>
+5152-5152	declref	Swift.Float | to
+5152-5152	load	Swift.Float
+5156-5156	declref	Swift.Float | t1
+5156-5156	load	Swift.Float
+5175-5175	declref	Swift.Float | to
+5175-5175	load	Swift.Float
+5175-5181	binary	Swift.Bool
+5178-5178	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Bool | vendor/swift-stdlib/core/Comparable.swift:6757<Swift.Float>
+5178-5178	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Bool
+5178-5178	type	Swift.Float.Type
+5181-5181	declref	Swift.Float | from
+5181-5181	load	Swift.Float
+5195-5195	nil_literal	main.Hit?
+5219	pattern_named	main.Hit? | first
+5231-5231	declref	main.Tree | a
+5231-5233	dot_syntax_call	(main.Ray, in: Swift.ClosedRange<Swift.Float>) -> main.Hit?
+5231-5249	call	main.Hit?
+5233-5233	declref	(main.Tree) -> (main.Ray, Swift.ClosedRange<Swift.Float>) -> main.Hit? | lib/swallow/tests/expr/everyday12.swift:4648
+5237-5237	declref	main.Ray | r
+524-524	type	main.Vec.Type
+524-525	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+524-555	call	main.Vec
+5244-5244	declref	Swift.ClosedRange<Swift.Float> | range
+525-525	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+5266-5266	declref	main.Tree | b
+5266-5268	dot_syntax_call	(main.Ray, in: Swift.ClosedRange<Swift.Float>) -> main.Hit?
+5266-5328	call	main.Hit?
+5266-5333	binary	main.Hit?
+5268-5268	declref	(main.Tree) -> (main.Ray, Swift.ClosedRange<Swift.Float>) -> main.Hit? | lib/swallow/tests/expr/everyday12.swift:4648
+5272-5272	declref	main.Ray | r
+5279-5279	declref	Swift.ClosedRange<Swift.Float> | range
+5279-5285	member_ref	Swift.Float | vendor/swift-stdlib/core/ClosedRange.swift:2399<Swift.Float>
+5279-5327	binary	Swift.ClosedRange<Swift.Float>
+5295-5295	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.ClosedRange<Swift.Float> | vendor/swift-stdlib/core/ClosedRange.swift:13334<Swift.Float>
+5295-5295	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.ClosedRange<Swift.Float>
+5295-5295	type	Swift.Float.Type
+5299-5299	declref	main.Hit? | first
+5299-5304	bind_optional	main.Hit
+5299-5306	inject_into_optional	Swift.Float?
+5299-5306	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1354
+5299-5306	optional_evaluation	Swift.Float?
+5299-5317	binary	Swift.Float
+530-530	declref	main.Vec | a
+530-532	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+530-536	binary	Swift.Float
+5308-5308	declref	(__owned Swift.Float?, @autoclosure () throws -> Swift.Float) throws -> Swift.Float | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Float>
+5311-5311	declref	Swift.ClosedRange<Swift.Float> | range
+5311-5317	autoclosure	() throws -> Swift.Float
+5311-5317	member_ref	Swift.Float | vendor/swift-stdlib/core/ClosedRange.swift:2462<Swift.Float>
+5330-5330	declref	(__owned main.Hit?, @autoclosure () throws -> main.Hit?) throws -> main.Hit? | vendor/swift-stdlib/core/Optional.swift:30527<main.Hit>
+5333-5333	autoclosure	() throws -> main.Hit?
+5333-5333	declref	main.Hit? | first
+534-534	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+534-534	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+534-534	type	Swift.Float.Type
+536-536	declref	Swift.Float | k
+539-539	declref	main.Vec | a
+539-541	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+539-545	binary	Swift.Float
+5410-5410	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+543-543	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+543-543	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+543-543	type	Swift.Float.Type
+545-545	declref	Swift.Float | k
+5477-5477	declref	Swift.Int | depth
+5477-5485	binary	Swift.Bool
+548-548	declref	main.Vec | a
+548-550	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+548-554	binary	Swift.Float
+5483-5483	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+5483-5483	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+5483-5483	type	Swift.Int.Type
+5485-5485	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5501-5501	type	main.Vec.Type
+5501-5502	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:288
+5513	pattern_named	main.Hit | h
+5513	pattern_optional_some	main.Hit?
+552-552	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+552-552	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+552-552	type	Swift.Float.Type
+5527-5527	declref	B | world
+5527-5533	dot_syntax_call	(main.Ray, in: Swift.ClosedRange<Swift.Float>) -> main.Hit?
+5527-5563	call	main.Hit?
+5533-5533	declref	(B) -> (main.Ray, Swift.ClosedRange<Swift.Float>) -> main.Hit? | lib/swallow/tests/expr/everyday12.swift:1444<B>
+5537-5537	declref	main.Ray | r
+554-554	declref	Swift.Float | k
+5544-5544	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+5544-5555	binary	Swift.ClosedRange<Swift.Float>
+5550-5550	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.ClosedRange<Swift.Float> | vendor/swift-stdlib/core/ClosedRange.swift:13334<Swift.Float>
+5550-5550	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.ClosedRange<Swift.Float>
+5550-5550	type	Swift.Float.Type
+5554-5554	type	Swift.Float.Type
+5554-5555	member_ref	Swift.Float | vendor/swift-stdlib/core/Float.swift:6569
+5572	pattern_named	Swift.Float | t
+5580-5607	binary	Swift.Float
+5581-5581	declref	main.Ray | r
+5581-5583	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1265
+5581-5593	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:999
+5581-5598	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+5581-5602	binary	Swift.Float
+5600-5600	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+5600-5600	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5600-5600	type	Swift.Float.Type
+5602-5602	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+5605-5605	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+5605-5605	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5605-5605	type	Swift.Float.Type
+5607-5607	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+5617-5637	binary	main.Vec
+5617-5660	binary	main.Vec
+5618-5618	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+5618-5622	binary	Swift.Float
+5620-5620	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+5620-5620	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5620-5620	type	Swift.Float.Type
+5622-5622	declref	Swift.Float | t
+5625-5625	declref	(main.Vec.Type) -> (Swift.Float, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:570
+5625-5625	dot_syntax_call	(Swift.Float, main.Vec) -> main.Vec
+5625-5625	type	main.Vec.Type
+5627-5627	constructor_ref_call	(all: Swift.Float) -> main.Vec
+5627-5627	declref	(main.Vec.Type) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:212
+5627-5627	type	main.Vec.Type
+5627-5637	call	main.Vec
+5636-5636	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+5639-5639	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:319
+5639-5639	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+5639-5639	type	main.Vec.Type
+5641-5641	declref	Swift.Float | t
+5641-5660	binary	main.Vec
+5643-5643	declref	(main.Vec.Type) -> (Swift.Float, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:570
+5643-5643	dot_syntax_call	(Swift.Float, main.Vec) -> main.Vec
+5643-5643	type	main.Vec.Type
+5645-5645	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+5645-5645	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+5645-5645	type	main.Vec.Type
+5645-5660	call	main.Vec
+5649-5649	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+5654-5654	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+5659-5659	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+5668	pattern_named	main.Ray | next
+5668	pattern_named	main.Vec | tint
+5668	pattern_optional_some	(main.Ray, main.Vec)?
+5668	pattern_tuple	(main.Ray, main.Vec)
+5693-5693	declref	main.Hit | h
+5693-5695	member_ref	main.Material | lib/swallow/tests/expr/everyday12.swift:1377
+5693-5704	dot_syntax_call	(main.Ray, main.Hit, using: inout A) -> (ray: main.Ray, tint: main.Vec)?
+5693-5727	bind_optional	(ray: main.Ray, tint: main.Vec)
+5693-5727	call	(ray: main.Ray, tint: main.Vec)?
+5693-5727	destructure_tuple	(main.Ray, main.Vec)
+5693-5727	inject_into_optional	(main.Ray, main.Vec)?
+5693-5727	open_existential	(ray: main.Ray, tint: main.Vec)?
+5693-5727	optional_evaluation	(main.Ray, main.Vec)?
+5693-5727	tuple	(main.Ray, main.Vec)
+5704-5704	declref	(main.Material) -> (main.Ray, main.Hit, inout A) -> (ray: main.Ray, tint: main.Vec)? | lib/swallow/tests/expr/everyday12.swift:1577<main.Material, A>
+5712-5712	declref	main.Ray | r
+5715-5715	declref	main.Hit | h
+5725-5726	inout	inout A
+5726-5726	declref	A | g
+5743-5743	declref	main.Hit | h
+5743-5745	member_ref	main.Material | lib/swallow/tests/expr/everyday12.swift:1377
+5743-5754	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1684<main.Material>
+5743-5754	open_existential	main.Vec
+5765	pattern_named	main.Vec | c
+5773-5773	declref	(main.Ray, B, Swift.Int, inout A) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:5347<A, B>
+5773-5805	call	main.Vec
+5779-5779	declref	main.Ray | next
+5785-5785	declref	B | world
+5792-5792	declref	Swift.Int | depth
+5792-5800	binary	Swift.Int
+5798-5798	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+5798-5798	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5798-5798	type	Swift.Int.Type
+5800-5800	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5803-5804	inout	inout A
+5804-5804	declref	A | g
+5818-5818	declref	main.Hit | h
+5818-5820	member_ref	main.Material | lib/swallow/tests/expr/everyday12.swift:1377
+5818-5829	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:1684<main.Material>
+5818-5829	open_existential	main.Vec
+5818-5880	binary	main.Vec
+5834-5834	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:319
+5834-5834	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+5834-5834	type	main.Vec.Type
+5836-5836	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+5836-5836	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+5836-5836	type	main.Vec.Type
+5836-5880	call	main.Vec
+5840-5840	declref	main.Vec | c
+5840-5842	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+5840-5851	binary	Swift.Float
+5844-5844	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+5844-5844	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5844-5844	type	Swift.Float.Type
+5846-5846	declref	main.Vec | tint
+5846-5851	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+5854-5854	declref	main.Vec | c
+5854-5856	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+5854-5865	binary	Swift.Float
+5858-5858	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+5858-5858	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5858-5858	type	Swift.Float.Type
+5860-5860	declref	main.Vec | tint
+5860-5865	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+5868-5868	declref	main.Vec | c
+5868-5870	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+5868-5879	binary	Swift.Float
+5872-5872	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+5872-5872	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+5872-5872	type	Swift.Float.Type
+5874-5874	declref	main.Vec | tint
+5874-5879	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+6000	pattern_named	Swift.Int | line
+6000	pattern_typed	Swift.Int
+6015	pattern_named	main.SyntaxError.What | what
+6015	pattern_typed	main.SyntaxError.What
+605-605	declref	main.Vec | a
+605-609	binary	main.Vec
+607-607	declref	(main.Vec.Type) -> (main.Vec, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:489
+607-607	dot_syntax_call	(main.Vec, Swift.Float) -> main.Vec
+607-607	type	main.Vec.Type
+609-609	declref	Swift.Float | k
+6173	pattern_named	[Swift.String : main.Setting] | values
+6173	pattern_typed	[Swift.String : main.Setting]
+6205-6207	dictionary	[Swift.String : main.Setting] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, main.Setting>
+6275	pattern_named	main.Config | out
+6285-6285	constructor_ref_call	() -> main.Config
+6285-6285	declref	(main.Config.Type) -> () -> main.Config | implicit Config.init()
+6285-6285	type	main.Config.Type
+6285-6292	call	main.Config
+6302	pattern_named	Swift.Int | n
+6302	pattern_named	Swift.Substring | line
+6302	pattern_tuple	(Swift.Int, Swift.Substring)
+6302-6765	for	vendor/swift-stdlib/core/EnumeratedSequence.swift:2772<[Swift.Substring]> vendor/swift-stdlib/core/EnumeratedSequence.swift:3074<[Swift.Substring]>
+6319-6319	declref	Swift.String | text
+6319-6324	dot_syntax_call	(separator: Swift.Character, maxSplits: Swift.Int, omittingEmptySubsequences: Swift.Bool) -> [Swift.Substring]
+6319-6379	call	[Swift.Substring]
+6319-6381	dot_syntax_call	() -> Swift.EnumeratedSequence<[Swift.Substring]>
+6319-6392	call	Swift.EnumeratedSequence<[Swift.Substring]>
+6324-6324	declref	(__owned Swift.String) -> (Swift.Character, Swift.Int, Swift.Bool) -> [Swift.Substring] | vendor/swift-stdlib/core/Collection.swift:65171<Swift.String>
+6329-6329	default_argument	Swift.Int | vendor/swift-stdlib/core/Collection.swift:65171<Swift.String> | #1
+6341-6341	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+6374-6374	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+6381-6381	declref	([Swift.Substring]) -> () -> Swift.EnumeratedSequence<[Swift.Substring]> | vendor/swift-stdlib/core/SequenceAlgorithms.swift:2711<[Swift.Substring]>
+6400-6400	declref	(Swift.Bool.Type) -> (Swift.Bool) -> Swift.Bool | vendor/swift-stdlib/core/Bool.swift:7887
+6400-6400	dot_syntax_call	(Swift.Bool) -> Swift.Bool
+6400-6400	type	Swift.Bool.Type
+6400-6406	prefix_unary	Swift.Bool
+6400-6431	binary	Swift.Bool
+6401-6401	declref	Swift.Substring | line
+6401-6406	member_ref	Swift.Bool | vendor/swift-stdlib/core/Collection.swift:43312<Swift.Substring>
+6414-6414	declref	(Swift.Bool.Type) -> (Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool | vendor/swift-stdlib/core/Bool.swift:9603
+6414-6414	dot_syntax_call	(Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool
+6414-6414	type	Swift.Bool.Type
+6417-6417	declref	Swift.Substring | line
+6417-6422	member_ref	Swift.Character? | vendor/swift-stdlib/core/Collection.swift:43681<Swift.Substring>
+6417-6431	autoclosure	() throws -> Swift.Bool
+6417-6431	binary	Swift.Bool
+6428-6428	declref	(Swift.Character?.Type) -> (Swift.Character?, Swift.Character?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:8354<Swift.Character?>
+6428-6428	dot_syntax_call	(Swift.Character?, Swift.Character?) -> Swift.Bool
+6428-6428	type	Swift.Character?.Type
+6431-6431	inject_into_optional	Swift.Character?
+6431-6431	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+6449	pattern_named	[Swift.String] | parts
+6461-6461	declref	Swift.Substring | line
+6461-6466	dot_syntax_call	(separator: Swift.Character, maxSplits: Swift.Int, omittingEmptySubsequences: Swift.Bool) -> [Swift.Substring]
+6461-6500	call	[Swift.Substring]
+6461-6502	dot_syntax_call	((Swift.Substring) -> Swift.String) -> [Swift.String]
+6461-6517	call	[Swift.String]
+6466-6466	declref	(__owned Swift.Substring) -> (Swift.Character, Swift.Int, Swift.Bool) -> [Swift.Substring] | vendor/swift-stdlib/core/Collection.swift:65171<Swift.Substring>
+6471-6471	default_argument	Swift.Bool | vendor/swift-stdlib/core/Collection.swift:65171<Swift.Substring> | #2
+6483-6483	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+6499-6499	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6502-6502	declref	([Swift.Substring]) -> ((Swift.Substring) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Substring], Swift.String, Swift.Never>
+6506-6517	closure	(Swift.Substring) -> Swift.String | captures(self)
+6508-6508	declref	(main.Config.Type) -> (Swift.Substring) -> Swift.String | lib/swallow/tests/expr/everyday12.swift:6821
+6508-6508	declref	main.Config.Type | self
+6508-6508	dot_syntax_call	(Swift.Substring) -> Swift.String
+6508-6515	call	Swift.String
+6513-6513	declref	Swift.Substring | $0
+6537-6537	declref	[Swift.String] | parts
+6537-6543	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<Swift.String>
+6537-6552	binary	Swift.Bool
+6549-6549	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+6549-6549	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+6549-6549	type	Swift.Int.Type
+6552-6552	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+656-656	declref	main.Vec | a
+656-661	binary	main.Vec
+6568-6568	type	Swift.Result<main.Config, main.SyntaxError>.Type
+6568-6569	dot_syntax_call	(main.SyntaxError) -> Swift.Result<main.Config, main.SyntaxError>
+6568-6616	call	Swift.Result<main.Config, main.SyntaxError>
+6569-6569	declref	(Swift.Result<main.Config, main.SyntaxError>.Type) -> (main.SyntaxError) -> Swift.Result<main.Config, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:825<main.Config, main.SyntaxError>
+6577-6577	type	main.SyntaxError.Type
+6577-6578	constructor_ref_call	(line: Swift.Int, what: main.SyntaxError.What) -> main.SyntaxError
+6577-6615	call	main.SyntaxError
+6578-6578	declref	(main.SyntaxError.Type) -> (Swift.Int, main.SyntaxError.What) -> main.SyntaxError | implicit SyntaxError.init(line:what:)
+658-658	declref	(main.Vec.Type) -> (main.Vec, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:489
+658-658	dot_syntax_call	(main.Vec, Swift.Float) -> main.Vec
+658-658	type	main.Vec.Type
+6589-6589	declref	Swift.Int | n
+6589-6593	binary	Swift.Int
+6591-6591	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+6591-6591	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6591-6591	type	Swift.Int.Type
+6593-6593	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+660-661	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+6602-6602	type	main.SyntaxError.What.Type
+6602-6603	dot_syntax_call	main.SyntaxError.What
+6603-6603	declref	(main.SyntaxError.What.Type) -> main.SyntaxError.What | lib/swallow/tests/expr/everyday12.swift:6048
+6639-6639	declref	(main.Config.Type) -> (Swift.String, Swift.Int) -> Swift.Result<main.Setting, main.SyntaxError> | lib/swallow/tests/expr/everyday12.swift:6958
+6639-6639	declref	main.Config.Type | self
+6639-6639	dot_syntax_call	(Swift.String, Swift.Int) -> Swift.Result<main.Setting, main.SyntaxError>
+6639-6662	call	Swift.Result<main.Setting, main.SyntaxError>
+6647-6647	declref	[Swift.String] | parts
+6647-6654	subscript	Swift.String | vendor/swift-stdlib/core/Array.swift:29911<Swift.String>
+6653-6653	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6657-6657	declref	Swift.Int | n
+6657-6661	binary	Swift.Int
+6659-6659	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+6659-6659	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6659-6659	type	Swift.Int.Type
+6661-6661	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6666	pattern_enum_element	Swift.Result<main.Setting, main.SyntaxError> | success
+6666	pattern_named	main.Setting | v
+6688-6688	declref	main.Config | out
+6688-6692	inout	inout [Swift.String : main.Setting]
+6688-6692	member_ref	[Swift.String : main.Setting] | lib/swallow/tests/expr/everyday12.swift:6177
+6688-6707	subscript	main.Setting? | vendor/swift-stdlib/core/Dictionary.swift:34462<Swift.String, main.Setting>
+6688-6711	assign	()
+6699-6699	declref	[Swift.String] | parts
+6699-6706	subscript	Swift.String | vendor/swift-stdlib/core/Array.swift:29911<Swift.String>
+6705-6705	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6711-6711	declref	main.Setting | v
+6711-6711	inject_into_optional	main.Setting?
+6714	pattern_enum_element	Swift.Result<main.Setting, main.SyntaxError> | failure
+6714	pattern_named	main.SyntaxError | e
+6743-6743	type	Swift.Result<main.Config, main.SyntaxError>.Type
+6743-6744	dot_syntax_call	(main.SyntaxError) -> Swift.Result<main.Config, main.SyntaxError>
+6743-6753	call	Swift.Result<main.Config, main.SyntaxError>
+6744-6744	declref	(Swift.Result<main.Config, main.SyntaxError>.Type) -> (main.SyntaxError) -> Swift.Result<main.Config, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:825<main.Config, main.SyntaxError>
+6752-6752	declref	main.SyntaxError | e
+6782-6782	type	Swift.Result<main.Config, main.SyntaxError>.Type
+6782-6783	dot_syntax_call	(main.Config) -> Swift.Result<main.Config, main.SyntaxError>
+6782-6794	call	Swift.Result<main.Config, main.SyntaxError>
+6783-6783	declref	(Swift.Result<main.Config, main.SyntaxError>.Type) -> (main.Config) -> Swift.Result<main.Config, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:756<main.Config, main.SyntaxError>
+6791-6791	declref	main.Config | out
+6791-6791	load	main.Config
+6859-6859	constructor_ref_call	(Swift.ReversedCollection<Swift.Slice<Swift.ReversedCollection<Swift.Substring>>>) -> Swift.String
+6859-6859	declref	(Swift.String.Type) -> (Swift.ReversedCollection<Swift.Slice<Swift.ReversedCollection<Swift.Substring>>>) -> Swift.String | vendor/swift-stdlib/core/StringRangeReplaceableCollection.swift:3192<Swift.ReversedCollection<Swift.Slice<Swift.ReversedCollection<Swift.Substring>>>>
+6859-6859	type	Swift.String.Type
+6859-6935	call	Swift.String
+6866-6866	declref	Swift.Substring | s
+6866-6868	dot_syntax_call	(while: (Swift.Character) throws -> Swift.Bool) throws -> Swift.Substring
+6866-6885	call	Swift.Substring
+6866-6887	dot_syntax_call	() -> Swift.ReversedCollection<Swift.Substring>
+6866-6896	call	Swift.ReversedCollection<Swift.Substring>
+6866-6898	dot_syntax_call	(while: (Swift.Character) throws -> Swift.Bool) throws -> Swift.Slice<Swift.ReversedCollection<Swift.Substring>>
+6866-6923	call	Swift.Slice<Swift.ReversedCollection<Swift.Substring>>
+6866-6925	dot_syntax_call	() -> Swift.ReversedCollection<Swift.Slice<Swift.ReversedCollection<Swift.Substring>>>
+6866-6934	call	Swift.ReversedCollection<Swift.Slice<Swift.ReversedCollection<Swift.Substring>>>
+6868-6868	declref	(__owned Swift.Substring) -> ((Swift.Character) throws -> Swift.Bool) throws -> Swift.Substring | vendor/swift-stdlib/core/Collection.swift:50856<Swift.Substring>
+6873-6885	closure	(Swift.Character) -> Swift.Bool | captures()
+6873-6885	function_conversion	(Swift.Character) throws -> Swift.Bool
+6875-6875	declref	Swift.Character | $0
+6875-6881	binary	Swift.Bool
+6878-6878	declref	(Swift.Character.Type) -> (Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Character>
+6878-6878	dot_syntax_call	(Swift.Character, Swift.Character) -> Swift.Bool
+6878-6878	type	Swift.Character.Type
+6881-6881	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+6887-6887	declref	(__owned Swift.Substring) -> () -> Swift.ReversedCollection<Swift.Substring> | vendor/swift-stdlib/core/Reverse.swift:9799<Swift.Substring>
+6898-6898	declref	(__owned Swift.ReversedCollection<Swift.Substring>) -> ((Swift.Character) throws -> Swift.Bool) throws -> Swift.Slice<Swift.ReversedCollection<Swift.Substring>> | vendor/swift-stdlib/core/Collection.swift:50856<Swift.ReversedCollection<Swift.Substring>>
+6910-6922	closure	(Swift.Character) -> Swift.Bool | captures()
+6910-6922	function_conversion	(Swift.Character) throws -> Swift.Bool
+6912-6912	declref	Swift.Character | $0
+6912-6918	binary	Swift.Bool
+6915-6915	declref	(Swift.Character.Type) -> (Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Character>
+6915-6915	dot_syntax_call	(Swift.Character, Swift.Character) -> Swift.Bool
+6915-6915	type	Swift.Character.Type
+6918-6918	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+6925-6925	declref	(__owned Swift.Slice<Swift.ReversedCollection<Swift.Substring>>) -> () -> Swift.ReversedCollection<Swift.Slice<Swift.ReversedCollection<Swift.Substring>>> | vendor/swift-stdlib/core/Reverse.swift:9799<Swift.Slice<Swift.ReversedCollection<Swift.Substring>>>
+7026	pattern_named	Swift.Int | n
+7026	pattern_optional_some	Swift.Int?
+7037-7037	constructor_ref_call	(Swift.String) -> Swift.Int?
+7037-7037	declref	(Swift.Int.Type) -> (Swift.String) -> Swift.Int? | vendor/swift-stdlib/core/IntegerParsing.swift:6038<Swift.Int>
+7037-7037	type	Swift.Int.Type
+7037-7042	call	Swift.Int?
+7041-7041	declref	Swift.String | s
+7053-7053	type	Swift.Result<main.Setting, main.SyntaxError>.Type
+7053-7054	dot_syntax_call	(main.Setting) -> Swift.Result<main.Setting, main.SyntaxError>
+7053-7069	call	Swift.Result<main.Setting, main.SyntaxError>
+7054-7054	declref	(Swift.Result<main.Setting, main.SyntaxError>.Type) -> (main.Setting) -> Swift.Result<main.Setting, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:756<main.Setting, main.SyntaxError>
+7062-7062	type	main.Setting.Type
+7062-7063	dot_syntax_call	(Swift.Int) -> main.Setting
+7062-7068	call	main.Setting
+7063-7063	declref	(main.Setting.Type) -> (Swift.Int) -> main.Setting | lib/swallow/tests/expr/everyday12.swift:5916
+7067-7067	declref	Swift.Int | n
+7084-7100	array	[Swift.String] | vendor/swift-stdlib/core/Array.swift:34249<Swift.String>
+7084-7102	dot_syntax_call	(Swift.String) -> Swift.Bool
+7084-7112	call	Swift.Bool
+7085-7085	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+709-709	declref	main.Vec | a
+709-717	assign	()
+7093-7093	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+7102-7102	declref	([Swift.String]) -> (Swift.String) -> Swift.Bool | vendor/swift-stdlib/core/SequenceAlgorithms.swift:22042<[Swift.String]>
+7111-7111	declref	Swift.String | s
+7123-7123	type	Swift.Result<main.Setting, main.SyntaxError>.Type
+7123-7124	dot_syntax_call	(main.Setting) -> Swift.Result<main.Setting, main.SyntaxError>
+7123-7150	call	Swift.Result<main.Setting, main.SyntaxError>
+7124-7124	declref	(Swift.Result<main.Setting, main.SyntaxError>.Type) -> (main.Setting) -> Swift.Result<main.Setting, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:756<main.Setting, main.SyntaxError>
+713-713	declref	main.Vec | a
+713-713	load	main.Vec
+713-717	binary	main.Vec
+7132-7132	type	main.Setting.Type
+7132-7133	dot_syntax_call	(Swift.Bool) -> main.Setting
+7132-7149	call	main.Setting
+7133-7133	declref	(main.Setting.Type) -> (Swift.Bool) -> main.Setting | lib/swallow/tests/expr/everyday12.swift:5942
+7138-7138	declref	Swift.String | s
+7138-7143	binary	Swift.Bool
+7140-7140	declref	(Swift.String.Type) -> (Swift.String, Swift.String) -> Swift.Bool | vendor/swift-stdlib/core/StringComparable.swift:2413
+7140-7140	dot_syntax_call	(Swift.String, Swift.String) -> Swift.Bool
+7140-7140	type	Swift.String.Type
+7143-7143	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+715-715	declref	(main.Vec.Type) -> (main.Vec, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:319
+715-715	dot_syntax_call	(main.Vec, main.Vec) -> main.Vec
+715-715	type	main.Vec.Type
+7165-7165	declref	Swift.String | s
+7165-7167	dot_syntax_call	(Swift.String) -> Swift.Bool
+7165-7180	call	Swift.Bool
+7167-7167	declref	(Swift.String) -> (Swift.String) -> Swift.Bool | vendor/swift-stdlib/core/StringLegacy.swift:4373
+717-717	declref	main.Vec | b
+7177-7177	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+7202-7202	declref	Swift.String | s
+7202-7204	member_ref	Swift.Character? | vendor/swift-stdlib/core/CollectionAlgorithms.swift:1068<Swift.String>
+7202-7212	binary	Swift.Bool
+7209-7209	declref	(Swift.Character?.Type) -> (Swift.Character?, Swift.Character?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Character?>
+7209-7209	dot_syntax_call	(Swift.Character?, Swift.Character?) -> Swift.Bool
+7209-7209	type	Swift.Character?.Type
+7212-7212	inject_into_optional	Swift.Character?
+7212-7212	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+7230-7230	type	Swift.Result<main.Setting, main.SyntaxError>.Type
+7230-7231	dot_syntax_call	(main.SyntaxError) -> Swift.Result<main.Setting, main.SyntaxError>
+7230-7291	call	Swift.Result<main.Setting, main.SyntaxError>
+7231-7231	declref	(Swift.Result<main.Setting, main.SyntaxError>.Type) -> (main.SyntaxError) -> Swift.Result<main.Setting, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:825<main.Setting, main.SyntaxError>
+7239-7239	constructor_ref_call	(line: Swift.Int, what: main.SyntaxError.What) -> main.SyntaxError
+7239-7239	declref	(main.SyntaxError.Type) -> (Swift.Int, main.SyntaxError.What) -> main.SyntaxError | implicit SyntaxError.init(line:what:)
+7239-7239	type	main.SyntaxError.Type
+7239-7290	call	main.SyntaxError
+7257-7257	declref	Swift.Int | line
+7269-7269	type	main.SyntaxError.What.Type
+7269-7270	dot_syntax_call	(at: Swift.Int) -> main.SyntaxError.What
+7269-7289	call	main.SyntaxError.What
+7270-7270	declref	(main.SyntaxError.What.Type) -> (Swift.Int) -> main.SyntaxError.What | lib/swallow/tests/expr/everyday12.swift:6062
+7282-7282	declref	Swift.String | s
+7282-7284	member_ref	Swift.Int | vendor/swift-stdlib/core/StringCharacterView.swift:1563
+7314-7314	declref	Swift.String | s
+7314-7316	dot_syntax_call	(Swift.Int) -> Swift.Substring
+7314-7326	call	Swift.Substring
+7314-7328	dot_syntax_call	(Swift.Int) -> Swift.Substring
+7314-7337	call	Swift.Substring
+7314-7339	dot_syntax_call	(separator: Swift.Character, maxSplits: Swift.Int, omittingEmptySubsequences: Swift.Bool) -> [Swift.Substring]
+7314-7359	call	[Swift.Substring]
+7314-7361	dot_syntax_call	(Swift.Result<[main.Setting], main.SyntaxError>, (Swift.Result<[main.Setting], main.SyntaxError>, Swift.Substring) throws -> Swift.Result<[main.Setting], main.SyntaxError>) throws -> Swift.Result<[main.Setting], main.SyntaxError>
+7314-7516	call	Swift.Result<[main.Setting], main.SyntaxError>
+7314-7518	dot_syntax_call	(([main.Setting]) -> main.Setting) -> Swift.Result<main.Setting, main.SyntaxError>
+7314-7534	call	Swift.Result<main.Setting, main.SyntaxError>
+7316-7316	declref	(__owned Swift.String) -> (Swift.Int) -> Swift.Substring | vendor/swift-stdlib/core/Collection.swift:48929<Swift.String>
+7325-7325	default_argument	Swift.Int | vendor/swift-stdlib/core/Collection.swift:48929<Swift.String> | #0
+7328-7328	declref	(__owned Swift.Substring) -> (Swift.Int) -> Swift.Substring | vendor/swift-stdlib/core/Collection.swift:50030<Swift.Substring>
+7336-7336	default_argument	Swift.Int | vendor/swift-stdlib/core/Collection.swift:50030<Swift.Substring> | #0
+7339-7339	declref	(__owned Swift.Substring) -> (Swift.Character, Swift.Int, Swift.Bool) -> [Swift.Substring] | vendor/swift-stdlib/core/Collection.swift:65171<Swift.Substring>
+7344-7344	default_argument	Swift.Bool | vendor/swift-stdlib/core/Collection.swift:65171<Swift.Substring> | #2
+7344-7344	default_argument	Swift.Int | vendor/swift-stdlib/core/Collection.swift:65171<Swift.Substring> | #1
+7356-7356	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+7361-7361	declref	([Swift.Substring]) -> (Swift.Result<[main.Setting], main.SyntaxError>, (Swift.Result<[main.Setting], main.SyntaxError>, Swift.Substring) throws -> Swift.Result<[main.Setting], main.SyntaxError>) throws -> Swift.Result<[main.Setting], main.SyntaxError> | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<[Swift.Substring], Swift.Result<[main.Setting], main.SyntaxError>>
+7368-7368	type	Swift.Result<[main.Setting], main.SyntaxError>.Type
+7368-7369	dot_syntax_call	([main.Setting]) -> Swift.Result<[main.Setting], main.SyntaxError>
+7368-7379	call	Swift.Result<[main.Setting], main.SyntaxError>
+7369-7369	declref	(Swift.Result<[main.Setting], main.SyntaxError>.Type) -> ([main.Setting]) -> Swift.Result<[main.Setting], main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:756<[main.Setting], main.SyntaxError>
+7377-7378	array	[main.Setting] | vendor/swift-stdlib/core/Array.swift:34249<main.Setting>
+7382-7516	closure	(Swift.Result<[main.Setting], main.SyntaxError>, Swift.Substring) -> Swift.Result<[main.Setting], main.SyntaxError> | captures(line, self)
+7382-7516	function_conversion	(Swift.Result<[main.Setting], main.SyntaxError>, Swift.Substring) throws -> Swift.Result<[main.Setting], main.SyntaxError>
+7434-7434	declref	Swift.Result<[main.Setting], main.SyntaxError> | all
+7434-7438	dot_syntax_call	(([main.Setting]) -> Swift.Result<[main.Setting], main.SyntaxError>) -> Swift.Result<[main.Setting], main.SyntaxError>
+7434-7502	call	Swift.Result<[main.Setting], main.SyntaxError>
+7438-7438	declref	(Swift.Result<[main.Setting], main.SyntaxError>) -> (([main.Setting]) -> Swift.Result<[main.Setting], main.SyntaxError>) -> Swift.Result<[main.Setting], main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:7000<[main.Setting], main.SyntaxError, [main.Setting]>
+7446-7502	closure	([main.Setting]) -> Swift.Result<[main.Setting], main.SyntaxError> | captures(line, part, self)
+7456-7456	declref	(main.Config.Type) -> (Swift.String, Swift.Int) -> Swift.Result<main.Setting, main.SyntaxError> | lib/swallow/tests/expr/everyday12.swift:6958
+7456-7456	declref	main.Config.Type | self
+7456-7456	dot_syntax_call	(Swift.String, Swift.Int) -> Swift.Result<main.Setting, main.SyntaxError>
+7456-7480	call	Swift.Result<main.Setting, main.SyntaxError>
+7456-7482	dot_syntax_call	((main.Setting) -> [main.Setting]) -> Swift.Result<[main.Setting], main.SyntaxError>
+7456-7500	call	Swift.Result<[main.Setting], main.SyntaxError>
+7464-7464	declref	(main.Config.Type) -> (Swift.Substring) -> Swift.String | lib/swallow/tests/expr/everyday12.swift:6821
+7464-7464	declref	main.Config.Type | self
+7464-7464	dot_syntax_call	(Swift.Substring) -> Swift.String
+7464-7473	call	Swift.String
+7469-7469	declref	Swift.Substring | part
+7476-7476	declref	Swift.Int | line
+7482-7482	declref	(Swift.Result<main.Setting, main.SyntaxError>) -> ((main.Setting) -> [main.Setting]) -> Swift.Result<[main.Setting], main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:2291<main.Setting, main.SyntaxError, [main.Setting]>
+7486-7500	closure	(main.Setting) -> [main.Setting] | captures(list)
+7488-7488	declref	[main.Setting] | list
+7488-7498	binary	[main.Setting]
+7493-7493	declref	([main.Setting].Type) -> ([main.Setting], [main.Setting]) -> [main.Setting] | vendor/swift-stdlib/core/Array.swift:58522<main.Setting>
+7493-7493	dot_syntax_call	([main.Setting], [main.Setting]) -> [main.Setting]
+7493-7493	type	[main.Setting].Type
+7495-7498	array	[main.Setting] | vendor/swift-stdlib/core/Array.swift:34249<main.Setting>
+7496-7496	declref	main.Setting | $0
+7518-7518	declref	(Swift.Result<[main.Setting], main.SyntaxError>) -> (([main.Setting]) -> main.Setting) -> Swift.Result<main.Setting, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:2291<[main.Setting], main.SyntaxError, main.Setting>
+7522-7522	type	main.Setting.Type
+7522-7530	dot_syntax_call	([main.Setting]) -> main.Setting
+7522-7530	function_conversion	([main.Setting]) -> main.Setting
+7530-7530	autoclosure	([main.Setting]) -> main.Setting
+7530-7530	autoclosure	(main.Setting.Type) -> ([main.Setting]) -> main.Setting
+7530-7530	call	main.Setting
+7530-7530	declref	(main.Setting.Type) -> ([main.Setting]) -> main.Setting | lib/swallow/tests/expr/everyday12.swift:5954
+7530-7530	declref	[main.Setting] | __argument1
+7530-7530	declref	main.Setting.Type | self
+7530-7530	dot_syntax_call	([main.Setting]) -> main.Setting
+7561-7561	declref	Swift.String | s
+7561-7563	dot_syntax_call	((Swift.Character) throws -> Swift.Bool) throws -> Swift.Bool
+7561-7586	call	Swift.Bool
+7561-7658	ternary	Swift.Result<main.Setting, main.SyntaxError>
+7563-7563	declref	(Swift.String) -> ((Swift.Character) throws -> Swift.Bool) throws -> Swift.Bool | vendor/swift-stdlib/core/SequenceAlgorithms.swift:21194<Swift.String>
+7574-7586	closure	(Swift.Character) -> Swift.Bool | captures()
+7574-7586	function_conversion	(Swift.Character) throws -> Swift.Bool
+7576-7576	declref	Swift.Character | $0
+7576-7582	binary	Swift.Bool
+7579-7579	declref	(Swift.Character.Type) -> (Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:8354<Swift.Character>
+7579-7579	dot_syntax_call	(Swift.Character, Swift.Character) -> Swift.Bool
+7579-7579	type	Swift.Character.Type
+7582-7582	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+7590-7590	type	Swift.Result<main.Setting, main.SyntaxError>.Type
+7590-7591	dot_syntax_call	(main.Setting) -> Swift.Result<main.Setting, main.SyntaxError>
+7590-7609	call	Swift.Result<main.Setting, main.SyntaxError>
+7591-7591	declref	(Swift.Result<main.Setting, main.SyntaxError>.Type) -> (main.Setting) -> Swift.Result<main.Setting, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:756<main.Setting, main.SyntaxError>
+7599-7599	type	main.Setting.Type
+7599-7600	dot_syntax_call	(Swift.String) -> main.Setting
+7599-7608	call	main.Setting
+7600-7600	declref	(main.Setting.Type) -> (Swift.String) -> main.Setting | lib/swallow/tests/expr/everyday12.swift:5926
+7607-7607	declref	Swift.String | s
+7613-7613	type	Swift.Result<main.Setting, main.SyntaxError>.Type
+7613-7614	dot_syntax_call	(main.SyntaxError) -> Swift.Result<main.Setting, main.SyntaxError>
+7613-7658	call	Swift.Result<main.Setting, main.SyntaxError>
+7614-7614	declref	(Swift.Result<main.Setting, main.SyntaxError>.Type) -> (main.SyntaxError) -> Swift.Result<main.Setting, main.SyntaxError> | vendor/swift-stdlib/core/Result.swift:825<main.Setting, main.SyntaxError>
+7622-7622	type	main.SyntaxError.Type
+7622-7623	constructor_ref_call	(line: Swift.Int, what: main.SyntaxError.What) -> main.SyntaxError
+7622-7657	call	main.SyntaxError
+7623-7623	declref	(main.SyntaxError.Type) -> (Swift.Int, main.SyntaxError.What) -> main.SyntaxError | implicit SyntaxError.init(line:what:)
+7634-7634	declref	Swift.Int | line
+7646-7646	type	main.SyntaxError.What.Type
+7646-7647	dot_syntax_call	(Swift.String) -> main.SyntaxError.What
+7646-7656	call	main.SyntaxError.What
+7647-7647	declref	(main.SyntaxError.What.Type) -> (Swift.String) -> main.SyntaxError.What | lib/swallow/tests/expr/everyday12.swift:6080
+7655-7655	declref	Swift.String | s
+767-767	declref	main.Vec | a
+767-775	assign	()
+7705-7705	declref	main.Config | self
+7705-7705	member_ref	[Swift.String : main.Setting] | lib/swallow/tests/expr/everyday12.swift:6177
+7705-7720	subscript	main.Setting? | vendor/swift-stdlib/core/Dictionary.swift:34462<Swift.String, main.Setting>
+7705-7722	dot_syntax_call	((main.Setting) -> A?) -> A?
+7705-7738	call	A?
+7705-7747	binary	A
+771-771	declref	Swift.Float | k
+771-775	binary	main.Vec
+7712-7712	declref	main.Config.Key<A> | key
+7712-7716	member_ref	Swift.String | lib/swallow/tests/expr/everyday12.swift:7782<A>
+7722-7722	declref	(main.Setting?) -> ((main.Setting) -> A?) -> A? | vendor/swift-stdlib/core/Optional.swift:9389<main.Setting, Swift.Never, A>
+773-773	declref	(main.Vec.Type) -> (Swift.Float, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:570
+773-773	dot_syntax_call	(Swift.Float, main.Vec) -> main.Vec
+773-773	type	main.Vec.Type
+7730-7730	declref	main.Config.Key<A> | key
+7730-7734	function_conversion	(main.Setting) -> A?
+7730-7734	member_ref	(main.Setting) -> A? | lib/swallow/tests/expr/everyday12.swift:7809<A>
+7740-7740	declref	(__owned A?, @autoclosure () throws -> A) throws -> A | vendor/swift-stdlib/core/Optional.swift:27625<A>
+7743-7743	declref	main.Config.Key<A> | key
+7743-7747	autoclosure	() throws -> A
+7743-7747	member_ref	A | lib/swallow/tests/expr/everyday12.swift:7796<A>
+775-775	declref	main.Vec | a
+775-775	load	main.Vec
+7778	pattern_named	(main.Setting) -> A? | read
+7778	pattern_named	A | fallback
+7778	pattern_named	Swift.String | name
+7778	pattern_typed	(main.Setting) -> A?
+7778	pattern_typed	A
+7778	pattern_typed	Swift.String
+7913-7913	declref	main.Config.Key<Swift.Int> | self
+7913-7913	inout	inout main.Config.Key<Swift.Int>
+7913-7918	dot_syntax_call	(name: Swift.String, fallback: Swift.Int, read: (main.Setting) -> Swift.Int?) -> main.Config.Key<Swift.Int>
+7913-8001	call	main.Config.Key<Swift.Int>
+7913-8001	rebind_self_in_constructor	()
+7918-7918	other_constructor_ref	(inout main.Config.Key<Swift.Int>) -> (Swift.String, Swift.Int, (main.Setting) -> Swift.Int?) -> main.Config.Key<Swift.Int> | implicit Config.Key.init(name:fallback:read:)<Swift.Int>
+7929-7929	declref	Swift.String | name
+7945-7945	declref	Swift.Int | fallback
+7955-8001	closure	(main.Setting) -> Swift.Int? | captures()
+7957	pattern_enum_element	main.Setting | int
+7957	pattern_named	Swift.Int | n
+7957-7999	single_value_stmt	Swift.Int?
+7979-7979	declref	main.Setting | $0
+7984-7984	declref	Swift.Int | n
+7984-7984	inject_into_optional	Swift.Int?
+7995-7995	nil_literal	Swift.Int?
+8062-8062	declref	main.Config.Key<Swift.Bool> | self
+8062-8062	inout	inout main.Config.Key<Swift.Bool>
+8062-8067	dot_syntax_call	(name: Swift.String, fallback: Swift.Bool, read: (main.Setting) -> Swift.Bool?) -> main.Config.Key<Swift.Bool>
+8062-8121	call	main.Config.Key<Swift.Bool>
+8062-8121	rebind_self_in_constructor	()
+8067-8067	other_constructor_ref	(inout main.Config.Key<Swift.Bool>) -> (Swift.String, Swift.Bool, (main.Setting) -> Swift.Bool?) -> main.Config.Key<Swift.Bool> | implicit Config.Key.init(name:fallback:read:)<Swift.Bool>
+8078-8078	declref	Swift.String | name
+8094-8094	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+8101-8121	closure	(main.Setting) -> Swift.Bool? | captures()
+8103-8103	declref	main.Setting | $0
+8103-8119	binary	Swift.Bool
+8103-8119	inject_into_optional	Swift.Bool?
+8106-8106	declref	(main.Setting.Type) -> (main.Setting, main.Setting) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<main.Setting>
+8106-8106	dot_syntax_call	(main.Setting, main.Setting) -> Swift.Bool
+8106-8106	type	main.Setting.Type
+8109-8109	type	main.Setting.Type
+8109-8110	dot_syntax_call	(Swift.Bool) -> main.Setting
+8109-8119	call	main.Setting
+8110-8110	declref	(main.Setting.Type) -> (Swift.Bool) -> main.Setting | lib/swallow/tests/expr/everyday12.swift:5942
+8115-8115	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+813-813	declref	main.Vec | self
+813-813	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+813-819	binary	Swift.Float
+813-829	binary	Swift.Float
+813-839	binary	Swift.Float
+815-815	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+815-815	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+815-815	type	Swift.Float.Type
+817-817	declref	main.Vec | o
+817-819	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+821-821	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+821-821	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+821-821	type	Swift.Float.Type
+823-823	declref	main.Vec | self
+823-823	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+823-829	binary	Swift.Float
+8246-8246	type	main.Config.Key<[A1]>.Type
+8246-8247	constructor_ref_call	(name: Swift.String, fallback: [A1], read: (main.Setting) -> [A1]?) -> main.Config.Key<[A1]>
+8246-8355	call	main.Config.Key<[A1]>
+8247-8247	declref	(main.Config.Key<[A1]>.Type) -> (Swift.String, [A1], (main.Setting) -> [A1]?) -> main.Config.Key<[A1]> | implicit Config.Key.init(name:fallback:read:)<[A1]>
+825-825	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+825-825	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+825-825	type	Swift.Float.Type
+8258-8258	declref	Swift.String | name
+827-827	declref	main.Vec | o
+827-829	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+8274-8275	array	[A1] | vendor/swift-stdlib/core/Array.swift:34249<A1>
+8278-8355	closure	(main.Setting) -> [A1]? | captures(one)
+8280	pattern_enum_element	main.Setting | list
+8280	pattern_named	[main.Setting] | l
+8306-8306	declref	main.Setting | $0
+831-831	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+831-831	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+831-831	type	Swift.Float.Type
+8323-8323	nil_literal	[A1]?
+833-833	declref	main.Vec | self
+833-833	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+833-839	binary	Swift.Float
+8337-8337	declref	[main.Setting] | l
+8337-8339	dot_syntax_call	((main.Setting) throws -> A1?) throws -> [A1]
+8337-8353	call	[A1]
+8337-8353	inject_into_optional	[A1]?
+8339-8339	declref	([main.Setting]) -> ((main.Setting) throws -> A1?) throws -> [A1] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:32576<[main.Setting], A1>
+835-835	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+835-835	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+835-835	type	Swift.Float.Type
+8350-8350	declref	(main.Setting) -> A1? | one
+8350-8350	function_conversion	(main.Setting) throws -> A1?
+837-837	declref	main.Vec | o
+837-839	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+8426	pattern_named	main.Config | config
+8439-8466	try	main.Config
+8443-8443	type	main.Config.Type
+8443-8450	dot_syntax_call	(Swift.String) -> Swift.Result<main.Config, main.SyntaxError>
+8443-8460	call	Swift.Result<main.Config, main.SyntaxError>
+8443-8462	dot_syntax_call	() throws(main.SyntaxError) -> main.Config
+8443-8466	call	main.Config | throws main.SyntaxError
+8450-8450	declref	(main.Config.Type) -> (Swift.String) -> Swift.Result<main.Config, main.SyntaxError> | lib/swallow/tests/expr/everyday12.swift:6220
+8456-8456	declref	Swift.String | text
+8462-8462	declref	(__owned Swift.Result<main.Config, main.SyntaxError>) -> () throws(main.SyntaxError) -> main.Config | vendor/swift-stdlib/core/Result.swift:10712<main.Config, main.SyntaxError>
+8472	pattern_named	Swift.Int | samples
+8472	pattern_named	Swift.Int | width
+8472	pattern_named	[Swift.Float] | sizes
+8484-8484	declref	main.Config | config
+8484-8508	subscript	Swift.Int | lib/swallow/tests/expr/everyday12.swift:7670<Swift.Int>
+8491-8491	type	main.Config.Key<Swift.Int>.Type
+8491-8492	constructor_ref_call	(Swift.String, Swift.Int) -> main.Config.Key<Swift.Int>
+8491-8507	call	main.Config.Key<Swift.Int>
+8492-8492	declref	(main.Config.Key<Swift.Int>.Type) -> (Swift.String, Swift.Int) -> main.Config.Key<Swift.Int> | lib/swallow/tests/expr/everyday12.swift:7873<Swift.Int>
+8497-8497	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+8506-8506	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8521-8521	declref	main.Config | config
+8521-8552	subscript	Swift.Int | lib/swallow/tests/expr/everyday12.swift:7670<Swift.Int>
+8528-8535	constructor_ref_call	(Swift.String, Swift.Int) -> main.Config.Key<Swift.Int>
+8528-8535	type	main.Config.Key<Swift.Int>.Type
+8528-8551	call	main.Config.Key<Swift.Int>
+8535-8535	declref	(main.Config.Key<Swift.Int>.Type) -> (Swift.String, Swift.Int) -> main.Config.Key<Swift.Int> | lib/swallow/tests/expr/everyday12.swift:7873<Swift.Int>
+8539-8539	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+8550-8550	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8563-8563	declref	main.Config | config
+8563-8639	subscript	[Swift.Float] | lib/swallow/tests/expr/everyday12.swift:7670<[Swift.Float]>
+8570-8570	type	main.Config.Key<[Swift.Float]>.Type
+8570-8571	dot_syntax_call	(Swift.String, of: (main.Setting) -> Swift.Float?) -> main.Config.Key<[Swift.Float]>
+8570-8638	call	main.Config.Key<[Swift.Float]>
+8571-8571	declref	(main.Config.Key<[Swift.Float]>.Type) -> (Swift.String, (main.Setting) -> Swift.Float?) -> main.Config.Key<[Swift.Float]> | lib/swallow/tests/expr/everyday12.swift:8157<[Swift.Float], Swift.Float>
+8576-8576	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+8585-8638	closure	(main.Setting) -> Swift.Float? | captures()
+8587	pattern_enum_element	main.Setting | int
+8587	pattern_named	Swift.Int | n
+8587-8636	single_value_stmt	Swift.Float?
+8609-8609	declref	main.Setting | $0
+8614-8614	constructor_ref_call	(Swift.Int) -> Swift.Float
+8614-8614	declref	(Swift.Float.Type) -> (Swift.Int) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20264
+8614-8614	type	Swift.Float.Type
+8614-8621	call	Swift.Float
+8614-8621	inject_into_optional	Swift.Float?
+8620-8620	declref	Swift.Int | n
+8632-8632	nil_literal	Swift.Float?
+8645	pattern_named	main.Lamp | lamp
+8645	pattern_named	main.Matte | matte
+8645	pattern_named	main.Metal | glass
+8657-8657	constructor_ref_call	(main.Vec, fuzz: Swift.Float) -> main.Metal
+8657-8657	declref	(main.Metal.Type) -> (main.Vec, Swift.Float) -> main.Metal | lib/swallow/tests/expr/everyday12.swift:2480
+8657-8657	type	main.Metal.Type
+8657-8692	call	main.Metal
+8663-8663	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+8663-8663	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+8663-8663	type	main.Vec.Type
+8663-8680	call	main.Vec
+8667-8667	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+8672-8672	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+8677-8677	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+8689-8689	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+8702-8702	constructor_ref_call	(main.Vec) -> main.Lamp
+8702-8702	declref	(main.Lamp.Type) -> (main.Vec) -> main.Lamp | lib/swallow/tests/expr/everyday12.swift:2915
+8702-8702	type	main.Lamp.Type
+8702-8710	call	main.Lamp
+8707-8707	type	main.Vec.Type
+8707-8708	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:269
+8721-8721	constructor_ref_call	(main.Vec) -> main.Matte
+8721-8721	declref	(main.Matte.Type) -> (main.Vec) -> main.Matte | lib/swallow/tests/expr/everyday12.swift:2201
+8721-8721	type	main.Matte.Type
+8721-8742	call	main.Matte
+8727-8727	type	main.Vec.Type
+8727-8728	constructor_ref_call	(all: Swift.Float) -> main.Vec
+8727-8741	call	main.Vec
+8728-8728	declref	(main.Vec.Type) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:212
+8738-8738	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+8748	pattern_named	[main.Material] | materials
+8748	pattern_typed	[main.Material]
+877-877	type	main.Vec.Type
+877-878	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+877-938	call	main.Vec
+878-878	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+8780-8799	array	[main.Material] | vendor/swift-stdlib/core/Array.swift:34249<main.Material>
+8781-8781	declref	main.Metal | glass
+8781-8781	erasure	main.Material
+8788-8788	declref	main.Lamp | lamp
+8788-8788	erasure	main.Material
+8794-8794	declref	main.Matte | matte
+8794-8794	erasure	main.Material
+8805	pattern_named	[main.Hittable] | world
+8805	pattern_typed	[main.Hittable]
+883-883	declref	main.Vec | self
+883-883	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+883-889	binary	Swift.Float
+883-899	binary	Swift.Float
+8833-8833	declref	[Swift.Float] | sizes
+8833-8839	dot_syntax_call	() -> Swift.EnumeratedSequence<[Swift.Float]>
+8833-8850	call	Swift.EnumeratedSequence<[Swift.Float]>
+8833-8852	dot_syntax_call	(((offset: Swift.Int, element: Swift.Float)) -> main.Hittable) -> [main.Hittable]
+8833-8961	call	[main.Hittable]
+8839-8839	declref	([Swift.Float]) -> () -> Swift.EnumeratedSequence<[Swift.Float]> | vendor/swift-stdlib/core/SequenceAlgorithms.swift:2711<[Swift.Float]>
+885-885	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+885-885	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+885-885	type	Swift.Float.Type
+8852-8852	declref	(Swift.EnumeratedSequence<[Swift.Float]>) -> (((offset: Swift.Int, element: Swift.Float)) -> main.Hittable) -> [main.Hittable] | vendor/swift-stdlib/core/Collection.swift:47123<Swift.EnumeratedSequence<[Swift.Float]>, main.Hittable, Swift.Never>
+8856-8961	closure	(Swift.Int, Swift.Float) -> main.Hittable | captures(materials)
+8856-8961	function_conversion	((offset: Swift.Int, element: Swift.Float)) -> main.Hittable
+8866-8866	constructor_ref_call	(center: main.Vec, radius: Swift.Float, material: main.Material) -> main.Sphere
+8866-8866	declref	(main.Sphere.Type) -> (main.Vec, Swift.Float, main.Material) -> main.Sphere | implicit Sphere.init(center:radius:material:)
+8866-8866	type	main.Sphere.Type
+8866-8959	call	main.Sphere
+8866-8959	erasure	main.Hittable
+887-887	declref	main.Vec | o
+887-889	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+8881-8881	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+8881-8881	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+8881-8881	type	main.Vec.Type
+8881-8900	call	main.Vec
+8885-8885	constructor_ref_call	(Swift.Int) -> Swift.Float
+8885-8885	declref	(Swift.Float.Type) -> (Swift.Int) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20264
+8885-8885	type	Swift.Float.Type
+8885-8892	call	Swift.Float
+8891-8891	declref	Swift.Int | i
+8895-8895	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+8898-8899	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+891-891	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+891-891	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+891-891	type	Swift.Float.Type
+8911-8911	declref	Swift.Float | r
+8911-8915	binary	Swift.Float
+8913-8913	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+8913-8913	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+8913-8913	type	Swift.Float.Type
+8915-8915	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+8929-8929	declref	[main.Material] | materials
+8929-8958	subscript	main.Material | vendor/swift-stdlib/core/Array.swift:29911<main.Material>
+893-893	declref	main.Vec | self
+893-893	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+893-899	binary	Swift.Float
+8939-8939	declref	Swift.Int | i
+8939-8953	binary	Swift.Int
+8941-8941	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432720
+8941-8941	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+8941-8941	type	Swift.Int.Type
+8943-8943	declref	[main.Material] | materials
+8943-8953	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<main.Material>
+895-895	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+895-895	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+895-895	type	Swift.Float.Type
+8967-8967	declref	[main.Hittable] | world
+8967-8967	inout	inout [main.Hittable]
+8967-8973	dot_syntax_call	(__owned main.Hittable) -> ()
+8967-9037	call	()
+897-897	declref	main.Vec | o
+897-899	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+8973-8973	declref	(inout [main.Hittable]) -> (__owned main.Hittable) -> () | vendor/swift-stdlib/core/Array.swift:49072<main.Hittable>
+8980-8980	constructor_ref_call	(center: main.Vec, radius: Swift.Float, material: main.Material) -> main.Sphere
+8980-8980	declref	(main.Sphere.Type) -> (main.Vec, Swift.Float, main.Material) -> main.Sphere | implicit Sphere.init(center:radius:material:)
+8980-8980	type	main.Sphere.Type
+8980-9036	call	main.Sphere
+8980-9036	erasure	main.Hittable
+8995-8996	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+8995-9003	binary	main.Vec
+9000-9000	declref	(main.Vec.Type) -> (Swift.Float, main.Vec) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:570
+9000-9000	dot_syntax_call	(Swift.Float, main.Vec) -> main.Vec
+9000-9000	type	main.Vec.Type
+9002-9002	type	main.Vec.Type
+9002-9003	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:269
+9015-9015	float_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:18550
+902-902	declref	main.Vec | self
+902-902	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+902-908	binary	Swift.Float
+902-918	binary	Swift.Float
+9031-9031	declref	main.Matte | matte
+9031-9031	erasure	main.Material
+904-904	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+904-904	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+904-904	type	Swift.Float.Type
+9043	pattern_named	main.Tree | tree
+9043	pattern_optional_some	main.Tree?
+906-906	declref	main.Vec | o
+906-908	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+9060-9060	constructor_ref_call	([main.Hittable], axis: Swift.Int) -> main.Tree?
+9060-9060	declref	(main.Tree.Type) -> ([main.Hittable], Swift.Int) -> main.Tree? | lib/swallow/tests/expr/everyday12.swift:3812
+9060-9060	type	main.Tree.Type
+9060-9070	call	main.Tree?
+9064-9064	default_argument	Swift.Int | lib/swallow/tests/expr/everyday12.swift:3812 | #1
+9065-9065	declref	[main.Hittable] | world
+9065-9065	load	[main.Hittable]
+9086-9087	array	[Swift.UInt8] | vendor/swift-stdlib/core/Array.swift:34249<Swift.UInt8>
+9095	pattern_named	[Swift.UInt8] | out
+9095	pattern_named	main.LCG | g
+9095	pattern_typed	[Swift.UInt8]
+910-910	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+910-910	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+910-910	type	Swift.Float.Type
+9103-9103	constructor_ref_call	() -> main.LCG
+9103-9103	declref	(main.LCG.Type) -> () -> main.LCG | implicit LCG.init()
+9103-9103	type	main.LCG.Type
+9103-9107	call	main.LCG
+912-912	declref	main.Vec | self
+912-912	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+912-918	binary	Swift.Float
+9125-9126	array	[Swift.UInt8] | vendor/swift-stdlib/core/Array.swift:34249<Swift.UInt8>
+9132-9132	declref	[Swift.UInt8] | out
+9132-9132	inout	inout [Swift.UInt8]
+9132-9136	dot_syntax_call	(Swift.Int) -> ()
+9132-9169	call	()
+9136-9136	declref	(inout [Swift.UInt8]) -> (Swift.Int) -> () | vendor/swift-stdlib/core/Array.swift:43561<Swift.UInt8>
+914-914	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+914-914	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+914-914	type	Swift.Float.Type
+9152-9152	declref	Swift.Int | width
+9152-9160	binary	Swift.Int
+9152-9168	binary	Swift.Int
+9158-9158	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432198
+9158-9158	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9158-9158	type	Swift.Int.Type
+916-916	declref	main.Vec | o
+916-918	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:115
+9160-9160	declref	Swift.Int | width
+9166-9166	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432198
+9166-9166	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9166-9166	type	Swift.Int.Type
+9168-9168	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9175	pattern_named	Swift.Int | y
+9175-9777	for	vendor/swift-stdlib/core/Stride.swift:19613<Swift.Int> vendor/swift-stdlib/core/Stride.swift:21201<Swift.Int>
+9184-9184	declref	(from: Swift.Int, through: Swift.Int, by: Swift.Int) -> Swift.StrideThrough<Swift.Int> | vendor/swift-stdlib/core/Stride.swift:26546<Swift.Int>
+9184-9226	call	Swift.StrideThrough<Swift.Int>
+9197-9197	declref	Swift.Int | width
+9197-9205	binary	Swift.Int
+9203-9203	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+9203-9203	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9203-9203	type	Swift.Int.Type
+9205-9205	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+921-921	declref	main.Vec | self
+921-921	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+921-927	binary	Swift.Float
+921-937	binary	Swift.Float
+9217-9217	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9224-9225	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+923-923	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+923-923	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+923-923	type	Swift.Float.Type
+9238	pattern_named	Swift.Int | x
+9238-9771	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+9247-9247	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9247-9251	binary	Swift.Range<Swift.Int>
+9248-9248	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Range.swift:25959<Swift.Int>
+9248-9248	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Range<Swift.Int>
+9248-9248	type	Swift.Int.Type
+925-925	declref	main.Vec | o
+925-927	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+9251-9251	declref	Swift.Int | width
+9271	pattern_named	main.Vec | sum
+9281-9281	type	main.Vec.Type
+9281-9285	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:288
+929-929	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+929-929	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+929-929	type	Swift.Float.Type
+9302	pattern_any	Swift.Int
+9302-9544	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+931-931	declref	main.Vec | self
+931-931	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:112
+931-937	binary	Swift.Float
+9311-9311	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9311-9315	binary	Swift.Range<Swift.Int>
+9312-9312	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Range.swift:25959<Swift.Int>
+9312-9312	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Range<Swift.Int>
+9312-9312	type	Swift.Int.Type
+9315-9315	declref	Swift.Int | samples
+933-933	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+933-933	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+933-933	type	Swift.Float.Type
+9341	pattern_named	Swift.Float | u
+9341	pattern_named	Swift.Float | v
+9349-9384	binary	Swift.Float
+935-935	declref	main.Vec | o
+935-937	member_ref	Swift.Float | lib/swallow/tests/expr/everyday12.swift:109
+9350-9350	constructor_ref_call	(Swift.Int) -> Swift.Float
+9350-9350	declref	(Swift.Float.Type) -> (Swift.Int) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20264
+9350-9350	type	Swift.Float.Type
+9350-9357	call	Swift.Float
+9350-9368	binary	Swift.Float
+9356-9356	declref	Swift.Int | x
+9359-9359	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+9359-9359	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9359-9359	type	Swift.Float.Type
+9361-9361	declref	main.LCG | g
+9361-9361	inout	inout main.LCG
+9361-9363	dot_syntax_call	() -> Swift.Float
+9361-9368	call	Swift.Float
+9363-9363	declref	(inout main.LCG) -> () -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:1953<main.LCG>
+9371-9371	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+9371-9371	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9371-9371	type	Swift.Float.Type
+9373-9373	constructor_ref_call	(Swift.Int) -> Swift.Float
+9373-9373	declref	(Swift.Float.Type) -> (Swift.Int) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20264
+9373-9373	type	Swift.Float.Type
+9373-9384	call	Swift.Float
+9379-9379	declref	Swift.Int | width
+9391-9426	binary	Swift.Float
+9392-9392	constructor_ref_call	(Swift.Int) -> Swift.Float
+9392-9392	declref	(Swift.Float.Type) -> (Swift.Int) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20264
+9392-9392	type	Swift.Float.Type
+9392-9399	call	Swift.Float
+9392-9410	binary	Swift.Float
+9398-9398	declref	Swift.Int | y
+9401-9401	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30207
+9401-9401	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9401-9401	type	Swift.Float.Type
+9403-9403	declref	main.LCG | g
+9403-9403	inout	inout main.LCG
+9403-9405	dot_syntax_call	() -> Swift.Float
+9403-9410	call	Swift.Float
+9405-9405	declref	(inout main.LCG) -> () -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:1953<main.LCG>
+9413-9413	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+9413-9413	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9413-9413	type	Swift.Float.Type
+9415-9415	constructor_ref_call	(Swift.Int) -> Swift.Float
+9415-9415	declref	(Swift.Float.Type) -> (Swift.Int) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20264
+9415-9415	type	Swift.Float.Type
+9415-9426	call	Swift.Float
+9421-9421	declref	Swift.Int | width
+9444-9444	declref	main.Vec | sum
+9444-9444	inout	inout main.Vec
+9444-9530	binary	()
+9448-9448	declref	(main.Vec.Type) -> (inout main.Vec, main.Vec) -> () | lib/swallow/tests/expr/everyday12.swift:676
+9448-9448	dot_syntax_call	(inout main.Vec, main.Vec) -> ()
+9448-9448	type	main.Vec.Type
+9451-9451	declref	(main.Ray, main.Tree, Swift.Int, inout main.LCG) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:5347<main.LCG, main.Tree>
+9451-9530	call	main.Vec
+9457-9457	constructor_ref_call	(origin: main.Vec, direction: main.Vec) -> main.Ray
+9457-9457	declref	(main.Ray.Type) -> (main.Vec, main.Vec) -> main.Ray | implicit Ray.init(origin:direction:)
+9457-9457	type	main.Ray.Type
+9457-9516	call	main.Ray
+946	pattern_named	Swift.Float | length
+946	pattern_typed	Swift.Float
+9469-9469	type	main.Vec.Type
+9469-9470	member_ref	main.Vec | lib/swallow/tests/expr/everyday12.swift:288
+9487-9487	constructor_ref_call	(Swift.Float, Swift.Float, Swift.Float) -> main.Vec
+9487-9487	declref	(main.Vec.Type) -> (Swift.Float, Swift.Float, Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:128
+9487-9487	type	main.Vec.Type
+9487-9515	call	main.Vec
+9491-9491	declref	Swift.Float | u
+9491-9495	binary	Swift.Float
+9491-9499	binary	Swift.Float
+9493-9493	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+9493-9493	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9493-9493	type	Swift.Float.Type
+9495-9495	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+9497-9497	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+9497-9497	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9497-9497	type	Swift.Float.Type
+9499-9499	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+9502-9502	declref	Swift.Float | v
+9502-9506	binary	Swift.Float
+9502-9510	binary	Swift.Float
+9504-9504	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+9504-9504	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9504-9504	type	Swift.Float.Type
+9506-9506	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+9508-9508	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30335
+9508-9508	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9508-9508	type	Swift.Float.Type
+9510-9510	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+9513-9514	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+9519-9519	declref	main.Tree | tree
+9525-9525	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9528-9529	inout	inout main.LCG
+9529-9529	declref	main.LCG | g
+9558-9558	declref	main.Vec | sum
+9558-9558	inout	inout main.Vec
+9558-9582	binary	()
+9562-9562	declref	(main.Vec.Type) -> (inout main.Vec, Swift.Float) -> () | lib/swallow/tests/expr/everyday12.swift:732
+9562-9562	dot_syntax_call	(inout main.Vec, Swift.Float) -> ()
+9562-9562	type	main.Vec.Type
+9565-9565	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+9565-9582	binary	Swift.Float
+9567-9567	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+9567-9567	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9567-9567	type	Swift.Float.Type
+9569-9569	constructor_ref_call	(Swift.Int) -> Swift.Float
+9569-9569	declref	(Swift.Float.Type) -> (Swift.Int) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:20264
+9569-9569	type	Swift.Float.Type
+9569-9582	call	Swift.Float
+9575-9575	declref	Swift.Int | samples
+9599-9599	declref	main.Config | config
+9599-9625	subscript	Swift.Bool | lib/swallow/tests/expr/everyday12.swift:7670<Swift.Bool>
+9606-9606	type	main.Config.Key<Swift.Bool>.Type
+9606-9607	constructor_ref_call	(flag: Swift.String) -> main.Config.Key<Swift.Bool>
+9606-9624	call	main.Config.Key<Swift.Bool>
+9607-9607	declref	(main.Config.Key<Swift.Bool>.Type) -> (Swift.String) -> main.Config.Key<Swift.Bool> | lib/swallow/tests/expr/everyday12.swift:8036<Swift.Bool>
+9618-9618	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+9629-9629	declref	main.Vec | sum
+9629-9668	assign	()
+9635-9635	constructor_ref_call	(all: Swift.Float) -> main.Vec
+9635-9635	declref	(main.Vec.Type) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:212
+9635-9635	type	main.Vec.Type
+9635-9668	call	main.Vec
+9644-9644	declref	main.Vec | sum
+9644-9644	load	main.Vec
+9644-9648	dot_syntax_call	(main.Vec) -> Swift.Float
+9644-9663	call	Swift.Float
+9644-9667	binary	Swift.Float
+9648-9648	declref	(main.Vec) -> (main.Vec) -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:783
+9652-9652	constructor_ref_call	(all: Swift.Float) -> main.Vec
+9652-9652	declref	(main.Vec.Type) -> (Swift.Float) -> main.Vec | lib/swallow/tests/expr/everyday12.swift:212
+9652-9652	type	main.Vec.Type
+9652-9662	call	main.Vec
+966-966	declref	(main.Vec) -> (main.Vec) -> Swift.Float | lib/swallow/tests/expr/everyday12.swift:783
+966-966	declref	main.Vec | self
+966-966	dot_syntax_call	(main.Vec) -> Swift.Float
+966-974	call	Swift.Float
+966-976	dot_syntax_call	() -> Swift.Float
+966-987	call	Swift.Float
+9661-9661	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+9665-9665	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30591
+9665-9665	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9665-9665	type	Swift.Float.Type
+9667-9667	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+9684	pattern_named	Swift.Int | i
+9684-9761	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+9693-9693	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9693-9697	binary	Swift.Range<Swift.Int>
+9694-9694	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Range.swift:25959<Swift.Int>
+9694-9694	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Range<Swift.Int>
+9694-9694	type	Swift.Int.Type
+9697-9697	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+970-970	declref	main.Vec | self
+9701-9701	declref	[Swift.UInt8] | out
+9701-9701	inout	inout [Swift.UInt8]
+9701-9705	dot_syntax_call	(__owned Swift.UInt8) -> ()
+9701-9759	call	()
+9705-9705	declref	(inout [Swift.UInt8]) -> (__owned Swift.UInt8) -> () | vendor/swift-stdlib/core/Array.swift:49072<Swift.UInt8>
+9712-9712	constructor_ref_call	(clamping: Swift.Int) -> Swift.UInt8
+9712-9712	declref	(Swift.UInt8.Type) -> (Swift.Int) -> Swift.UInt8 | vendor/swift-stdlib/core/Integers.swift:120946<Swift.UInt8, Swift.Int>
+9712-9712	type	Swift.UInt8.Type
+9712-9758	call	Swift.UInt8
+9728-9728	constructor_ref_call	(Swift.Float) -> Swift.Int
+9728-9728	declref	(Swift.Int.Type) -> (Swift.Float) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:396221
+9728-9728	type	Swift.Int.Type
+9728-9757	call	Swift.Int
+9732-9732	declref	main.Vec | sum
+9732-9732	inout	inout main.Vec
+9732-9737	load	Swift.Float
+9732-9737	subscript	Swift.Float | lib/swallow/tests/expr/everyday12.swift:1065
+9732-9739	dot_syntax_call	() -> Swift.Float
+9732-9750	call	Swift.Float
+9732-9754	binary	Swift.Float
+9736-9736	declref	Swift.Int | i
+9739-9739	declref	(Swift.Float) -> () -> Swift.Float | vendor/swift-stdlib/core/FloatingPoint.swift:64462<Swift.Float>
+9752-9752	declref	(Swift.Float.Type) -> (Swift.Float, Swift.Float) -> Swift.Float | vendor/swift-stdlib/core/Float.swift:30463
+9752-9752	dot_syntax_call	(Swift.Float, Swift.Float) -> Swift.Float
+9752-9752	type	Swift.Float.Type
+9754-9754	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+976-976	declref	(Swift.Float) -> () -> Swift.Float | vendor/swift-stdlib/core/FloatingPoint.swift:64462<Swift.Float>
+9790-9790	declref	[Swift.UInt8] | out
+9790-9790	load	[Swift.UInt8]
+995	pattern_named	main.Vec | unit
+995	pattern_typed	main.Vec

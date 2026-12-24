@@ -188,7 +188,7 @@ extension SwlSema {
         for case .attribute(let syntax) in list {
             let text = syntax.attributeName.trimmedDescription, name = types.name(text)
             func say(_ message: String) { report(message, syntax, in: decl, id: "attribute") }
-            guard let known = attributeKinds[name] else { continue }
+            guard let known = attributeKinds[text == "_section" ? types.name("section") : name] else { continue }
             if known.on == 0 { say("attribute '@\(text)' can only be applied to types, not declarations"); continue }
             if known.on & SwlOn.variable.rawValue == 0 || text == "inlinable" { say("'@\(text)' attribute cannot be applied to this declaration"); continue }
             if seen.contains(name), !known.isRepeatable { say("duplicate attribute"); continue }

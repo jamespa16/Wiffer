@@ -1,0 +1,4062 @@
+101 func	access	internal
+101 func	name	make()
+101 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+101 func	params	()
+101 func	result	A
+101 func	throws	
+101 func	flags	
+138 class	access	internal
+138 class	name	K3_13a
+138 class	init	() internal
+162 var	access	internal
+162 var	name	l1
+162 var	type	Swift.String
+162 var	storage	getter setter
+162 var	flags	
+184 class	access	internal
+184 class	name	K3_13b
+184 class	superclass	main.K3_13a
+184 class	init	() internal
+220 var	access	internal
+220 var	name	l1
+220 var	type	Swift.String
+220 var	storage	inherited inherited_with_observers
+220 var	flags	
+220 var	overrides	lib/swallow/tests/sema/classes.swift:162
+233 didSet	access	private
+233 didSet	name	l1
+233 didSet	params	()
+233 didSet	throws	
+233 didSet	flags	
+253 func	access	internal
+253 func	name	f2(_:)
+253 func	params	(_: Swift.String?)
+253 func	result	Swift.Int
+253 func	throws	
+253 func	flags	static
+301 subscript	access	internal
+301 subscript	name	subscript(s3:)
+301 subscript	type	(s3: Swift.Bool) -> Swift.Bool
+301 subscript	storage	getter setter
+301 subscript	flags	
+334 get	access	internal
+334 get	name	subscript(s3:)
+334 get	params	(s3: Swift.Bool)
+334 get	throws	
+334 get	flags	
+355 set	access	internal
+355 set	name	subscript(s3:)
+355 set	params	(_: Swift.Bool, s3: Swift.Bool)
+355 set	throws	
+355 set	flags	
+378 var	access	private
+378 var	name	s4
+378 var	type	(Swift.Bool, Swift.Int)
+378 var	storage	stored stored
+378 var	flags	
+405 class	access	internal
+405 class	name	K3_13c
+405 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+405 class	superclass	main.K3_13b
+405 class	init	() internal
+440 subscript	access	internal
+440 subscript	name	subscript(s3:)
+440 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+440 subscript	type	(s3: Swift.Bool) -> Swift.Bool
+440 subscript	storage	getter setter
+440 subscript	flags	
+440 subscript	overrides	lib/swallow/tests/sema/classes.swift:301
+473 get	access	internal
+473 get	name	subscript(s3:)
+473 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+473 get	params	(s3: Swift.Bool)
+473 get	throws	
+473 get	flags	
+494 set	access	internal
+494 set	name	subscript(s3:)
+494 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+494 set	params	(_: Swift.Bool, s3: Swift.Bool)
+494 set	throws	
+494 set	flags	
+509 var	access	internal
+509 var	name	s5
+509 var	type	Swift.Bool
+509 var	storage	getter setter
+509 var	flags	
+520 get	access	internal
+520 get	name	s5
+520 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+520 get	params	()
+520 get	throws	
+520 get	flags	
+541 set	access	internal
+541 set	name	s5
+541 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+541 set	params	(_: Swift.Bool)
+541 set	throws	
+541 set	flags	
+569 var	access	private
+569 var	name	l6
+569 var	type	Swift.Bool?
+569 var	storage	getter setter
+569 var	flags	
+593 var	access	internal
+593 var	name	a7
+593 var	type	Swift.Bool
+593 var	storage	getter
+593 var	flags	
+604 get	access	internal
+604 get	name	a7
+604 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+604 get	params	()
+604 get	throws	
+604 get	flags	
+629 class	access	internal
+629 class	name	K3_80a
+629 class	init	() internal
+648 var	access	internal
+648 var	name	s1
+648 var	type	Swift.Bool
+648 var	storage	getter setter
+648 var	flags	
+659 get	access	internal
+659 get	name	s1
+659 get	params	()
+659 get	throws	
+659 get	flags	
+680 set	access	internal
+680 set	name	s1
+680 set	params	(_: Swift.Bool)
+680 set	throws	
+680 set	flags	
+692 class	access	internal
+692 class	name	K3_80b
+692 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+692 class	superclass	main.K3_80a
+692 class	init	() internal
+731 var	access	internal
+731 var	name	s1
+731 var	type	Swift.Bool
+731 var	storage	getter setter
+731 var	flags	
+731 var	overrides	lib/swallow/tests/sema/classes.swift:648
+742 get	access	internal
+742 get	name	s1
+742 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+742 get	params	()
+742 get	throws	
+742 get	flags	
+763 set	access	internal
+763 set	name	s1
+763 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+763 set	params	(_: Swift.Bool)
+763 set	throws	
+763 set	flags	
+775 extension	extends	main.K3_80b
+805 var	access	internal
+805 var	name	v2
+805 var	type	() -> Swift.Int
+805 var	storage	getter
+805 var	flags	static
+819 get	access	internal
+819 get	name	v2
+819 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+819 get	params	()
+819 get	throws	
+819 get	flags	static
+838 class	access	internal
+838 class	name	K3_80c
+838 class	superclass	main.K3_80b<Swift.String>
+838 class	init	() internal
+882 var	access	internal
+882 var	name	s1
+882 var	type	Swift.Bool
+882 var	storage	getter setter
+882 var	flags	
+882 var	overrides	lib/swallow/tests/sema/classes.swift:731
+893 get	access	internal
+893 get	name	s1
+893 get	params	()
+893 get	throws	
+893 get	flags	
+914 set	access	internal
+914 set	name	s1
+914 set	params	(_: Swift.Bool)
+914 set	throws	
+914 set	flags	
+935 var	access	internal
+935 var	name	a3
+935 var	type	(Swift.Bool, Swift.Int)
+935 var	storage	getter
+935 var	flags	static
+953 get	access	internal
+953 get	name	a3
+953 get	params	()
+953 get	throws	
+953 get	flags	static
+978 class	access	internal
+978 class	name	K3_80d
+978 class	superclass	main.K3_80b<Swift.Int>
+978 class	init	() internal
+1018 func	access	internal
+1018 func	name	f5(_:)
+1018 func	params	(_: (Swift.Int, Swift.Int))
+1018 func	result	Swift.String
+1018 func	throws	
+1018 func	flags	static
+1073 extension	extends	main.K3_80d
+1099 func	access	internal
+1099 func	name	f4(_:_:)
+1099 func	params	(_: main.K3_80b<Swift.Int>?, _: Swift.String)
+1099 func	result	(main.K3_80b<Swift.Int>) -> Swift.Int
+1099 func	throws	Swift.Error
+1099 func	flags	static
+1198 class	access	public
+1198 class	name	K3_118a
+1198 class	init	() internal
+1221 func	access	internal
+1221 func	name	f1()
+1221 func	params	()
+1221 func	result	[Swift.String]
+1221 func	throws	
+1221 func	flags	static
+1265 var	access	internal
+1265 var	name	s2
+1265 var	type	Swift.Int
+1265 var	storage	stored stored
+1265 var	flags	
+1283 subscript	access	internal
+1283 subscript	name	subscript(s3:s3:)
+1283 subscript	type	(s3: Swift.Bool, s3: (Swift.Int) throws -> Swift.Int) -> Swift.String
+1283 subscript	storage	getter setter
+1283 subscript	flags	
+1346 get	access	internal
+1346 get	name	subscript(s3:s3:)
+1346 get	params	(s3: Swift.Bool, s3: (Swift.Int) throws -> Swift.Int)
+1346 get	throws	
+1346 get	flags	
+1367 set	access	internal
+1367 set	name	subscript(s3:s3:)
+1367 set	params	(_: Swift.String, s3: Swift.Bool, s3: (Swift.Int) throws -> Swift.Int)
+1367 set	throws	
+1367 set	flags	
+1379 class	access	internal
+1379 class	name	K3_118b
+1379 class	superclass	main.K3_118a
+1379 class	init	() internal
+1417 var	access	internal
+1417 var	name	s2
+1417 var	type	Swift.Int
+1417 var	storage	inherited inherited_with_observers
+1417 var	flags	
+1417 var	overrides	lib/swallow/tests/sema/classes.swift:1265
+1427 didSet	access	private
+1427 didSet	name	s2
+1427 didSet	params	()
+1427 didSet	throws	
+1427 didSet	flags	
+1447 func	access	internal
+1447 func	name	f4(_:)
+1447 func	params	(_: Swift.String)
+1447 func	result	(Swift.String) throws -> Swift.String
+1447 func	throws	
+1447 func	flags	
+1524 class	access	public
+1524 class	name	K4_34a
+1543 var	access	internal
+1543 var	name	s1
+1543 var	type	() -> Swift.Int
+1543 var	storage	getter setter
+1543 var	flags	
+1559 get	access	internal
+1559 get	name	s1
+1559 get	params	()
+1559 get	throws	
+1559 get	flags	
+1580 set	access	internal
+1580 set	name	s1
+1580 set	params	(_: () -> Swift.Int)
+1580 set	throws	
+1580 set	flags	
+1607 var	access	fileprivate
+1607 var	name	o2
+1607 var	type	Swift.Int
+1607 var	storage	stored stored_with_observers
+1607 var	flags	
+1626 didSet	access	private
+1626 didSet	name	o2
+1626 didSet	params	()
+1626 didSet	throws	
+1626 didSet	flags	
+1640 init	access	internal
+1640 init	name	init(i30:)
+1640 init	params	(i30: () -> Swift.Int)
+1640 init	throws	
+1640 init	flags	
+1690 class	access	internal
+1690 class	name	K4_34b
+1690 class	superclass	main.K4_34a
+1722 init	access	internal
+1722 init	name	init(i30:)
+1722 init	params	(i30: () -> Swift.Int)
+1722 init	throws	
+1722 init	flags	
+1722 init	overrides	lib/swallow/tests/sema/classes.swift:1640
+1798 var	access	fileprivate
+1798 var	name	l4
+1798 var	type	Swift.String
+1798 var	storage	stored
+1798 var	flags	let
+1827 class	access	public
+1827 class	name	K4_37a
+1827 class	init	() internal
+1859 var	access	public
+1859 var	name	v1
+1859 var	type	[Swift.Bool]
+1859 var	storage	getter
+1859 var	flags	static
+1870 get	access	public
+1870 get	name	v1
+1870 get	params	()
+1870 get	throws	
+1870 get	flags	static
+1889 class	access	internal
+1889 class	name	K4_37b
+1889 class	superclass	main.K4_37a
+1889 class	init	() internal
+1938 var	access	public
+1938 var	name	v1
+1938 var	type	[Swift.Bool]
+1938 var	storage	getter
+1938 var	flags	static
+1938 var	overrides	lib/swallow/tests/sema/classes.swift:1859
+1951 get	access	public
+1951 get	name	v1
+1951 get	params	()
+1951 get	throws	
+1951 get	flags	static
+1992 var	access	public
+1992 var	name	s2
+1992 var	type	Swift.Int
+1992 var	storage	getter setter
+1992 var	flags	static
+2002 get	access	public
+2002 get	name	s2
+2002 get	params	()
+2002 get	throws	
+2002 get	flags	static
+2023 set	access	public
+2023 set	name	s2
+2023 set	params	(_: Swift.Int)
+2023 set	throws	
+2023 set	flags	static
+2034 func	access	internal
+2034 func	name	f3()
+2034 func	params	()
+2034 func	result	Swift.Int
+2034 func	throws	
+2034 func	flags	
+2070 class	access	internal
+2070 class	name	K4_111a
+2086 init	access	internal
+2086 init	name	init(i10:)
+2086 init	params	(i10: (Swift.Bool, Swift.Int))
+2086 init	throws	Swift.Error
+2086 init	flags	
+2135 class	access	internal
+2135 class	name	K4_111b
+2135 class	superclass	main.K4_111a
+2135 class	init	(i10: (Swift.Bool, Swift.Int)) internal
+2164 var	access	internal
+2164 var	name	a2
+2164 var	type	() -> Swift.Bool
+2164 var	storage	getter
+2164 var	flags	
+2181 get	access	internal
+2181 get	name	a2
+2181 get	params	()
+2181 get	throws	
+2181 get	flags	
+2206 class	access	internal
+2206 class	name	K4_111c
+2206 class	superclass	main.K4_111b
+2240 init	access	internal
+2240 init	name	init(i10:)
+2240 init	params	(i10: (Swift.Bool, Swift.Int))
+2240 init	throws	Swift.Error
+2240 init	flags	
+2316 var	access	internal
+2316 var	name	a2
+2316 var	type	() -> Swift.Bool
+2316 var	storage	getter
+2316 var	flags	
+2316 var	overrides	lib/swallow/tests/sema/classes.swift:2164
+2331 get	access	internal
+2331 get	name	a2
+2331 get	params	()
+2331 get	throws	
+2331 get	flags	
+2349 func	access	internal
+2349 func	name	f3(_:)
+2349 func	params	(_: Swift.Int?)
+2349 func	result	main.K4_111b
+2349 func	throws	
+2349 func	flags	
+2408 var	access	internal
+2408 var	name	v4
+2408 var	type	(main.K4_111b, Swift.Int)
+2408 var	storage	getter
+2408 var	flags	static
+2427 get	access	internal
+2427 get	name	v4
+2427 get	params	()
+2427 get	throws	
+2427 get	flags	static
+2446 class	access	internal
+2446 class	name	K5_19a
+2446 class	init	() internal
+2479 func	access	fileprivate
+2479 func	name	f1(_:)
+2479 func	params	(_: (Swift.Bool) throws -> Swift.Bool)
+2479 func	result	(Swift.Int) -> Swift.Int
+2479 func	throws	
+2479 func	flags	static
+2570 var	access	internal
+2570 var	name	a2
+2570 var	type	Swift.String
+2570 var	storage	getter
+2570 var	flags	static
+2583 get	access	internal
+2583 get	name	a2
+2583 get	params	()
+2583 get	throws	
+2583 get	flags	static
+2614 class	access	internal
+2614 class	name	K5_19b
+2614 class	superclass	main.K5_19a
+2614 class	init	() internal
+2664 func	access	fileprivate
+2664 func	name	f1(_:)
+2664 func	params	(_: (Swift.Bool) throws -> Swift.Bool)
+2664 func	result	(Swift.Int) -> Swift.Int
+2664 func	throws	
+2664 func	flags	static
+2664 func	overrides	lib/swallow/tests/sema/classes.swift:2479
+2749 var	access	internal
+2749 var	name	s3
+2749 var	type	Swift.String
+2749 var	storage	stored stored
+2749 var	flags	
+2782 func	access	fileprivate
+2782 func	name	f4(_:)
+2782 func	params	(_: (Swift.String) throws -> Swift.String)
+2782 func	result	Swift.Bool?
+2782 func	throws	
+2782 func	flags	
+2866 class	access	open
+2866 class	name	K5_19c
+2866 class	init	() internal
+2885 var	access	internal
+2885 var	name	v5
+2885 var	type	main.K5_19b
+2885 var	storage	getter
+2885 var	flags	
+2896 get	access	internal
+2896 get	name	v5
+2896 get	params	()
+2896 get	throws	
+2896 get	flags	
+2922 class	access	public
+2922 class	name	K5_19d
+2922 class	superclass	main.K5_19c
+2922 class	init	() internal
+2958 var	access	internal
+2958 var	name	v5
+2958 var	type	main.K5_19b
+2958 var	storage	getter
+2958 var	flags	
+2958 var	overrides	lib/swallow/tests/sema/classes.swift:2885
+2969 get	access	internal
+2969 get	name	v5
+2969 get	params	()
+2969 get	throws	
+2969 get	flags	
+2987 init	access	internal
+2987 init	name	init(i60:)
+2987 init	params	(i60: Swift.Int)
+2987 init	throws	
+2987 init	flags	
+3032 subscript	access	fileprivate
+3032 subscript	name	subscript(s7:s7:)
+3032 subscript	type	(s7: main.K5_19b?, s7: (main.K5_19a) -> Swift.Int) -> main.K5_19c
+3032 subscript	storage	getter
+3032 subscript	flags	
+3094 get	access	fileprivate
+3094 get	name	subscript(s7:s7:)
+3094 get	params	(s7: main.K5_19b?, s7: (main.K5_19a) -> Swift.Int)
+3094 get	throws	
+3094 get	flags	
+3127 init	access	internal
+3127 init	name	init(i80:)
+3127 init	params	(i80: (Swift.Int) throws -> Swift.Int)
+3127 init	throws	
+3127 init	flags	
+3194 class	access	public
+3194 class	name	K5_45a
+3194 class	init	() internal
+3216 func	access	public
+3216 func	name	f1(_:_:)
+3216 func	params	(_: () -> Swift.String, _: Swift.Int)
+3216 func	result	Swift.String
+3216 func	throws	
+3216 func	flags	
+3312 subscript	access	fileprivate
+3312 subscript	name	subscript(s2:)
+3312 subscript	type	(s2: Swift.Bool?) -> Swift.String
+3312 subscript	storage	getter
+3312 subscript	flags	static
+3348 get	access	fileprivate
+3348 get	name	subscript(s2:)
+3348 get	params	(s2: Swift.Bool?)
+3348 get	throws	
+3348 get	flags	static
+3376 var	access	internal
+3376 var	name	s3
+3376 var	type	Swift.Int?
+3376 var	storage	stored stored
+3376 var	flags	
+3396 class	access	internal
+3396 class	name	K5_45b
+3396 class	superclass	main.K5_45a
+3396 class	init	() internal
+3435 func	access	public
+3435 func	name	f1(_:_:)
+3435 func	params	(_: () -> Swift.String, _: Swift.Int)
+3435 func	result	Swift.String
+3435 func	throws	
+3435 func	flags	
+3435 func	overrides	lib/swallow/tests/sema/classes.swift:3216
+3523 var	access	public
+3523 var	name	a4
+3523 var	type	(main.K5_45a) -> Swift.Int
+3523 var	storage	getter
+3523 var	flags	
+3545 get	access	public
+3545 get	name	a4
+3545 get	params	()
+3545 get	throws	Swift.Error
+3545 get	flags	
+3577 class	access	internal
+3577 class	name	K5_65a
+3577 class	init	() internal
+3592 func	access	internal
+3592 func	name	f1(_:_:)
+3592 func	params	(_: Swift.Int, _: () -> Swift.Bool)
+3592 func	result	Self
+3592 func	throws	Swift.Error
+3592 func	flags	
+3682 var	access	internal
+3682 var	name	v2
+3682 var	type	[Swift.String]
+3682 var	storage	getter
+3682 var	flags	
+3695 get	access	internal
+3695 get	name	v2
+3695 get	params	()
+3695 get	throws	
+3695 get	flags	
+3722 var	access	internal
+3722 var	name	l3
+3722 var	type	(Swift.String) -> Swift.Int
+3722 var	storage	getter setter
+3722 var	flags	
+3753 class	access	internal
+3753 class	name	K5_65b
+3753 class	superclass	main.K5_65a
+3753 class	init	() internal
+3785 func	access	internal
+3785 func	name	f1(_:_:)
+3785 func	params	(_: Swift.Int, _: () -> Swift.Bool)
+3785 func	result	Self
+3785 func	throws	Swift.Error
+3785 func	flags	
+3785 func	overrides	lib/swallow/tests/sema/classes.swift:3592
+3871 subscript	access	internal
+3871 subscript	name	subscript(s4:)
+3871 subscript	type	(s4: (main.K5_65a) throws -> main.K5_65a) -> Swift.Bool
+3871 subscript	storage	getter setter
+3871 subscript	flags	static
+3925 get	access	internal
+3925 get	name	subscript(s4:)
+3925 get	params	(s4: (main.K5_65a) throws -> main.K5_65a)
+3925 get	throws	
+3925 get	flags	static
+3946 set	access	internal
+3946 set	name	subscript(s4:)
+3946 set	params	(_: Swift.Bool, s4: (main.K5_65a) throws -> main.K5_65a)
+3946 set	throws	
+3946 set	flags	static
+3958 class	access	internal
+3958 class	name	K5_99a
+3958 class	init	() internal
+3977 var	access	internal
+3977 var	name	v1
+3977 var	type	() -> Swift.String
+3977 var	storage	getter
+3977 var	flags	
+3994 get	access	internal
+3994 get	name	v1
+3994 get	params	()
+3994 get	throws	
+3994 get	flags	
+4018 func	access	internal
+4018 func	name	f2(_:)
+4018 func	params	(_: (Swift.Int) -> Swift.Int)
+4018 func	result	Self
+4018 func	throws	
+4018 func	flags	static
+4082 func	access	internal
+4082 func	name	f3(_:_:)
+4082 func	params	(_: Swift.Bool, _: (Swift.Bool) -> Swift.Int)
+4082 func	result	Swift.String
+4082 func	throws	
+4082 func	flags	
+4162 class	access	internal
+4162 class	name	K5_99b
+4162 class	superclass	main.K5_99a
+4162 class	init	() internal
+4198 var	access	internal
+4198 var	name	v1
+4198 var	type	() -> Swift.String
+4198 var	storage	getter
+4198 var	flags	
+4198 var	overrides	lib/swallow/tests/sema/classes.swift:3977
+4217 get	access	internal
+4217 get	name	v1
+4217 get	params	()
+4217 get	throws	
+4217 get	flags	
+4256 func	access	internal
+4256 func	name	f2(_:)
+4256 func	params	(_: (Swift.Int) -> Swift.Int)
+4256 func	result	Self
+4256 func	throws	
+4256 func	flags	static
+4256 func	overrides	lib/swallow/tests/sema/classes.swift:4018
+4324 var	access	internal
+4324 var	name	a4
+4324 var	type	Swift.Int?
+4324 var	storage	getter
+4324 var	flags	
+4335 get	access	internal
+4335 get	name	a4
+4335 get	params	()
+4335 get	throws	
+4335 get	flags	
+4360 class	access	internal
+4360 class	name	K5_110a
+4360 class	init	() internal
+4380 var	access	internal
+4380 var	name	o1
+4380 var	type	(Swift.String, Swift.Int)
+4380 var	storage	stored stored_with_observers
+4380 var	flags	
+4409 didSet	access	private
+4409 didSet	name	o1
+4409 didSet	params	()
+4409 didSet	throws	
+4409 didSet	flags	
+4424 class	access	internal
+4424 class	name	K5_110b
+4424 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+4424 class	superclass	main.K5_110a
+4424 class	init	() internal
+4463 var	access	internal
+4463 var	name	a2
+4463 var	type	Swift.Int
+4463 var	storage	getter
+4463 var	flags	static
+4473 get	access	internal
+4473 get	name	a2
+4473 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+4473 get	params	()
+4473 get	throws	Swift.Error
+4473 get	flags	static
+4505 class	access	internal
+4505 class	name	K5_110c
+4505 class	superclass	main.K5_110a
+4505 class	init	() internal
+4543 var	access	internal
+4543 var	name	o1
+4543 var	type	(Swift.String, Swift.Int)
+4543 var	storage	inherited inherited_with_observers
+4543 var	flags	
+4543 var	overrides	lib/swallow/tests/sema/classes.swift:4380
+4563 didSet	access	private
+4563 didSet	name	o1
+4563 didSet	params	()
+4563 didSet	throws	
+4563 didSet	flags	
+4581 var	access	internal
+4581 var	name	s3
+4581 var	type	main.K5_110b<Swift.Int>
+4581 var	storage	stored stored
+4581 var	flags	
+4614 class	access	open
+4614 class	name	K6_1a
+4614 class	init	() internal
+4628 func	access	internal
+4628 func	name	f1(_:)
+4628 func	params	(_: () -> Swift.String)
+4628 func	result	[Swift.Int]
+4628 func	throws	Swift.Error
+4628 func	flags	
+4708 class	access	public
+4708 class	name	K6_1b
+4708 class	superclass	main.K6_1a
+4708 class	init	() internal
+4738 func	access	internal
+4738 func	name	f1(_:)
+4738 func	params	(_: () -> Swift.String)
+4738 func	result	[Swift.Int]
+4738 func	throws	Swift.Error
+4738 func	flags	
+4738 func	overrides	lib/swallow/tests/sema/classes.swift:4628
+4831 var	access	fileprivate
+4831 var	name	l2
+4831 var	type	(Swift.Int, Swift.Int)
+4831 var	storage	getter setter
+4831 var	flags	
+4856 subscript	access	internal
+4856 subscript	name	subscript(s3:s3:)
+4856 subscript	type	(s3: Swift.Int?, s3: Swift.Bool?) -> () -> Swift.String
+4856 subscript	storage	getter setter
+4856 subscript	flags	
+4911 get	access	internal
+4911 get	name	subscript(s3:s3:)
+4911 get	params	(s3: Swift.Int?, s3: Swift.Bool?)
+4911 get	throws	
+4911 get	flags	
+4932 set	access	internal
+4932 set	name	subscript(s3:s3:)
+4932 set	params	(_: () -> Swift.String, s3: Swift.Int?, s3: Swift.Bool?)
+4932 set	throws	
+4932 set	flags	
+4943 init	access	internal
+4943 init	name	init(i40:)
+4943 init	params	(i40: Swift.Bool?)
+4943 init	throws	
+4943 init	flags	
+4979 class	access	internal
+4979 class	name	K6_31a
+4979 class	init	() internal
+5010 var	access	fileprivate
+5010 var	name	s1
+5010 var	type	() -> Swift.Int
+5010 var	storage	stored stored
+5010 var	flags	
+5035 class	access	internal
+5035 class	name	K6_31b
+5035 class	superclass	main.K6_31a
+5035 class	init	() internal
+5083 var	access	fileprivate
+5083 var	name	s1
+5083 var	type	() -> Swift.Int
+5083 var	storage	getter setter
+5083 var	flags	
+5083 var	overrides	lib/swallow/tests/sema/classes.swift:5010
+5099 get	access	fileprivate
+5099 get	name	s1
+5099 get	params	()
+5099 get	throws	
+5099 get	flags	
+5120 set	access	fileprivate
+5120 set	name	s1
+5120 set	params	(_: () -> Swift.Int)
+5120 set	throws	
+5120 set	flags	
+5135 var	access	internal
+5135 var	name	o2
+5135 var	type	main.K6_31a
+5135 var	storage	stored stored_with_observers
+5135 var	flags	
+5157 didSet	access	private
+5157 didSet	name	o2
+5157 didSet	params	()
+5157 didSet	throws	
+5157 didSet	flags	
+5171 func	access	internal
+5171 func	name	f3(_:_:)
+5171 func	params	(_: Swift.String?, _: Swift.Int)
+5171 func	result	(main.K6_31a) throws -> main.K6_31a
+5171 func	throws	
+5171 func	flags	
+5258 class	access	open
+5258 class	name	K6_105a
+5258 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5258 class	init	() internal
+5277 subscript	access	internal
+5277 subscript	name	subscript(s1:)
+5277 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5277 subscript	type	(s1: Swift.Int) -> Swift.Int
+5277 subscript	storage	getter
+5277 subscript	flags	
+5308 get	access	internal
+5308 get	name	subscript(s1:)
+5308 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5308 get	params	(s1: Swift.Int)
+5308 get	throws	
+5308 get	flags	
+5338 class	access	open
+5338 class	name	K6_105b
+5338 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5338 class	superclass	main.K6_105a<Swift.String>
+5338 class	init	() internal
+5383 subscript	access	internal
+5383 subscript	name	subscript(s1:)
+5383 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5383 subscript	type	(s1: Swift.Int) -> Swift.Int
+5383 subscript	storage	getter
+5383 subscript	flags	
+5383 subscript	overrides	lib/swallow/tests/sema/classes.swift:5277
+5414 get	access	internal
+5414 get	name	subscript(s1:)
+5414 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5414 get	params	(s1: Swift.Int)
+5414 get	throws	
+5414 get	flags	
+5450 var	access	private
+5450 var	name	s2
+5450 var	type	Swift.Int
+5450 var	storage	getter setter
+5450 var	flags	
+5460 get	access	private
+5460 get	name	s2
+5460 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5460 get	params	()
+5460 get	throws	
+5460 get	flags	
+5481 set	access	private
+5481 set	name	s2
+5481 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5481 set	params	(_: Swift.Int)
+5481 set	throws	
+5481 set	flags	
+5499 subscript	access	public
+5499 subscript	name	subscript(s3:)
+5499 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5499 subscript	type	(s3: Swift.Int) -> main.K6_105a<Swift.Int>
+5499 subscript	storage	getter
+5499 subscript	flags	
+5539 get	access	public
+5539 get	name	subscript(s3:)
+5539 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5539 get	params	(s3: Swift.Int)
+5539 get	throws	
+5539 get	flags	
+5570 subscript	access	internal
+5570 subscript	name	subscript(s4:s4:)
+5570 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5570 subscript	type	(s4: (A) throws -> A, s4: Swift.Bool?) -> () -> Swift.Int
+5570 subscript	storage	getter setter
+5570 subscript	flags	static
+5633 get	access	internal
+5633 get	name	subscript(s4:s4:)
+5633 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5633 get	params	(s4: (A) throws -> A, s4: Swift.Bool?)
+5633 get	throws	
+5633 get	flags	static
+5654 set	access	internal
+5654 set	name	subscript(s4:s4:)
+5654 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5654 set	params	(_: () -> Swift.Int, s4: (A) throws -> A, s4: Swift.Bool?)
+5654 set	throws	
+5654 set	flags	static
+5666 class	access	internal
+5666 class	name	K6_105c
+5666 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5666 class	superclass	main.K6_105a<A>
+5666 class	init	() internal
+5701 var	access	internal
+5701 var	name	s5
+5701 var	type	A
+5701 var	storage	stored stored
+5701 var	flags	
+5723 func	access	internal
+5723 func	name	f6(_:)
+5723 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5723 func	params	(_: Swift.String?)
+5723 func	result	A?
+5723 func	throws	Swift.Error
+5723 func	flags	static
+5783 class	access	open
+5783 class	name	K7_47a
+5783 class	init	() internal
+5814 var	access	fileprivate
+5814 var	name	v1
+5814 var	type	Swift.Bool
+5814 var	storage	getter
+5814 var	flags	
+5823 get	access	fileprivate
+5823 get	name	v1
+5823 get	params	()
+5823 get	throws	
+5823 get	flags	
+5854 func	access	public
+5854 func	name	f2(_:_:)
+5854 func	params	(_: (Swift.Int) throws -> Swift.Int, _: Swift.Int)
+5854 func	result	(Swift.Int) throws -> Swift.Int
+5854 func	throws	
+5854 func	flags	static
+5955 var	access	internal
+5955 var	name	o3
+5955 var	type	Swift.Int?
+5955 var	storage	stored stored_with_observers
+5955 var	flags	
+5975 willSet	access	private
+5975 willSet	name	o3
+5975 willSet	params	(_: Swift.Int?)
+5975 willSet	throws	
+5975 willSet	flags	
+5998 class	access	public
+5998 class	name	K7_47b
+5998 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+5998 class	superclass	main.K7_47a
+5998 class	init	() internal
+6049 var	access	fileprivate
+6049 var	name	v1
+6049 var	type	Swift.Bool
+6049 var	storage	getter
+6049 var	flags	
+6049 var	overrides	lib/swallow/tests/sema/classes.swift:5814
+6058 get	access	fileprivate
+6058 get	name	v1
+6058 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6058 get	params	()
+6058 get	throws	
+6058 get	flags	
+6083 func	access	internal
+6083 func	name	f4()
+6083 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6083 func	params	()
+6083 func	result	Swift.Int
+6083 func	throws	
+6083 func	flags	static
+6124 class	access	open
+6124 class	name	K7_91a
+6124 class	init	() internal
+6146 func	access	internal
+6146 func	name	f1()
+6146 func	params	()
+6146 func	result	() -> Swift.String
+6146 func	throws	Swift.Error
+6146 func	flags	static
+6203 func	access	internal
+6203 func	name	f2(_:_:)
+6203 func	params	(_: (Swift.Bool) -> Swift.Int, _: Swift.Int?)
+6203 func	result	Self
+6203 func	throws	Swift.Error
+6203 func	flags	static
+6293 class	access	open
+6293 class	name	K7_91b
+6293 class	superclass	main.K7_91a
+6293 class	init	() internal
+6331 func	access	internal
+6331 func	name	f2(_:_:)
+6331 func	params	(_: (Swift.Bool) -> Swift.Int, _: Swift.Int?)
+6331 func	result	Self
+6331 func	throws	Swift.Error
+6331 func	flags	static
+6331 func	overrides	lib/swallow/tests/sema/classes.swift:6203
+6419 var	access	internal
+6419 var	name	s4
+6419 var	type	Swift.Int
+6419 var	storage	stored stored
+6419 var	flags	
+6437 init	access	internal
+6437 init	name	init(i50:)
+6437 init	params	(i50: (main.K7_91a) throws -> main.K7_91a)
+6437 init	throws	
+6437 init	flags	
+6503 extension	extends	main.K7_91b
+6526 var	access	internal
+6526 var	name	s3
+6526 var	type	main.K7_91a
+6526 var	storage	getter setter
+6526 var	flags	
+6539 get	access	internal
+6539 get	name	s3
+6539 get	params	()
+6539 get	throws	
+6539 get	flags	
+6560 set	access	internal
+6560 set	name	s3
+6560 set	params	(_: main.K7_91a)
+6560 set	throws	
+6560 set	flags	
+6577 class	access	open
+6577 class	name	K7_91c
+6577 class	superclass	main.K7_91a
+6577 class	init	() internal
+6608 func	access	private
+6608 func	name	f6(_:)
+6608 func	params	(_: (Swift.Int, Swift.Int))
+6608 func	result	Swift.Bool?
+6608 func	throws	
+6608 func	flags	
+6667 class	access	open
+6667 class	name	K7_96a
+6667 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6667 class	init	() internal
+6689 var	access	internal
+6689 var	name	s1
+6689 var	type	Swift.Int
+6689 var	storage	stored stored
+6689 var	flags	
+6715 func	access	private
+6715 func	name	f2()
+6715 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6715 func	params	()
+6715 func	result	Swift.Bool
+6715 func	throws	
+6715 func	flags	
+6763 init	access	internal
+6763 init	name	init(i30:)
+6763 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6763 init	params	(i30: (A, Swift.Int))
+6763 init	throws	Swift.Error
+6763 init	flags	
+6815 class	access	internal
+6815 class	name	K7_96b
+6815 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6815 class	superclass	main.K7_96a<[A]>
+6815 class	init	() internal
+6859 var	access	internal
+6859 var	name	s1
+6859 var	type	Swift.Int
+6859 var	storage	getter setter
+6859 var	flags	
+6859 var	overrides	lib/swallow/tests/sema/classes.swift:6689
+6869 get	access	internal
+6869 get	name	s1
+6869 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6869 get	params	()
+6869 get	throws	
+6869 get	flags	
+6890 set	access	internal
+6890 set	name	s1
+6890 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6890 set	params	(_: Swift.Int)
+6890 set	throws	
+6890 set	flags	
+6911 var	access	internal
+6911 var	name	s4
+6911 var	type	Swift.Bool
+6911 var	storage	getter setter
+6911 var	flags	static
+6922 get	access	internal
+6922 get	name	s4
+6922 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6922 get	params	()
+6922 get	throws	
+6922 get	flags	static
+6943 set	access	internal
+6943 set	name	s4
+6943 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6943 set	params	(_: Swift.Bool)
+6943 set	throws	
+6943 set	flags	static
+6954 subscript	access	internal
+6954 subscript	name	subscript(s5:)
+6954 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6954 subscript	type	(s5: [Swift.Bool]) -> A?
+6954 subscript	storage	getter setter
+6954 subscript	flags	
+6987 get	access	internal
+6987 get	name	subscript(s5:)
+6987 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6987 get	params	(s5: [Swift.Bool])
+6987 get	throws	
+6987 get	flags	
+7008 set	access	internal
+7008 set	name	subscript(s5:)
+7008 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7008 set	params	(_: A?, s5: [Swift.Bool])
+7008 set	throws	
+7008 set	flags	
+7025 class	access	open
+7025 class	name	K8_6a
+7025 class	init	() internal
+7039 func	access	internal
+7039 func	name	f1(_:_:)
+7039 func	params	(_: () -> Swift.String, _: Swift.Int)
+7039 func	result	[Swift.Int]
+7039 func	throws	
+7039 func	flags	
+7124 var	access	internal
+7124 var	name	l2
+7124 var	type	(Swift.Bool) throws -> Swift.Bool
+7124 var	storage	getter setter
+7124 var	flags	
+7161 class	access	internal
+7161 class	name	K8_6b
+7161 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7161 class	superclass	main.K8_6a
+7161 class	init	() internal
+7198 var	access	internal
+7198 var	name	l2
+7198 var	type	(Swift.Bool) throws -> Swift.Bool
+7198 var	storage	inherited inherited_with_observers
+7198 var	flags	
+7198 var	overrides	lib/swallow/tests/sema/classes.swift:7124
+7226 didSet	access	private
+7226 didSet	name	l2
+7226 didSet	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7226 didSet	params	()
+7226 didSet	throws	
+7226 didSet	flags	
+7255 var	access	internal
+7255 var	name	l3
+7255 var	type	[Swift.Int]
+7255 var	storage	getter setter
+7255 var	flags	
+7287 init	access	internal
+7287 init	name	init(i40:)
+7287 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7287 init	params	(i40: (A) throws -> A)
+7287 init	throws	Swift.Error
+7287 init	flags	
+7355 class	access	open
+7355 class	name	K8_21a
+7355 class	init	() internal
+7382 var	access	private
+7382 var	name	v1
+7382 var	type	Swift.Int
+7382 var	storage	getter
+7382 var	flags	
+7390 get	access	private
+7390 get	name	v1
+7390 get	params	()
+7390 get	throws	
+7390 get	flags	
+7415 func	access	public
+7415 func	name	f2(_:)
+7415 func	params	(_: Swift.Bool?)
+7415 func	result	Swift.Int
+7415 func	throws	Swift.Error
+7415 func	flags	
+7469 class	access	internal
+7469 class	name	K8_21b
+7469 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7469 class	superclass	main.K8_21a
+7469 class	init	() internal
+7511 func	access	public
+7511 func	name	f2(_:)
+7511 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7511 func	params	(_: Swift.Bool?)
+7511 func	result	Swift.Int
+7511 func	throws	Swift.Error
+7511 func	flags	
+7511 func	overrides	lib/swallow/tests/sema/classes.swift:7415
+7576 subscript	access	fileprivate
+7576 subscript	name	subscript(s3:)
+7576 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7576 subscript	type	(s3: Swift.Bool?) -> () -> A
+7576 subscript	storage	getter setter
+7576 subscript	flags	
+7613 get	access	fileprivate
+7613 get	name	subscript(s3:)
+7613 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7613 get	params	(s3: Swift.Bool?)
+7613 get	throws	
+7613 get	flags	
+7634 set	access	fileprivate
+7634 set	name	subscript(s3:)
+7634 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7634 set	params	(_: () -> A, s3: Swift.Bool?)
+7634 set	throws	
+7634 set	flags	
+7645 func	access	internal
+7645 func	name	f4(_:)
+7645 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7645 func	params	(_: (A) -> Swift.Int)
+7645 func	result	Swift.String
+7645 func	throws	
+7645 func	flags	
+7718 var	access	internal
+7718 var	name	l5
+7718 var	type	(Swift.Int) -> Swift.Int
+7718 var	storage	getter setter
+7718 var	flags	
+7746 class	access	internal
+7746 class	name	K8_21c
+7746 class	superclass	main.K8_21a
+7746 class	init	() internal
+7785 func	access	public
+7785 func	name	f2(_:)
+7785 func	params	(_: Swift.Bool?)
+7785 func	result	Swift.Int
+7785 func	throws	Swift.Error
+7785 func	flags	
+7785 func	overrides	lib/swallow/tests/sema/classes.swift:7415
+7842 var	access	internal
+7842 var	name	l6
+7842 var	type	main.K8_21a
+7842 var	storage	stored
+7842 var	flags	let
+7869 class	access	open
+7869 class	name	K8_22a
+7869 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7869 class	init	() internal
+7887 func	access	internal
+7887 func	name	f1(_:)
+7887 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+7887 func	params	(_: Swift.Int)
+7887 func	result	(Swift.String) -> Swift.Int
+7887 func	throws	Swift.Error
+7887 func	flags	
+7951 class	access	internal
+7951 class	name	K8_22b
+7951 class	superclass	main.K8_22a<Swift.String>
+7951 class	init	() internal
+7991 func	access	internal
+7991 func	name	f1(_:)
+7991 func	params	(_: Swift.Int)
+7991 func	result	(Swift.String) -> Swift.Int
+7991 func	throws	Swift.Error
+7991 func	flags	
+7991 func	overrides	lib/swallow/tests/sema/classes.swift:7887
+8061 subscript	access	public
+8061 subscript	name	subscript(s2:)
+8061 subscript	type	(s2: Swift.Int?) -> Swift.Int
+8061 subscript	storage	getter setter
+8061 subscript	flags	
+8093 get	access	public
+8093 get	name	subscript(s2:)
+8093 get	params	(s2: Swift.Int?)
+8093 get	throws	
+8093 get	flags	
+8114 set	access	public
+8114 set	name	subscript(s2:)
+8114 set	params	(_: Swift.Int, s2: Swift.Int?)
+8114 set	throws	
+8114 set	flags	
+8132 class	access	internal
+8132 class	name	K8_22c
+8132 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8132 class	superclass	main.K8_22b
+8132 class	init	() internal
+8176 func	access	fileprivate
+8176 func	name	f3(_:)
+8176 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8176 func	params	(_: () -> A)
+8176 func	result	[Swift.String]
+8176 func	throws	Swift.Error
+8176 func	flags	static
+8254 func	access	private
+8254 func	name	f4(_:_:)
+8254 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8254 func	params	(_: Swift.String, _: A)
+8254 func	result	(A, Swift.Int)
+8254 func	throws	Swift.Error
+8254 func	flags	
+8341 var	access	private
+8341 var	name	s5
+8341 var	type	(Swift.String) throws -> Swift.String
+8341 var	storage	getter setter
+8341 var	flags	static
+8373 get	access	private
+8373 get	name	s5
+8373 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8373 get	params	()
+8373 get	throws	
+8373 get	flags	static
+8394 set	access	private
+8394 set	name	s5
+8394 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8394 set	params	(_: (Swift.String) throws -> Swift.String)
+8394 set	throws	
+8394 set	flags	static
+8406 class	access	internal
+8406 class	name	K8_22d
+8406 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8406 class	superclass	main.K8_22a<Swift.Int>
+8406 class	init	() internal
+8446 func	access	internal
+8446 func	name	f1(_:)
+8446 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8446 func	params	(_: Swift.Int)
+8446 func	result	(Swift.String) -> Swift.Int
+8446 func	throws	Swift.Error
+8446 func	flags	
+8446 func	overrides	lib/swallow/tests/sema/classes.swift:7887
+8528 var	access	private
+8528 var	name	a6
+8528 var	type	[main.K8_22c<Swift.Int>]
+8528 var	storage	getter
+8528 var	flags	static
+8548 get	access	private
+8548 get	name	a6
+8548 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8548 get	params	()
+8548 get	throws	
+8548 get	flags	static
+8578 class	access	open
+8578 class	name	K8_85a
+8578 class	init	() internal
+8597 var	access	internal
+8597 var	name	s1
+8597 var	type	Swift.Bool
+8597 var	storage	stored stored
+8597 var	flags	
+8620 var	access	internal
+8620 var	name	o2
+8620 var	type	Swift.Bool?
+8620 var	storage	stored stored_with_observers
+8620 var	flags	
+8641 didSet	access	private
+8641 didSet	name	o2
+8641 didSet	params	()
+8641 didSet	throws	
+8641 didSet	flags	
+8655 func	access	internal
+8655 func	name	f3(_:)
+8655 func	params	(_: (Swift.Bool) throws -> Swift.Bool)
+8655 func	result	Swift.Int?
+8655 func	throws	
+8655 func	flags	
+8735 class	access	internal
+8735 class	name	K8_85b
+8735 class	superclass	main.K8_85a
+8735 class	init	() internal
+8771 var	access	internal
+8771 var	name	s1
+8771 var	type	Swift.Bool
+8771 var	storage	getter setter
+8771 var	flags	
+8771 var	overrides	lib/swallow/tests/sema/classes.swift:8597
+8782 get	access	internal
+8782 get	name	s1
+8782 get	params	()
+8782 get	throws	
+8782 get	flags	
+8803 set	access	internal
+8803 set	name	s1
+8803 set	params	(_: Swift.Bool)
+8803 set	throws	
+8803 set	flags	
+8827 var	access	internal
+8827 var	name	o2
+8827 var	type	Swift.Bool?
+8827 var	storage	getter setter
+8827 var	flags	
+8827 var	overrides	lib/swallow/tests/sema/classes.swift:8620
+8839 get	access	internal
+8839 get	name	o2
+8839 get	params	()
+8839 get	throws	
+8839 get	flags	
+8860 set	access	internal
+8860 set	name	o2
+8860 set	params	(_: Swift.Bool?)
+8860 set	throws	
+8860 set	flags	
+8882 var	access	internal
+8882 var	name	a4
+8882 var	type	(Swift.Bool, Swift.Int)
+8882 var	storage	getter
+8882 var	flags	static
+8900 get	access	internal
+8900 get	name	a4
+8900 get	params	()
+8900 get	throws	
+8900 get	flags	static
+8940 var	access	internal
+8940 var	name	a5
+8940 var	type	Swift.Int
+8940 var	storage	getter
+8940 var	flags	static
+8950 get	access	internal
+8950 get	name	a5
+8950 get	params	()
+8950 get	throws	
+8950 get	flags	static
+8982 class	access	public
+8982 class	name	K8_103a
+8982 class	init	() internal
+9008 var	access	internal
+9008 var	name	a1
+9008 var	type	Swift.Int
+9008 var	storage	getter
+9008 var	flags	static
+9018 get	access	internal
+9018 get	name	a1
+9018 get	params	()
+9018 get	throws	
+9018 get	flags	static
+9050 class	access	public
+9050 class	name	K8_103b
+9050 class	superclass	main.K8_103a
+9050 class	init	() internal
+9094 var	access	internal
+9094 var	name	a1
+9094 var	type	Swift.Int
+9094 var	storage	getter
+9094 var	flags	static
+9094 var	overrides	lib/swallow/tests/sema/classes.swift:9008
+9102 get	access	internal
+9102 get	name	a1
+9102 get	params	()
+9102 get	throws	
+9102 get	flags	static
+9124 var	access	internal
+9124 var	name	s2
+9124 var	type	(Swift.Int, Swift.Int)
+9124 var	storage	stored stored
+9124 var	flags	
+9157 class	access	public
+9157 class	name	K8_103c
+9157 class	superclass	main.K8_103a
+9157 class	init	() internal
+9201 var	access	internal
+9201 var	name	a1
+9201 var	type	Swift.Int
+9201 var	storage	getter
+9201 var	flags	static
+9201 var	overrides	lib/swallow/tests/sema/classes.swift:9008
+9209 get	access	internal
+9209 get	name	a1
+9209 get	params	()
+9209 get	throws	
+9209 get	flags	static
+9248 var	access	fileprivate
+9248 var	name	l3
+9248 var	type	(Swift.Int) -> Swift.Int
+9248 var	storage	getter setter
+9248 var	flags	
+9283 class	access	public
+9283 class	name	K9_12a
+9283 class	init	() internal
+9298 subscript	access	internal
+9298 subscript	name	subscript(s1:)
+9298 subscript	type	(s1: Swift.Int) -> (Swift.Int, Swift.Int)
+9298 subscript	storage	getter
+9298 subscript	flags	
+9336 get	access	internal
+9336 get	name	subscript(s1:)
+9336 get	params	(s1: Swift.Int)
+9336 get	throws	
+9336 get	flags	
+9368 class	access	public
+9368 class	name	K9_12b
+9368 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9368 class	superclass	main.K9_12a
+9368 class	init	() internal
+9403 subscript	access	internal
+9403 subscript	name	subscript(s1:)
+9403 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9403 subscript	type	(s1: Swift.Int) -> (Swift.Int, Swift.Int)
+9403 subscript	storage	getter
+9403 subscript	flags	
+9403 subscript	overrides	lib/swallow/tests/sema/classes.swift:9298
+9441 get	access	internal
+9441 get	name	subscript(s1:)
+9441 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9441 get	params	(s1: Swift.Int)
+9441 get	throws	
+9441 get	flags	
+9475 var	access	internal
+9475 var	name	v2
+9475 var	type	(Swift.String) throws -> Swift.String
+9475 var	storage	getter
+9475 var	flags	
+9505 get	access	internal
+9505 get	name	v2
+9505 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9505 get	params	()
+9505 get	throws	
+9505 get	flags	
+9527 var	access	internal
+9527 var	name	s3
+9527 var	type	(A) -> Swift.Int
+9527 var	storage	getter setter
+9527 var	flags	
+9544 get	access	internal
+9544 get	name	s3
+9544 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9544 get	params	()
+9544 get	throws	
+9544 get	flags	
+9565 set	access	internal
+9565 set	name	s3
+9565 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9565 set	params	(_: (A) -> Swift.Int)
+9565 set	throws	
+9565 set	flags	
+9582 func	access	internal
+9582 func	name	f4(_:)
+9582 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9582 func	params	(_: (Swift.Int) -> Swift.Int)
+9582 func	result	() -> A
+9582 func	throws	
+9582 func	flags	
+9650 class	access	internal
+9650 class	name	K9_12c
+9650 class	superclass	main.K9_12a
+9650 class	init	() internal
+9682 var	access	internal
+9682 var	name	l5
+9682 var	type	(Swift.Int) throws -> Swift.Int
+9682 var	storage	getter setter
+9682 var	flags	
+9724 class	access	public
+9724 class	name	K9_23a
+9724 class	init	() internal
+9746 func	access	public
+9746 func	name	f1()
+9746 func	params	()
+9746 func	result	Swift.Int?
+9746 func	throws	
+9746 func	flags	
+9786 var	access	internal
+9786 var	name	l2
+9786 var	type	Swift.Bool
+9786 var	storage	stored
+9786 var	flags	let
+9806 class	access	internal
+9806 class	name	K9_23b
+9806 class	superclass	main.K9_23a
+9806 class	init	() internal
+9845 func	access	public
+9845 func	name	f1()
+9845 func	params	()
+9845 func	result	Swift.Int?
+9845 func	throws	
+9845 func	flags	
+9845 func	overrides	lib/swallow/tests/sema/classes.swift:9746
+9881 init	access	internal
+9881 init	name	init(i30:)
+9881 init	params	(i30: Swift.Bool)
+9881 init	throws	Swift.Error
+9881 init	flags	failable
+9929 class	access	open
+9929 class	name	K9_23c
+9929 class	init	() internal
+9953 var	access	internal
+9953 var	name	l4
+9953 var	type	[Swift.Int]
+9953 var	storage	getter setter
+9953 var	flags	
+9974 class	access	internal
+9974 class	name	K9_26a
+9974 class	init	() internal
+9999 var	access	internal
+9999 var	name	s1
+9999 var	type	() -> Swift.Bool
+9999 var	storage	stored stored
+9999 var	flags	
+10024 func	access	internal
+10024 func	name	f2()
+10024 func	params	()
+10024 func	result	Swift.String?
+10024 func	throws	Swift.Error
+10024 func	flags	
+10074 var	access	internal
+10074 var	name	a3
+10074 var	type	Swift.Int
+10074 var	storage	getter
+10074 var	flags	
+10084 get	access	internal
+10084 get	name	a3
+10084 get	params	()
+10084 get	throws	Swift.Error
+10084 get	flags	
+10123 class	access	public
+10123 class	name	K9_26b
+10123 class	init	() internal
+10148 var	access	internal
+10148 var	name	s4
+10148 var	type	Swift.Int
+10148 var	storage	getter setter
+10148 var	flags	static
+10158 get	access	internal
+10158 get	name	s4
+10158 get	params	()
+10158 get	throws	
+10158 get	flags	static
+10179 set	access	internal
+10179 set	name	s4
+10179 set	params	(_: Swift.Int)
+10179 set	throws	
+10179 set	flags	static
+10191 class	access	internal
+10191 class	name	K9_26c
+10191 class	superclass	main.K9_26b
+10191 class	init	() internal
+10233 var	access	internal
+10233 var	name	s4
+10233 var	type	Swift.Int
+10233 var	storage	inherited inherited_with_observers
+10233 var	flags	static
+10233 var	overrides	lib/swallow/tests/sema/classes.swift:10148
+10243 didSet	access	private
+10243 didSet	name	s4
+10243 didSet	params	()
+10243 didSet	throws	
+10243 didSet	flags	static
+10261 var	access	internal
+10261 var	name	l5
+10261 var	type	Swift.String
+10261 var	storage	stored
+10261 var	flags	let
+10288 class	access	open
+10288 class	name	K9_36a
+10288 class	init	() internal
+10303 subscript	access	internal
+10303 subscript	name	subscript(s1:)
+10303 subscript	type	(s1: (Swift.String) throws -> Swift.String) -> (Swift.Int, Swift.Int)
+10303 subscript	storage	getter setter
+10303 subscript	flags	
+10363 get	access	internal
+10363 get	name	subscript(s1:)
+10363 get	params	(s1: (Swift.String) throws -> Swift.String)
+10363 get	throws	
+10363 get	flags	
+10384 set	access	internal
+10384 set	name	subscript(s1:)
+10384 set	params	(_: (Swift.Int, Swift.Int), s1: (Swift.String) throws -> Swift.String)
+10384 set	throws	
+10384 set	flags	
+10401 class	access	open
+10401 class	name	K9_36b
+10401 class	superclass	main.K9_36a
+10401 class	init	() internal
+10436 init	access	internal
+10436 init	name	init(i20:i21:)
+10436 init	params	(i20: (Swift.String) throws -> Swift.String, i21: Swift.Bool)
+10436 init	throws	
+10436 init	flags	
+10512 subscript	access	internal
+10512 subscript	name	subscript(s3:)
+10512 subscript	type	(s3: Swift.Bool?) -> Swift.Int
+10512 subscript	storage	getter setter
+10512 subscript	flags	
+10545 get	access	internal
+10545 get	name	subscript(s3:)
+10545 get	params	(s3: Swift.Bool?)
+10545 get	throws	
+10545 get	flags	
+10566 set	access	internal
+10566 set	name	subscript(s3:)
+10566 set	params	(_: Swift.Int, s3: Swift.Bool?)
+10566 set	throws	
+10566 set	flags	
+10584 class	access	internal
+10584 class	name	K9_36c
+10584 class	superclass	main.K9_36b
+10584 class	init	() internal
+10616 subscript	access	internal
+10616 subscript	name	subscript(s3:)
+10616 subscript	type	(s3: Swift.Bool?) -> Swift.Int
+10616 subscript	storage	getter setter
+10616 subscript	flags	
+10616 subscript	overrides	lib/swallow/tests/sema/classes.swift:10512
+10649 get	access	internal
+10649 get	name	subscript(s3:)
+10649 get	params	(s3: Swift.Bool?)
+10649 get	throws	
+10649 get	flags	
+10670 set	access	internal
+10670 set	name	subscript(s3:)
+10670 set	params	(_: Swift.Int, s3: Swift.Bool?)
+10670 set	throws	
+10670 set	flags	
+10697 var	access	fileprivate
+10697 var	name	v4
+10697 var	type	Swift.Int?
+10697 var	storage	getter
+10697 var	flags	
+10706 get	access	fileprivate
+10706 get	name	v4
+10706 get	params	()
+10706 get	throws	
+10706 get	flags	
+10724 func	access	internal
+10724 func	name	f5()
+10724 func	params	()
+10724 func	result	(Swift.Int) -> Swift.Int
+10724 func	throws	
+10724 func	flags	
+10769 class	access	internal
+10769 class	name	K9_79a
+10769 class	init	() internal
+10796 func	access	fileprivate
+10796 func	name	f1(_:_:)
+10796 func	params	(_: Swift.Int, _: Swift.Bool)
+10796 func	result	Swift.Int?
+10796 func	throws	
+10796 func	flags	
+10854 class	access	internal
+10854 class	name	K9_79b
+10854 class	superclass	main.K9_79a
+10854 class	init	() internal
+10898 func	access	fileprivate
+10898 func	name	f1(_:_:)
+10898 func	params	(_: Swift.Int, _: Swift.Bool)
+10898 func	result	Swift.Int?
+10898 func	throws	
+10898 func	flags	
+10898 func	overrides	lib/swallow/tests/sema/classes.swift:10796
+10959 var	access	internal
+10959 var	name	v2
+10959 var	type	Swift.Int
+10959 var	storage	getter
+10959 var	flags	
+10967 get	access	internal
+10967 get	name	v2
+10967 get	params	()
+10967 get	throws	
+10967 get	flags	
+10994 var	access	internal
+10994 var	name	l3
+10994 var	type	(Swift.Int, Swift.Int)
+10994 var	storage	getter setter
+10994 var	flags	
+11020 class	access	internal
+11020 class	name	K9_96a
+11020 class	init	() internal
+11039 var	access	internal
+11039 var	name	o1
+11039 var	type	(Swift.Int, Swift.Int)
+11039 var	storage	stored stored_with_observers
+11039 var	flags	
+11065 didSet	access	private
+11065 didSet	name	o1
+11065 didSet	params	()
+11065 didSet	throws	
+11065 didSet	flags	
+11080 class	access	internal
+11080 class	name	K9_96b
+11080 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11080 class	superclass	main.K9_96a
+11080 class	init	() internal
+11125 var	access	internal
+11125 var	name	o1
+11125 var	type	(Swift.Int, Swift.Int)
+11125 var	storage	getter setter
+11125 var	flags	
+11125 var	overrides	lib/swallow/tests/sema/classes.swift:11039
+11142 get	access	internal
+11142 get	name	o1
+11142 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11142 get	params	()
+11142 get	throws	
+11142 get	flags	
+11163 set	access	internal
+11163 set	name	o1
+11163 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11163 set	params	(_: (Swift.Int, Swift.Int))
+11163 set	throws	
+11163 set	flags	
+11174 init	access	internal
+11174 init	name	init(i20:i21:)
+11174 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11174 init	params	(i20: Swift.String, i21: Swift.Int)
+11174 init	throws	
+11174 init	flags	failable
+11230 init	access	internal
+11230 init	name	init(i30:)
+11230 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11230 init	params	(i30: (Swift.Bool, Swift.Int))
+11230 init	throws	
+11230 init	flags	
+11277 class	access	open
+11277 class	name	K11_9a
+11277 class	init	() internal
+11298 subscript	access	internal
+11298 subscript	name	subscript(s1:)
+11298 subscript	type	(s1: Swift.Int) -> Swift.Int?
+11298 subscript	storage	getter
+11298 subscript	flags	static
+11330 get	access	internal
+11330 get	name	subscript(s1:)
+11330 get	params	(s1: Swift.Int)
+11330 get	throws	
+11330 get	flags	static
+11370 var	access	public
+11370 var	name	l2
+11370 var	type	Swift.Bool
+11370 var	storage	getter setter
+11370 var	flags	
+11390 class	access	internal
+11390 class	name	K11_9b
+11390 class	superclass	main.K11_9a
+11390 class	init	() internal
+11428 subscript	access	internal
+11428 subscript	name	subscript(s1:)
+11428 subscript	type	(s1: Swift.Int) -> Swift.Int?
+11428 subscript	storage	getter
+11428 subscript	flags	static
+11428 subscript	overrides	lib/swallow/tests/sema/classes.swift:11298
+11460 get	access	internal
+11460 get	name	subscript(s1:)
+11460 get	params	(s1: Swift.Int)
+11460 get	throws	
+11460 get	flags	static
+11493 init	access	internal
+11493 init	name	init(i30:)
+11493 init	params	(i30: Swift.Bool?)
+11493 init	throws	
+11493 init	flags	failable
+11540 var	access	public
+11540 var	name	s4
+11540 var	type	Swift.Bool
+11540 var	storage	stored stored
+11540 var	flags	
+11560 class	access	internal
+11560 class	name	K11_17a
+11560 class	init	() internal
+11582 func	access	internal
+11582 func	name	f1(_:)
+11582 func	params	(_: Swift.Bool?)
+11582 func	result	Swift.Int
+11582 func	throws	Swift.Error
+11582 func	flags	static
+11636 class	access	internal
+11636 class	name	K11_17b
+11636 class	superclass	main.K11_17a
+11636 class	init	() internal
+11676 func	access	internal
+11676 func	name	f1(_:)
+11676 func	params	(_: Swift.Bool?)
+11676 func	result	Swift.Int
+11676 func	throws	Swift.Error
+11676 func	flags	static
+11676 func	overrides	lib/swallow/tests/sema/classes.swift:11582
+11737 func	access	private
+11737 func	name	f2(_:_:)
+11737 func	params	(_: (main.K11_17a) -> Swift.Int, _: () -> Swift.Int)
+11737 func	result	(Swift.String, Swift.Int)
+11737 func	throws	
+11737 func	flags	
+11847 class	access	open
+11847 class	name	K11_78a
+11847 class	init	() internal
+11879 var	access	public
+11879 var	name	l1
+11879 var	type	(Swift.Bool) throws -> Swift.Bool
+11879 var	storage	getter setter
+11879 var	flags	
+11921 class	access	open
+11921 class	name	K11_78b
+11921 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11921 class	superclass	main.K11_78a
+11921 class	init	() internal
+11969 var	access	public
+11969 var	name	l1
+11969 var	type	(Swift.Bool) throws -> Swift.Bool
+11969 var	storage	getter setter
+11969 var	flags	
+11969 var	overrides	lib/swallow/tests/sema/classes.swift:11879
+11997 get	access	public
+11997 get	name	l1
+11997 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11997 get	params	()
+11997 get	throws	
+11997 get	flags	
+12018 set	access	public
+12018 set	name	l1
+12018 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12018 set	params	(_: (Swift.Bool) throws -> Swift.Bool)
+12018 set	throws	
+12018 set	flags	
+12029 func	access	internal
+12029 func	name	f2(_:)
+12029 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12029 func	params	(_: Swift.Bool)
+12029 func	result	(main.K11_78a) -> Swift.Int
+12029 func	throws	Swift.Error
+12029 func	flags	
+12105 var	access	public
+12105 var	name	s3
+12105 var	type	() -> A
+12105 var	storage	getter setter
+12105 var	flags	
+12119 get	access	public
+12119 get	name	s3
+12119 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12119 get	params	()
+12119 get	throws	
+12119 get	flags	
+12140 set	access	public
+12140 set	name	s3
+12140 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12140 set	params	(_: () -> A)
+12140 set	throws	
+12140 set	flags	
+12158 class	access	internal
+12158 class	name	K11_78c
+12158 class	superclass	main.K11_78a
+12158 class	init	() internal
+12203 var	access	public
+12203 var	name	l1
+12203 var	type	(Swift.Bool) throws -> Swift.Bool
+12203 var	storage	inherited inherited_with_observers
+12203 var	flags	
+12203 var	overrides	lib/swallow/tests/sema/classes.swift:11879
+12231 didSet	access	private
+12231 didSet	name	l1
+12231 didSet	params	()
+12231 didSet	throws	
+12231 didSet	flags	
+12257 var	access	private
+12257 var	name	l4
+12257 var	type	(Swift.Int) -> Swift.Int
+12257 var	storage	stored
+12257 var	flags	let
+12292 class	access	public
+12292 class	name	K11_85a
+12292 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12292 class	init	() internal
+12315 var	access	internal
+12315 var	name	s1
+12315 var	type	(Swift.Int, Swift.Int)
+12315 var	storage	stored stored
+12315 var	flags	
+12341 class	access	internal
+12341 class	name	K11_85b
+12341 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12341 class	superclass	main.K11_85a<Swift.String>
+12341 class	init	() internal
+12390 var	access	internal
+12390 var	name	s1
+12390 var	type	(Swift.Int, Swift.Int)
+12390 var	storage	getter setter
+12390 var	flags	
+12390 var	overrides	lib/swallow/tests/sema/classes.swift:12315
+12407 get	access	internal
+12407 get	name	s1
+12407 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12407 get	params	()
+12407 get	throws	
+12407 get	flags	
+12428 set	access	internal
+12428 set	name	s1
+12428 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12428 set	params	(_: (Swift.Int, Swift.Int))
+12428 set	throws	
+12428 set	flags	
+12450 var	access	internal
+12450 var	name	a2
+12450 var	type	(A) throws -> A
+12450 var	storage	getter
+12450 var	flags	static
+12472 get	access	internal
+12472 get	name	a2
+12472 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12472 get	params	()
+12472 get	throws	Swift.Error
+12472 get	flags	static
+12503 init	access	internal
+12503 init	name	init(i30:i31:)
+12503 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12503 init	params	(i30: (A) -> Swift.Int, i31: main.K11_85a<Swift.Int>?)
+12503 init	throws	
+12503 init	flags	
+12577 var	access	internal
+12577 var	name	s4
+12577 var	type	Swift.Bool?
+12577 var	storage	stored stored
+12577 var	flags	
+12598 class	access	internal
+12598 class	name	K11_116a
+12598 class	init	() internal
+12619 var	access	internal
+12619 var	name	v1
+12619 var	type	() -> Swift.Bool
+12619 var	storage	getter
+12619 var	flags	
+12634 get	access	internal
+12634 get	name	v1
+12634 get	params	()
+12634 get	throws	
+12634 get	flags	
+12652 func	access	internal
+12652 func	name	f2()
+12652 func	params	()
+12652 func	result	() -> Swift.Int
+12652 func	throws	
+12652 func	flags	
+12694 class	access	internal
+12694 class	name	K11_116b
+12694 class	superclass	main.K11_116a
+12694 class	init	() internal
+12732 var	access	internal
+12732 var	name	v3
+12732 var	type	Swift.Int
+12732 var	storage	getter
+12732 var	flags	static
+12740 get	access	internal
+12740 get	name	v3
+12740 get	params	()
+12740 get	throws	
+12740 get	flags	static
+12759 class	access	internal
+12759 class	name	K11_116c
+12759 class	superclass	main.K11_116a
+12759 class	init	() internal
+12799 var	access	internal
+12799 var	name	v1
+12799 var	type	() -> Swift.Bool
+12799 var	storage	getter
+12799 var	flags	
+12799 var	overrides	lib/swallow/tests/sema/classes.swift:12619
+12814 get	access	internal
+12814 get	name	v1
+12814 get	params	()
+12814 get	throws	
+12814 get	flags	
+12839 func	access	internal
+12839 func	name	f4()
+12839 func	params	()
+12839 func	result	Swift.String?
+12839 func	throws	
+12839 func	flags	static
+12879 class	access	internal
+12879 class	name	K13_3a
+12879 class	init	() internal
+12901 func	access	public
+12901 func	name	f1()
+12901 func	params	()
+12901 func	result	() -> Swift.Int
+12901 func	throws	
+12901 func	flags	
+12943 extension	extends	main.K13_3a
+12966 var	access	internal
+12966 var	name	a2
+12966 var	type	(Swift.String) throws -> Swift.String
+12966 var	storage	getter
+12966 var	flags	
+12998 get	access	internal
+12998 get	name	a2
+12998 get	params	()
+12998 get	throws	Swift.Error
+12998 get	flags	
+13030 class	access	internal
+13030 class	name	K13_3b
+13030 class	superclass	main.K13_3a
+13030 class	init	() internal
+13075 func	access	public
+13075 func	name	f1()
+13075 func	params	()
+13075 func	result	() -> Swift.Int
+13075 func	throws	
+13075 func	flags	
+13075 func	overrides	lib/swallow/tests/sema/classes.swift:12901
+13127 var	access	public
+13127 var	name	s3
+13127 var	type	Swift.String
+13127 var	storage	stored stored
+13127 var	flags	
+13152 var	access	internal
+13152 var	name	l4
+13152 var	type	Swift.Bool
+13152 var	storage	stored
+13152 var	flags	let
+13172 class	access	internal
+13172 class	name	K13_3c
+13172 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13172 class	superclass	main.K13_3a
+13172 class	init	() internal
+13214 func	access	public
+13214 func	name	f1()
+13214 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13214 func	params	()
+13214 func	result	() -> Swift.Int
+13214 func	throws	
+13214 func	flags	
+13214 func	overrides	lib/swallow/tests/sema/classes.swift:12901
+13261 subscript	access	internal
+13261 subscript	name	subscript(s5:)
+13261 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13261 subscript	type	(s5: Swift.Bool?) -> (Swift.Int, Swift.Int)
+13261 subscript	storage	getter
+13261 subscript	flags	
+13301 get	access	internal
+13301 get	name	subscript(s5:)
+13301 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13301 get	params	(s5: Swift.Bool?)
+13301 get	throws	
+13301 get	flags	
+13329 var	access	internal
+13329 var	name	o6
+13329 var	type	(main.K13_3b) throws -> main.K13_3b
+13329 var	storage	stored stored_with_observers
+13329 var	flags	
+13370 didSet	access	private
+13370 didSet	name	o6
+13370 didSet	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13370 didSet	params	()
+13370 didSet	throws	
+13370 didSet	flags	
+13393 var	access	internal
+13393 var	name	l7
+13393 var	type	main.K13_3a
+13393 var	storage	getter setter
+13393 var	flags	
+13415 class	access	internal
+13415 class	name	K13_28a
+13415 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13415 class	init	() internal
+13438 var	access	internal
+13438 var	name	v1
+13438 var	type	(A, Swift.Int)
+13438 var	storage	getter
+13438 var	flags	
+13451 get	access	internal
+13451 get	name	v1
+13451 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13451 get	params	()
+13451 get	throws	
+13451 get	flags	
+13470 class	access	internal
+13470 class	name	K13_28b
+13470 class	superclass	main.K13_28a<Swift.Int>
+13470 class	init	() internal
+13513 var	access	internal
+13513 var	name	v1
+13513 var	type	(Swift.Int, Swift.Int)
+13513 var	storage	getter
+13513 var	flags	
+13513 var	overrides	lib/swallow/tests/sema/classes.swift:13438
+13528 get	access	internal
+13528 get	name	v1
+13528 get	params	()
+13528 get	throws	
+13528 get	flags	
+13550 var	access	internal
+13550 var	name	v2
+13550 var	type	Swift.Int
+13550 var	storage	getter
+13550 var	flags	
+13558 get	access	internal
+13558 get	name	v2
+13558 get	params	()
+13558 get	throws	
+13558 get	flags	
+13585 var	access	internal
+13585 var	name	l3
+13585 var	type	() -> main.K13_28a<Swift.Int>
+13585 var	storage	getter setter
+13585 var	flags	
+13619 extension	extends	main.K13_28b
+13651 var	access	private
+13651 var	name	a4
+13651 var	type	Swift.String
+13651 var	storage	getter
+13651 var	flags	
+13664 get	access	private
+13664 get	name	a4
+13664 get	params	()
+13664 get	throws	Swift.Error
+13664 get	flags	
+13701 class	access	open
+13701 class	name	K14_60a
+13701 class	init	() internal
+13733 var	access	fileprivate
+13733 var	name	v1
+13733 var	type	Swift.Int
+13733 var	storage	getter
+13733 var	flags	
+13741 get	access	fileprivate
+13741 get	name	v1
+13741 get	params	()
+13741 get	throws	
+13741 get	flags	
+13766 class	access	internal
+13766 class	name	K14_60b
+13766 class	superclass	main.K14_60a
+13766 class	init	() internal
+13816 var	access	fileprivate
+13816 var	name	v1
+13816 var	type	Swift.Int
+13816 var	storage	getter setter
+13816 var	flags	
+13816 var	overrides	lib/swallow/tests/sema/classes.swift:13733
+13826 get	access	fileprivate
+13826 get	name	v1
+13826 get	params	()
+13826 get	throws	
+13826 get	flags	
+13847 set	access	fileprivate
+13847 set	name	v1
+13847 set	params	(_: Swift.Int)
+13847 set	throws	
+13847 set	flags	
+13864 func	access	internal
+13864 func	name	f2(_:)
+13864 func	params	(_: main.K14_60a?)
+13864 func	result	Swift.Bool?
+13864 func	throws	
+13864 func	flags	static
+13919 var	access	internal
+13919 var	name	o3
+13919 var	type	Swift.Bool
+13919 var	storage	stored stored_with_observers
+13919 var	flags	
+13939 willSet	access	private
+13939 willSet	name	o3
+13939 willSet	params	(_: Swift.Bool)
+13939 willSet	throws	
+13939 willSet	flags	
+13962 class	access	public
+13962 class	name	K14_62a
+13962 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13962 class	init	() internal
+13985 var	access	internal
+13985 var	name	s1
+13985 var	type	A?
+13985 var	storage	getter setter
+13985 var	flags	
+13994 get	access	internal
+13994 get	name	s1
+13994 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+13994 get	params	()
+13994 get	throws	
+13994 get	flags	
+14015 set	access	internal
+14015 set	name	s1
+14015 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+14015 set	params	(_: A?)
+14015 set	throws	
+14015 set	flags	
+14041 func	access	private
+14041 func	name	f2(_:)
+14041 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+14041 func	params	(_: A?)
+14041 func	result	() -> A
+14041 func	throws	
+14041 func	flags	static
+14089 class	access	internal
+14089 class	name	K14_62b
+14089 class	superclass	main.K14_62a<Swift.Int>
+14089 class	init	() internal
+14132 var	access	internal
+14132 var	name	s1
+14132 var	type	Swift.Int?
+14132 var	storage	getter setter
+14132 var	flags	
+14132 var	overrides	lib/swallow/tests/sema/classes.swift:13985
+14143 get	access	internal
+14143 get	name	s1
+14143 get	params	()
+14143 get	throws	
+14143 get	flags	
+14164 set	access	internal
+14164 set	name	s1
+14164 set	params	(_: Swift.Int?)
+14164 set	throws	
+14164 set	flags	
+14183 init	access	private
+14183 init	name	init(i30:i31:)
+14183 init	params	(i30: Swift.Bool, i31: (Swift.String) throws -> Swift.String)
+14183 init	throws	
+14183 init	flags	
+14265 class	access	open
+14265 class	name	K14_89a
+14265 class	init	() internal
+14285 var	access	internal
+14285 var	name	s1
+14285 var	type	Swift.Int
+14285 var	storage	stored stored
+14285 var	flags	
+14307 var	access	internal
+14307 var	name	s2
+14307 var	type	(Swift.Int) -> Swift.Int
+14307 var	storage	stored stored
+14307 var	flags	
+14334 func	access	internal
+14334 func	name	f3(_:)
+14334 func	params	(_: Swift.Bool)
+14334 func	result	Self?
+14334 func	throws	Swift.Error
+14334 func	flags	
+14396 class	access	public
+14396 class	name	K14_89b
+14396 class	superclass	main.K14_89a
+14396 class	init	() internal
+14434 var	access	internal
+14434 var	name	s1
+14434 var	type	Swift.Int
+14434 var	storage	getter setter
+14434 var	flags	
+14434 var	overrides	lib/swallow/tests/sema/classes.swift:14285
+14444 get	access	internal
+14444 get	name	s1
+14444 get	params	()
+14444 get	throws	
+14444 get	flags	
+14465 set	access	internal
+14465 set	name	s1
+14465 set	params	(_: Swift.Int)
+14465 set	throws	
+14465 set	flags	
+14490 func	access	public
+14490 func	name	f4(_:_:)
+14490 func	params	(_: main.K14_89a, _: Swift.String?)
+14490 func	result	Swift.Bool
+14490 func	throws	
+14490 func	flags	static
+14560 class	access	open
+14560 class	name	K14_115a
+14560 class	init	() internal
+14588 var	access	public
+14588 var	name	a1
+14588 var	type	Swift.Bool
+14588 var	storage	getter
+14588 var	flags	
+14599 get	access	public
+14599 get	name	a1
+14599 get	params	()
+14599 get	throws	Swift.Error
+14599 get	flags	
+14639 var	access	internal
+14639 var	name	l2
+14639 var	type	Swift.Int
+14639 var	storage	getter setter
+14639 var	flags	
+14658 class	access	internal
+14658 class	name	K14_115b
+14658 class	superclass	main.K14_115a
+14658 class	init	() internal
+14705 var	access	public
+14705 var	name	a1
+14705 var	type	Swift.Bool
+14705 var	storage	getter setter
+14705 var	flags	
+14705 var	overrides	lib/swallow/tests/sema/classes.swift:14588
+14716 get	access	public
+14716 get	name	a1
+14716 get	params	()
+14716 get	throws	
+14716 get	flags	
+14737 set	access	public
+14737 set	name	a1
+14737 set	params	(_: Swift.Bool)
+14737 set	throws	
+14737 set	flags	
+14748 func	access	internal
+14748 func	name	f3(_:_:)
+14748 func	params	(_: (main.K14_115a) throws -> main.K14_115a, _: main.K14_115a)
+14748 func	result	Swift.Int
+14748 func	throws	Swift.Error
+14748 func	flags	
+14859 class	access	public
+14859 class	name	K15_8a
+14859 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+14859 class	init	() internal
+14877 func	access	internal
+14877 func	name	f1(_:_:)
+14877 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+14877 func	params	(_: [A], _: Swift.Int)
+14877 func	result	(Swift.Bool, Swift.Int)
+14877 func	throws	
+14877 func	flags	
+14944 var	access	internal
+14944 var	name	s2
+14944 var	type	[Swift.Bool]
+14944 var	storage	stored stored
+14944 var	flags	
+14966 class	access	internal
+14966 class	name	K15_8b
+14966 class	superclass	main.K15_8a<Swift.Int>
+14966 class	init	() internal
+15003 func	access	internal
+15003 func	name	f1(_:_:)
+15003 func	params	(_: [Swift.Int], _: Swift.Int)
+15003 func	result	(Swift.Bool, Swift.Int)
+15003 func	throws	
+15003 func	flags	
+15003 func	overrides	lib/swallow/tests/sema/classes.swift:14877
+15069 extension	extends	main.K15_8b
+15096 subscript	access	private
+15096 subscript	name	subscript(s3:s3:)
+15096 subscript	type	(s3: (Swift.Int) throws -> Swift.Int, s3: (main.K15_8a<Swift.Int>, Swift.Int)) -> Swift.Int
+15096 subscript	storage	getter
+15096 subscript	flags	
+15170 get	access	private
+15170 get	name	subscript(s3:s3:)
+15170 get	params	(s3: (Swift.Int) throws -> Swift.Int, s3: (main.K15_8a<Swift.Int>, Swift.Int))
+15170 get	throws	
+15170 get	flags	
+15202 class	access	public
+15202 class	name	K15_8c
+15202 class	superclass	main.K15_8a<Swift.String>
+15202 class	init	() internal
+15242 init	access	internal
+15242 init	name	init(i40:)
+15242 init	params	(i40: main.K15_8a<Swift.Int>?)
+15242 init	throws	
+15242 init	flags	
+15296 func	access	fileprivate
+15296 func	name	f5(_:)
+15296 func	params	(_: Swift.String?)
+15296 func	result	Swift.Int?
+15296 func	throws	
+15296 func	flags	
+15346 class	access	internal
+15346 class	name	K15_41a
+15346 class	init	() internal
+15362 subscript	access	internal
+15362 subscript	name	subscript(s1:)
+15362 subscript	type	(s1: (Swift.String) throws -> Swift.String) -> Swift.Int
+15362 subscript	storage	getter
+15362 subscript	flags	
+15415 get	access	internal
+15415 get	name	subscript(s1:)
+15415 get	params	(s1: (Swift.String) throws -> Swift.String)
+15415 get	throws	
+15415 get	flags	
+15440 class	access	internal
+15440 class	name	K15_41b
+15440 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15440 class	superclass	main.K15_41a
+15440 class	init	() internal
+15477 subscript	access	internal
+15477 subscript	name	subscript(s1:)
+15477 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15477 subscript	type	(s1: (Swift.String) throws -> Swift.String) -> Swift.Int
+15477 subscript	storage	getter
+15477 subscript	flags	
+15477 subscript	overrides	lib/swallow/tests/sema/classes.swift:15362
+15530 get	access	internal
+15530 get	name	subscript(s1:)
+15530 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15530 get	params	(s1: (Swift.String) throws -> Swift.String)
+15530 get	throws	
+15530 get	flags	
+15554 func	access	internal
+15554 func	name	f2(_:)
+15554 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15554 func	params	(_: [A])
+15554 func	result	Swift.Int
+15554 func	throws	Swift.Error
+15554 func	flags	
+15613 func	access	private
+15613 func	name	f3()
+15613 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15613 func	params	()
+15613 func	result	Self?
+15613 func	throws	
+15613 func	flags	
+15651 class	access	internal
+15651 class	name	K15_68a
+15651 class	init	() internal
+15667 func	access	internal
+15667 func	name	f1(_:)
+15667 func	params	(_: Swift.Int)
+15667 func	result	(Swift.Bool) throws -> Swift.Bool
+15667 func	throws	
+15667 func	flags	
+15739 var	access	internal
+15739 var	name	s2
+15739 var	type	Swift.Int
+15739 var	storage	stored stored
+15739 var	flags	
+15758 class	access	internal
+15758 class	name	K15_68b
+15758 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15758 class	superclass	main.K15_68a
+15758 class	init	() internal
+15803 var	access	private
+15803 var	name	l3
+15803 var	type	() -> main.K15_68a
+15803 var	storage	getter setter
+15803 var	flags	
+15838 func	access	internal
+15838 func	name	f4(_:)
+15838 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15838 func	params	(_: A)
+15838 func	result	Self?
+15838 func	throws	
+15838 func	flags	static
+15890 class	access	public
+15890 class	name	K15_68c
+15906 init	access	internal
+15906 init	name	init(i50:)
+15906 init	params	(i50: Swift.String)
+15906 init	throws	
+15906 init	flags	failable
+15947 var	access	internal
+15947 var	name	s6
+15947 var	type	[main.K15_68b<Swift.Int>]
+15947 var	storage	getter setter
+15947 var	flags	
+15968 get	access	internal
+15968 get	name	s6
+15968 get	params	()
+15968 get	throws	
+15968 get	flags	
+15989 set	access	internal
+15989 set	name	s6
+15989 set	params	(_: [main.K15_68b<Swift.Int>])
+15989 set	throws	
+15989 set	flags	
+16001 class	access	internal
+16001 class	name	K15_68d
+16001 class	superclass	main.K15_68c
+16035 init	access	internal
+16035 init	name	init(i50:)
+16035 init	params	(i50: Swift.String)
+16035 init	throws	
+16035 init	flags	failable
+16035 init	overrides	lib/swallow/tests/sema/classes.swift:15906
+16096 var	access	internal
+16096 var	name	s6
+16096 var	type	[main.K15_68b<Swift.Int>]
+16096 var	storage	getter setter
+16096 var	flags	
+16096 var	overrides	lib/swallow/tests/sema/classes.swift:15947
+16117 get	access	internal
+16117 get	name	s6
+16117 get	params	()
+16117 get	throws	
+16117 get	flags	
+16138 set	access	internal
+16138 set	name	s6
+16138 set	params	(_: [main.K15_68b<Swift.Int>])
+16138 set	throws	
+16138 set	flags	
+16164 func	access	private
+16164 func	name	f7(_:_:)
+16164 func	params	(_: Swift.Bool, _: [main.K15_68a])
+16164 func	result	(Swift.Int, Swift.Int)
+16164 func	throws	
+16164 func	flags	static
+16242 var	access	internal
+16242 var	name	l8
+16242 var	type	() -> Swift.String
+16242 var	storage	getter setter
+16242 var	flags	
+16279 var	access	internal
+16279 var	name	s9
+16279 var	type	main.K15_68b<Swift.Int>
+16279 var	storage	stored stored
+16279 var	flags	
+16312 class	access	open
+16312 class	name	K17_10a
+16312 class	init	() internal
+16340 func	access	internal
+16340 func	name	f1(_:)
+16340 func	params	(_: () -> Swift.String)
+16340 func	result	Self?
+16340 func	throws	Swift.Error
+16340 func	flags	static
+16419 func	access	public
+16419 func	name	f2()
+16419 func	params	()
+16419 func	result	Swift.String
+16419 func	throws	
+16419 func	flags	
+16465 class	access	public
+16465 class	name	K17_10b
+16465 class	superclass	main.K17_10a
+16465 class	init	() internal
+16506 func	access	public
+16506 func	name	f2()
+16506 func	params	()
+16506 func	result	Swift.String
+16506 func	throws	
+16506 func	flags	
+16506 func	overrides	lib/swallow/tests/sema/classes.swift:16419
+16548 var	access	internal
+16548 var	name	l3
+16548 var	type	Swift.Int
+16548 var	storage	stored
+16548 var	flags	let
+16578 var	access	private
+16578 var	name	s4
+16578 var	type	[Swift.String]
+16578 var	storage	stored stored
+16578 var	flags	
+16608 class	access	internal
+16608 class	name	K17_10c
+16608 class	superclass	main.K17_10a
+16608 class	init	() internal
+16643 var	access	internal
+16643 var	name	l5
+16643 var	type	(Swift.String) -> Swift.Int
+16643 var	storage	stored
+16643 var	flags	let
+16674 class	access	internal
+16674 class	name	K17_10d
+16674 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+16674 class	superclass	main.K17_10b
+16674 class	init	() internal
+16718 func	access	public
+16718 func	name	f2()
+16718 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+16718 func	params	()
+16718 func	result	Swift.String
+16718 func	throws	
+16718 func	flags	
+16718 func	overrides	lib/swallow/tests/sema/classes.swift:16506
+16762 subscript	access	internal
+16762 subscript	name	subscript(s6:)
+16762 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+16762 subscript	type	(s6: Swift.Int) -> main.K17_10a
+16762 subscript	storage	getter
+16762 subscript	flags	
+16797 get	access	internal
+16797 get	name	subscript(s6:)
+16797 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+16797 get	params	(s6: Swift.Int)
+16797 get	throws	
+16797 get	flags	
+16822 extension	extends	main.K17_10d
+16846 var	access	internal
+16846 var	name	a7
+16846 var	type	(A, Swift.Int)
+16846 var	storage	getter
+16846 var	flags	
+16861 get	access	internal
+16861 get	name	a7
+16861 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+16861 get	params	()
+16861 get	throws	Swift.Error
+16861 get	flags	
+16898 class	access	open
+16898 class	name	K17_42a
+16898 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+16898 class	init	() internal
+16923 func	access	internal
+16923 func	name	f1(_:)
+16923 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+16923 func	params	(_: Swift.Int?)
+16923 func	result	A?
+16923 func	throws	
+16923 func	flags	static
+16968 class	access	internal
+16968 class	name	K17_42b
+16968 class	superclass	main.K17_42a<Swift.Int>
+16968 class	init	() internal
+16998 func	access	internal
+16998 func	name	f2(_:)
+16998 func	params	(_: (Swift.Int) throws -> Swift.Int)
+16998 func	result	Swift.Int
+16998 func	throws	
+16998 func	flags	
+17075 class	access	internal
+17075 class	name	K17_42c
+17075 class	superclass	main.K17_42a<Swift.Int>
+17075 class	init	() internal
+17120 func	access	internal
+17120 func	name	f1(_:)
+17120 func	params	(_: Swift.Int?)
+17120 func	result	Swift.Int?
+17120 func	throws	
+17120 func	flags	static
+17120 func	overrides	lib/swallow/tests/sema/classes.swift:16923
+17170 var	access	internal
+17170 var	name	v3
+17170 var	type	main.K17_42a<Swift.Int>
+17170 var	storage	getter
+17170 var	flags	
+17187 get	access	internal
+17187 get	name	v3
+17187 get	params	()
+17187 get	throws	
+17187 get	flags	
+17213 class	access	public
+17213 class	name	K17_47a
+17213 class	init	() internal
+17242 func	access	public
+17242 func	name	f1(_:)
+17242 func	params	(_: Swift.Bool)
+17242 func	result	Swift.Bool
+17242 func	throws	
+17242 func	flags	static
+17289 class	access	internal
+17289 class	name	K17_47b
+17289 class	superclass	main.K17_47a
+17289 class	init	() internal
+17336 func	access	public
+17336 func	name	f1(_:)
+17336 func	params	(_: Swift.Bool)
+17336 func	result	Swift.Bool
+17336 func	throws	
+17336 func	flags	static
+17336 func	overrides	lib/swallow/tests/sema/classes.swift:17242
+17393 var	access	public
+17393 var	name	v2
+17393 var	type	Swift.Bool?
+17393 var	storage	getter
+17393 var	flags	
+17403 get	access	public
+17403 get	name	v2
+17403 get	params	()
+17403 get	throws	
+17403 get	flags	
+17440 func	access	fileprivate
+17440 func	name	f3(_:)
+17440 func	params	(_: Swift.Int)
+17440 func	result	() -> Swift.Bool
+17440 func	throws	
+17440 func	flags	static
+17492 class	access	internal
+17492 class	name	K17_65a
+17492 class	init	() internal
+17512 var	access	internal
+17512 var	name	a1
+17512 var	type	(Swift.Bool) -> Swift.Int
+17512 var	storage	getter
+17512 var	flags	
+17532 get	access	internal
+17532 get	name	a1
+17532 get	params	()
+17532 get	throws	Swift.Error
+17532 get	flags	
+17564 class	access	internal
+17564 class	name	K17_65b
+17564 class	superclass	main.K17_65a
+17564 class	init	() internal
+17602 var	access	internal
+17602 var	name	a1
+17602 var	type	(Swift.Bool) -> Swift.Int
+17602 var	storage	getter setter
+17602 var	flags	
+17602 var	overrides	lib/swallow/tests/sema/classes.swift:17512
+17622 get	access	internal
+17622 get	name	a1
+17622 get	params	()
+17622 get	throws	
+17622 get	flags	
+17643 set	access	internal
+17643 set	name	a1
+17643 set	params	(_: (Swift.Bool) -> Swift.Int)
+17643 set	throws	
+17643 set	flags	
+17666 var	access	private
+17666 var	name	s2
+17666 var	type	() -> Swift.Bool
+17666 var	storage	stored stored
+17666 var	flags	
+17695 var	access	internal
+17695 var	name	s3
+17695 var	type	(Swift.Bool) -> Swift.Int
+17695 var	storage	stored stored
+17695 var	flags	
+17723 func	access	internal
+17723 func	name	f4(_:)
+17723 func	params	(_: (Swift.Bool) -> Swift.Int)
+17723 func	result	Swift.Int
+17723 func	throws	
+17723 func	flags	
+17788 class	access	internal
+17788 class	name	K17_79a
+17788 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+17788 class	init	() internal
+17811 var	access	internal
+17811 var	name	o1
+17811 var	type	(Swift.Bool) throws -> Swift.Bool
+17811 var	storage	stored stored_with_observers
+17811 var	flags	
+17848 didSet	access	private
+17848 didSet	name	o1
+17848 didSet	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+17848 didSet	params	()
+17848 didSet	throws	
+17848 didSet	flags	
+17869 class	access	internal
+17869 class	name	K17_79b
+17869 class	superclass	main.K17_79a<Swift.String>
+17869 class	init	() internal
+17915 var	access	internal
+17915 var	name	o1
+17915 var	type	(Swift.Bool) throws -> Swift.Bool
+17915 var	storage	getter setter
+17915 var	flags	
+17915 var	overrides	lib/swallow/tests/sema/classes.swift:17811
+17943 get	access	internal
+17943 get	name	o1
+17943 get	params	()
+17943 get	throws	
+17943 get	flags	
+17964 set	access	internal
+17964 set	name	o1
+17964 set	params	(_: (Swift.Bool) throws -> Swift.Bool)
+17964 set	throws	
+17964 set	flags	
+17976 extension	extends	main.K17_79b
+17996 func	access	internal
+17996 func	name	f2(_:)
+17996 func	params	(_: Swift.Int)
+17996 func	result	Self?
+17996 func	throws	Swift.Error
+17996 func	flags	
+18055 class	access	open
+18055 class	name	K17_96a
+18071 init	access	internal
+18071 init	name	init(i10:)
+18071 init	params	(i10: (Swift.Int, Swift.Int))
+18071 init	throws	Swift.Error
+18071 init	flags	failable
+18126 class	access	internal
+18126 class	name	K17_96b
+18126 class	superclass	main.K17_96a
+18172 init	access	fileprivate
+18172 init	name	init(i10:)
+18172 init	params	(i10: (Swift.Int, Swift.Int))
+18172 init	throws	Swift.Error
+18172 init	flags	
+18172 init	overrides	lib/swallow/tests/sema/classes.swift:18071
+18245 var	access	internal
+18245 var	name	s2
+18245 var	type	Swift.String
+18245 var	storage	stored stored
+18245 var	flags	
+18267 class	access	internal
+18267 class	name	K17_96c
+18267 class	superclass	main.K17_96a
+18267 class	init	(i10: (Swift.Int, Swift.Int)) internal
+18307 var	access	internal
+18307 var	name	l3
+18307 var	type	Swift.Bool?
+18307 var	storage	getter setter
+18307 var	flags	
+18338 var	access	public
+18338 var	name	o4
+18338 var	type	main.K17_96a
+18338 var	storage	stored stored_with_observers
+18338 var	flags	
+18361 didSet	access	private
+18361 didSet	name	o4
+18361 didSet	params	()
+18361 didSet	throws	
+18361 didSet	flags	
+18387 var	access	private
+18387 var	name	s5
+18387 var	type	() -> main.K17_96b
+18387 var	storage	stored stored
+18387 var	flags	
+18421 class	access	open
+18421 class	name	K18_12a
+18421 class	init	() internal
+18448 var	access	public
+18448 var	name	o1
+18448 var	type	Swift.String?
+18448 var	storage	stored stored_with_observers
+18448 var	flags	
+18471 willSet	access	private
+18471 willSet	name	o1
+18471 willSet	params	(_: Swift.String?)
+18471 willSet	throws	
+18471 willSet	flags	
+18497 var	access	internal
+18497 var	name	s2
+18497 var	type	(Swift.String, Swift.Int)
+18497 var	storage	getter setter
+18497 var	flags	static
+18517 get	access	internal
+18517 get	name	s2
+18517 get	params	()
+18517 get	throws	
+18517 get	flags	static
+18538 set	access	internal
+18538 set	name	s2
+18538 set	params	(_: (Swift.String, Swift.Int))
+18538 set	throws	
+18538 set	flags	static
+18550 class	access	internal
+18550 class	name	K18_12b
+18550 class	superclass	main.K18_12a
+18550 class	init	() internal
+18595 var	access	public
+18595 var	name	o1
+18595 var	type	Swift.String?
+18595 var	storage	inherited inherited_with_observers
+18595 var	flags	
+18595 var	overrides	lib/swallow/tests/sema/classes.swift:18448
+18609 didSet	access	private
+18609 didSet	name	o1
+18609 didSet	params	()
+18609 didSet	throws	
+18609 didSet	flags	
+18623 func	access	internal
+18623 func	name	f3(_:_:)
+18623 func	params	(_: Swift.Int, _: main.K18_12a)
+18623 func	result	() -> Swift.Int
+18623 func	throws	
+18623 func	flags	
+18700 var	access	private
+18700 var	name	o4
+18700 var	type	Swift.Bool
+18700 var	storage	stored stored_with_observers
+18700 var	flags	
+18720 didSet	access	private
+18720 didSet	name	o4
+18720 didSet	params	()
+18720 didSet	throws	
+18720 didSet	flags	
+18735 class	access	internal
+18735 class	name	K18_60a
+18735 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18735 class	init	() internal
+18754 func	access	internal
+18754 func	name	f1()
+18754 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18754 func	params	()
+18754 func	result	[Swift.Bool]
+18754 func	throws	
+18754 func	flags	
+18793 class	access	internal
+18793 class	name	K18_60b
+18793 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18793 class	superclass	main.K18_60a<A>
+18793 class	init	() internal
+18833 func	access	internal
+18833 func	name	f1()
+18833 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18833 func	params	()
+18833 func	result	[Swift.Bool]
+18833 func	throws	
+18833 func	flags	
+18833 func	overrides	lib/swallow/tests/sema/classes.swift:18754
+18875 var	access	internal
+18875 var	name	v2
+18875 var	type	Swift.Bool
+18875 var	storage	getter
+18875 var	flags	
+18884 get	access	internal
+18884 get	name	v2
+18884 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18884 get	params	()
+18884 get	throws	
+18884 get	flags	
+18902 func	access	internal
+18902 func	name	f3()
+18902 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18902 func	params	()
+18902 func	result	[Swift.Int]
+18902 func	throws	Swift.Error
+18902 func	flags	
+18958 subscript	access	fileprivate
+18958 subscript	name	subscript(s4:)
+18958 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18958 subscript	type	(s4: (Swift.String) -> Swift.Int) -> A
+18958 subscript	storage	getter
+18958 subscript	flags	
+18999 get	access	fileprivate
+18999 get	name	subscript(s4:)
+18999 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18999 get	params	(s4: (Swift.String) -> Swift.Int)
+18999 get	throws	
+18999 get	flags	
+19029 class	access	open
+19029 class	name	K18_63a
+19029 class	init	() internal
+19049 var	access	internal
+19049 var	name	s1
+19049 var	type	Swift.Int
+19049 var	storage	stored stored
+19049 var	flags	
+19073 class	access	open
+19073 class	name	K18_63b
+19073 class	superclass	main.K18_63a
+19073 class	init	() internal
+19118 var	access	public
+19118 var	name	s1
+19118 var	type	Swift.Int
+19118 var	storage	getter setter
+19118 var	flags	
+19118 var	overrides	lib/swallow/tests/sema/classes.swift:19049
+19128 get	access	public
+19128 get	name	s1
+19128 get	params	()
+19128 get	throws	
+19128 get	flags	
+19149 set	access	public
+19149 set	name	s1
+19149 set	params	(_: Swift.Int)
+19149 set	throws	
+19149 set	flags	
+19177 var	access	private
+19177 var	name	l2
+19177 var	type	Swift.String
+19177 var	storage	getter setter
+19177 var	flags	
+19204 class	access	open
+19204 class	name	K18_63c
+19204 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+19204 class	superclass	main.K18_63b
+19204 class	init	() internal
+19252 var	access	public
+19252 var	name	s1
+19252 var	type	Swift.Int
+19252 var	storage	inherited inherited_with_observers
+19252 var	flags	
+19252 var	overrides	lib/swallow/tests/sema/classes.swift:19118
+19262 didSet	access	private
+19262 didSet	name	s1
+19262 didSet	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+19262 didSet	params	()
+19262 didSet	throws	
+19262 didSet	flags	
+19280 var	access	internal
+19280 var	name	s3
+19280 var	type	(Swift.Int, Swift.Int)
+19280 var	storage	stored stored
+19280 var	flags	
+19306 class	access	internal
+19306 class	name	K18_92a
+19306 class	init	() internal
+19322 func	access	internal
+19322 func	name	f1(_:)
+19322 func	params	(_: Swift.Int)
+19322 func	result	(Swift.Bool, Swift.Int)
+19322 func	throws	Swift.Error
+19322 func	flags	
+19388 class	access	internal
+19388 class	name	K18_92b
+19388 class	superclass	main.K18_92a
+19388 class	init	() internal
+19422 func	access	internal
+19422 func	name	f1(_:)
+19422 func	params	(_: Swift.Int)
+19422 func	result	(Swift.Bool, Swift.Int)
+19422 func	throws	Swift.Error
+19422 func	flags	
+19422 func	overrides	lib/swallow/tests/sema/classes.swift:19322
+19482 extension	extends	main.K18_92b
+19512 var	access	internal
+19512 var	name	a2
+19512 var	type	Swift.String
+19512 var	storage	getter
+19512 var	flags	
+19525 get	access	internal
+19525 get	name	a2
+19525 get	params	()
+19525 get	throws	Swift.Error
+19525 get	flags	
+19557 class	access	internal
+19557 class	name	K18_105a
+19557 class	init	() internal
+19586 func	access	fileprivate
+19586 func	name	f1(_:_:)
+19586 func	params	(_: Swift.Bool, _: Swift.String?)
+19586 func	result	Swift.Bool?
+19586 func	throws	
+19586 func	flags	
+19649 class	access	internal
+19649 class	name	K18_105b
+19649 class	superclass	main.K18_105a
+19649 class	init	() internal
+19679 extension	extends	main.K18_105b
+19700 func	access	internal
+19700 func	name	f2(_:)
+19700 func	params	(_: (Swift.Bool) -> Swift.Int)
+19700 func	result	Swift.Bool
+19700 func	throws	
+19700 func	flags	
+19766 class	access	internal
+19766 class	name	K18_105c
+19766 class	superclass	main.K18_105a
+19766 class	init	() internal
+19820 func	access	fileprivate
+19820 func	name	f1(_:_:)
+19820 func	params	(_: Swift.Bool, _: Swift.String?)
+19820 func	result	Swift.Bool?
+19820 func	throws	
+19820 func	flags	
+19820 func	overrides	lib/swallow/tests/sema/classes.swift:19586
+19888 func	access	internal
+19888 func	name	f3(_:)
+19888 func	params	(_: (Swift.Bool) -> Swift.Int)
+19888 func	result	Swift.Bool
+19888 func	throws	
+19888 func	flags	static
+19954 class	access	internal
+19954 class	name	K20_12a
+19954 class	init	() internal
+19974 var	access	internal
+19974 var	name	s1
+19974 var	type	[Swift.Int]
+19974 var	storage	stored stored
+19974 var	flags	
+19994 subscript	access	internal
+19994 subscript	name	subscript(s2:)
+19994 subscript	type	(s2: [Swift.Bool]) -> () -> Swift.Int
+19994 subscript	storage	getter
+19994 subscript	flags	
+20034 get	access	internal
+20034 get	name	subscript(s2:)
+20034 get	params	(s2: [Swift.Bool])
+20034 get	throws	
+20034 get	flags	
+20058 subscript	access	internal
+20058 subscript	name	subscript(s3:)
+20058 subscript	type	(s3: (Swift.String, Swift.Int)) -> [Swift.Int]
+20058 subscript	storage	getter
+20058 subscript	flags	
+20101 get	access	internal
+20101 get	name	subscript(s3:)
+20101 get	params	(s3: (Swift.String, Swift.Int))
+20101 get	throws	
+20101 get	flags	
+20126 class	access	internal
+20126 class	name	K20_12b
+20126 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20126 class	superclass	main.K20_12a
+20126 class	init	() internal
+20163 subscript	access	internal
+20163 subscript	name	subscript(s3:)
+20163 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20163 subscript	type	(s3: (Swift.String, Swift.Int)) -> [Swift.Int]
+20163 subscript	storage	getter
+20163 subscript	flags	
+20163 subscript	overrides	lib/swallow/tests/sema/classes.swift:20058
+20206 get	access	internal
+20206 get	name	subscript(s3:)
+20206 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20206 get	params	(s3: (Swift.String, Swift.Int))
+20206 get	throws	
+20206 get	flags	
+20234 var	access	internal
+20234 var	name	s4
+20234 var	type	Swift.String
+20234 var	storage	getter setter
+20234 var	flags	
+20247 get	access	internal
+20247 get	name	s4
+20247 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20247 get	params	()
+20247 get	throws	
+20247 get	flags	
+20268 set	access	internal
+20268 set	name	s4
+20268 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20268 set	params	(_: Swift.String)
+20268 set	throws	
+20268 set	flags	
+20285 class	access	open
+20285 class	name	K20_13a
+20285 class	init	() internal
+20305 var	access	internal
+20305 var	name	o1
+20305 var	type	(Swift.Int) -> Swift.Int
+20305 var	storage	stored stored_with_observers
+20305 var	flags	
+20333 didSet	access	private
+20333 didSet	name	o1
+20333 didSet	params	()
+20333 didSet	throws	
+20333 didSet	flags	
+20348 class	access	internal
+20348 class	name	K20_13b
+20348 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20348 class	superclass	main.K20_13a
+20348 class	init	() internal
+20388 init	access	internal
+20388 init	name	init(i20:)
+20388 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20388 init	params	(i20: (A) -> Swift.Int)
+20388 init	throws	Swift.Error
+20388 init	flags	
+20446 class	access	internal
+20446 class	name	K20_13c
+20446 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20446 class	superclass	main.K20_13a
+20446 class	init	() internal
+20487 var	access	internal
+20487 var	name	o1
+20487 var	type	(Swift.Int) -> Swift.Int
+20487 var	storage	inherited inherited_with_observers
+20487 var	flags	
+20487 var	overrides	lib/swallow/tests/sema/classes.swift:20305
+20506 didSet	access	private
+20506 didSet	name	o1
+20506 didSet	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20506 didSet	params	()
+20506 didSet	throws	
+20506 didSet	flags	
+20527 func	access	internal
+20527 func	name	f3()
+20527 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20527 func	params	()
+20527 func	result	main.K20_13a
+20527 func	throws	Swift.Error
+20527 func	flags	static
+20585 subscript	access	fileprivate
+20585 subscript	name	subscript(s4:)
+20585 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20585 subscript	type	(s4: Swift.Int) -> A
+20585 subscript	storage	getter
+20585 subscript	flags	
+20614 get	access	fileprivate
+20614 get	name	subscript(s4:)
+20614 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20614 get	params	(s4: Swift.Int)
+20614 get	throws	
+20614 get	flags	
+20638 init	access	internal
+20638 init	name	init(i50:i51:)
+20638 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20638 init	params	(i50: A?, i51: (A, Swift.Int))
+20638 init	throws	
+20638 init	flags	
+20686 class	access	internal
+20686 class	name	K20_25a
+20686 class	init	() internal
+20706 var	access	internal
+20706 var	name	s1
+20706 var	type	Swift.String
+20706 var	storage	stored stored
+20706 var	flags	
+20731 var	access	internal
+20731 var	name	s2
+20731 var	type	(Swift.Int) -> Swift.Int
+20731 var	storage	stored stored
+20731 var	flags	
+20759 class	access	internal
+20759 class	name	K20_25b
+20759 class	superclass	main.K20_25a
+20759 class	init	() internal
+20797 var	access	internal
+20797 var	name	s1
+20797 var	type	Swift.String
+20797 var	storage	getter setter
+20797 var	flags	
+20797 var	overrides	lib/swallow/tests/sema/classes.swift:20706
+20810 get	access	internal
+20810 get	name	s1
+20810 get	params	()
+20810 get	throws	
+20810 get	flags	
+20831 set	access	internal
+20831 set	name	s1
+20831 set	params	(_: Swift.String)
+20831 set	throws	
+20831 set	flags	
+20846 var	access	internal
+20846 var	name	v3
+20846 var	type	Swift.Int?
+20846 var	storage	getter
+20846 var	flags	
+20855 get	access	internal
+20855 get	name	v3
+20855 get	params	()
+20855 get	throws	
+20855 get	flags	
+20888 var	access	internal
+20888 var	name	l4
+20888 var	type	Swift.Int?
+20888 var	storage	getter setter
+20888 var	flags	
+20914 class	access	internal
+20914 class	name	K20_25c
+20914 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20914 class	superclass	main.K20_25a
+20914 class	init	() internal
+20953 var	access	public
+20953 var	name	s5
+20953 var	type	Swift.String
+20953 var	storage	stored stored
+20953 var	flags	
+20980 class	access	open
+20980 class	name	K20_38a
+20980 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+20980 class	init	() internal
+21003 var	access	internal
+21003 var	name	s1
+21003 var	type	(Swift.Int) throws -> Swift.Int
+21003 var	storage	stored stored
+21003 var	flags	
+21038 class	access	internal
+21038 class	name	K20_38b
+21038 class	superclass	main.K20_38a<Swift.Int>
+21038 class	init	() internal
+21081 var	access	internal
+21081 var	name	s1
+21081 var	type	(Swift.Int) throws -> Swift.Int
+21081 var	storage	getter setter
+21081 var	flags	
+21081 var	overrides	lib/swallow/tests/sema/classes.swift:21003
+21107 get	access	internal
+21107 get	name	s1
+21107 get	params	()
+21107 get	throws	
+21107 get	flags	
+21128 set	access	internal
+21128 set	name	s1
+21128 set	params	(_: (Swift.Int) throws -> Swift.Int)
+21128 set	throws	
+21128 set	flags	
+21148 init	access	internal
+21148 init	name	init(i20:)
+21148 init	params	(i20: Swift.String)
+21148 init	throws	
+21148 init	flags	
+21185 extension	extends	main.K20_38b
+21212 func	access	internal
+21212 func	name	f3(_:_:)
+21212 func	params	(_: Swift.Int, _: main.K20_38a<Swift.Int>)
+21212 func	result	Swift.String
+21212 func	throws	
+21212 func	flags	static
+21287 class	access	public
+21287 class	name	K20_103a
+21287 class	init	() internal
+21310 func	access	internal
+21310 func	name	f1(_:_:)
+21310 func	params	(_: Swift.Int?, _: () -> Swift.Int)
+21310 func	result	Swift.Bool
+21310 func	throws	
+21310 func	flags	static
+21395 var	access	private
+21395 var	name	o2
+21395 var	type	Swift.String?
+21395 var	storage	stored stored_with_observers
+21395 var	flags	
+21418 didSet	access	private
+21418 didSet	name	o2
+21418 didSet	params	()
+21418 didSet	throws	
+21418 didSet	flags	
+21432 subscript	access	internal
+21432 subscript	name	subscript(s3:s3:)
+21432 subscript	type	(s3: Swift.String?, s3: Swift.Int?) -> Swift.String?
+21432 subscript	storage	getter
+21432 subscript	flags	
+21484 get	access	internal
+21484 get	name	subscript(s3:s3:)
+21484 get	params	(s3: Swift.String?, s3: Swift.Int?)
+21484 get	throws	
+21484 get	flags	
+21515 class	access	internal
+21515 class	name	K20_103b
+21515 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+21515 class	superclass	main.K20_103a
+21515 class	init	() internal
+21554 subscript	access	internal
+21554 subscript	name	subscript(s3:s3:)
+21554 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+21554 subscript	type	(s3: Swift.String?, s3: Swift.Int?) -> Swift.String?
+21554 subscript	storage	getter
+21554 subscript	flags	
+21554 subscript	overrides	lib/swallow/tests/sema/classes.swift:21432
+21606 get	access	internal
+21606 get	name	subscript(s3:s3:)
+21606 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+21606 get	params	(s3: Swift.String?, s3: Swift.Int?)
+21606 get	throws	
+21606 get	flags	
+21630 func	access	internal
+21630 func	name	f4(_:)
+21630 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+21630 func	params	(_: A?)
+21630 func	result	() -> Swift.Int
+21630 func	throws	
+21630 func	flags	
+21680 class	access	internal
+21680 class	name	K21_0a
+21680 class	init	() internal
+21695 subscript	access	internal
+21695 subscript	name	subscript(s2:)
+21695 subscript	type	(s2: Swift.Int) -> Swift.Int
+21695 subscript	storage	getter setter
+21695 subscript	flags	
+21726 get	access	internal
+21726 get	name	subscript(s2:)
+21726 get	params	(s2: Swift.Int)
+21726 get	throws	
+21726 get	flags	
+21747 set	access	internal
+21747 set	name	subscript(s2:)
+21747 set	params	(_: Swift.Int, s2: Swift.Int)
+21747 set	throws	
+21747 set	flags	
+21776 subscript	access	fileprivate
+21776 subscript	name	subscript(s3:)
+21776 subscript	type	(s3: () -> Swift.Int) -> [Swift.Int]
+21776 subscript	storage	getter setter
+21776 subscript	flags	static
+21815 get	access	fileprivate
+21815 get	name	subscript(s3:)
+21815 get	params	(s3: () -> Swift.Int)
+21815 get	throws	
+21815 get	flags	static
+21836 set	access	fileprivate
+21836 set	name	subscript(s3:)
+21836 set	params	(_: [Swift.Int], s3: () -> Swift.Int)
+21836 set	throws	
+21836 set	flags	static
+21848 extension	extends	main.K21_0a
+21879 init	access	internal
+21879 init	name	init(i10:)
+21879 init	params	(i10: Swift.Bool)
+21879 init	throws	
+21879 init	flags	
+21913 class	access	internal
+21913 class	name	K21_0b
+21913 class	superclass	main.K21_0a
+21913 class	init	() internal
+21945 subscript	access	internal
+21945 subscript	name	subscript(s2:)
+21945 subscript	type	(s2: Swift.Int) -> Swift.Int
+21945 subscript	storage	getter setter
+21945 subscript	flags	
+21945 subscript	overrides	lib/swallow/tests/sema/classes.swift:21695
+21976 get	access	internal
+21976 get	name	subscript(s2:)
+21976 get	params	(s2: Swift.Int)
+21976 get	throws	
+21976 get	flags	
+21997 set	access	internal
+21997 set	name	subscript(s2:)
+21997 set	params	(_: Swift.Int, s2: Swift.Int)
+21997 set	throws	
+21997 set	flags	
+22035 subscript	access	fileprivate
+22035 subscript	name	subscript(s3:)
+22035 subscript	type	(s3: () -> Swift.Int) -> [Swift.Int]
+22035 subscript	storage	getter setter
+22035 subscript	flags	static
+22035 subscript	overrides	lib/swallow/tests/sema/classes.swift:21776
+22074 get	access	fileprivate
+22074 get	name	subscript(s3:)
+22074 get	params	(s3: () -> Swift.Int)
+22074 get	throws	
+22074 get	flags	static
+22095 set	access	fileprivate
+22095 set	name	subscript(s3:)
+22095 set	params	(_: [Swift.Int], s3: () -> Swift.Int)
+22095 set	throws	
+22095 set	flags	static
+22112 func	access	internal
+22112 func	name	f4(_:_:)
+22112 func	params	(_: [main.K21_0a], _: Swift.Int)
+22112 func	result	Swift.Int?
+22112 func	throws	Swift.Error
+22112 func	flags	
+22181 class	access	internal
+22181 class	name	K21_15a
+22181 class	init	() internal
+22197 func	access	internal
+22197 func	name	f1()
+22197 func	params	()
+22197 func	result	Swift.String
+22197 func	throws	Swift.Error
+22197 func	flags	
+22243 class	access	internal
+22243 class	name	K21_15b
+22243 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+22243 class	superclass	main.K21_15a
+22243 class	init	() internal
+22283 var	access	private
+22283 var	name	l2
+22283 var	type	[Swift.Int]
+22283 var	storage	stored
+22283 var	flags	let
+22304 class	access	internal
+22304 class	name	K21_15c
+22304 class	superclass	main.K21_15b<Swift.String>
+22304 class	init	() internal
+22346 func	access	internal
+22346 func	name	f1()
+22346 func	params	()
+22346 func	result	Swift.String
+22346 func	throws	Swift.Error
+22346 func	flags	
+22346 func	overrides	lib/swallow/tests/sema/classes.swift:22197
+22400 var	access	internal
+22400 var	name	l3
+22400 var	type	Swift.String
+22400 var	storage	getter setter
+22400 var	flags	
+22421 func	access	internal
+22421 func	name	f4(_:)
+22421 func	params	(_: (Swift.Int) -> Swift.Int)
+22421 func	result	main.K21_15a
+22421 func	throws	
+22421 func	flags	
+22489 class	access	internal
+22489 class	name	K21_21a
+22519 func	access	public
+22519 func	name	f1(_:)
+22519 func	params	(_: Swift.Int)
+22519 func	result	Swift.Int
+22519 func	throws	Swift.Error
+22519 func	flags	static
+22570 init	access	internal
+22570 init	name	init(i20:i21:)
+22570 init	params	(i20: Swift.String, i21: Swift.Int)
+22570 init	throws	
+22570 init	flags	failable
+22624 class	access	internal
+22624 class	name	K21_21b
+22624 class	superclass	main.K21_21a
+22658 init	access	internal
+22658 init	name	init(i20:i21:)
+22658 init	params	(i20: Swift.String, i21: Swift.Int)
+22658 init	throws	
+22658 init	flags	failable
+22658 init	overrides	lib/swallow/tests/sema/classes.swift:22570
+22717 var	access	private
+22717 var	name	s3
+22717 var	type	[Swift.String]
+22717 var	storage	stored stored
+22717 var	flags	
+22744 var	access	internal
+22744 var	name	s4
+22744 var	type	(Swift.String) throws -> Swift.String
+22744 var	storage	getter setter
+22744 var	flags	
+22776 get	access	internal
+22776 get	name	s4
+22776 get	params	()
+22776 get	throws	
+22776 get	flags	
+22797 set	access	internal
+22797 set	name	s4
+22797 set	params	(_: (Swift.String) throws -> Swift.String)
+22797 set	throws	
+22797 set	flags	
+22824 var	access	fileprivate
+22824 var	name	o5
+22824 var	type	Swift.Int
+22824 var	storage	stored stored_with_observers
+22824 var	flags	
+22843 willSet	access	private
+22843 willSet	name	o5
+22843 willSet	params	(_: Swift.Int)
+22843 willSet	throws	
+22843 willSet	flags	
+22866 class	access	public
+22866 class	name	K21_31a
+22866 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+22885 init	access	internal
+22885 init	name	init(i10:)
+22885 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+22885 init	params	(i10: () -> A)
+22885 init	throws	Swift.Error
+22885 init	flags	failable
+22940 init	access	internal
+22940 init	name	init(i20:i21:)
+22940 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+22940 init	params	(i20: Swift.String, i21: A?)
+22940 init	throws	
+22940 init	flags	failable
+22990 var	access	internal
+22990 var	name	s3
+22990 var	type	(Swift.String) throws -> Swift.String
+22990 var	storage	stored stored
+22990 var	flags	
+23031 class	access	internal
+23031 class	name	K21_31b
+23031 class	superclass	main.K21_31a<Swift.Int>
+23031 class	init	(i20: Swift.String, i21: Swift.Int?) internal
+23070 init	access	internal
+23070 init	name	init(i10:)
+23070 init	params	(i10: () -> Swift.Int)
+23070 init	throws	Swift.Error
+23070 init	flags	failable
+23070 init	overrides	lib/swallow/tests/sema/classes.swift:22885
+23150 subscript	access	private
+23150 subscript	name	subscript(s5:)
+23150 subscript	type	(s5: () -> main.K21_31a<Swift.Int>) -> (main.K21_31a<Swift.Int>, Swift.Int)
+23150 subscript	storage	getter
+23150 subscript	flags	
+23212 get	access	private
+23212 get	name	subscript(s5:)
+23212 get	params	(s5: () -> main.K21_31a<Swift.Int>)
+23212 get	throws	
+23212 get	flags	
+23237 extension	extends	main.K21_31b
+23269 var	access	private
+23269 var	name	v4
+23269 var	type	() -> main.K21_31a<Swift.Int>
+23269 var	storage	getter
+23269 var	flags	
+23292 get	access	private
+23292 get	name	v4
+23292 get	params	()
+23292 get	throws	
+23292 get	flags	
+23311 class	access	internal
+23311 class	name	K21_31c
+23311 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+23311 class	init	() internal
+23330 func	access	internal
+23330 func	name	f6()
+23330 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+23330 func	params	()
+23330 func	result	(A, Swift.Int)
+23330 func	throws	
+23330 func	flags	
+23376 class	access	open
+23376 class	name	K21_53a
+23376 class	init	() internal
+23402 var	access	internal
+23402 var	name	a1
+23402 var	type	(Swift.Int) -> Swift.Int
+23402 var	storage	getter
+23402 var	flags	static
+23421 get	access	internal
+23421 get	name	a1
+23421 get	params	()
+23421 get	throws	
+23421 get	flags	static
+23461 var	access	fileprivate
+23461 var	name	l2
+23461 var	type	Swift.Int
+23461 var	storage	stored
+23461 var	flags	let
+23495 var	access	fileprivate
+23495 var	name	s3
+23495 var	type	Swift.String
+23495 var	storage	stored stored
+23495 var	flags	
+23522 class	access	open
+23522 class	name	K21_53b
+23522 class	superclass	main.K21_53a
+23522 class	init	() internal
+23572 var	access	fileprivate
+23572 var	name	s3
+23572 var	type	Swift.String
+23572 var	storage	getter setter
+23572 var	flags	
+23572 var	overrides	lib/swallow/tests/sema/classes.swift:23495
+23585 get	access	fileprivate
+23585 get	name	s3
+23585 get	params	()
+23585 get	throws	
+23585 get	flags	
+23606 set	access	fileprivate
+23606 set	name	s3
+23606 set	params	(_: Swift.String)
+23606 set	throws	
+23606 set	flags	
+23625 func	access	private
+23625 func	name	f4(_:)
+23625 func	params	(_: Swift.Int)
+23625 func	result	Swift.String
+23625 func	throws	
+23625 func	flags	
+23673 class	access	internal
+23673 class	name	K21_85a
+23673 class	init	() internal
+23695 subscript	access	internal
+23695 subscript	name	subscript(s1:)
+23695 subscript	type	(s1: (Swift.Int, Swift.Int)) -> (Swift.Int) -> Swift.Int
+23695 subscript	storage	getter
+23695 subscript	flags	static
+23742 get	access	internal
+23742 get	name	subscript(s1:)
+23742 get	params	(s1: (Swift.Int, Swift.Int))
+23742 get	throws	
+23742 get	flags	static
+23773 class	access	internal
+23773 class	name	K21_85b
+23773 class	superclass	main.K21_85a
+23773 class	init	() internal
+23813 subscript	access	internal
+23813 subscript	name	subscript(s1:)
+23813 subscript	type	(s1: (Swift.Int, Swift.Int)) -> (Swift.Int) -> Swift.Int
+23813 subscript	storage	getter
+23813 subscript	flags	static
+23813 subscript	overrides	lib/swallow/tests/sema/classes.swift:23695
+23860 get	access	internal
+23860 get	name	subscript(s1:)
+23860 get	params	(s1: (Swift.Int, Swift.Int))
+23860 get	throws	
+23860 get	flags	static
+23891 func	access	internal
+23891 func	name	f2(_:_:)
+23891 func	params	(_: (Swift.Bool, Swift.Int), _: [Swift.String])
+23891 func	result	Swift.String
+23891 func	throws	
+23891 func	flags	static
+23963 class	access	internal
+23963 class	name	K21_89a
+23963 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+23963 class	init	() internal
+23982 subscript	access	internal
+23982 subscript	name	subscript(s1:)
+23982 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+23982 subscript	type	(s1: Swift.Int) -> (A, Swift.Int)
+23982 subscript	storage	getter
+23982 subscript	flags	
+24018 get	access	internal
+24018 get	name	subscript(s1:)
+24018 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24018 get	params	(s1: Swift.Int)
+24018 get	throws	
+24018 get	flags	
+24052 var	access	internal
+24052 var	name	s2
+24052 var	type	() -> Swift.Int
+24052 var	storage	getter setter
+24052 var	flags	static
+24068 get	access	internal
+24068 get	name	s2
+24068 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24068 get	params	()
+24068 get	throws	
+24068 get	flags	static
+24089 set	access	internal
+24089 set	name	s2
+24089 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24089 set	params	(_: () -> Swift.Int)
+24089 set	throws	
+24089 set	flags	static
+24107 class	access	internal
+24107 class	name	K21_89b
+24107 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24107 class	superclass	main.K21_89a<Swift.String>
+24107 class	init	() internal
+24152 subscript	access	internal
+24152 subscript	name	subscript(s1:)
+24152 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24152 subscript	type	(s1: Swift.Int) -> (Swift.String, Swift.Int)
+24152 subscript	storage	getter
+24152 subscript	flags	
+24152 subscript	overrides	lib/swallow/tests/sema/classes.swift:23982
+24193 get	access	internal
+24193 get	name	subscript(s1:)
+24193 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24193 get	params	(s1: Swift.Int)
+24193 get	throws	
+24193 get	flags	
+24217 init	access	internal
+24217 init	name	init(i30:)
+24217 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24217 init	params	(i30: (Swift.Int) throws -> Swift.Int)
+24217 init	throws	
+24217 init	flags	failable
+24285 class	access	public
+24285 class	name	K21_95a
+24285 class	init	() internal
+24301 func	access	internal
+24301 func	name	f1(_:)
+24301 func	params	(_: Swift.String?)
+24301 func	result	(Swift.String) -> Swift.Int
+24301 func	throws	Swift.Error
+24301 func	flags	
+24376 func	access	private
+24376 func	name	f2()
+24376 func	params	()
+24376 func	result	(Swift.Int) throws -> Swift.Int
+24376 func	throws	
+24376 func	flags	
+24434 class	access	internal
+24434 class	name	K21_95b
+24434 class	superclass	main.K21_95a
+24434 class	init	() internal
+24468 func	access	internal
+24468 func	name	f1(_:)
+24468 func	params	(_: Swift.String?)
+24468 func	result	(Swift.String) -> Swift.Int
+24468 func	throws	Swift.Error
+24468 func	flags	
+24468 func	overrides	lib/swallow/tests/sema/classes.swift:24301
+24539 var	access	internal
+24539 var	name	o4
+24539 var	type	() -> Swift.Bool
+24539 var	storage	stored stored_with_observers
+24539 var	flags	
+24565 didSet	access	private
+24565 didSet	name	o4
+24565 didSet	params	()
+24565 didSet	throws	
+24565 didSet	flags	
+24583 var	access	internal
+24583 var	name	s5
+24583 var	type	() -> main.K21_95a
+24583 var	storage	stored stored
+24583 var	flags	
+24612 extension	extends	main.K21_95b
+24636 var	access	internal
+24636 var	name	a3
+24636 var	type	() -> Swift.Bool
+24636 var	storage	getter
+24636 var	flags	
+24653 get	access	internal
+24653 get	name	a3
+24653 get	params	()
+24653 get	throws	
+24653 get	flags	
+24678 class	access	internal
+24678 class	name	K21_95c
+24678 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24678 class	superclass	main.K21_95a
+24678 class	init	() internal
+24715 func	access	internal
+24715 func	name	f1(_:)
+24715 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24715 func	params	(_: Swift.String?)
+24715 func	result	(Swift.String) -> Swift.Int
+24715 func	throws	Swift.Error
+24715 func	flags	
+24715 func	overrides	lib/swallow/tests/sema/classes.swift:24301
+24788 func	access	internal
+24788 func	name	f6()
+24788 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+24788 func	params	()
+24788 func	result	Self
+24788 func	throws	
+24788 func	flags	static
+24832 class	access	public
+24832 class	name	K21_111a
+24832 class	init	() internal
+24853 var	access	internal
+24853 var	name	o1
+24853 var	type	Swift.Int?
+24853 var	storage	stored stored_with_observers
+24853 var	flags	
+24873 didSet	access	private
+24873 didSet	name	o1
+24873 didSet	params	()
+24873 didSet	throws	
+24873 didSet	flags	
+24891 var	access	internal
+24891 var	name	o2
+24891 var	type	Swift.String
+24891 var	storage	stored stored_with_observers
+24891 var	flags	
+24913 willSet	access	private
+24913 willSet	name	o2
+24913 willSet	params	(_: Swift.String)
+24913 willSet	throws	
+24913 willSet	flags	
+24936 class	access	public
+24936 class	name	K21_111b
+24936 class	superclass	main.K21_111a
+24936 class	init	() internal
+24973 var	access	internal
+24973 var	name	l3
+24973 var	type	Swift.String?
+24973 var	storage	stored
+24973 var	flags	let
+24996 class	access	internal
+24996 class	name	K21_111c
+24996 class	superclass	main.K21_111a
+24996 class	init	() internal
+25036 var	access	internal
+25036 var	name	o1
+25036 var	type	Swift.Int?
+25036 var	storage	inherited inherited_with_observers
+25036 var	flags	
+25036 var	overrides	lib/swallow/tests/sema/classes.swift:24853
+25047 didSet	access	private
+25047 didSet	name	o1
+25047 didSet	params	()
+25047 didSet	throws	
+25047 didSet	flags	
+25065 var	access	internal
+25065 var	name	s4
+25065 var	type	Swift.Int
+25065 var	storage	stored stored
+25065 var	flags	
+25099 var	access	fileprivate
+25099 var	name	v5
+25099 var	type	Swift.Int
+25099 var	storage	getter
+25099 var	flags	
+25107 get	access	fileprivate
+25107 get	name	v5
+25107 get	params	()
+25107 get	throws	
+25107 get	flags	
+25136 var	access	internal
+25136 var	name	a6
+25136 var	type	main.K21_111b
+25136 var	storage	getter
+25136 var	flags	static
+25151 get	access	internal
+25151 get	name	a6
+25151 get	params	()
+25151 get	throws	Swift.Error
+25151 get	flags	static
+25188 class	access	open
+25188 class	name	K24_12a
+25188 class	init	() internal
+25216 var	access	private
+25216 var	name	s1
+25216 var	type	(Swift.String) -> Swift.Int
+25216 var	storage	stored stored
+25216 var	flags	
+25257 var	access	public
+25257 var	name	a2
+25257 var	type	Swift.Int
+25257 var	storage	getter
+25257 var	flags	
+25267 get	access	public
+25267 get	name	a2
+25267 get	params	()
+25267 get	throws	
+25267 get	flags	
+25291 func	access	internal
+25291 func	name	f3(_:)
+25291 func	params	(_: [Swift.Bool])
+25291 func	result	() -> Swift.Int
+25291 func	throws	Swift.Error
+25291 func	flags	
+25352 class	access	internal
+25352 class	name	K24_12b
+25352 class	superclass	main.K24_12a
+25352 class	init	() internal
+25386 func	access	internal
+25386 func	name	f3(_:)
+25386 func	params	(_: [Swift.Bool])
+25386 func	result	() -> Swift.Int
+25386 func	throws	Swift.Error
+25386 func	flags	
+25386 func	overrides	lib/swallow/tests/sema/classes.swift:25291
+25446 func	access	internal
+25446 func	name	f4(_:_:)
+25446 func	params	(_: Swift.Int, _: [Swift.String])
+25446 func	result	[Swift.Int]
+25446 func	throws	
+25446 func	flags	
+25508 func	access	internal
+25508 func	name	f5(_:)
+25508 func	params	(_: main.K24_12a)
+25508 func	result	Self
+25508 func	throws	Swift.Error
+25508 func	flags	
+25565 class	access	internal
+25565 class	name	K24_13a
+25565 class	init	() internal
+25593 func	access	fileprivate
+25593 func	name	f1()
+25593 func	params	()
+25593 func	result	Swift.Int
+25593 func	throws	
+25593 func	flags	
+25637 var	access	internal
+25637 var	name	l3
+25637 var	type	(Swift.Int) throws -> Swift.Int
+25637 var	storage	getter setter
+25637 var	flags	
+25672 extension	extends	main.K24_13a
+25702 var	access	internal
+25702 var	name	a2
+25702 var	type	[Swift.Int]
+25702 var	storage	getter
+25702 var	flags	
+25714 get	access	internal
+25714 get	name	a2
+25714 get	params	()
+25714 get	throws	Swift.Error
+25714 get	flags	
+25746 class	access	internal
+25746 class	name	K24_13b
+25746 class	superclass	main.K24_13a
+25746 class	init	() internal
+25784 var	access	internal
+25784 var	name	l3
+25784 var	type	(Swift.Int) throws -> Swift.Int
+25784 var	storage	getter setter
+25784 var	flags	
+25784 var	overrides	lib/swallow/tests/sema/classes.swift:25637
+25810 get	access	internal
+25810 get	name	l3
+25810 get	params	()
+25810 get	throws	
+25810 get	flags	
+25831 set	access	internal
+25831 set	name	l3
+25831 set	params	(_: (Swift.Int) throws -> Swift.Int)
+25831 set	throws	
+25831 set	flags	
+25858 var	access	fileprivate
+25858 var	name	v4
+25858 var	type	Swift.Int
+25858 var	storage	getter
+25858 var	flags	
+25866 get	access	fileprivate
+25866 get	name	v4
+25866 get	params	()
+25866 get	throws	
+25866 get	flags	
+25892 class	access	public
+25892 class	name	K24_18a
+25892 class	init	() internal
+25912 var	access	internal
+25912 var	name	o1
+25912 var	type	Swift.Bool
+25912 var	storage	stored stored_with_observers
+25912 var	flags	
+25932 didSet	access	private
+25932 didSet	name	o1
+25932 didSet	params	()
+25932 didSet	throws	
+25932 didSet	flags	
+25954 class	access	public
+25954 class	name	K24_18b
+25954 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+25954 class	superclass	main.K24_18a
+25954 class	init	() internal
+25995 var	access	internal
+25995 var	name	o1
+25995 var	type	Swift.Bool
+25995 var	storage	inherited inherited_with_observers
+25995 var	flags	
+25995 var	overrides	lib/swallow/tests/sema/classes.swift:25912
+26006 didSet	access	private
+26006 didSet	name	o1
+26006 didSet	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+26006 didSet	params	()
+26006 didSet	throws	
+26006 didSet	flags	
+26036 var	access	internal
+26036 var	name	v2
+26036 var	type	Swift.Bool
+26036 var	storage	getter
+26036 var	flags	static
+26045 get	access	internal
+26045 get	name	v2
+26045 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+26045 get	params	()
+26045 get	throws	
+26045 get	flags	static
+26071 class	access	public
+26071 class	name	K24_18c
+26071 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+26071 class	superclass	main.K24_18b<Swift.String>
+26071 class	init	() internal
+26120 var	access	internal
+26120 var	name	o1
+26120 var	type	Swift.Bool
+26120 var	storage	getter setter
+26120 var	flags	
+26120 var	overrides	lib/swallow/tests/sema/classes.swift:25995
+26131 get	access	internal
+26131 get	name	o1
+26131 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+26131 get	params	()
+26131 get	throws	
+26131 get	flags	
+26152 set	access	internal
+26152 set	name	o1
+26152 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+26152 set	params	(_: Swift.Bool)
+26152 set	throws	
+26152 set	flags	
+26173 var	access	internal
+26173 var	name	s3
+26173 var	type	Swift.Int
+26173 var	storage	getter setter
+26173 var	flags	
+26183 get	access	internal
+26183 get	name	s3
+26183 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+26183 get	params	()
+26183 get	throws	
+26183 get	flags	
+26204 set	access	internal
+26204 set	name	s3
+26204 set	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+26204 set	params	(_: Swift.Int)
+26204 set	throws	
+26204 set	flags	

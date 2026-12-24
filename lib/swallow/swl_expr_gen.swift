@@ -44,7 +44,7 @@ extension SwlExprChecker {
                 continue
             }
             if failed { return .error }
-            set(visit.node, generated(visit.node, last == 0 ? wanted : .none))
+            set(visit.node, simplify(generated(visit.node, last == 0 ? wanted : .none)))
             if failed { return .error }
             open.removeLast()
         }
@@ -65,7 +65,6 @@ extension SwlExprChecker {
         let loc = SwlLoc(node: id)
         switch body[id].kind {
         case .interpolatedString, .closure, .ifExpr, .switchExpr, .tap: return []
-        case .binary: return [children[1], children[0], children[2]]
         case .coerce, .forcedCast, .conditionalCast:
             let to = openUnbounds(in: body[id].type, loc)
             early[id] = to

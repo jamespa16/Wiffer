@@ -925,6 +925,7 @@ extension SwlExprChecker {
     func generate(_ t: inout SwlGoal) {
         let outer = lookedEarly
         lookedEarly = []
+        t.closure = closure
         makeConstraints(&t)
         for id in lookedEarly ?? [] { noteLook(id) }
         lookedEarly = outer
@@ -1217,28 +1218,32 @@ extension SwlExprChecker {
         fail(t.node, "type of expression is ambiguous without a type annotation")
     }
 
-    /// Finds the smallest part of an expression that is wrong by itself.
+    /// Finds the smallest part of an expression that is wrong by itself: with a few times
+    /// the work that it took to find out that something is, all parts together.
     func diagnose(_ t: SwlGoal) {
         if let failure { fail(failure.node, failure.message); self.failure = nil; return }
-        let budget = work
+        let limit = sema.workLimit
+        var left = min(work * 4 + 20_000, limit)
+        defer { sema.workLimit = limit }
         var list: [Int32] = []
         var stack = [t.node]
         while let id = stack.popLast() {
             list.append(id)
             if body[id].kind != .closure, body[id].kind != .tap, body[id].kind != .ifExpr, body[id].kind != .switchExpr { stack += body.children(id) }
         }
-        var spent = 0
         let kept = body.nodes
         var known: [Int32: SwlType] = [:]
         for id in list.reversed() {
             if body[id].kind == .superRef || body[id].kind == .matchVariable { continue }
             reset()
+            sema.workLimit = left
             allowsFree = true
             let type = generate(id)
             var solutions: [SwlSolution] = []
             if !failed { solve(&solutions, mark()) }
             allowsFree = false
-            spent += work
+            left -= work
+            totalWork += work
             if isReported { return }
             if solutions.isEmpty, !isTooComplex { explain(id, known); body.nodes = kept; return }
             if let s = solutions.first {
@@ -1246,7 +1251,7 @@ extension SwlExprChecker {
                 let type = simplify(type)
                 known[id] = types.transform(type) { self.types.kind($0) == .variable ? .error : nil }
             }
-            if spent > budget * 4 + 200_000 { break }
+            if left <= 0 { break }
         }
         body.nodes = kept
         if explain(target: t, known[t.node]) { return }

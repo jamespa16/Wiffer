@@ -32,6 +32,9 @@ struct SwlScopeOfAccess {
     }
 }
 
+/// See `SwlSema.copying`.
+enum SwlCopying { case inlinable, always, never }
+
 extension SwlSema {
     /// `inlined` counts `@usableFromInline` as public: what code sees that is inlined elsewhere.
     func scopeOfAccess(_ decl: SwlDecl, inlined: Bool = false, isAlone: Bool = false) -> SwlScopeOfAccess {
@@ -57,8 +60,30 @@ extension SwlSema {
         }
         return out
     }
+    /// What a declaration says of whether other modules get a copy of its body, or nil.
+    /// (getExplicitCodeGenerationModel in Decl.cpp)
+    func copying(of decl: SwlDecl) -> SwlCopying? {
+        var out: SwlCopying?
+        for attribute in decl.attributes {
+            let words = attribute.syntax.arguments?.tokens(viewMode: .sourceAccurate).map(\.text)
+            switch types.text(attribute.name) {
+            case "export": return words?.first == "interface" ? .never : .always
+            case "_alwaysEmitIntoClient": return .always
+            case "_neverEmitIntoClient": return .never
+            case "inlinable": out = .inlinable
+            case "inline": if words?.first == "always", access(of: decl) >= .package, scopeOfAccess(decl).level.rawValue <= SwlScopeOfAccess(level: .package).level.rawValue { out = .inlinable }
+            default: break
+            }
+        }
+        if out == nil, let storage = decl.storage, storage !== decl, scopeOfAccess(storage).level == .everybody { return copying(of: storage) }
+        return out
+    }
     private func isUsableFromInline(_ decl: SwlDecl) -> Bool {
-        if has(decl, names.usableFromInline) { return true }
+        for d in [decl, decl.storage] {
+            guard let d else { continue }
+            if has(d, names.usableFromInline) { return true }
+            if let how = copying(of: d), how != .never { return true }
+        }
         // Requirements and cases are as their type.
         if let parent = decl.parent, parent.kind == .protocol || decl.kind == .enumElement { return has(parent, names.usableFromInline) || access(of: parent) >= .public }
         return false

@@ -60,7 +60,12 @@ extension SwlExprChecker {
         case .typedPattern:
             var written = node.thrown
             if written.isError || hasUnbound(written) { written = type }
-            if !isOpen { body[id].type = written }
+            if !isOpen {
+                body[id].type = written
+                if !written.isError, object(written) == nil, body[node.first].kind == .namedPattern, sema.decls[Int(body[node.first].decl)].modifiers.contains(.weak) {
+                    failPattern(id, "'weak' variable should have optional type '\(sema.shown(written))?'")
+                }
+            }
             bind(pattern: node.first, written)
         case .tuplePattern:
             let children = body.children(id)

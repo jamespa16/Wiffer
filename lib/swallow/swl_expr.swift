@@ -108,6 +108,8 @@ final class SwlExprChecker {
     var isInBranch = false
     /// The closure being made or checked, or -1.
     var closure: Int32 = -1
+    /// What is applied belongs to a default argument, whose function gives it as escaping.
+    var makesEscaping = false
     /// Which closure a local variable was declared in.
     var home: [Int32: Int32] = [:]
     /// Labels of the statements around: `outer: for`.

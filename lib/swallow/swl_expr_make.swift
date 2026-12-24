@@ -335,7 +335,10 @@ extension SwlExprChecker {
     func lookup(_ name: SwlName) -> (found: [SwlDecl], base: SwlDecl?) {
         let (found, base) = sema.lookupUnqualified(name, from: context)
         var usable = found.filter { $0.kind != .macro && $0.kind != .extension && !$0.kind.isOperator && $0.kind != .precedenceGroup && sema.isUsable($0, from: context) }
-        if base == nil { removeShadowed(&usable) }
+        if base == nil {
+            removeShadowed(&usable)
+            if usable.contains(where: { !$0.kind.isType }) { usable.removeAll { $0.kind.isType } }
+        }
         return (usable, base)
     }
 
@@ -401,7 +404,9 @@ extension SwlExprChecker {
             break
         }
         let (found, _) = sema.lookupUnqualified(name, from: context)
-        if let first = found.first, !first.kind.isType, !found.contains(where: { $0.kind.isType }) { return nil }
+        // Upstream tries a function `Array` of the module and the type; here only the function counts.
+        let isBase = syntax.parent?.as(MemberAccessExprSyntax.self)?.base?.id == syntax.id
+        if let first = found.first, !first.kind.isType, !found.contains(where: { $0.kind.isType && (args != nil || isBase || $0.module === first.module) }) { return nil }
         guard let type = sema.lookupType(name, from: context) else { return nil }
         if type.decl.kind == .genericParam, type.decl.modifiers.contains(.value) { namedValue = type.decl; return nil }
         var list: [SwlType]?

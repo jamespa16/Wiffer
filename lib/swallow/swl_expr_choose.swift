@@ -331,8 +331,8 @@ extension SwlExprChecker {
         }
         var argument = children[1]
         while body[argument].kind == .paren { argument = body[argument].first }
-        var type = types.functionParams(application(of: id)!.a).first?.type ?? .error
-        type = simplify(rvalue(simplify(type)))
+        // As it was when the constraints were made: what came out since doesn't count.
+        var type = rvalue(part(argument))
         let kind = body[argument].kind
         var isLiteral = false
         switch kind {

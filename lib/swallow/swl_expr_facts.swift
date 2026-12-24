@@ -252,6 +252,7 @@ extension SwlSema {
                     guard let last = body.children(at).last else { return body[id].end }
                     at = last
                 case .autoclosure, .injectIntoOptional: at = body[at].first
+                case .functionConversion where body[body[at].first].kind == .autoclosure: at = body[at].first
                 case .enumIsCase: return body[at].end
                 default: return body[id].end
                 }

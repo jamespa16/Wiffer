@@ -59,6 +59,8 @@ struct SwlGoal {
     var whole = SwlType.none
     /// It is in a closure or an `if` expression that is part of another goal's expression.
     var isNested = false
+    /// The closure it is in, or -1.
+    var closure: Int32 = -1
 }
 
 /// What the search is for: solutions of what is in scope, as changes since `base`.

@@ -276,12 +276,16 @@ extension SwlExprChecker {
             defer { at = decl.kind == .accessor ? decl.storage?.parent : decl.parent }
             guard decl.kind.isFunction, !(decl.storage ?? decl).isLocal else { continue }
             guard sema.scopeOfAccess(decl.storage ?? decl, inlined: true).level == .everybody else { return nil }
-            let all = [decl] + (decl.storage.map { [$0] } ?? [])
-            func has(_ name: String) -> Bool { all.contains { sema.has($0, types.name(name)) } }
-            if sema.has(decl, sema.names.transparent) || has("_transparent") { return "a '@_transparent' function" }
-            if has("inlinable") { return "an '@inlinable' function" }
-            if has("_alwaysEmitIntoClient") { return "an '@export(implementation)' function" }
-            if has("backDeployed") || has("_backDeploy") { return "a '@backDeployed' function" }
+            if sema.has(decl, sema.names.transparent) || sema.has(decl.storage ?? decl, sema.names.transparent) { return "a '@_transparent' function" }
+            func isBackDeployed(_ d: SwlDecl) -> Bool { sema.has(d, types.name("backDeployed")) || sema.has(d, types.name("_backDeploy")) }
+            for d in [decl, decl.storage] {
+                guard let d else { continue }
+                switch sema.copying(of: d) {
+                case .inlinable: return "an '@inlinable' function"
+                case .always: return "an '@export(implementation)' function"
+                default: if isBackDeployed(d) { return "a '@backDeployed' function" }
+                }
+            }
             return nil
         }
         return nil
@@ -315,7 +319,7 @@ extension SwlExprChecker {
             guard !node.flags.contains(.implicit) else { continue }
             switch node.kind {
             case .typeRef, .typedPattern, .coerce, .isCast, .forcedCast, .conditionalCast, .isPattern:
-                _ = types.contains(node.type) { t in
+                _ = types.contains(node.kind == .isCast ? node.thrown : node.type) { t in
                     switch self.types.kind(t) {
                     case .nominal: check(self.sema.decls[Int(self.types.payload(t))], id)
                     case .existential: for p in self.types.existentialProtocols(t) { check(self.sema.decls[Int(p)], id) }

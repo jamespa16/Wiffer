@@ -100,6 +100,7 @@ extension SwlExprChecker {
         trace("apply \(t.node) \(t.node < 0 ? .none : body[t.node].kind) @\(t.node < 0 ? 0 : body[t.node].start)")
         #endif
         if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); unlabel(pattern: t.pattern); return }
+        makesEscaping = body.parameter >= 0 && t.closure < 0
         var id = apply(t.node)
         if t.purpose == .initialization, t.wanted.isNone {
             if t.pattern >= 0 { checkLabels(t.pattern, rvalues(type(id))) }
@@ -270,13 +271,13 @@ extension SwlExprChecker {
                 // A closure simply is of the type that is wanted.
                 var flags = functionFlags(from)
                 // A default argument is made as an escaping one.
-                if !functionFlags(to).contains(.escaping), body.parameter < 0 { flags.remove(.escaping) }
+                if !functionFlags(to).contains(.escaping), !makesEscaping { flags.remove(.escaping) }
                 if functionFlags(to).contains(.sendable) { flags.insert(.sendable) }
                 let new = types.function(types.functionParams(from), result(from), throwing: throwsOperand(from), flags)
                 if retype(closure: id, new) { from = new; if from == to { return id } }
             }
             // What a default argument's function makes is escaping; that it isn't comes last.
-            if body.parameter >= 0, functionFlags(from).contains(.escaping), !functionFlags(to).contains(.escaping) {
+            if makesEscaping, functionFlags(from).contains(.escaping), !functionFlags(to).contains(.escaping) {
                 let made = types.function(types.functionParams(to), result(to), throwing: throwsOperand(to), functionFlags(to).union(.escaping))
                 return make(.functionConversion, [made == from ? id : make(.functionConversion, [id], made, at: id)], to, at: id)
             }
@@ -697,6 +698,7 @@ extension SwlExprChecker {
             holder.type = type(base)
             let use = make(.declRef, [], type(base), at: base)
             body[use].decl = holder.id
+            if body[base].flags.contains(.implicit) { body[use].end = body[use].start }
             let out = curry(ref, o, d, whole, use, at: at)
             body.closures[Int(body[out].value)].captureList = [(holder, made)]
             body.closures[Int(body[out].value)].captures.append(holder)
@@ -912,7 +914,11 @@ extension SwlExprChecker {
                     if [.inoutToPointer, .arrayToPointer, .stringToPointer].contains(body[inner].kind) {
                         fail(value, "cannot perform pointer conversion of value of type '\(sema.shown(rvalues(type(given))))' to autoclosure result type '\(sema.shown(result(p.type)))'")
                     }
-                    new = make(.autoclosure, [value], p.type, at: value)
+                    // In a default argument, also in its closures, it is made as an escaping one.
+                    let flags = functionFlags(p.type), isKept = body.parameter < 0 || flags.contains(.escaping)
+                    let made = isKept ? p.type : types.function(types.functionParams(p.type), result(p.type), throwing: throwsOperand(p.type), flags.union(.escaping))
+                    new = make(.autoclosure, [value], made, at: value)
+                    if !isKept { new = make(.functionConversion, [new], p.type, at: value) }
                     if functionFlags(p.type).contains(.escaping) { hasEscapingAutoclosure = true }
                 } else { new = p.flags.contains(.noImplicitCopy) ? coerceVisibly(given, wanted) : coerce(given, wanted) }
             }

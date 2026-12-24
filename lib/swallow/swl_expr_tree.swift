@@ -299,7 +299,6 @@ public struct SwlClosure {
     var node: Int32 = -1
     /// The closure or -1 that it is directly in.
     var parent: Int32 = -1
-    var self_: Bool = false
 }
 
 /// What `for x in s` calls.
