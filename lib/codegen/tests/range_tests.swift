@@ -249,7 +249,10 @@ private func ttWhat(_ s: EvStop) -> String { if case .error(let e) = s { return 
 /// What must be proved, and what must not.
 private func provedTests(_ t: Tests) {
     /// `left`: how many overflow bits are still asked for.
-    func check(_ name: String, _ type: CgType, left: Int, _ build: (CgFunction, Int32, Int32) -> Void) {
+    /// `runs`: the function and what the optimizer makes of it say the same for arguments at the borders.
+    let ev = Evaluator(size: 1 << 12)
+    ev.limit = 2000
+    func check(_ name: String, _ type: CgType, left: Int, runs: Bool = false, _ build: (CgFunction, Int32, Int32) -> Void) {
         let m = CgModule(CgOptions(check: true)), f = CgFunction(m)
         do throws(CgError) {
             f.begin(symbol: m.symbol("f"), sig: try m.signature(CgSignature(.c, [CgParam(type), CgParam(type)], [type])))
@@ -259,6 +262,21 @@ private func provedTests(_ t: Tests) {
             var n = 0
             for k in 0..<g.insts.count where isOverflow(g.insts[k].op) { n += 1 }
             t.check(n == left, "ranges: \(name)", "\(n) checks, want \(left)\n" + cgDump(g))
+            if !runs { return }
+            let top = Int64(bitPattern: ~0 >> UInt64(65 - type.bits)), borders = [-top - 1, -top, -6, -5, -1, 0, 1, 4, 5, 6, 95, 99, 100, 101, top - 6, top - 5, top - 1, top]
+            var good = 0, traps = 0
+            for a in borders { for b in borders {
+                func run(_ x: CgFunction) -> (EvStop, UInt64) {
+                    ev.functions[f.symbol] = x; ev.stop = .none; ev.steps = 0; ev.sp = ev.base + UInt64(ev.size); ev.broken = nil
+                    if case .returned(let v, _) = ev.run(f.symbol, [EvValue(lo: UInt64(bitPattern: a)), EvValue(lo: UInt64(bitPattern: b))]) { return (ev.stop, v[0].lo) }
+                    return (ev.stop, 0)
+                }
+                let x = run(f), y = run(g)
+                if x.0 == .trap { traps += 1 }
+                if x.0 == .tooLong && y.0 == .tooLong || x.0 == y.0 && x.1 == y.1 { good += 1 }
+                else { t.check(false, "ranges: \(name)", "with \(a), \(b): \(ttWhat(x.0)) \(hex64(x.1)), optimized \(ttWhat(y.0)) \(hex64(y.1))") }
+            } }
+            t.check(good == borders.count * borders.count && traps > 0 && traps < good, "ranges: \(name): runs", "\(good) good, \(traps) trapped")
         } catch { t.check(false, "ranges: \(name)", error.message) }
     }
     func sum(_ f: CgFunction, _ op: CgOp, _ a: Int32, _ b: Int32) -> Int32 { let (v, o) = f.checked(op, a, b); f.trapif(o); return v }
@@ -512,5 +530,42 @@ private func provedTests(_ t: Tests) {
                 f.start(out); f.ret([n])
             }
         }
+        /// i goes up by 5 from a >= 0, j down by 5 from b (<= 100 if `isBounded`), while i < j.
+        /// i + 5 is fine because j only goes down, and j - 5 because i only goes up.
+        func converge(_ f: CgFunction, _ a: Int32, _ b: Int32, isBounded: Bool = true, isEarly: Bool = false, wraps: Bool = false) {
+            let h = f.block(), i = f.param(h, w), j = f.param(h, w), out = f.block(), body = f.block()
+            f.trapif(f.icmp(.slt, a, k(f, 0)))
+            if isBounded { f.trapif(f.icmp(.sgt, b, k(f, 100))) }
+            func up() -> Int32 { wraps ? f.bin(.add, i, k(f, 5)) : sum(f, .saddo, i, k(f, 5)) }
+            f.jump(h, [a, b])
+            f.start(h)
+            var n: Int32 = 0
+            if isEarly { n = up() }
+            f.br(f.icmp(.slt, i, j), body, [], out, [])
+            f.start(body)
+            let d = sum(f, .ssubo, j, k(f, 5))
+            if !isEarly { n = up() }
+            f.jump(h, [n, d])
+            f.start(out); f.ret([f.bin(.xor, i, j)])
+        }
+        check("two counters, each check gone because of the other, \(w.name)", w, left: 0, runs: true) { f, a, b in converge(f, a, b) }
+        check("two counters, one from anywhere, \(w.name)", w, left: 1, runs: true) { f, a, b in converge(f, a, b, isBounded: false) }
+        // What proves i + 5 is only asked after it: that check stays, and the other goes because it does.
+        check("two counters, a sum before the test, \(w.name)", w, left: 1, runs: true) { f, a, b in converge(f, a, b, isEarly: true) }
+        check("two counters, one sum isn't checked, before the test, \(w.name)", w, left: 1, runs: true) { f, a, b in converge(f, a, b, isEarly: true, wraps: true) }
+        /// A loop with two ways in, to `x` and to `y`, neither of which dominates the other: i < b
+        /// is asked in x, and i + 1 is right after it (`inX`) or in y.
+        func twoWays(_ f: CgFunction, _ a: Int32, _ b: Int32, inX: Bool) {
+            let x = f.block(), i = f.param(x, w), y = f.block(), j = f.param(y, w), out = f.block(), on = f.block()
+            f.br(f.icmp(.slt, f.bin(.xor, a, b), k(f, 0)), x, [a], y, [a])
+            f.start(x); f.br(f.icmp(.slt, i, b), on, [], out, [])
+            f.start(on); f.jump(y, [inX ? sum(f, .saddo, i, k(f, 1)) : i])
+            f.start(y)
+            let n = inX ? j : sum(f, .saddo, j, k(f, 1))
+            f.br(f.icmp(.eq, n, k(f, 77)), out, [], x, [n])
+            f.start(out); f.ret([b])
+        }
+        check("a loop with two ways in, the sum after the test, \(w.name)", w, left: 0) { f, a, b in twoWays(f, a, b, inX: true) }
+        check("a loop with two ways in, a way past the test, \(w.name)", w, left: 1, runs: true) { f, a, b in twoWays(f, a, b, inX: false) }
     }
 }

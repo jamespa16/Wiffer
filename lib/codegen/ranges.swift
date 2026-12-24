@@ -17,8 +17,18 @@
 // parameter and is outside it; for others only how they are computed counts (`facts: false`),
 // which is true every time.
 //
+// Checks may go because of each other: i only goes up because its sums are checked, so i >= 0
+// and j > i >= 0 can't overflow at j - 5, so j only goes down, and i < j <= 100 can't overflow at
+// i + 5: neither check is left. That is sound because every proof about a sum uses only what
+// was computed and checked before that sum, in the order of execution: the first sum to
+// overflow would have had a proof from checks that all held, which said that it doesn't. A new
+// rule must keep to that: nothing about a sum from what happens after it, not even from its
+// own check, nor from a later time round the loop.
+//
 // `aux` of add, sub and mul says what was proved: 1, no overflow with signs; 2, without. It is
-// lost when the operands change.
+// lost when the operands change. It is true where the sum is, below the comparisons that proved
+// it: nothing may move such a sum above them. (Nothing hoists today. What does must drop `aux`,
+// and with it whatever was decided because of it.)
 //
 // The work is bounded: a depth, and so many values for a question (`fuel`).
 
