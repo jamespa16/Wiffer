@@ -66,7 +66,7 @@ class C2404 { mutating func a2404() { } }  // ! 'mutating' is not valid on metho
 class C2405 { mutating static func +++(x: Self, y: Self) { } }  // ! 'mutating' is not valid on methods in classes | covariant 'Self' or 'Self?' can only appear as the type of a property, subscript or method result; did you mean 'C2405'? | covariant 'Self' or 'Self?' can only appear as the type of a property, subscript or method result; did you mean 'C2405'?
 protocol C2484: AnyObject { mutating func a2484() }  // ! 'mutating' is not valid on methods in class-bound protocols
 protocol C2485: AnyObject { mutating static func +++(x: Self, y: Self) }  // ! 'mutating' is not valid on methods in class-bound protocols
-nonisolated var a7081: Int = 0  // ? 'nonisolated' cannot be applied to mutable stored properties
+nonisolated var a7081: Int = 0  // ! 'nonisolated' cannot be applied to mutable stored properties
 func f7301() { nonisolated let a7301: Int = 0 }  // ! 'nonisolated' cannot be applied to local variables
 open var a4485: Int = 0  // ! only classes and overridable class members can be declared 'open'; use 'public'
 open extension G0 { }  // ! extension of internal struct cannot be declared open | extensions cannot be declared 'open'; declare individual members as 'open' instead
@@ -104,6 +104,6 @@ protocol C5763 { unowned var a5763: Int = 0 }  // ! 'unowned' may only be applie
 weak var a5429: Int = 0  // ! 'weak' variable should have optional type 'Swift.Int?'
 func f8027() { case a8027 }  // ! 'case' can only appear inside a 'switch' statement or 'enum' declaration | expected an expression
 func f8031() { final case a8031 }  // ! 'case' can only appear inside a 'switch' statement or 'enum' declaration | cannot find 'final' in scope | consecutive statements on a line must be separated by newline or ';' | expected an expression
-func f8083() { private case a8083 }  // ! 'private' can only be used in a non-local scope | enum 'case' is not allowed outside of an enum
+func f8083() { private case a8083 }  // ! 'private' can only be used in a non-local scope | enum 'case' is not allowed outside of an enum | this declaration is only valid at file scope
 package case a8093  // ! 'case' can only appear inside a 'switch' statement or 'enum' declaration | cannot find 'package' in scope | consecutive statements on a line must be separated by newline or ';'
 func f8143() { class case a8143 }  // ! expected an expression

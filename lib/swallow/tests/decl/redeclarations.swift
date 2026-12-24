@@ -41,10 +41,10 @@ func gen<T>(_ x: T) {}
 func gen<U>(_ x: U) {}  // ! invalid redeclaration of 'gen(_:)'
 func gen2<T: Equatable>(_ x: T) {}
 func gen2<T>(_ x: T) where T: Equatable {}  // ! invalid redeclaration of 'gen2(_:)'
-func loc() { func inner(_: Int) {}; func inner(_: Int) {} }  // ? invalid redeclaration of 'inner'
+func loc() { func inner(_: Int) {}; func inner(_: Int) {} }  // ! invalid redeclaration of 'inner(_:)'
 func loc2() { func inner(_: Int) {}; func inner(_: String) {} }
 func loc3() { func inner() {}; let inner = 1; _ = inner }
-func loc4() { struct S {}; struct S {} }  // ? invalid redeclaration of 'S'
+func loc4() { struct S {}; struct S {} }  // ! invalid redeclaration of 'S'
 func loc5() { struct S {}; func S() {} }
 protocol PP { var t: Int { get }; func t(); static func u(); static var u: Int { get }; associatedtype V; var V: Int { get } }  // ! invalid redeclaration of 't()' | invalid redeclaration of 'u'
 struct Ext {}

@@ -176,7 +176,8 @@ whose trees are equal. What was in this list and works now is in `tests/expr/gap
 wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bodies
 (`s1`, ...), with `swiftc`'s answer for each. `declare.py` does the same for
 declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
-generic signatures (`g1`).
+generic signatures (`g1`), also with the library's types and typealiases (`h1`).
+`mutate.py` takes a valid file and changes a token in copies of its functions and types.
 
 | Example | What goes wrong |
 |---|---|
@@ -196,7 +197,7 @@ may stand. `tests/decl` has a line for each kind of mistake, with our message in
 comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still accepted:
 
 - What depends on a feature that Wiffer builds don't turn on: concurrency
-  (`nonisolated`, global actors), `@_extern`, `@_rawLayout`, `@_lifetime`, `@const`.
+  (`nonisolated`, global actors; `async` and `await` are errors), `@_extern`, `@_rawLayout`, `@_lifetime`, `@const`.
 - An `@inlinable` body, a default argument or a `@frozen` type that names something
   internal.
 - What `@_specialize` and `@_typeEraser` are given.

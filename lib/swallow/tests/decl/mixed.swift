@@ -14,7 +14,7 @@ class R1 { required init(s: Int) {} }
 class R2: R1 { init(t: Int) { super.init(s: t) } }  // ! 'required' initializer 'init(s:)' must be provided by a subclass
 class R3: R1 { var x: Int; init(t: Int) { x = 1; super.init(s: t) } }  // ! 'required' initializer 'init(s:)' must be provided by a subclass
 class R4: R1 { let x = 1 }  // ? 'required' initializer 'init(s:)' must be provided by subclass of 'R1'
-class I1 { var a = 1; convenience init() { self.init() } }  // ? invalid redeclaration of synthesized 'init()'
+class I1 { var a = 1; convenience init() { self.init() } }  // ! invalid redeclaration of synthesized 'init()'
 struct I2 { var foo: Int }
 extension I2 { init(foo: Int) { self.foo = foo } }  // ? invalid redeclaration of synthesized memberwise 'init(foo:)'
 struct I3 { var foo = 1 }
@@ -90,7 +90,7 @@ struct Fx { var p: Int { get throws { 1 } }; subscript(i: Int) -> Int { get thro
 func fx1(_ f: Fx) { _ = f.p }  // ! property access can throw but is not marked with 'try'
 func fx2(_ f: Fx) { _ = f[1] }  // ! property access can throw but is not marked with 'try'
 func fx3(_ f: Fx) throws { _ = f.p }  // ! property access can throw but is not marked with 'try'
-func fx4(_ f: Fx) { let s = "\(f.p)"; _ = s }  // ! cannot declare entity named '$interpolation'; the '$' prefix is reserved for implicitly-synthesized declarations
+func fx4(_ f: Fx) { let s = "\(f.p)"; _ = s }  // ! property access can throw but is not marked with 'try'
 func ty1() throws(Bad) { throw 1 }  // ! cannot convert value of type 'Swift.Int' to thrown error type 'mixed.Bad'
 func ty2() throws(Bad) { try t2x() }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'mixed.Bad'
-func ty3() throws(Bad) { do { throw Bad.x } catch { let e: Int = error; _ = e } }  // ! cannot convert value of type 'mixed.Bad' to specified type 'Swift.Int'
+func ty3() throws(Bad) { do { throw Bad.x } catch { let e: Int = error; _ = e } }  // ! cannot convert value of type 'Swift.Error' to specified type 'Swift.Int'

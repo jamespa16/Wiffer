@@ -209,6 +209,7 @@ extension SwlExprChecker {
             inJump(id, label, isLoop: true) { body.setChildren(id, [make(block: s.body), make(s.condition)]) }
             return id
         case .forStmt(let s):
+            if s.awaitKeyword != nil { fail(range, "'for await' needs the '_Concurrency' module") }
             let id = body.add(.forStmt, range)
             body[id].value = Int32(body.loops.count)
             body.loops.append(SwlLoop())

@@ -23,9 +23,9 @@ struct S22 { var p: Int { get throws(NE16) { 1 } } }  // ! thrown type 'rethrows
 func f23() { try thr() }  // ! errors thrown from here are not handled
 func f24() throws { thr() }  // ! call can throw but is not marked with 'try'
 func f25() { thr() }  // ! call can throw but is not marked with 'try'
-func f26() { _ = "\(try! g27())" }  // ! cannot declare entity named '$interpolation'; the '$' prefix is reserved for implicitly-synthesized declarations
+func f26() { _ = "\(try! g27())" }
 func g27() throws -> Int { 1 }
-func f28() throws { _ = "\(g27())" }  // ! cannot declare entity named '$interpolation'; the '$' prefix is reserved for implicitly-synthesized declarations
+func f28() throws { _ = "\(g27())" }  // ! call can throw but is not marked with 'try'
 func f29() { do { try thr() } catch XE.a { } }  // ! errors thrown from here are not handled because the enclosing catch is not exhaustive
 func f30() throws(XE) { try thr() }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'rethrows.XE'
 func f31() throws(XE) { throw XE.a }

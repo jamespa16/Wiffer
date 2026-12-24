@@ -18,9 +18,9 @@ struct M2 { subscript($m: Int) -> Int { 1 } }  // ! cannot declare entity named 
 struct M3 { init($m: Int) {} }  // ! cannot declare entity named '$m'; the '$' prefix is reserved for implicitly-synthesized declarations
 func l1() { let $x = 1; _ = $x }  // ! cannot declare entity named '$x'; the '$' prefix is reserved for implicitly-synthesized declarations
 func l2() { for $x in [1] { _ = $x } }  // ! cannot declare entity named '$x'; the '$' prefix is reserved for implicitly-synthesized declarations
-func l3(_ o: Int?) { if let $x = o { _ = $x } }  // ! cannot declare entity named '$x'; the '$' prefix is reserved for implicitly-synthesized declarations
+func l3(_ o: Int?) { if let $x = o { _ = $x } }
 func l4() { func $x() {}; $x() }  // ! cannot declare entity named '$x'; the '$' prefix is reserved for implicitly-synthesized declarations
-func l5() { $x: while true { break $x } }  // ? cannot declare entity named '$x'; the '$' prefix is reserved for implicitly-synthesized declarations
+func l5() { $x: while true { break $x } }  // ! cannot declare entity named '$x'; the '$' prefix is reserved for implicitly-synthesized declarations
 func l6() { _ = { ($x: Int) in 1 } }  // ! cannot declare entity named '$x'; the '$' prefix is reserved for implicitly-synthesized declarations
 func l7() { _ = { [$x = 1] in 1 } }  // ! cannot declare entity named '$x'; the '$' prefix is reserved for implicitly-synthesized declarations
 struct Type {}

@@ -50,13 +50,13 @@ enum G3<T: ~Copyable>: ~Copyable { indirect case a(T); case b }
 extension G3: Copyable where T: Copyable {}
 protocol G4: ~Copyable, Copyable {}  // ! 'A' required to be 'Copyable' but is marked with '~Copyable'
 struct G5: ~Escapable { }  // ! an implicit initializer cannot return a nonescapable result
-struct G6: ~Escapable { init() {} }  // ? an initializer cannot return a non-'Escapable' result
+struct G6: ~Escapable { init() {} }  // ! an initializer cannot return a nonescapable result
 struct G7: ~Escapable { let a: Int }  // ! an implicit initializer cannot return a nonescapable result
-struct G8: ~Escapable & ~Copyable { let a: Int; @_lifetime(immortal) init() { a = 1 } }  // ? an initializer cannot return a non-'Escapable' result
+struct G8: ~Escapable & ~Copyable { let a: Int; @_lifetime(immortal) init() { a = 1 } }  // ! '@_lifetime' needs the experimental feature 'Lifetimes', which isn't enabled | an initializer cannot return a nonescapable result
 enum G9: ~Escapable { case a, b(Int) }
 struct H1<T: ~Escapable>: ~Escapable { var t: T }  // ! an implicit initializer cannot return a nonescapable result
 func h2(_ x: borrowing G7) -> G7 { fatalError() }  // ! a function cannot return a nonescapable result
 func h3() -> G7 { fatalError() }  // ! a function cannot return a nonescapable result
-protocol H4: ~Escapable { init() }  // ? an initializer cannot return a non-'Escapable' result
+protocol H4: ~Escapable { init() }  // ! an initializer cannot return a nonescapable result
 func h5(_ x: inout G7) {}
 struct H6: ~Escapable { var a: G7 { fatalError() } }  // ! an implicit initializer cannot return a nonescapable result | the 'get' accessor cannot return a nonescapable result

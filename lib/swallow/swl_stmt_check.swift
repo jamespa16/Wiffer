@@ -498,8 +498,8 @@ extension SwlExprChecker {
         // What is wrong with its type is known.
         if binding.initializer == nil, let d = variables.first, sema.variableType(of: d).isError { return }
         if !isInside { enter() }
-        guard let value = binding.initializer.map({ make($0.value) }) ?? binding.parent?.parent?.as(VariableDeclSyntax.self).flatMap({ implicitNil(binding, $0) }) else { return }
         if !isInside, let d = variables.first, d.isInTypeContext, !d.modifiers.contains(.lazy) { noSelf = "stored property initializer" }
+        guard let value = binding.initializer.map({ make($0.value) }) ?? binding.parent?.parent?.as(VariableDeclSyntax.self).flatMap({ implicitNil(binding, $0) }) else { return }
         existingDecls = variables
         patternDecls = []
         var pattern = inPattern(variables.first?.modifiers.contains(.let) ?? true) { make(pattern: binding.pattern) }

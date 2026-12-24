@@ -149,6 +149,8 @@ final class SwlExprChecker {
     var isFinishing = false
     /// Comparisons in patterns that are left to check.
     var pendingMatches: [SwlGoal] = []
+    /// Where each `_` is that an assignment throws a value away with.
+    var discards: Set<Int> = []
     /// The first thing found wrong inside a closure.
     var failure: (node: Int32, message: String)?
 

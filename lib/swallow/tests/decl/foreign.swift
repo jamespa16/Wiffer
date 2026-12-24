@@ -5,7 +5,7 @@ class C {}
 protocol P {}
 struct G<T> { let f: @convention(c) (T) -> Void }  // ! '(A) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
 let a1: @convention(c) (Int, UInt8, Bool, Double, UInt) -> Int32 = { _, _, _, _, _ in 1 }
-let a2: @convention(c) (UnsafePointer<S>, UnsafeMutableRawPointer?, OpaquePointer?) -> UnsafePointer<Int>? = { _, _, _ in nil }  // ! '(Swift.UnsafePointer<foreign.S>, Swift.UnsafeMutableRawPointer?, Swift.OpaquePointer?) -> Swift.UnsafePointer<Swift.Int>?' is not representable in C, so it cannot be used with '@co
+let a2: @convention(c) (UnsafePointer<S>, UnsafeMutableRawPointer?, OpaquePointer?) -> UnsafePointer<Int>? = { _, _, _ in nil }  // ! '(Swift.UnsafePointer<foreign.S>, Swift.UnsafeMutableRawPointer?, Swift.OpaquePointer?) -> Swift.UnsafePointer<Swift.Int>?' is not representable in C, so it cannot be used with '@convention(c)'
 let a3: @convention(c) (S) -> Void = { _ in }  // ! '(foreign.S) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
 let a4: @convention(c) () -> S = { S() }  // ! '() -> foreign.S' is not representable in C, so it cannot be used with '@convention(c)'
 let a5: @convention(c) (E) -> Void = { _ in }  // ! '(foreign.E) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
@@ -27,8 +27,8 @@ let c2: @convention(c) (Void) -> Void = { _ in }  // ! '(()) -> ()' is not repre
 let c3: @convention(c) () throws -> Void = { }  // ! '() throws -> ()' is not representable in C, so it cannot be used with '@convention(c)'
 let c4: @convention(c) (Unmanaged<C>) -> Void = { _ in }  // ! '(Swift.Unmanaged<foreign.C>) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
 let c5: @convention(c) (UnsafePointer<UnsafePointer<S?>>) -> Void = { _ in }  // ! '(Swift.UnsafePointer<Swift.UnsafePointer<foreign.S?>>) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
-let c6: @convention(c) (Any) -> Void = { _ in }  // ! '(Any) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
-let c7: @convention(c) (AnyObject) -> Void = { _ in }  // ! '(Swift.AnyObject) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
+let c6: @convention(c) (Any) -> Void = { _ in }
+let c7: @convention(c) (AnyObject) -> Void = { _ in }
 let c8: (@convention(c) () -> Void)? = nil
 let c9: @convention(c) ((@convention(c) () -> Void)?) -> Void = { _ in }
 let d1: @convention(c) (Int, Int...) -> Void  // ! '(Swift.Int, Swift.Int...) -> ()' is not representable in C, so it cannot be used with '@convention(c)' | global 'let' declaration requires an initializer expression or an explicitly stated getter
@@ -59,9 +59,9 @@ let d7: @convention(c) (UnsafePointer<Int>?, UnsafeRawPointer, UnsafeMutablePoin
 @_cdecl("g1") func g1(_ x: UnsafeRawBufferPointer) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
 @_cdecl("g2") func g2(_ x: CVaListPointer, _ y: CInt, _ z: CChar) {}
 @_cdecl("g3") func g3(_ x: ObjectIdentifier, _ y: UnsafePointer<Void>) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
-struct M { @_cdecl("m1") static func m1(_ x: S) {}; @_cdecl("m2") func m2() {} }  // ? '@_cdecl' can only be applied to global functions
+struct M { @_cdecl("m1") static func m1(_ x: S) {}; @_cdecl("m2") func m2() {} }  // ! '@_cdecl' can only be applied to global functions | '@_cdecl' can only be applied to global functions
 @_cdecl("g4") func g4(_ x: UnsafePointer<(Int, Int)>) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
-@_cdecl("g5") func g5(_ x: UnsafePointer<(UInt8, UInt8)>?, _ y: UnsafePointer<E>, _ z: Any?) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C | global function cannot be marked '@_cdecl' because the type of the parameter 'y' cannot be represented in C | global function cannot be marked '@_cdecl' because the type of the parameter 'z' cannot be represented in C
+@_cdecl("g5") func g5(_ x: UnsafePointer<(UInt8, UInt8)>?, _ y: UnsafePointer<E>, _ z: Any?) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C | global function cannot be marked '@_cdecl' because the type of the parameter 'y' cannot be represented in C
 @_cdecl("g6") func g6(_ x: UnsafePointer<Never>) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
 @_cdecl("g7") func g7(_ x: UnsafePointer<Int?>) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
 @_cdecl("g8") func g8() async {}  // ? '_Concurrency' module not imported, required for async

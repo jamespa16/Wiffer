@@ -6,6 +6,7 @@ witnesses and overrides of the rest the same?
   declare.py SEED...           compares a program for each seed, a line for what differs
   declare.py cSEED...          the same with classes
   declare.py gSEED...          the same with generic parameters and requirements
+  declare.py hSEED...          the same with the library's protocols and types, and typealiases
   declare.py --write SEED OUT  writes the program
 
 A program is made of units that know nothing of each other, one to four protocols and a few
@@ -335,7 +336,52 @@ class Generics:
             self.lines.append(f'typealias A{k}{i}<W: {r.choice(self.protocols)["name"]}> = G{k}{i}<{", ".join(r.choice(("W", "W", "Int")) for _ in roots)}>{self.where({"W": []}, 1) if self.maybe(0.3) else ""}')
 
 
+class Library(Generics):
+    """The same over the standard library's protocols and types, and with typealiases, which ask
+    for what their own parameters have to be though nothing of them remains in the type."""
+
+    def __init__(self, r, k):
+        seq = {'name': 'Sequence', 'types': {'Element': []}}
+        it = {'name': 'IteratorProtocol', 'types': {'Element': []}}
+        seq['types']['Iterator'] = [it]
+        col = {'name': 'Collection', 'types': {'Element': [], 'Index': [], 'Iterator': [it]}}
+        col['types']['SubSequence'] = col['types']['Indices'] = [col]
+        more = [{'name': n, 'types': col['types']} for n in ('BidirectionalCollection', 'RangeReplaceableCollection', 'RandomAccessCollection')]
+        rest = [{'name': n, 'types': t} for n, t in (('RawRepresentable', {'RawValue': []}), ('Strideable', {'Stride': []}), ('Hashable', {}), ('Equatable', {}), ('FixedWidthInteger', {'Magnitude': [], 'Stride': []}), ('SetAlgebra', {'Element': []}))]
+        self.library = [seq, seq, col, col, it] + more + rest
+        super().__init__(r, k)
+
+    def protocol(self, i):
+        if not self.protocols:
+            self.protocols = self.r.sample(self.library, 4)
+            k = self.k
+            self.lines.append(f'struct O{k}<K: Hashable> {{ typealias P = (K, Int); typealias Q<U: Sequence> = (K, U.Element); typealias I = Int; struct N {{ }} }}')
+            self.lines.append(f'extension O{k} where K: Comparable {{ typealias C = [K]; struct M {{ }} }}')
+            self.lines.append(f'typealias H{k}<X: Equatable> = [X]')
+            self.lines.append(f'typealias W{k}<X, Y> = (X, Y) where X: Sequence, X.Element == Y')
+        super().protocol(i)
+
+    def concrete(self, roots):
+        r, k = self.r, self.k
+        if self.maybe(0.3):
+            return super().concrete(roots)
+        x, y = (r.choice(('Int', 'String', self.path(roots)[0], self.path(roots)[0])) for _ in range(2))
+        return r.choice((f'Set<{x}>', f'[{x}: {y}]', f'Dictionary<{x}, {y}>.Element', f'Dictionary<{x}, {y}>.Index', f'Set<{x}>.Element', f'Range<{x}>', f'ArraySlice<{x}>', f'Slice<{x}>',
+                         f'O{k}<{x}>.P', f'O{k}<{x}>.Q<{y}>', f'O{k}<{x}>.I', f'O{k}<{x}>.N', f'O{k}<{x}>.C', f'O{k}<{x}>.M', f'H{k}<{x}>', f'W{k}<{x}, {y}>', f'[O{k}<{x}>.P?]', f'(key: {x}, value: {y})'))
+
+    def use(self, i):
+        r, k = self.r, self.k
+        if self.maybe(0.5):
+            return super().use(i)
+        # What the types in a signature ask.
+        roots, text = self.params(['T', 'U'])
+        self.lines.append(f'func f{k}{i}{text}(' + ', '.join(f'_: {n}' for n in roots) + f', _: {self.concrete(roots)}) -> {self.concrete(roots)}{self.where(roots, 2)} {{ fatalError() }}')
+
+
 def program(seed, count=120):
+    if str(seed).startswith('h'):
+        r = random.Random(int(str(seed)[1:]))
+        return ['infix operator +++'] + [' ¶ '.join(Library(r, k).lines) for k in range(count)]
     if str(seed).startswith('g'):
         r = random.Random(int(str(seed)[1:]))
         return ['infix operator +++'] + [' ¶ '.join(Generics(r, k).lines) for k in range(count)]

@@ -120,7 +120,7 @@ extension SwlSema {
 
     private func checkInheritance(_ decl: SwlDecl) {
         for (i, entry) in inherited(by: decl).enumerated() where entry.suppressed == nil {
-            if entry.type.isError || types.kind(entry.type) == .existential { continue }
+            if entry.type.isError || types.kind(entry.type) == .existential && isConstraint(entry.syntax.type, from: decl) { continue }
             let what = shown(entry.type)
             if types.kind(entry.type) == .nominal, decl.kind == .class {
                 let base = decls[Int(types.payload(entry.type))]

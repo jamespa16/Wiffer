@@ -491,6 +491,7 @@ extension SwlSema {
             } else if let syntax, syntax.body == nil, !decl.attributes.contains(where: { ["_extern", "_silgen_name", "_hasStorage"].contains(types.text($0.name)) }) {
                 say("expected '{' to start the definition of '\(kind.text)'")
             }
+            if let async = syntax?.effectSpecifiers?.asyncSpecifier, decl.module !== swift { report(Self.noConcurrency, async, in: accessor, id: "concurrency") }
             if let effects = syntax?.effectSpecifiers, effects.throwsClause != nil || effects.asyncSpecifier != nil, kind != .get { say("'\(kind.text)' accessor cannot have specifier 'throws' or 'async'") }
             if let parameters = syntax?.parameters, kind != .set, kind != .willSet, kind != .didSet, kind != .`init` { report("'\(kind.text)' accessor cannot have a parameter", parameters, in: decl, id: "accessor") }
         }

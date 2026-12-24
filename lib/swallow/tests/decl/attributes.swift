@@ -65,8 +65,8 @@ struct S41 { @_implements(P37, f()) func f() {} }  // ! containing type 'S41' do
 @warn_unqualified_access func a65() {}  // ! only methods can be declared '@warn_unqualified_access'
 @_disfavoredOverload func a66() {}
 @_hasStorage var a67: Int  // ? global 'var' declaration requires an initializer expression or an explicitly stated getter
-@_rawLayout(size: 4, alignment: 4) struct S68 {}  // ? the '@_rawLayout' attribute is experimental
-@_rawLayout(size: 4, alignment: 4) struct S69: ~Copyable {}  // ? the '@_rawLayout' attribute is experimental
+@_rawLayout(size: 4, alignment: 4) struct S68 {}  // ! '@_rawLayout' needs the experimental feature 'RawLayout', which isn't enabled
+@_rawLayout(size: 4, alignment: 4) struct S69: ~Copyable {}  // ! '@_rawLayout' needs the experimental feature 'RawLayout', which isn't enabled
 @_nonSendable struct S70 {}
 @unchecked struct S71 {}  // ? attribute can only be applied to types, not declarations
 struct S72: @unchecked P37 { func f() {} }
@@ -93,11 +93,11 @@ func a89() { @inline(never) func g() {}; g(); @available(*, unavailable) let x =
 @_expose(Cxx) func a93() {}
 @safe func a94() {}
 @unsafe(1) func a95() {}  // ! unknown option '1' for attribute '@unsafe'
-@_lifetime(a) func a96(a: Int) {}  // ? '@_lifetime' attribute is only valid when experimental feature Lifetimes is enabled
+@_lifetime(a) func a96(a: Int) {}  // ! '@_lifetime' needs the experimental feature 'Lifetimes', which isn't enabled
 @nonexhaustive public enum E97 { case a }
 @nonobjc func a98() {}  // ! only class members and extensions of classes can be declared '@nonobjc'
 @objcMembers class C99 {}  // ! Objective-C interoperability is disabled
-@const let a100 = 1  // ? '@const' attribute is only valid when experimental feature CompileTimeValues is enabled
+@const let a100 = 1  // ! '@const' needs the experimental feature 'CompileTimeValues', which isn't enabled
 @c func a101() {}
 @c(foo) func a102() {}
 @specialized(where T == Int) func a103<T>(_ t: T) {}

@@ -5,7 +5,7 @@ func a1() { _ = S1(); _ = S1(x: 1, y: 2) }  // ! no way to call this with argume
 class S2 { let x: Int }  // ! class 'S2' has no initializers
 class S3: B { let x: Int }  // ! class 'S3' has no initializers
 class S4: B { var y = 1; init() {} }
-class S5: B { override init(q: Int) { super.init(q: q); self.init() }; convenience init() { super.init(q: 1) } }  // ? initializer cannot both delegate ('self.init') and chain to a superclass initializer ('super.init')
+class S5: B { override init(q: Int) { super.init(q: q); self.init() }; convenience init() { super.init(q: 1) } }  // ! convenience initializer for 'S5' must delegate (with 'self.init') rather than chaining to a superclass initializer (with 'super.init') | initializer cannot both delegate ('self.init') and chain to a superclass initializer ('super.init')
 struct S6 { var a: Int { willSet { } get { 1 } } }  // ! 'willSet' cannot be provided together with a 'get'
 struct S7 { var a: Int { didSet { } }; let b: Int { didSet {} }; var c = 1 { get { 1 } } }  // ! 'let' declarations cannot be observing properties | variable with getter/setter cannot have an initial value
 struct S8 { lazy var a: Int; lazy let b = 1; static lazy var c = 1; lazy var d: Int { 1 } }  // ! 'lazy' cannot be used on a let | 'lazy' cannot be used on an already-lazy global | lazy properties must have an initializer | lazy properties must have an initializer

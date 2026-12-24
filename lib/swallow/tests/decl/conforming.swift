@@ -7,7 +7,7 @@ protocol P6: B3 {}
 extension P6 { init(z: Int) { self.init(a: 1) } }  // ? constructing an object of class type 'Self' with a metatype value must use a 'required' initializer
 func f8(_ t: (any B3 & P9).Type) { }
 protocol P9 {}
-func f10(_ t: any (B3 & P9).Type) { _ = t.init(a: 1) }  // ! value of type '(conforming.B3 & conforming.P9).Type' has no member 'init'
+func f10(_ t: any (B3 & P9).Type) { _ = t.init(a: 1) }  // ! value of type 'conforming.B3 & conforming.P9.Type' has no member 'init'
 protocol P11 { subscript(i: Int) -> Self { get } ; func f(_ a: Self...) ; func h() -> (Self, Int) }
 class C12: P11 { subscript(i: Int) -> C12 { self }; func f(_ a: C12...) {}; func h() -> (C12, Int) { (self, 1) } }  // ! protocol 'P11' requirement 'h()' cannot be satisfied by a non-final class ('C12') because it uses 'Self' in a non-parameter, non-result type position | subscript 'subscript(_:)' in non-final class 'C12' must specify type 'Self' to conform to protocol 'P11'
 protocol P13 { func f() -> [Self] }

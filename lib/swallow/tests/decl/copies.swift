@@ -26,7 +26,7 @@ func c9(_ x: borrowing NC) -> any Any { x }  // ! cannot convert value of type '
 protocol P1: ~Copyable { func f() }
 extension NC: P1 { func f() {} }
 protocol P2 { func f() }
-extension B1: P2 { func f() {} }  // ? type 'B1' does not conform to protocol 'Copyable'
+extension B1: P2 { func f() {} }  // ! type 'copies.B1' does not conform to protocol 'Copyable', which 'P2' requires | type 'copies.B1' does not conform to protocol 'P2': 'copies.B1' does not conform to 'Copyable'
 func d1(_ x: borrowing NC) -> any P1 { x }  // ! cannot convert value of type 'copies.NC' to return type 'copies.P1'
 func d2(_ x: consuming NC) -> any P1 & ~Copyable { x }
 struct NE: ~Escapable { }  // ! an implicit initializer cannot return a nonescapable result

@@ -327,6 +327,7 @@ extension SwlSema {
                     continue
                 }
                 out.append(.same(left, right))
+                if !infers(scope.decl) { continue }
                 inferRequirements(from: scope.aliases!, &out)
                 inferRequirements(from: left, &out)
                 inferRequirements(from: right, &out)
@@ -359,10 +360,17 @@ extension SwlSema {
         scope.aliases = SwlAliasUses()
         let type = resolve(syntax, scope)
         if type.isError { return }
+        if types.kind(type) == .existential, !isConstraint(syntax, from: scope.decl) {
+            report("type '\(shown(subject))' constrained to non-protocol, non-class type '\(shown(type))'", syntax, in: scope.decl)
+            return
+        }
         addConstraint(subject, type, syntax, scope, &out, &inverses)
+        if !infers(scope.decl) { return }
         inferRequirements(from: scope.aliases!, &out)
         inferRequirements(from: type, &out)
     }
+    /// A protocol says itself what its associated types are: `B == Set<A>` needs `A: Hashable`.
+    private func infers(_ decl: SwlDecl) -> Bool { decl.kind != .protocol && decl.kind != .associatedType }
 
     private func addConstraint(_ subject: SwlType, _ type: SwlType, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope,
                                _ out: inout [SwlRequirement], _ inverses: inout [(subject: SwlType, proto: SwlDecl)]) {

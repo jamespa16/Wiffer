@@ -66,6 +66,12 @@ extension SwlExprChecker {
             let children = body.children(id)
             let elements = types.kind(type) == .tuple ? types.tupleElements(type) : []
             guard types.kind(type) == .tuple, elements.count == children.count else {
+                if children.count == 1 {
+                    // Sometimes a bracket is just a bracket, whatever its label.
+                    if !isOpen { body.replace(id, with: children[0]) }
+                    bind(pattern: isOpen ? children[0] : id, type)
+                    return
+                }
                 if type.isError { for c in children { bind(pattern: c, .error) }; return }
                 failPattern(id, "tuple pattern has the wrong length for tuple type '\(sema.shown(type))'")
                 return
@@ -224,7 +230,13 @@ extension SwlExprChecker {
                 // `.a(x: let y)`
                 let only = body.children(sub)
                 guard only.count == 1 else { failPattern(sub, "tuple pattern has the wrong length for enum element '\(types.text(name))'"); return }
-                if !body[only[0]].label.isEmpty, body[only[0]].label != payload[0].label { failPattern(sub, "tuple pattern element label '\(types.text(body[only[0]].label))' must be '\(types.text(payload[0].label))'"); return }
+                if payload[0].label.isEmpty, !isOpen {
+                    // Only a bracket.
+                    body.replace(sub, with: only[0])
+                    bind(pattern: sub, payload[0].type)
+                    return
+                }
+                if !payload[0].label.isEmpty, !body[only[0]].label.isEmpty, body[only[0]].label != payload[0].label { failPattern(sub, "tuple pattern element label '\(types.text(body[only[0]].label))' must be '\(types.text(payload[0].label))'"); return }
                 if !isOpen { body[sub].type = payload[0].type }
                 bind(pattern: only[0], payload[0].type)
                 return

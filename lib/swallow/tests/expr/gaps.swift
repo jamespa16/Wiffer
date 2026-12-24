@@ -936,3 +936,25 @@ func ox2_td(_ y: any Ox2W) { ox2_b6(y) { p in ox2_k(p) } }
 func ox2_te(_ y: any Ox2W) { ox2_a3(y) { z in ox2_g(z) } }
 func ox2_tf(_ y: any Ox2W) { ox2_a3(y) { ox2_a1($0) { _ in } } }
 func ox2_tg(_ y: any Ox2W<Int>) { ox2_a1(y) { let n: Int = $0; _ = n }; ox2_a3(y) { _ = $0.e + 1 } }
+
+enum ArE: Error { case a(Int), b, c(x: Int), d(Int, y: Int), e((Int, Int)), f(x: (Int, Int)) }
+func ar_p1(_ e: ArE) -> Int { if case .a(b: let k) = e { k } else { 0 } }
+func ar_p2(_ e: ArE) -> Int { if case .a(b: 1) = e { 1 } else { 0 } }
+func ar_p4(_ e: ArE) -> Int { if case .c(let k) = e { k } else { 0 } }
+func ar_p7(_ e: ArE) -> Int { if case .e(b: let k) = e { k.0 } else { 0 } }
+func ar_p8(_ e: ArE) -> Int { if case let .a(b: k) = e { k } else { 0 } }
+func ar_p9(_ e: Int?) -> Int { if case .some(b: let k) = e { k } else { 0 } }
+func ar_q3(_ e: ArE) -> Int { if case .f(x: (let k, _)) = e { k } else { 0 } }
+func ar_q4(_ e: ArE) -> Int { if case .e(b: (let k, _)) = e { k } else { 0 } }
+func ar_q5(_ e: ArE) -> Int { if case .a((b: let k)) = e { k } else { 0 } }
+func ar_q6(_ e: ArE) throws(ArE) -> Int { do throws(ArE) { throw e } catch .a(b: let k) where k > 6 { return k } catch .d(1, y: let k), .c(let k) { return k } catch { throw e } }
+func ar_r2(_ x: Int) { var a = 1; (a, _) = (1, 2); (_) = 1; _ = a }
+func ar_r3(_ x: Int?) { _? = x; (_, _) = (x, 1) }
+func ar_a1() -> [Int] { [_]([1, 2]) }
+func ar_a2() -> [String: Int] { [String: _](uniqueKeysWithValues: [("a", 1)]) }
+func ar_a3() -> [Int] { Array<_>([1]) }
+func ar_a4() { let x: [_] = [1]; _ = x }
+func ar_a6() -> Int? { Optional<_>(1) }
+func ar_a7() { let f: (_) -> Int = { (x: Int) in x }; _ = f }
+func ar_a8(_ x: Int?) { let y = x as _?; _ = y }
+func ar_a9() -> Int { [_](repeating: 1, count: 2).count }

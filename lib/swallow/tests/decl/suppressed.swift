@@ -1,13 +1,13 @@
 protocol P2 { func f() }
 protocol P3: ~Copyable { func f() }
 protocol A1: ~Copyable, P2 {}  // ! 'A' required to be 'Copyable' but is marked with '~Copyable'
-func a2<T: ~Copyable & P2>(_ t: borrowing T) {}  // ! 'A' required to be 'Copyable' but is marked with '~Copyable'
+func a2<T: ~Copyable & P2>(_ t: borrowing T) {}  // ! 'A' required to be 'Copyable' but is marked with '~Copyable' | composition cannot contain '~Copyable' when another member requires 'Copyable'
 func a3<T: ~Copyable>(_ t: borrowing T) where T: P2 {}  // ! 'A' required to be 'Copyable' but is marked with '~Copyable'
 func a4<T: P2>(_ t: borrowing T) where T: ~Copyable {}  // ! 'A' required to be 'Copyable' but is marked with '~Copyable'
 struct A5<T: ~Copyable> where T: P2 {}  // ! 'A' required to be 'Copyable' but is marked with '~Copyable'
-struct A6: ~Copyable, P2 { func f() {} }  // ! type 'suppressed.A6' does not conform to protocol 'P2': 'suppressed.A6' does not conform to 'Copyable'
+struct A6: ~Copyable, P2 { func f() {} }  // ! type 'suppressed.A6' does not conform to protocol 'Copyable', which 'P2' requires | type 'suppressed.A6' does not conform to protocol 'P2': 'suppressed.A6' does not conform to 'Copyable'
 struct A7<T>: ~Copyable {}
-extension A7: P2 { func f() {} }  // ! type 'suppressed.A7<A>' does not conform to protocol 'P2': 'f()' has more than one possible witness | type 'suppressed.A7<A>' does not conform to protocol 'P2': 'suppressed.A7<A>' does not conform to 'Copyable'
+extension A7: P2 { func f() {} }  // ! type 'suppressed.A7<A>' does not conform to protocol 'Copyable', which 'P2' requires | type 'suppressed.A7<A>' does not conform to protocol 'P2': 'f()' has more than one possible witness | type 'suppressed.A7<A>' does not conform to protocol 'P2': 'suppressed.A7<A>' does not conform to 'Copyable'
 extension A7: P3 { func f() {} }  // ! invalid redeclaration of 'f()' | type 'suppressed.A7<A>' does not conform to protocol 'P3': 'f()' has more than one possible witness
 struct A8<T: ~Copyable>: ~Copyable {}
 extension A8: P3 where T: P3 {  func f() {} }
@@ -19,7 +19,7 @@ struct B2<T: ~Copyable>: ~Copyable {}
 extension B2: Copyable where T: Copyable {}
 extension B2: P2 where T: Copyable { func f() {} }
 struct B3<T: ~Copyable>: ~Copyable {}
-extension B3: P2 where T: ~Copyable { func f() {} }  // ! type 'suppressed.B3<A>' does not conform to protocol 'P2': 'suppressed.B3<A>' does not conform to 'Copyable'
+extension B3: P2 where T: ~Copyable { func f() {} }  // ! type 'suppressed.B3<A>' does not conform to protocol 'Copyable', which 'P2' requires | type 'suppressed.B3<A>' does not conform to protocol 'P2': 'suppressed.B3<A>' does not conform to 'Copyable'
 func b4<T: ~Copyable>(_ t: borrowing T) -> T { t }
 protocol B5: ~Copyable { associatedtype A: ~Copyable; func g() -> A }
 protocol B6: ~Copyable { associatedtype A; }

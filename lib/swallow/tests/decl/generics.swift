@@ -22,14 +22,14 @@ struct B5<T> { var x: T }
 struct B6 { var x: B5<B6> }  // ! value type 'B6' cannot have a stored property that recursively contains it
 struct B7 { var x: [B7]; var y: (B7, Int)? }  // ! value type 'B7' cannot have a stored property that recursively contains it
 func c1<T: Int>(_ t: T) {}  // ! type 'A' constrained to non-protocol, non-class type 'Swift.Int'
-func c2<T: C & D>(_ t: T) {}  // ? protocol-constrained type cannot contain class 'D' because it already contains class 'C'
+func c2<T: C & D>(_ t: T) {}  // ! only protocols and a class can be composed with '&'
 func c3<T>(_ t: T) where T: C, T: P, T == D {}  // ! type 'generics.D' does not conform to protocol 'P'
 func c4<T>(_ t: T) where T == Int, T == String {}  // ! same-type requirement makes 'Swift.Int' and 'Swift.String' equal, which they are not
 func c5<T>(_ t: T) where T.A == Int {}  // ! 'A' is not a member type of type 'A'
 func c6<T: P>(_ t: T) where T.B == Int {}  // ! 'B' is not a member type of type 'A'
 func c7<T: P>(_ t: T) where T.A: Int {}  // ! type 'A.A' constrained to non-protocol, non-class type 'Swift.Int'
 func c8<T: P>(_ t: T) where T.A == T {}
-func c9<T, U>(_ t: T, _ u: U) where T == U, U == S<T> {}  // ? cannot build rewrite system for generic signature; concrete type nesting limit exceeded
+func c9<T, U>(_ t: T, _ u: U) where T == U, U == S<T> {}  // ! no type for 'A' can meet the requirements: it would contain itself
 func d1(_ x: P) {}
 func d2(_ x: any P<Int>) {}  // ! protocol type 'P' specialized with too many type arguments (got 1, but expected 0)
 func d3(_ x: S) {}  // ! reference to generic type 'S' requires arguments in <...>
@@ -47,7 +47,7 @@ var e5: some P { I() }
 let e6: (some P, some P) = (I(), I())
 struct E7 { var x: some P }  // ! property declares an opaque return type, but has no initializer expression from which to infer an underlying type
 struct E8: P { typealias A = String; func p() -> Int { 1 } }  // ! type 'generics.E8' does not conform to protocol 'P': nothing witnesses 'p()'
-struct E9: Q { func p() -> String { "" } }  // ! type 'generics.E9' does not conform to protocol 'P': can't infer 'A' | type 'generics.E9' does not conform to protocol 'P': nothing witnesses 'p()'
+struct E9: Q { func p() -> String { "" } }  // ! type 'generics.E9' does not conform to protocol 'P': nothing witnesses 'p()'
 struct F1: P { }  // ! type 'generics.F1' does not conform to protocol 'P': can't infer 'A' | type 'generics.F1' does not conform to protocol 'P': nothing witnesses 'p()'
 struct F2<T>: P { func p() -> T { fatalError() } }
 extension F2: Equatable {}

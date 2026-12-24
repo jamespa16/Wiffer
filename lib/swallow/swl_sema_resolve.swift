@@ -876,10 +876,13 @@ extension SwlSema {
             if let type = clause.type {
                 thrown = resolve(type, inner)
                 if thrown.isError { return .error }
-                if scope.stage == .interface, !scope.isSilent, thrown != types.anyError, thrown != types.never, types.kind(thrown) != .param { thrownUses.append((thrown, scope.decl, Syntax(type))) }
+                if scope.stage == .interface, !scope.isSilent, thrown != types.anyError, thrown != types.never, types.kind(thrown) != .param || scope.isBody { thrownUses.append((thrown, scope.decl, Syntax(type))) }
             }
         }
-        if t.effectSpecifiers?.asyncSpecifier != nil { flags.insert(.async) }
+        if let async = t.effectSpecifiers?.asyncSpecifier {
+            if scope.decl.module !== swift { fail(SwlSema.noConcurrency, async, scope) }
+            flags.insert(.async)
+        }
         var resultSyntax = t.returnClause.type
         if let attributed = resultSyntax.as(AttributedTypeSyntax.self), specifiers(attributed).contains(.sending) {
             flags.insert(.sendingResult)

@@ -374,11 +374,16 @@ extension SwlSema {
         decl.inherited = enter(decl, []) {
             var out: [SwlInherited] = []
             let scope = SwlTypeScope(decl: decl, stage: .structural, isClause: true)
+            let allowed = ["unchecked", "retroactive", "preconcurrency", "unsafe", "safe", "reparented"]
             for entry in clause.inheritedTypes {
                 var syntax = entry.type
                 var isUnchecked = false
                 while let attributed = syntax.as(AttributedTypeSyntax.self) {
                     for case .attribute(let attribute) in attributed.attributes where attribute.attributeName.trimmedDescription == "unchecked" { isUnchecked = true }
+                    for word in attributed.specifiers { report("'\(word.trimmedDescription)' may only be used on parameters", word, in: decl) }
+                    for case .attribute(let attribute) in attributed.attributes where !allowed.contains(attribute.attributeName.trimmedDescription) {
+                        report("'@\(attribute.attributeName.trimmedDescription)' cannot be used in an inheritance clause", attribute, in: decl)
+                    }
                     syntax = attributed.baseType
                 }
                 if let suppressed = syntax.as(SuppressedTypeSyntax.self) {

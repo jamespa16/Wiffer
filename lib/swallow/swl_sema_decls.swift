@@ -582,9 +582,14 @@ extension SwlSema {
         }
     }
 
+    static let noConcurrency = "'_Concurrency' module not imported, required for async"
+
     private func addEffects(_ effects: FunctionEffectSpecifiersSyntax?, to decl: SwlDecl) {
         guard let effects else { return }
-        if effects.asyncSpecifier != nil { decl.modifiers.insert(.async) }
+        if let async = effects.asyncSpecifier {
+            decl.modifiers.insert(.async)
+            if decl.module !== swift { report(Self.noConcurrency, async, in: decl, id: "concurrency") }
+        }
         if let clause = effects.throwsClause {
             decl.modifiers.insert(.throwing)
             if clause.throwsSpecifier.tokenKind == .keyword(.rethrows) { decl.modifiers.insert(.`rethrows`) }
