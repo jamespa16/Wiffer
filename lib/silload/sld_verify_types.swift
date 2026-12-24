@@ -520,23 +520,109 @@ extension SldVerifier {
         need(BridgedType(b).isExactSuperclassOf(BridgedType(a)), "\(nsilDescribe(to)) is not a superclass of \(nsilDescribe(from))")
     }
 
-    /// What must not change when a function value becomes one of another type. The types of
-    /// parameters may, between ones with the same representation, which isn't checked.
+    /// What must not change when a function value becomes one of another type.
     private func convert(_ a: NsilFunctionInfo, _ b: NsilFunctionInfo, _ kind: NsilInstKind) {
-        need(a.parameters.count == b.parameters.count, "\(a.parameters.count) parameters become \(b.parameters.count)")
-        need(a.results.count == b.results.count, "\(a.results.count) results become \(b.results.count)")
         need(a.coroutineKind == b.coroutineKind && a.yields.count == b.yields.count, "another kind of coroutine")
-        // Upstream lets a function that can throw become one that can't.
-        need(a.isAsync == b.isAsync || !a.isAsync, "the result is not async")
-        for (k, (x, y)) in zip(a.parameters, b.parameters).enumerated() {
-            need(nsilIsIndirect(x.convention, loweredAddresses) == nsilIsIndirect(y.convention, loweredAddresses), "parameter \(k) becomes \(nsilIsIndirect(y.convention, loweredAddresses) ? "indirect" : "direct")")
+        if kind == .thinToThickFunctionInst {
+            if a.representation != .Thin || b.representation != .Thick { return report("not from a thin function to a thick one") }
+            // Only what comes with the context may differ.
+            let c = a.copy()
+            c.representation = .Thick; c.isNoEscape = b.isNoEscape; c.executionSemantics = b.executionSemantics; c.calleeConvention = b.calleeConvention
+            // An error result may come or go, as below.
+            if a.errorResult == nil || b.errorResult == nil { c.errorResult = b.errorResult }
+            if !c.isSame(b) { report(incompatible(c, b, ignoringEscape: true) ?? "the types differ in more than the representation") }
+            return
         }
-        for (k, (x, y)) in zip(a.results, b.results).enumerated() { need((x.convention == .Indirect) == (y.convention == .Indirect), "result \(k) becomes \(y.convention == .Indirect ? "indirect" : "direct")") }
-        switch kind {
-        case .thinToThickFunctionInst: need(a.representation == .Thin && b.representation == .Thick, "not from a thin function to a thick one")
-        case .convertEscapeToNoEscapeInst: need(b.isNoEscape, "the result can escape")
-        default: need(a.representation == b.representation || a.representation == .Thin || b.representation == .Thin, "another representation")
+        if kind == .convertEscapeToNoEscapeInst {
+            need(b.isNoEscape, "the result can escape")
+            need(!a.isNoEscape, "the operand can't escape already")
         }
+        if let why = incompatible(a, b, ignoringEscape: kind == .convertEscapeToNoEscapeInst) { report(why) }
+    }
+
+    /// Why a function of type `a` can't be called as one of type `b`, if it can't
+    /// (SILFunctionType::isABICompatibleWith). A list instead of recursion: function types nest.
+    private func incompatible(_ a: NsilFunctionInfo, _ b: NsilFunctionInfo, ignoringEscape: Bool) -> String? {
+        var functions = [(a: a, b: b, place: "", ignoringEscape: ignoringEscape)]
+        while let (a, b, place, ignoringEscape) = functions.popLast() {
+            if a.representation != b.representation { return place + "another representation" }
+            if a.isAsync != b.isAsync { return place + (b.isAsync ? "only the result is async" : "the result is not async") }
+            if b.hasErasedIsolation && !a.hasErasedIsolation { return place + "only the result is @isolated(any)" }
+            if a.results.count != b.results.count { return place + "\(a.results.count) results become \(b.results.count)" }
+            if a.parameters.count != b.parameters.count { return place + "\(a.parameters.count) parameters become \(b.parameters.count)" }
+            if !ignoringEscape && a.isNoEscape != b.isNoEscape && a.representation == .Thick { return place + (b.isNoEscape ? "only the result is @noescape" : "the result is not @noescape") }
+
+            /// The function types within two types that are compatible otherwise, or the complaint.
+            func compare(_ x: BridgedCanType, _ y: BridgedCanType, _ what: String) -> String? {
+                let from = x.getRawType().substLowered(a.patternSubstitutions), to = y.getRawType().substLowered(b.patternSubstitutions)
+                var pairs = [(from, to)]
+                while let (x, y) = pairs.popLast() {
+                    switch compatible(x, y) {
+                    case .yes: break
+                    case .no: return place + "\(what) is \(nsilDescribe(BridgedType(from))), which is not compatible with \(nsilDescribe(BridgedType(to)))"
+                    case .ifParts(let parts): pairs += parts
+                    case .ifFunctions(let f, let g): functions.append((f, g, place + what + ": ", false))
+                    }
+                }
+                return nil
+            }
+            for (k, (x, y)) in zip(a.results, b.results).enumerated() {
+                if x.convention != y.convention { return place + "another convention for result \(k)" }
+                if isAddress(x.convention) { continue }
+                if let why = compare(x.type, y.type, "result \(k)") { return why }
+            }
+            // A caller that expects an error can call a function without one, and the other way around.
+            if let x = a.errorResult, let y = b.errorResult {
+                if x.convention != y.convention { return place + "another convention for the error" }
+                if !isAddress(x.convention), let why = compare(x.type, y.type, "the error") { return why }
+            } else if a.isAsync && (a.errorResult == nil) != (b.errorResult == nil) { return place + "only one of two async functions throws" }
+            for (k, (x, y)) in zip(a.parameters, b.parameters).enumerated() {
+                if x.convention != y.convention { return place + "another convention for parameter \(k)" }
+                if nsilIsIndirect(x.convention, loweredAddresses) { continue }
+                if let why = compare(x.type, y.type, "parameter \(k)") { return why }
+            }
+        }
+        return nil
+    }
+
+    /// Two results' or errors' types don't matter if both are addresses.
+    private func isAddress(_ c: BridgedResultConvention) -> Bool {
+        switch c {
+        case .Indirect, .GuaranteedAddress: return loweredAddresses
+        case .Pack, .Inout: return true
+        default: return false
+        }
+    }
+
+    private enum Compatible { case yes, no, ifParts([(BridgedASTType, BridgedASTType)]), ifFunctions(NsilFunctionInfo, NsilFunctionInfo) }
+
+    /// Whether a value of type `a` can be read as one of type `b`: areABICompatibleParamsOrReturns
+    /// for one level of the type, without what only exists with Objective-C.
+    private func compatible(_ a: BridgedASTType, _ b: BridgedASTType) -> Compatible {
+        if a.type == b.type { return .yes }
+        if a.isTuple() || b.isTuple() {
+            // One element is the same as a tuple of it.
+            let x = a.isTuple() ? a.node.children : [a], y = b.isTuple() ? b.node.children : [b]
+            return x.count == y.count ? .ifParts(Array(zip(x, y))) : .no
+        }
+        // Upstream looks up what is behind an opaque type; for a parameter it can't say either.
+        if a.hasOpaqueArchetype() || b.hasOpaqueArchetype() || a.hasTypeParameter() || b.hasTypeParameter() { return .yes }
+        // isBridgeableObjectType: classes, what is bound to one, and `AnyObject` with or without a class but no protocols.
+        func isObject(_ t: BridgedASTType) -> Bool {
+            if t.getClassOrBoundClass() != nil || t.archetypeRequiresClass() || t.node.kind == .dynamicSelf { return true }
+            return t.node.kind == .existential && t.isClassExistential() && t.node.protocols.allSatisfy { $0.nsilNominal?.isMarker == true }
+        }
+        func isMetatype(_ t: BridgedASTType) -> Bool { t.node.kind == .metatype }
+        func sameMetatypes(_ x: BridgedASTType, _ y: BridgedASTType) -> Bool { isMetatype(x) && isMetatype(y) && x.getRepresentationOfMetatype() == y.getRepresentationOfMetatype() }
+        if isObject(a) && isObject(b) { return .yes }
+        if a.isOptional() && b.isOptional() { return .ifParts([(a.node.children[0], b.node.children[0])]) }
+        if a.isOptional() || b.isOptional() {
+            // `nil` is a null pointer.
+            let x = a.isOptional() ? a.node.children[0] : a, y = b.isOptional() ? b.node.children[0] : b
+            return isObject(x) && isObject(y) || sameMetatypes(x, y) && x.getRepresentationOfMetatype() != .Thin ? .yes : .no
+        }
+        if a.isLoweredFunction(), b.isLoweredFunction(), let f = a.node.function, let g = b.node.function { return .ifFunctions(f, g) }
+        return sameMetatypes(a, b) ? .yes : .no
     }
 
     /// The type of what the function throws, if it's a value.

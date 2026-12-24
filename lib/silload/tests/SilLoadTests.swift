@@ -18,6 +18,7 @@ func libTests(_ t: Tests) {
     errorCases(t, library)
     declarationCases(t, library)
     invalidFunctions(t, library)
+    compatibleFunctions(t, library)
     memoryLifetimes(t, library)
     brokenGraphs(t, library)
     graphMutants(t, library)
@@ -388,6 +389,10 @@ let onlyOursRejects: [(file: String, function: String, why: String)] = [
     ("cse_ossa_nontrivial.sil", "test_rauwfailsandthensucceeds", "the macOS library's array buffer has other fields than ours"),
     ("global_property_opt_objc.sil", "test_unknown_init", "the same"),
     ("escape_effects.sil", "borrow_accessor2", "returns a Wrapper for a Klass; upstream doesn't check return_borrow"),
+    ("sil_combine_apply_unit.sil", "convert_function__to_optional__owned_as_guaranteed__1", "the file is the module Swift with an Optional of its own, which is just an enum here"),
+    ("sil_combine_apply_unit.sil", "convert_function__to_optional__owned_as_guaranteed__2", "the same"),
+    ("sil_combine_apply_unit.sil", "convert_function__to_optional__owned_as_guaranteed__3", "the same"),
+    ("sil_combine_apply_unit.sil", "convert_function__to_optional__owned_as_guaranteed__4", "the same"),
 ]
 
 func upstreamTests(_ t: Tests, _ text: [UInt8]) {

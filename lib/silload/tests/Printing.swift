@@ -71,7 +71,8 @@ func withoutSugar(_ t: StxType, _ table: StxTypeTable, keepsParens: Bool = false
 }
 
 /// The original with what NativeSIL doesn't keep (lib/silload/README.md) taken away: sugar
-/// in the interface types of members.
+/// in the interface types of members, and an alloc_stack's type where the variable repeats it
+/// (swiftc prints that for an InlineArray; upstream's reader drops it like ours).
 func withoutSugar(_ item: StxItem, _ table: StxTypeTable) -> StxItem {
     func desugared(_ t: StxType) -> StxType { withoutSugar(t, table) }
     func desugared(_ c: StxConformance) -> StxConformance {
@@ -86,6 +87,13 @@ func withoutSugar(_ item: StxItem, _ table: StxTypeTable) -> StxItem {
         for i in b.insts {
             switch i.op {
             case .class_method, .super_method, .objc_method, .objc_super_method, .com_method, .witness_method: break
+            case .alloc_stack:
+                var own = StxType.none
+                for a in b.args[Int(i.firstArg) ..< Int(i.firstArg + i.argCount)] {
+                    if a.kind == .type { own = StxSILType(bits: a.a).type }
+                    if a.kind == .debugVariable, b.debugVariables[Int(a.a)].type == own { b.debugVariables[Int(a.a)].type = .none }
+                }
+                continue
             default: continue
             }
             for k in Int(i.firstArg) ..< Int(i.firstArg + i.argCount) where b.args[k].kind == .astType { b.args[k].a = desugared(StxType(id: b.args[k].a)).id }
