@@ -360,3 +360,17 @@ extension En1ES.Index: Comparable where Base: Collection {
   static func ==(lhs: Self, rhs: Self) -> Bool { return lhs.base == rhs.base }
   static func <(lhs: Self, rhs: Self) -> Bool { return lhs.base < rhs.base }
 }
+
+// What an opaque type says.
+struct AyL1: Sequence { func makeIterator() -> some IteratorProtocol<Int> { [1].makeIterator() } }
+struct AyL2: Sequence { typealias Element = Int; func makeIterator() -> some IteratorProtocol<Int> { [1].makeIterator() } }
+struct AyL3: Sequence { func makeIterator() -> some IteratorProtocol { [1].makeIterator() } }
+protocol AyP { associatedtype A; associatedtype B where B == A; func a() -> A }
+protocol AyQ { associatedtype I: AyR; associatedtype E where E == I.E; func i() -> I }
+protocol AyR<E> { associatedtype E; func e() -> E }
+struct AyR1: AyR { func e() -> Int { 1 } }
+struct AyM1: AyQ { func i() -> some AyR<Int> { AyR1() } }
+struct AyM2: AyQ { func i() -> some AyR { AyR1() } }
+struct AyM3<T>: AyQ { let t: T; func i() -> some AyR<T> { AyR2(t: t) } }
+struct AyR2<T>: AyR { let t: T; func e() -> T { t } }
+struct AyM4: AyQ { var x: Int; func i() -> some AyR<[Int]> { AyR2(t: [x]) } }

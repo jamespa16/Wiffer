@@ -105,7 +105,7 @@ def normal(s, modules=('Swift',)):
     s = s.replace('_: ', '')
     # A local type of a function that a variable's initial value calls first: the same name.
     s = s.replace('variable initialization expression of ', '')
-    s = re.sub(r'<<opaque return type of ([\w.]+)(?:(?!>>\.\d).)*>>(?=\.\d)', r'<<opaque return type of \1>>', s)
+    s = re.sub(r'<<opaque return type of (?:static )?([\w.]+)(?:(?!>>\.\d).)*>>(?=\.\d)', r'<<opaque return type of \1>>', s)
     # `(<<...>>.0).Type` where a parameter's type has them, `<<...>>.0.Type` elsewhere.
     s = re.sub(r'\((<<opaque return type of [\w.]+>>\.\d+(?:\.\w+)*)\)(?=[.?])', r'\1', s)
     # The protocol in the name of an associated type of it.

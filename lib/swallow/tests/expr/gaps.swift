@@ -958,3 +958,97 @@ func ar_a6() -> Int? { Optional<_>(1) }
 func ar_a7() { let f: (_) -> Int = { (x: Int) in x }; _ = f }
 func ar_a8(_ x: Int?) { let y = x as _?; _ = y }
 func ar_a9() -> Int { [_](repeating: 1, count: 2).count }
+
+func ba_gen<T: Comparable>(_ a: [T]) -> some RandomAccessCollection<T> { a.sorted() }
+func ba_same<T>(_ a: T, _ b: T) -> Bool { true }
+func ba_one<T>(_ a: T) -> T { a }
+func ba_t1() { _ = ba_same(ba_gen([1]), ba_gen([2])) }
+func ba_t2() { _ = [ba_gen([1]), ba_gen([2])] }
+func ba_t3(_ b: Bool) { _ = b ? ba_gen([1]) : ba_gen([2]) }
+func ba_t4() { _ = ba_same(ba_gen([1 as Int]), ba_gen([2 as Int])) }
+func ba_t5() { _ = ba_one(ba_gen([1])) }
+func ba_t6(_ b: Bool) { var x = ba_gen([1]); x = ba_gen([2]); _ = x }
+func ba_t7() { _ = ba_gen([1]).elementsEqual(ba_gen([2])) }
+func ba_t9(_ b: Bool) { let r = { b ? ba_gen([1]) : ba_gen([1]) }; _ = r() }
+func ba_hs(_ x: some Equatable & Hashable) -> some Hashable { [x] }
+func ba_u1() { _ = ba_hs(1) == ba_hs(2) }
+func ba_u2() { _ = ba_hs("a") == ba_hs("b") }
+func ba_u3() { _ = ba_hs(1 as Int) == ba_hs(2 as Int) }
+func ba_u4() { let a = ba_gen([1]).dropFirst(), b = ba_gen([2]).dropFirst(); _ = ba_same(a, b); _ = ba_same(ba_gen([1]).dropFirst(), ba_gen([2]).dropFirst()); _ = [ba_gen([1]).indices, ba_gen([3]).indices] }
+struct BaGx<T> { let t: T; func o() -> some Collection<T> { [t] }; var p: some Equatable { 1 }; static func q<U>(_ u: U) -> (some Equatable, some Collection<U>) { (1, [u]) } }
+func ba_u6() { _ = ba_same(BaGx(t: 1).o(), BaGx(t: 2).o()); _ = BaGx(t: 1).p == BaGx(t: 2).p; _ = ba_same(BaGx<Int>.q(1), BaGx<Int>.q(2)) }
+func ba_u8<T>(_ t: T) -> Bool { BaGx(t: t).p == BaGx(t: t).p }
+func ba_u9() { let d = [1: ba_gen([1])]; _ = d[1] ?? ba_gen([2]); let o: Optional = ba_gen([1]); if let o, ba_same(o, ba_gen([3])) { }; var s = [ba_gen([1])]; s.append(ba_gen([1, 2])); s[0] = ba_gen([]); _ = s }
+
+// bb
+func bb_a1(_ b: Bool) -> (some Sequence<Int>)? { b ? [1, 2] : nil }
+func bb_a2() -> [some Equatable & Hashable] { [1, 2] }
+func bb_a3() -> (some Equatable, [String: some Comparable]) { ("a", ["x": 1]) }
+func bb_a5() -> some Equatable { if bb_a6() { return 1 }; return 2 }
+func bb_a6() -> Bool { true }
+func bb_a7(_ n: Int) -> some Collection<Int> { guard n > 0 else { return [] as [Int] }; return [n] + bb_a7(n - 1) }
+func bb_b1() -> Int { bb_a1(true)?.reduce(0, +) ?? (bb_a1(false) == nil ? 0 : 1) }
+func bb_b2() -> Bool { let x = bb_a2(); return x[0] == x[1] && Set(x).contains(x[0]) && x.first == bb_a2().last }
+func bb_b3() -> Bool { let (p, d) = bb_a3(); return p == bb_a3().0 && d["x"]! < bb_a3().1["x"]! }
+func bb_b5() -> Int { let c = bb_a7(3); var n = 0; for x in c { n += x }; return n + c.count + (c.first ?? 0) }
+class BbA { init() { }; func f() -> some Sequence<Int> { [1] }; var v: some Hashable { get { 1 } }; final func g<T: Hashable>(_ t: T) -> some Hashable { [t: 1] } }
+class BbB: BbA { func h() -> Int { f().max() ?? v.hashValue + g("a").hashValue } }
+func bb_b6(_ b: BbB) -> Bool { b.v == BbB().v && b.g(1) == BbA().g(2) }
+struct BbS<T: Equatable> { let t: T; var o: some Equatable { t }; func with(_ f: (Self) -> some Equatable) -> Bool { f(self) == f(self) } }
+func bb_b7() -> Bool { BbS(t: 1).o == BbS(t: 2).o && BbS(t: "a").with { $0.o } && BbS(t: 1).with { [$0.t] } }
+func bb_b8(_ a: some Collection<Int>, _ b: some Collection<Int>) -> Bool { a.elementsEqual(b) && a.count == b.count }
+func bb_b9() -> Bool { bb_b8([1], bb_a7(1)) && bb_b8(bb_a7(1), bb_a7(2)) && bb_b8(1..<3, [1, 2][...]) }
+func bb_c1(_ x: some Collection<some Comparable>) -> Bool { x.max() == x.min() }
+func bb_c2() -> Bool { bb_c1([1, 2]) && bb_c1(["a"]) && bb_c1(bb_a7(2)) }
+let bb_c3: some Collection<String> = ["a", "b"]
+func bb_c4() -> String { bb_c3.joined() + bb_c3.map { $0 + "!" }[0] + (bb_c3.randomElementless ?? "") }
+extension Collection { var randomElementless: Element? { first } ; func pairs() -> some Sequence<(Element, Element)> { zip(self, dropFirst()) } }
+func bb_c5() -> Int { [1, 2, 3].pairs().map { $0 * $1 }.reduce(0, +) + bb_a7(3).pairs().reduce(into: 0) { $0 += $1.0 } }
+enum BbE { case a(Int); var s: some StringProtocol { switch self { case .a(let n): "\(n)" } }; static var all: some Collection<BbE> { [.a(1), .a(2)] } }
+func bb_c6() -> [String] { BbE.all.map { String($0.s) + $0.s.uppercased() } + [BbE.a(1).s + "x"] }
+protocol BbP { associatedtype BbA: Equatable; func a() -> BbA; var b: BbA { get } }
+struct BbR: BbP { typealias BbA = Int; func a() -> Int { 1 }; var b: Int { 2 } }
+func bb_c7(_ p: some BbP) -> Bool { p.a() == p.b && [p.a()] == [p.b] }
+func bb_c8() -> some BbP { BbR() }
+func bb_c9() -> Bool { bb_c7(bb_c8()) && bb_c8().a() == bb_c8().b && bb_c7(BbR()) }
+func bb_d1(_ xs: [any BbP]) -> [Bool] { xs.map { bb_c7($0) } + xs.map { x in bb_c7(x) } }
+func bb_d2() -> some BbP { bb_d3(BbR()) }
+func bb_d3<T: BbP>(_ t: T) -> some BbP { t }
+
+// bc
+func bc_s1() -> some StringProtocol { "ab" }
+func bc_s2() -> some BinaryInteger { 3 }
+func bc_s3() -> some FixedWidthInteger & SignedInteger { 3 }
+func bc_s4() -> some RawRepresentable<Int> { BcR.a }
+enum BcR: Int { case a = 1 }
+func bc_t1() -> String { let s = bc_s1(); return s + "x" + s.uppercased() + String(s.reversed()) + "\(s.first == "a")" + s.map { "\($0)-" }.joined() + s.split(separator: "a").joined() }
+func bc_t2() -> Int { let n = bc_s2(), m = bc_s3(); return Int(n) + Int(n * 2) + Int(m.magnitude) + Int(m &+ 1) + n.words.count + (m > 1 ? 1 : 0) + (n == 3 ? 1 : 0) }
+func bc_t3() -> Int { bc_s4().rawValue + (BcR(rawValue: bc_s4().rawValue)?.rawValue ?? 0) }
+func bc_t4() -> Bool { bc_s1().utf8.first == 97 && bc_s1().prefix(1) == "a" && bc_s1().dropFirst().contains("b") && bc_s1().unicodeScalars.count == 2 }
+func bc_t5(_ a: some StringProtocol, _ b: some StringProtocol) -> Bool { a == b && a.first == b.first && (a + "x") == "abx" && Substring(a) < Substring(b) }
+func bc_t6() -> some Sequence<Character> { bc_s1().lazy.filter { $0 != "a" } }
+func bc_t7() -> Int { bc_t6().reduce(0) { n, c in c == "b" ? n + 1 : n } }
+func bc_t8(_ x: any StringProtocol) -> Int { x.count + (x.first == "a" ? 1 : 0) + x.uppercased().count + String(x).count }
+
+// bd
+// What protocols say of their associated types, seen through existentials and parameters.
+protocol BdSrc { associatedtype El: Hashable; associatedtype Sub: BdSrc where Sub.El == El; var head: El? { get }; var sub: Sub { get }; associatedtype Fixed: Sequence where Fixed.Element == Int; var fixed: Fixed { get } }
+struct BdSr: BdSrc { var head: String?; var sub: BdSr { self }; var fixed: [Int] { [1] } }
+func bd_a1(_ s: some BdSrc) -> Bool { s.head == s.sub.head && s.sub.sub.head == s.head && s.fixed.reduce(0, +) == s.sub.fixed.max() }
+func bd_a2(_ s: any BdSrc) -> Int { s.fixed.reduce(0) { $0 + $1 } }
+func bd_a3() -> some BdSrc { BdSr() }
+func bd_a4() -> Int { let s = bd_a3(); return s.fixed.reduce(0, +) + s.sub.fixed.map { $0 + 1 }[0] + (s.head == s.sub.sub.head ? 1 : 0) }
+func bd_a5(_ s: any BdSrc) -> Bool { s.sub.head == nil && s.head?.hashValue != 3 }
+func bd_a6(_ x: any Collection<Int>) -> Int { x.reduce(0, +) + (x.first ?? 0) + x.map { $0 * 2 }.count + x.sorted()[0] }
+func bd_a7(_ x: any Sequence<String>) -> String { x.joined() + x.map { $0 + "a" }.joined(separator: ",") + (x.max() ?? "") + (x.first { $0 == "a" } ?? "") }
+func bd_a8(_ x: any BinaryInteger) -> Int { Int(x) + x.words.count + x.trailingZeroBitCount }
+func bd_a9(_ x: any StringProtocol) -> Bool { x.first == "a" && x.contains("b") && x.map { $0 == "x" }.isEmpty && x.utf8.count == 1 }
+func bd_b1(_ d: any RawRepresentable<Int>) -> Int { d.rawValue + 1 }
+func bd_b2(_ s: any SetAlgebra<Int>) -> Bool { s.contains(1) || s.isEmpty }
+func bd_b3(_ x: any FixedWidthInteger, _ y: any FloatingPoint) -> String { "\(x.bitWidth) \(x.leadingZeroBitCount) \(y.isNaN) \(String(x, radix: 2))" }
+func bd_b4(_ x: any IteratorProtocol<Int>) -> Int? { var i = x; return i.next().map { $0 + 1 } }
+func bd_b5(_ x: any RandomAccessCollection<Character>) -> String { String(x) + x.reversed().map { String($0) }.joined() + String(x.first ?? "a") }
+func bd_b6(_ x: any Hashable, _ y: any Equatable, _ z: any Comparable) -> Bool { var h = Hasher(); x.hash(into: &h); return x.hashValue == h.finalize() }
+func bd_b7(_ x: any CaseIterable.Type, _ y: any Strideable) -> Int { x.allCases.count }
+func bd_b8(_ x: any Error & CustomStringConvertible) -> String { x.description + "\(x)" }
+func bd_b9(_ x: [any Numeric]) -> [String] { x.map { "\($0.magnitude)" } }

@@ -125,6 +125,14 @@ extension SwlExprChecker {
                 if failed { return .failed }
             }
             return .solved
+        case .opaque:
+            // What one function gives is one type where its parameters are the same.
+            guard types.operand(a, 0) == types.operand(b, 0) else { return .failed }
+            for i in 1..<types.operandCount(a) {
+                require(.bind, types.typeOperand(a, i), types.typeOperand(b, i), loc)
+                if failed { return .failed }
+            }
+            return .solved
         case .builtin:
             guard types.operand(a, 0) == types.operand(b, 0), types.operandCount(a) == 2, types.operand(a, 1) >= 0, types.operand(b, 1) >= 0 else { return .failed }
             return later(.bind, types.typeOperand(a, 1), types.typeOperand(b, 1), loc)
@@ -243,6 +251,8 @@ extension SwlExprChecker {
             case .tuple: return tuple(a, b, kind, loc)
             case .metatype: return structure(a, b, kind, loc)
             case .nominal where types.payload(a) == types.payload(b): list.append(.deepEquality)
+            case .opaque where types.payload(a) == types.payload(b) && types.operand(a, 0) == types.operand(b, 0): list.append(.deepEquality)
+            case .member where types.payload(a) == types.payload(b) && (hasVariables(a) || hasVariables(b)): list.append(.deepEquality)
             case .existential, .existentialMetatype: break
             case .builtin: return structure(a, b, .bind, loc)
             default: if a == b { return .solved }

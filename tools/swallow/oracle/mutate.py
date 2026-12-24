@@ -137,7 +137,8 @@ def run(command, seconds=300):
 def errors(text):
     out = {}
     for m in re.finditer(r'\.swift:(\d+):\d+: error: (.*)', text):
-        out.setdefault(int(m[1]), m[2])
+        # This one is after the class.
+        out.setdefault(int(m[1]) - (m[2].startswith("'required' initializer") and 'must be provided by subclass' in m[2]), m[2])
     return out
 
 

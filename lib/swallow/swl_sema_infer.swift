@@ -30,7 +30,7 @@ extension SwlSema {
         var root = base
         while types.kind(root) == .member { root = types.typeOperand(root, 0) }
         var out = member(base, assoc)
-        if base != root, let o = opaqueSignature(out) {
+        if let o = opaqueSignature(out) {
             let me = types.param(0, 0), short = o.signature.reduce(o.type)
             if short.isError { return out }
             out = types.transform(short) { $0 == me ? root : nil }
@@ -49,6 +49,15 @@ extension SwlSema {
             }
         }
         return out
+    }
+
+    /// `makeIterator() -> some IteratorProtocol<Int>` says what a sequence's Element is.
+    private func memberOfOpaque(_ base: SwlType, named name: SwlName) -> SwlType? {
+        guard let known = opaqueSignature(base) else { return nil }
+        for proto in known.signature.protocols(of: known.type) {
+            if let found = proto.memberTable[name]?.first(where: { $0.kind == .associatedType }) { return memberOfOpaque(base, found) }
+        }
+        return nil
     }
 
     func typeWitness(_ assoc: SwlDecl, in ref: SwlConformanceRef) -> SwlType {
@@ -606,6 +615,7 @@ extension SwlSema {
             if self.types.isTypeParameter(base) {
                 return self.memberType(named: name, ofParameter: base, self.signature(of: c.context), from: nil) ?? .error
             }
+            if [.opaque, .member].contains(self.types.kind(base)) { return self.memberOfOpaque(base, named: name) ?? .error }
             if base == self.selfType(of: c.nominal), let own = self.ownMember(name, c) { return own }
             return self.memberType(named: name, of: base, from: nil) ?? .error
         }

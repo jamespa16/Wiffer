@@ -59,6 +59,7 @@ extension SwlExprChecker {
     func isLikelyExact(_ a: SwlType, _ b: SwlType) -> Bool? {
         if !hasVariables(a), !hasVariables(b) { return a == b }
         if types.kind(a) == .nominal, !isVariableOrMember(b) { return types.kind(b) == .nominal && types.payload(a) == types.payload(b) }
+        if types.kind(a) == .opaque, !isVariableOrMember(b) { return types.kind(b) == .opaque && types.payload(a) == types.payload(b) && types.operand(a, 0) == types.operand(b, 0) }
         return nil
     }
 
