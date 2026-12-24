@@ -7,7 +7,7 @@ Swallow refuse what swiftc refuses, and are the typed trees of the rest the same
   pairs.py --list              the forms: 0-15, c0-c15 (optional chains), 20-39 (pairs), t0-t9
                                (every type where every other one is wanted), v0-v5 (what is
                                done with one value of a type), p0-p5 (patterns) and r0, r1, ... (expressions
-                               put together at random, as many as you like)
+                               put together at random, as many as you like), s0, s1, ... (statements)
 
 Nothing in it differs between two runs: a form's number is its seed. After compare.sh build and a run
 of compare.sh x:... (for build/oracle/Swift.usrs); FACTS=another binary. About a minute and
@@ -280,7 +280,288 @@ def mixed(seed, count=500):
     return out
 
 
+STATEMENT_PRELUDE = '''enum F: Error { case x, y(Int), z(a: Int, String?) }
+struct H: Error { var n = 0 }
+indirect enum T { case leaf, one(Int), two(T, T), named(l: T, r: Int?), f((Int) -> Int) }
+struct M { var n = 0; var o: Int?; var l: [Int] = []; var t: (Int, String) = (0, ""); subscript(i: Int) -> Int { get { 0 } set { } }; mutating func bump(_ by: Int = 1) -> Int { n += by; return n } }
+func tf() throws(F) -> Int { 1 }
+func th2(_ i: Int) throws(H) { }
+func ta() throws -> String { "" }
+func inc(_ x: inout Int) { }
+func with<X>(_ x: inout X, _ f: (inout X) -> Void) { f(&x) }
+func run<X>(_ f: () throws -> X) rethrows -> X { try f() }
+func runt<X, Y: Error>(_ f: () throws(Y) -> X) throws(Y) -> X { try f() }
+func later(_ f: @escaping () -> Void) { }
+'''
+
+
+class Body:
+    """A function's statements, put together at random; mostly right. What a variable is is only
+    known roughly: its `kind` says which expressions and patterns are likely to go with it."""
+    VALUES = {'int': ['i', '1', 'i + 2', 'ia[0]', 'st.p', 'ia.count', 'oi ?? 0', 'oi!', 'c.p', '-i', 'i * 2 % 3', 'Int(u)', 'm.n', 'm[1]', '(b ? i : 2)', 'fi(i)', 'm.t.0', 'try th()', 'try tf()', 'n.rawValue'],
+              'str': ['s', '"a"', 's + "b"', '"\\(i)"', 'os ?? "x"', 'try ta()', 'm.t.1', 'sa[0]', 'String(i)'], 'bool': ['b', '!b', 'i > 1', 'b && i < 3', 'oi == nil', 's == "a"', 'ia.isEmpty', 'c === a', 'i == 1 || b', 'oc != nil'],
+              'opt': ['oi', 'ia.first', 'dd["a"]', 'm.o', 'Int(s)', 'oc?.p', 'try? tf()', 'an as? Int', 'b ? i : nil'], 'obj': ['a', 'bb', 'c', 'C()'], 'oobj': ['oc', 'a as? C', 'dc["x"]', 'ac.first'],
+              'tup': ['(i, s)', '(1, "a")', 'm.t', '(i, os ?? "")'], 'arr': ['ia', '[1, 2]', 'm.l', 'ia.map { $0 + 1 }', '[]', 'ia + [i]'], 'tree': ['T.leaf', 'T.one(i)', 'T.two(.leaf, .one(1))', '.named(l: .leaf, r: oi)', 'e'],
+              'err': ['F.x', 'F.y(1)', 'F.z(a: 1, nil)', 'f1'], 'model': ['M()', 'm', 'M(n: 1)'], 'any': ['an', 'i as Any', 'ap'], 'num': ['n', 'N.a', '.b']}
+    TYPES = {'int': 'Int', 'str': 'String', 'bool': 'Bool', 'opt': 'Int?', 'obj': 'A', 'oobj': 'C?', 'tup': '(Int, String)', 'arr': '[Int]', 'tree': 'T', 'err': 'F', 'model': 'M', 'any': 'Any', 'num': 'N'}
+    PATTERNS = {'int': ['0', '1, 2', '3...', '..<5', 'let # where # > 2', 'i', '_', '-1', 'let #'], 'str': ['"a"', '"b", "c"', 'let #', '_', 's'], 'bool': ['true', 'false', '_'],
+                'opt': ['nil', '1?', 'let #?', '.some(let #)', '.none', '.some(1...2)', '_', 'let # where # == nil', '.some'], 'obj': ['is C', 'let # as C', 'let # as B', '_', 'a', 'let # as any Q'], 'oobj': ['nil', 'let #?', '_', '.some(let #)', '.none'],
+                'tup': ['(1, _)', '(let #, "a")', 'let (#, _)', '(let #, let ##)', '(_, _) where b', '_', '(1..., "b")'], 'arr': ['[]', 'let # where #.isEmpty', '_', 'ia'],
+                'tree': ['.leaf', '.one(let #)', '.two(.leaf, let #)', '.named(l: _, r: let #?)', '.named(let #, nil)', 'let .one(#)', '.two(.one(1), .one(2))', '.f(let #)', '.one', '_', 'T.leaf', '.named', '.two(let # as T, _)', '.one(1), .leaf'],
+                'err': ['.x', '.y(let #)', '.z(a: let #, _)', '.z(_, let #?)', 'F.x', '_', '.y(1...3)', '.z(a: 1, "a"?)'], 'model': ['let #', '_'], 'any': ['is Int', 'let # as Int', 'let # as String', 'let # as any P', '_', 'let (#, ##) as (Int, Int)', '1 as Int', 'is F'], 'num': ['.a', '.b', '.a, .b', '_', 'N.b']}
+    BOUND = {'int': 'int', 'opt': 'int', 'oobj': 'obj', 'str': 'str', 'arr': 'arr', 'model': 'model'}
+
+    def __init__(self, r):
+        self.r, self.count, self.scopes, self.loops, self.lines, self.closure = r, 0, [[('i', 'int', False)]], [], [], 0
+
+    def maybe(self, p): return self.r.random() < p
+    def kind(self): return self.r.choice(('int',) * 5 + ('str', 'str', 'bool', 'opt', 'opt', 'obj', 'oobj', 'tup', 'arr', 'tree', 'tree', 'err', 'model', 'any', 'num'))
+    def name(self):
+        self.count += 1
+        return f'v{self.count}'
+
+    def value(self, kind):
+        r = self.r
+        mine = [n for scope in self.scopes for n, k, _ in scope if k == kind]
+        if mine and self.maybe(0.5): return r.choice(mine)
+        if self.maybe(0.03): kind = self.kind()
+        v = r.choice(self.VALUES[kind])
+        if self.maybe(0.05): v = v.replace('try ', '')
+        if self.maybe(0.05): v = {'int': f'if b {{ {r.choice(self.VALUES["int"][:6])} }} else {{ 3 }}', 'str': 'switch n { case .a: "x"; case .b: s }'}.get(kind, v)
+        return v
+
+    def simple(self, kind):
+        v = self.value(kind)
+        return '(' + v + ')' if v[:3] in ('if ', 'swi') else v
+
+    def pattern(self, kind):
+        """A pattern and the variables that it binds."""
+        text, bound = self.r.choice(self.PATTERNS[kind]), []
+        for mark in ('##', '#'):
+            if mark in text:
+                n = self.name()
+                text = text.replace(mark, n)
+                how = 'int' if mark == '#' and kind in ('tup', 'any') and ' as any' not in text and 'String' not in text and 'let (' not in text else self.BOUND.get(kind, 'x')
+                bound.append((n, 'int' if 'r: let' in text or '.y(' in text or '.one(' in text or '.z(a: let' in text or 'as Int' in text else how if how != 'int' or kind != 'opt' or '?' in text or 'some' in text else 'opt', False))
+        return text, bound
+
+    def block(self, depth, bound=(), most=3):
+        self.scopes.append(list(bound))
+        n = self.r.choice((0, 1, 1, 2, most))
+        out = [self.statement(depth + 1) for _ in range(n)]
+        self.scopes.pop()
+        return '{ ' + '; '.join(out) + ' }' if out else '{ }'
+
+    def condition(self, bound):
+        r = self.r
+        k = r.choice(('bool', 'bool', 'let', 'let', 'case', 'case', 'short'))
+        if k == 'bool': return self.simple('bool')
+        if k == 'short': return 'let oi'
+        if k == 'let':
+            n, kind = self.name(), r.choice(('opt', 'oobj'))
+            v = self.simple(kind)
+            bound.append((n, 'int' if kind == 'opt' else 'obj', False))
+            return f'let {n} = {v}'
+        kind = self.kind()
+        text, new = self.pattern(kind)
+        bound += new
+        return f'case {text.split(" where ")[0]} = {self.simple(kind)}'
+
+    def conditions(self):
+        bound = []
+        return ', '.join(self.condition(bound) for _ in range(self.r.choice((1, 1, 1, 2, 3)))), bound
+
+    def variable(self, mutable):
+        found = [(n, k) for scope in self.scopes for n, k, m in scope if m or not mutable]
+        return self.r.choice(found) if found else ('m', 'model')
+
+    def statement(self, depth=0):
+        r = self.r
+        plain = ('let', 'let', 'let', 'var', 'var', 'assign', 'assign', 'op', 'call', 'call', 'tuple', 'inout')
+        deep = ('if', 'if', 'if', 'guard', 'switch', 'switch', 'switch', 'pairs', 'pairs', 'either', 'either', 'local', 'local', 'generic', 'for', 'for', 'while', 'repeat', 'do', 'do', 'defer', 'func', 'closure', 'closure', 'jump', 'throw', 'forcase')
+        return getattr(self, 'make_' + r.choice(plain + deep if depth < 3 else plain + ('jump', 'throw')))(depth)
+
+    def make_let(self, depth, word='let'):
+        kind, n = self.kind(), self.name()
+        v = self.value(kind)
+        typed = f': {self.TYPES[kind]}' if v[0] in '.[(' or self.maybe(0.3) else ''
+        self.scopes[-1].append((n, kind, word == 'var'))
+        return f'{word} {n}{typed} = {v}'
+    def make_var(self, depth): return self.make_let(depth, 'var')
+    def make_assign(self, depth):
+        n, kind = self.variable(not self.maybe(0.05))
+        if kind == 'model': n, kind = n + self.r.choice(('.n', '.o', '[0]', '.t.0', '.l[1]')), 'int'
+        elif kind == 'tup' and self.maybe(0.5): n, kind = n + '.0', 'int'
+        elif kind not in self.VALUES: kind = 'int'
+        return f'{n} = {self.value(kind)}'
+    def make_op(self, depth):
+        n, kind = self.variable(True)
+        return f'{n}{".n" if kind == "model" else ".0" if kind == "tup" else ""} {self.r.choice(("+=", "+=", "-=", "*="))} {self.simple("arr" if kind == "arr" else "str" if kind == "str" else "int")}'
+    def make_call(self, depth):
+        return self.r.choice(('try th2(1)', '_ = try ta()', '_ = fi(i)', 'c.set(i)', 'oc?.set(1)', '_ = try? ta()', 'm.bump()', '_ = m.bump(2)', 'm.l.append(i)', '_ = ia.map { $0 }', 'later { }', '_ = try run { try ta() }', '_ = try runt { () throws(F) in try tf() }',
+                              '_ = run { i }', '_ = oi.map { $0 + 1 }', 'try! th2(2)', 'th2(1)', '_ = ac.first?.up?.p', 'm.o? += 1', 'm.o = nil', 'fatalError()', 'dd2["a", default: 0] += 1', 'ac2[0].set(1)', 'i', 'fi(1)'))
+    def make_tuple(self, depth):
+        a, b = self.name(), self.name()
+        word = self.r.choice(('let', 'var'))
+        self.scopes[-1] += [(a, 'int', word == 'var'), (b, 'str', word == 'var')]
+        return self.r.choice((f'{word} ({a}, {b}) = {self.simple("tup")}', f'{word} ({a}, {b}): (Int, String) = {self.simple("tup")}', f'{word} {a} = {self.simple("int")}, {b} = {self.simple("str")}'))
+    def make_inout(self, depth):
+        n, kind = self.variable(True)
+        n += '.n' if kind == 'model' else '.0' if kind == 'tup' else ''
+        return self.r.choice((f'inc(&{n})', f'with(&{n}) {{ $0 = {self.simple(kind if kind in self.VALUES and "." not in n else "int")} }}', f'with(&{n}) {{ inc(&$0) }}', 'swap(&m.n, &m.t.0)', 'withUnsafeMutablePointer(to: &m.n) { $0.pointee += 1 }'))
+    def make_if(self, depth):
+        c, bound = self.conditions()
+        out = f'if {c} {self.block(depth, bound)}'
+        while self.maybe(0.2):
+            c, bound = self.conditions()
+            out += f' else if {c} {self.block(depth, bound)}'
+        return out + (f' else {self.block(depth)}' if self.maybe(0.4) else '')
+    def make_guard(self, depth):
+        c, bound = self.conditions()
+        while 'let oi' in c:
+            c, bound = self.conditions()
+        self.scopes[-1] += bound
+        return f'guard {c} else {{ {self.leave()} }}'
+    def leave(self):
+        return self.r.choice(('fatalError()', 'return', 'throw F.x') if not self.loops else ('continue', 'break', 'return', 'throw F.y(1)'))
+    def make_switch(self, depth):
+        kind = self.kind()
+        out, label = [], self.name() if self.maybe(0.15) else ''
+        self.loops.append((label, False))
+        for _ in range(self.r.choice((1, 2, 2, 3))):
+            text, bound = self.pattern(kind)
+            body = self.block(depth, bound)[2:-2] or 'break'
+            out.append(f'case {text}: {body}' + ('; fallthrough' if self.maybe(0.07) else ''))
+        self.loops.pop()
+        return (label + ': ' if label else '') + f'switch {self.simple(kind)} {{ {"; ".join(out)}' + (f'; default: {self.block(depth)[2:-2] or "break"} }}' if self.maybe(0.9) else ' }')
+    def loop(self, depth, head, bound):
+        label = self.name() if self.maybe(0.2) else ''
+        self.loops.append((label, True))
+        out = (label + ': ' if label else '') + head + ' ' + self.block(depth, bound)
+        self.loops.pop()
+        return out
+    def make_for(self, depth):
+        n, m = self.name(), self.name()
+        head, bound = self.r.choice(((f'for {n} in ia', [(n, 'int', False)]), (f'for {n} in 0..<i', [(n, 'int', False)]), (f'for ({n}, {m}) in dd', [(n, 'str', False), (m, 'int', False)]), (f'for ({n}, {m}) in ia.enumerated()', [(n, 'int', False), (m, 'int', False)]),
+                                     (f'for {n} in stride(from: 0, to: 9, by: 2)', [(n, 'int', False)]), (f'for var {n} in ia', [(n, 'int', True)]), (f'for {n} in sa where {n} != "a"', [(n, 'str', False)]), (f'for {n} in [1, 2, i]', [(n, 'int', False)]), (f'for _ in ac', []),
+                                     (f'for {n}: Int in ia.reversed()', [(n, 'int', False)]), (f'for {n} in {self.simple("arr")} where b', [(n, 'int', False)])))
+        return self.loop(depth, head, bound)
+    def make_forcase(self, depth):
+        n = self.name()
+        head, bound = self.r.choice(((f'for case let {n}? in io2a', [(n, 'int', False)]), (f'for case .some(let {n}) in io2a where {n} > 1', [(n, 'int', False)]), (f'for case let {n} as C in ab', [(n, 'obj', False)]), (f'for case (let {n}, 1) in ia.enumerated()', [(n, 'int', False)]),
+                                     (f'for case .one(let {n}) in [T.leaf, .one(1)]', [(n, 'int', False)]), (f'for case is C in ab', [])))
+        return self.loop(depth, head, bound)
+    def make_while(self, depth):
+        c, bound = self.conditions()
+        return self.loop(depth, f'while {c}', bound)
+    def make_repeat(self, depth): return self.loop(depth, 'repeat', []) + f' while {self.simple("bool")}'
+    def make_do(self, depth):
+        typed = self.r.choice(('', '', '', '', '', '', ' throws(F)', ' throws(H)'))
+        out = f'do{typed} {self.block(depth, most=4)}'
+        for _ in range(self.r.choice((0, 1, 1, 2)) if typed == '' else 1):
+            n = self.name()
+            what, bound = self.r.choice((('', []), ('', []), (f' let {n}', []), (' F.x', []), (f' F.y(let {n})', [(n, 'int', False)]), (f' let {n} as F', [(n, 'err', False)]), (' is H', []), (f' F.z(a: let {n}, _) where {n} > 1', [(n, 'int', False)]), (' where b', []), (' .x', [])))
+            use = '_ = error; ' if not what and self.maybe(0.5) else ''
+            out += f' catch{what} {{ {use}{self.block(depth, bound)[2:-2]} }}'
+        return out
+    def make_defer(self, depth):
+        loops, self.loops = self.loops, []
+        out = 'defer { ' + self.r.choice(('m.n += 1', 'inc(&m.n)', 'let k = i; _ = k', 'if b { m.bump() }')) + ' }'
+        self.loops = loops
+        return out
+    def make_func(self, depth):
+        n, kind = self.name(), self.r.choice(('int', 'str', 'opt', 'arr'))
+        loops, self.loops, p = self.loops, [], self.name()
+        effect = self.r.choice(('', ' throws', ' throws', ' throws', ' throws(F)'))
+        self.scopes.append([(p, 'int', False)])
+        inner = '; '.join([self.statement(depth + 1) for _ in range(self.r.choice((0, 1, 2)))] + [f'return {self.simple(kind)}'])
+        self.scopes.pop()
+        self.loops = loops
+        return f'func {n}(_ {p}: Int = 1){effect} -> {self.TYPES[kind]} {{ {inner} }}; _ = {"try " if effect else ""}{n}({self.r.choice(("", "2", "i"))})'
+    def make_closure(self, depth):
+        n, p, kind = self.name(), self.name(), self.r.choice(('int', 'str', 'opt', 'bool'))
+        loops, self.loops = self.loops, []
+        self.scopes.append([(p, 'int', False)])
+        inner = '; '.join([self.statement(depth + 1) for _ in range(self.r.choice((0, 0, 1, 2)))] + [f'return {self.simple(kind)}'])
+        self.scopes.pop()
+        self.loops = loops
+        t = self.TYPES[kind]
+        return self.r.choice((f'let {n} = {{ ({p}: Int) -> {t} in {inner} }}; _ = {n}(1)', f'let {n}: (Int) throws -> {t} = {{ {p} in {inner} }}; _ = try {n}(1)', f'_ = ia.map {{ {p} in {inner} }}', f'_ = try ia.map {{ {p} -> {t} in {inner} }}', f'let {n}: [{t}] = try ia.map {{ {p} in {inner} }}; _ = {n}',
+                              f'later {{ [c, k = i] in let {p} = k; _ = (c, {p}) }}', f'_ = ia.filter {{ {p} in {inner.replace("return " , "return ", 1)} }}', f'_ = try run {{ let {p} = 1; {inner} }}'))
+    def make_pairs(self, depth):
+        """A switch over two values."""
+        a, b, out = self.kind(), self.kind(), []
+        self.loops.append(('', False))
+        for _ in range(self.r.choice((1, 2, 3))):
+            texts, bound = [], []
+            for kind in (a, b):
+                text, new = self.pattern(kind)
+                texts.append(text.split(' where ')[0].split(', ')[0] if '(' not in text else text.split(' where ')[0])
+                bound += new
+            out.append(f'case ({texts[0]}, {texts[1]}){self.r.choice(("", "", " where b"))}: {self.block(depth, bound)[2:-2] or "break"}')
+        self.loops.pop()
+        return f'switch ({self.simple(a)}, {self.simple(b)}) {{ {"; ".join(out)}; default: break }}'
+    def make_either(self, depth):
+        """`if` and `switch` as values."""
+        kind, n, r = self.kind(), self.name(), self.r
+        def branch(deep=True):
+            v = self.simple(kind)
+            if self.maybe(0.1): return r.choice(('fatalError()', 'throw F.x'))
+            if deep and self.maybe(0.15): return f'if b {{ {branch(False)} }} else {{ {branch(False)} }}'
+            return v
+        if self.maybe(0.6):
+            c, bound = self.conditions()
+            self.scopes.append(bound)
+            first = branch()
+            self.scopes.pop()
+            text = f'if {c} {{ {first} }} else ' + (f'if i > 2 {{ {branch()} }} else ' if self.maybe(0.3) else '') + f'{{ {branch()} }}'
+        else:
+            by = self.r.choice(('tree', 'opt', 'num', 'int', 'err'))
+            text, bound = self.pattern(by)
+            self.scopes.append(bound)
+            text = f'switch {self.simple(by)} {{ case {text}: {branch()}; default: {branch()} }}'
+            self.scopes.pop()
+        t = self.TYPES[kind]
+        self.scopes[-1].append((n, kind, False))
+        return r.choice((f'let {n} = {text}', f'let {n}: {t} = {text}', f'let {n}: {t}; {n} = {text}', f'let {n}: {t}? = {text}', f'let {n} = {{ {text} }}()', f'let {n} = {{ () -> {t} in {text} }}()', f'let {n}: Any = {text}', f'func {n}f() throws -> {t} {{ {text} }}; let {n} = try {n}f()', f'let {n}: {t} = try {text}'))
+    def make_local(self, depth):
+        n, t, p, kind = self.name(), self.name().upper(), self.name(), self.r.choice(('int', 'str', 'opt', 'arr', 'tree'))
+        k, v = self.TYPES[kind], self.simple(kind)
+        plain = self.r.choice({'int': ('1', 'N.b.rawValue'), 'str': ('"q"',), 'opt': ('nil', '2'), 'arr': ('[]', '[3]'), 'tree': ('.leaf', '.two(.leaf, .one(2))')}[kind])
+        self.scopes[-1].append((n, kind if self.r.random() < 0 else 'x', False))
+        return self.r.choice((f'lazy var {n}: {k} = {v}; _ = {n}', f'lazy var {n} = {v}; _ = {n}', f'var {n}: {k} = {v} {{ didSet {{ m.n += 1; _ = oldValue }} }}; {n} = {v}', f'var {n}: {k} = {v} {{ willSet {{ _ = newValue; inc(&m.n) }} }}; {n} = {v}', f'var {n}: {k} {{ {v} }}; _ = {n}',
+                              f'struct {t} {{ var {p}: {k} = {plain}; func get() -> {k} {{ {p} }} }}; let {n} = {t}(); _ = {n}.get()', f'struct {t} {{ let {p}: {k}; mutating func set() {{ self = {t}({p}: {plain}) }} }}; var {n} = {t}({p}: {v}); {n}.set()',
+                              f'enum {t} {{ case {p}({k}), other; var it: {k}? {{ if case .{p}(let x) = self {{ return x }}; return nil }} }}; let {n} = {t}.{p}({v}); _ = {n}.it', f'final class {t}: A {{ var {p}: {k} = {plain}; override init() {{ super.init(); {p} = {plain} }} }}; let {n} = {t}(); {n}.{p} = {v}',
+                              f'struct {t}<X> {{ var {p}: X; func map<Y>(_ f: (X) -> Y) -> {t}<Y> {{ {t}<Y>({p}: f({p})) }} }}; let {n} = {t}({p}: {v}).map {{ [$0] }}; _ = {n}.{p}', f'typealias {t} = [{k}]; let {n}: {t} = [{v}]; _ = {n}.first'))
+    def make_generic(self, depth):
+        n, p, kind = self.name(), self.name(), self.r.choice(('int', 'str', 'obj', 'model'))
+        v = self.simple(kind)
+        return self.r.choice((f'func {n}<X>(_ {p}: X) -> X {{ let y = {p}; return y }}; _ = {n}({v})', f'func {n}<X: Equatable>(_ {p}: X, _ q: X) -> Bool {{ if {p} == q {{ return true }}; return [{p}].contains(q) }}; _ = {n}({v}, {v})',
+                              f'func {n}<X: Sequence>(_ {p}: X) -> Int where X.Element == Int {{ var t = 0; for x in {p} {{ t += x }}; return t }}; _ = {n}({self.simple("arr")})', f'func {n}<X>(_ {p}: X, _ f: (X) throws -> Bool) rethrows -> X? {{ if try f({p}) {{ return {p} }}; return nil }}; _ = {n}({v}) {{ _ in b }}',
+                              f'func {n}<X: Q>(_ {p}: X) -> Int {{ {p}.p + {p}.q }}; _ = {n}(aq)', f'func {n}(_ {p}: some P) -> Int {{ {p}.p }}; _ = {n}(ap) + {n}(c)', f'func {n}(_ {p}: {self.TYPES[kind]}...) -> Int {{ {p}.count }}; _ = {n}({v}, {v}) + {n}()',
+                              f'func {n}<X, Y: Error>(_ {p}: () throws(Y) -> X) throws(Y) -> X {{ try {p}() }}; _ = {n} {{ {v} }}', f'_ = ia.lazy.map {{ {p} in ({p}, {v}) }}.filter {{ $0.0 > 1 }}.first', f'let {n} = ia.sorted {{ $0 > $1 }}.map {{ {p} in "\\({p}) \\({v})" }}; _ = {n}',
+                              f'_ = ia.reduce(into: [:]) {{ $0[$1, default: 0] += {self.simple("int")} }} as [Int: Int]', f'let {n} = zip(ia, sa).map {{ {p}, q in q + "\\({p})" }}; _ = {n}', f'_ = ia.reduce(0) {{ {p}, q in if q > 1 {{ return {p} }}; return {p} + q }}'))
+    def make_jump(self, depth):
+        labels = [l for l, _ in self.loops if l]
+        word = self.r.choice(('break', 'continue') if any(x for _, x in self.loops) else ('break',)) if self.loops else 'return'
+        return f'if b {{ {word}{" " + self.r.choice(labels) if labels and word != "return" and self.maybe(0.7) else ""} }}'
+    def make_throw(self, depth): return self.r.choice(('throw F.x', 'if b { throw F.y(i) }', 'if b { throw H() }', 'if b { throw f1 }', 'if b { throw F.z(a: i, nil) }'))
+
+
+def bodies(seed, count=300):
+    out = []
+    for k in range(count):
+        r = random.Random(seed * 100003 + k)
+        body = Body(r)
+        text = '; '.join(body.statement() for _ in range(r.choice((1, 2, 3, 4))))
+        effect = r.choice(('throws',) * 8 + ('throws(F)', ''))
+        out.append(f'func u{k}({PARAMETERS}) {effect} {{ var m = M(); let e = T.leaf, f1 = F.x, io2a: [Int?] = [1], ab: [A] = []; var dd2 = dd, ac2 = ac; _ = (m, e, f1, io2a, ab); dd2 = [:]; ac2 = []; {text} }}')
+    return out
+
+
 def program(form):
+    if form[0] == 's':
+        return PRELUDE + CHAIN_PRELUDE + STATEMENT_PRELUDE + '\n'.join(bodies(int(form[1:]))) + '\n'
     if form[0] == 'r':
         return PRELUDE + MIXED_PRELUDE + '\n'.join(mixed(int(form[1:]))) + '\n'
     prelude, number = PRELUDE, int(form.lstrip('ctvp'))
@@ -324,7 +605,7 @@ def errors(text):
 
 
 def statement(line):
-    return line.split(' throws { ', 1)[-1].rstrip(' }')
+    return line.split('ac2 = []; ' if 'ac2 = []; ' in line else ' throws { ', 1)[-1].rstrip(' }')
 
 
 def compare(form, folder):

@@ -53,17 +53,28 @@ def locals_of(x):
             stack += x.values()
         elif isinstance(x, list): stack += x
 
+def start_of_arguments(s):
+    """Where the `<...>` starts that `s` ends with."""
+    depth, i = 0, len(s)
+    while i > 0:
+        i -= 1
+        depth += (s[i] == '>' and s[i - 1] != '-') - (s[i] == '<')
+        if depth == 0: return i
+    return len(s)
+
 def local_name(s):
     """`Raw #1 in main.f(_: Swift.Int, x: Swift.Int) -> R` as `main.f(_:x:).Raw`."""
     # `main.(P in _0123456789ABCDEF).f(...)` in a private type.
     s = re.sub(r'\((\w+) in _[0-9A-F]{32}\)', r'\1', s)
-    names = [re.sub(r' #\d+$', '', n) for n in s.split(' in ') if ' #' in n and not n.startswith('closure')]
-    where = s.split(' in ')[-1]
-    i = where.find('(')
-    if i >= 0:
-        args = oracle.split(where[i + 1:oracle.balanced(where, i) - 1])
-        where = where[:i] + '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
-    else: where = where.split(' : ')[0]
+    def labels(f):
+        # `f(_: Swift.Int, x: Swift.Int) -> R` as `f(_:x:)`.
+        i = f.find('(')
+        if i < 0: return f.split(' : ')[0]
+        args = oracle.split(f[i + 1:oracle.balanced(f, i) - 1])
+        return f[:i] + '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
+    # `l #1 (Swift.Int) -> R` is a function in a function.
+    names = [labels(re.sub(r' #\d+ ?', '', n, count=1)) for n in s.split(' in ') if ' #' in n and not n.startswith('closure')]
+    where = labels(s.split(' in ')[-1])
     return where + '.' + '.'.join(reversed(names))
 
 class Walk:
@@ -226,6 +237,8 @@ def facts(argv):
         for i in range(len(o['files'])):
             for x in locals_of(load(i)):
                 s = (texts.done.get(x['interface_type']) or '').removesuffix('.Type')
+                # `Raw #1 in main.f() -> R<A>`: its own parameters are at the end.
+                if x.get('generic_signature') and s.endswith('>'): s = s[:start_of_arguments(s)]
                 if ' in ' in s: oracle.LOCALS[s] = local_name(s)
         n = [0]
         with open(out, 'w') as f:
