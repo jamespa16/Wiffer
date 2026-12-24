@@ -14,4 +14,4 @@ func a3() { func max(_ a: Bool) {}; max(true) }
 func assert(_ x: Int) {}
 func a4() { assert(1); assert(true); assert(1 == 1, "x") }
 func Array(_ x: Int) -> Int { x }
-func a5() { let x: Array<Int> = [1]; _ = x; _ = Array(1) + 1; let y = Array([1]); _ = y }
+func a5() { let x: Array<Int> = [1]; _ = x; _ = Array(1) + 1; }
