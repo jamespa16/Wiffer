@@ -442,28 +442,28 @@ class OwnK { let l: Int; init() { self.self.l = 1 } }  // ! cannot assign to pro
 protocol Conv<From, To> { associatedtype From; associatedtype To; func go(_ f: From) -> To }
 protocol ConvMore<From>: Conv { }
 class ConvK<T> { }
-func convs1(_ x: any Conv<String, Int>) { let c: any Conv<Int, Int> = x; _ = c }
-func convs2(_ x: any Conv) { let c: any Conv<Int, Int> = x; _ = c }
-func convs3(_ x: any Collection<Int>) { let c: any Sequence<String> = x; _ = c }
-func convs4(_ x: any ConvMore<Int>) { let c: any Conv<Int, Int> = x; _ = c }
-func convs5(_ x: [any Conv<Int, Int>]) { let d: [any Conv<Int, String>] = x; _ = d }
-func convs6(_ x: any Conv<Int, Int>.Type) { let d: any Conv<Int, String>.Type = x; _ = d }
-func convs7(_ x: any ConvK<Int> & Conv<Int, Int>) { let d: any ConvK<Int> & Conv<Int, String> = x; _ = d }
-func convs8(_ x: any Conv<Int, Int>) -> any Conv<String, Int> { x }
-func convs9(_ g: @escaping (any Conv<Int, Int>) -> Void) { let d: (any Conv) -> Void = g; _ = d }
+func convs1(_ x: any Conv<String, Int>) { let c: any Conv<Int, Int> = x; _ = c }  // ! cannot convert value of type 'any main.Conv<Self.From == Swift.String, Self.To == Swift.Int>' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>'
+func convs2(_ x: any Conv) { let c: any Conv<Int, Int> = x; _ = c }  // ! cannot convert value of type 'main.Conv' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>'
+func convs3(_ x: any Collection<Int>) { let c: any Sequence<String> = x; _ = c }  // ! cannot convert value of type 'any Swift.Collection<Self.Element == Swift.Int>' to specified type 'any Swift.Sequence<Self.Element == Swift.String>'
+func convs4(_ x: any ConvMore<Int>) { let c: any Conv<Int, Int> = x; _ = c }  // ! cannot convert value of type 'any main.ConvMore<Self.From == Swift.Int>' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>'
+func convs5(_ x: [any Conv<Int, Int>]) { let d: [any Conv<Int, String>] = x; _ = d }  // ! cannot convert value of type '[any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>]' to specified type '[any main.Conv<Self.From == Swift.Int, Self.To == Swift.String>]'
+func convs6(_ x: any Conv<Int, Int>.Type) { let d: any Conv<Int, String>.Type = x; _ = d }  // ! cannot convert value of type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>.Type' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.String>.Type'
+func convs7(_ x: any ConvK<Int> & Conv<Int, Int>) { let d: any ConvK<Int> & Conv<Int, String> = x; _ = d }  // ! cannot convert value of type 'any main.ConvK<Swift.Int> & main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>' to specified type 'any main.ConvK<Swift.Int> & main.Conv<Self.From == Swift.Int, Self.To == Swift.String>'
+func convs8(_ x: any Conv<Int, Int>) -> any Conv<String, Int> { x }  // ! cannot convert value of type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>' to return type 'any main.Conv<Self.From == Swift.String, Self.To == Swift.Int>'
+func convs9(_ g: @escaping (any Conv<Int, Int>) -> Void) { let d: (any Conv) -> Void = g; _ = d }  // ! cannot convert value of type '(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> ()' to specified type '(main.Conv) -> ()'
 func convt1(_ x: any Conv<Int, Int>, _ y: any Conv<Int, String>) { _ = [x, y] }
-func convt2(_ x: (any Conv).Type) { let d: any Conv.Type = x; _ = d }
-func convt3(_ x: (any Conv<Int, Int>)?) { let d: (any Conv<Int, String>)? = x; _ = d }
-func convt4(_ b: Bool, _ f: @escaping (any Conv<Int, Int>) -> Void, _ g: @escaping (any Conv) -> Void) { _ = b ? f : g }
+func convt2(_ x: (any Conv).Type) { let d: any Conv.Type = x; _ = d }  // ! cannot convert value of type 'main.Conv.Protocol' to specified type 'main.Conv.Type'
+func convt3(_ x: (any Conv<Int, Int>)?) { let d: (any Conv<Int, String>)? = x; _ = d }  // ! cannot convert value of type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>?' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.String>?'
+func convt4(_ b: Bool, _ f: @escaping (any Conv<Int, Int>) -> Void, _ g: @escaping (any Conv) -> Void) { _ = b ? f : g }  // ! result values in '? :' expression have mismatching types '(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> ()' and '(main.Conv) -> ()'
 enum CtcE2: Error { case a }
-func ctch5() throws(CtcE2) { do { throw CtcE2.a } catch { throw error } }
-func ctcg2(_ f: () throws(CtcE2) -> Void) throws(CtcE2) { do { try f(); throw CtcE2.a } catch { throw error } }
-func lbw1(_ xs: [(a: Int, b: Int)]) { for case let (x: p, y: q) in xs { _ = (p, q) } }
-func lbw2(_ xs: [(a: Int, b: Int)]) { for case (x: _, y: let q) in xs { _ = q } }
-func lbw3(_ xs: [(a: Int, b: Int)]) { for (x: p, y: q) in xs { _ = (p, q) } }
-func lbw4(_ xs: [(a: Int, b: Int)?]) { for case let (x: p, y: q)? in xs { _ = (p, q) } }
-func lbw5(_ x: (a: Int, b: Int)?) { if case let (x: p, y: q)? = x { _ = (p, q) } }
-func lbw6(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (y: q, z: r)) in x { _ = (p, q, r) } }
-func nilw1() { let a: Int? = .some(nil!); _ = a }
-func nilw2(_ o: Int?) { let e: Int = o ?? nil!; _ = e }
-func nilw3() { let g: Int = [(nil)!][0]; _ = g }
+func ctch5() throws(CtcE2) { do { throw CtcE2.a } catch { throw error } }  // ! cannot convert value of type 'Swift.Error' to thrown error type 'main.CtcE2'
+func ctcg2(_ f: () throws(CtcE2) -> Void) throws(CtcE2) { do { try f(); throw CtcE2.a } catch { throw error } }  // ! cannot convert value of type 'Swift.Error' to thrown error type 'main.CtcE2'
+func lbw1(_ xs: [(a: Int, b: Int)]) { for case let (x: p, y: q) in xs { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw2(_ xs: [(a: Int, b: Int)]) { for case (x: _, y: let q) in xs { _ = q } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw3(_ xs: [(a: Int, b: Int)]) { for (x: p, y: q) in xs { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw4(_ xs: [(a: Int, b: Int)?]) { for case let (x: p, y: q)? in xs { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw5(_ x: (a: Int, b: Int)?) { if case let (x: p, y: q)? = x { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw6(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (y: q, z: r)) in x { _ = (p, q, r) } }  // ! pattern cannot match values of type '(c: Swift.Int, d: Swift.Int)'
+func nilw1() { let a: Int? = .some(nil!); _ = a }  // ! 'nil' literal cannot be force unwrapped
+func nilw2(_ o: Int?) { let e: Int = o ?? nil!; _ = e }  // ! 'nil' literal cannot be force unwrapped
+func nilw3() { let g: Int = [(nil)!][0]; _ = g }  // ! 'nil' literal cannot be force unwrapped

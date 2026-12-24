@@ -2594,78 +2594,1022 @@
 22492-22492	declref	Swift.Int | w
 22492-22494	dot_self	Swift.Int
 2251-2251	declref	Swift.Double | n
+22586-22586	declref	Swift.Int | c
+22586-22590	binary	Swift.Bool
+22588-22588	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+22588-22588	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+22588-22588	type	Swift.Int.Type
+22590-22590	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+22712	pattern_named	Swift.String | s
+22720-22720	constructor_ref_call	(Swift.UInt32) -> Swift.String
+22720-22720	declref	(Swift.String.Type) -> (Swift.UInt32) -> Swift.String | vendor/swift-stdlib/core/String.swift:45083<Swift.UInt32>
+22720-22720	type	Swift.String.Type
+22720-22728	call	Swift.String
+22727-22727	declref	Swift.UInt32 | x
+22731-22731	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+22731-22731	declref	Swift.DefaultStringInterpolation | self
+22731-22731	dot_syntax_call	(Swift.String) -> ()
+22731-22731	inout	inout Swift.DefaultStringInterpolation
+22731-22805	call	()
+22745-22745	constructor_ref_call	(repeating: Swift.String, count: Swift.Int) -> Swift.String
+22745-22745	declref	(Swift.String.Type) -> (Swift.String, Swift.Int) -> Swift.String | vendor/swift-stdlib/core/StringLegacy.swift:1075
+22745-22745	type	Swift.String.Type
+22745-22800	call	Swift.String
+22745-22804	binary	Swift.String
+22763-22763	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+22775-22799	call	Swift.Int
+22781-22781	declref	(Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Algorithm.swift:1984<Swift.Int>
+22785-22785	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+22788-22788	declref	Swift.Int | w
+22788-22794	binary	Swift.Int
+22790-22790	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+22790-22790	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+22790-22790	type	Swift.Int.Type
+22792-22792	declref	Swift.String | s
+22792-22794	member_ref	Swift.Int | vendor/swift-stdlib/core/StringCharacterView.swift:1563
+22802-22802	declref	(Swift.String.Type) -> (Swift.String, Swift.String) -> Swift.String | vendor/swift-stdlib/core/String.swift:38187
+22802-22802	dot_syntax_call	(Swift.String, Swift.String) -> Swift.String
+22802-22802	type	Swift.String.Type
+22804-22804	declref	Swift.String | s
+22848-22848	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+22848-22848	interpolated_string_literal	Swift.String
+22848-22848	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+22848-22866	tap	Swift.DefaultStringInterpolation
+22849-22848	call	()
+22849-22848	dot_syntax_call	(Swift.String) -> ()
+22849-22849	declref	Swift.DefaultStringInterpolation | $interpolation
+22849-22849	inout	inout Swift.DefaultStringInterpolation
+22850-22850	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.UInt32, Swift.Int) -> () | lib/swallow/tests/expr/gaps.swift:22660
+22850-22850	declref	Swift.DefaultStringInterpolation | $interpolation
+22850-22850	dot_syntax_call	(gap: Swift.UInt32, Swift.Int) -> ()
+22850-22850	inout	inout Swift.DefaultStringInterpolation
+22850-22860	call	()
+22856-22856	declref	Swift.UInt32 | u
+22859-22859	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+22861-22861	call	()
+22861-22861	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+22861-22861	declref	Swift.DefaultStringInterpolation | $interpolation
+22861-22861	dot_syntax_call	(Swift.String) -> ()
+22861-22861	inout	inout Swift.DefaultStringInterpolation
+22861-22861	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+22863-22863	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.UInt32) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:6405<Swift.UInt32>
+22863-22863	declref	Swift.DefaultStringInterpolation | $interpolation
+22863-22863	dot_syntax_call	(Swift.UInt32) -> ()
+22863-22863	inout	inout Swift.DefaultStringInterpolation
+22863-22865	call	()
+22864-22864	declref	Swift.UInt32 | u
+22866-22866	call	()
+22866-22866	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+22866-22866	declref	Swift.DefaultStringInterpolation | $interpolation
+22866-22866	dot_syntax_call	(Swift.String) -> ()
+22866-22866	inout	inout Swift.DefaultStringInterpolation
+22866-22866	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+23088	pattern_named	A.To | out
+23088	pattern_typed	A.To
+23176	pattern_named	A | v
+23176	pattern_typed	A
+23201-23201	declref	main.ConvL<A> | self
+23201-23206	member_ref	A | lib/swallow/tests/expr/gaps.swift:23180<A> | direct
+23201-23210	assign	()
+23210-23210	declref	A | v
+23215	pattern_named	A | out
+23215	pattern_typed	A
+23228-23228	declref	main.ConvL<A> | self
+23228-23228	member_ref	A | lib/swallow/tests/expr/gaps.swift:23180<A>
+23258-23258	declref	main.ConvL<A> | self
+23258-23258	member_ref	A | lib/swallow/tests/expr/gaps.swift:23180<A>
+23292	pattern_named	(A) -> B | f
+23292	pattern_typed	(A) -> B
+23332-23332	declref	main.ConvFn<A, B> | self
+23332-23332	member_ref	(A) -> B | lib/swallow/tests/expr/gaps.swift:23296<A, B>
+23332-23335	call	B
+23334-23334	declref	A | x
+23395-23395	declref	A | self
+23395-23395	erasure	any main.Conv<Self.From == A.From, Self.To == A.To>
 2342-2342	discard_assignment	()?
 2342-2348	assign	()
 2346-2346	declref	() -> ()? | f
 2346-2348	call	()?
+23462-23462	declref	(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> () | lib/swallow/tests/expr/gaps.swift:23404<Swift.Int>
+23462-23491	call	()
+23469-23469	constructor_ref_call	(f: (Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int>
+23469-23469	declref	(main.ConvFn<Swift.Int, Swift.Int>.Type) -> ((Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int> | implicit ConvFn.init(f:)<Swift.Int, Swift.Int>
+23469-23469	type	main.ConvFn<Swift.Int, Swift.Int>.Type
+23469-23482	call	main.ConvFn<Swift.Int, Swift.Int>
+23469-23484	dot_syntax_call	() -> any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23469-23490	call	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23476-23482	closure	(Swift.Int) -> Swift.Int | captures()
+23478-23478	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:11184<Swift.Int>
+23478-23478	dot_syntax_call	(Swift.Int) -> Swift.Int
+23478-23478	type	Swift.Int.Type
+23478-23479	prefix_unary	Swift.Int
+23479-23479	declref	Swift.Int | $0
+23484-23484	declref	(main.ConvFn<Swift.Int, Swift.Int>) -> () -> any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | lib/swallow/tests/expr/gaps.swift:23358<main.ConvFn<Swift.Int, Swift.Int>>
+23494	pattern_named	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | c
+23494	pattern_typed	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23522-23522	constructor_ref_call	(f: (Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int>
+23522-23522	declref	(main.ConvFn<Swift.Int, Swift.Int>.Type) -> ((Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int> | implicit ConvFn.init(f:)<Swift.Int, Swift.Int>
+23522-23522	type	main.ConvFn<Swift.Int, Swift.Int>.Type
+23522-23535	call	main.ConvFn<Swift.Int, Swift.Int>
+23522-23537	dot_syntax_call	() -> any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23522-23543	call	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23529-23535	closure	(Swift.Int) -> Swift.Int | captures()
+23531-23531	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:11184<Swift.Int>
+23531-23531	dot_syntax_call	(Swift.Int) -> Swift.Int
+23531-23531	type	Swift.Int.Type
+23531-23532	prefix_unary	Swift.Int
+23532-23532	declref	Swift.Int | $0
+23537-23537	declref	(main.ConvFn<Swift.Int, Swift.Int>) -> () -> any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | lib/swallow/tests/expr/gaps.swift:23358<main.ConvFn<Swift.Int, Swift.Int>>
+23546-23546	discard_assignment	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23546-23550	assign	()
+23550-23550	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | c
+23553	pattern_named	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | d
+23553	pattern_typed	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23581-23581	constructor_ref_call	(f: (Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int>
+23581-23581	declref	(main.ConvFn<Swift.Int, Swift.Int>.Type) -> ((Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int> | implicit ConvFn.init(f:)<Swift.Int, Swift.Int>
+23581-23581	type	main.ConvFn<Swift.Int, Swift.Int>.Type
+23581-23593	call	main.ConvFn<Swift.Int, Swift.Int>
+23581-23595	dot_syntax_call	() -> any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23581-23601	call	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23588-23593	closure	(Swift.Int) -> Swift.Int | captures()
+23590-23590	declref	Swift.Int | $0
+23595-23595	declref	(main.ConvFn<Swift.Int, Swift.Int>) -> () -> any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | lib/swallow/tests/expr/gaps.swift:23358<main.ConvFn<Swift.Int, Swift.Int>>
+23604-23604	discard_assignment	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23604-23608	assign	()
+23608-23608	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | d
+23628	pattern_named	[any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>] | c
+23628	pattern_typed	[any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>]
+23658-23700	array	[any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>] | vendor/swift-stdlib/core/Array.swift:34249<any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>>
+23659-23659	constructor_ref_call	(f: (Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int>
+23659-23659	declref	(main.ConvFn<Swift.Int, Swift.Int>.Type) -> ((Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int> | implicit ConvFn.init(f:)<Swift.Int, Swift.Int>
+23659-23659	type	main.ConvFn<Swift.Int, Swift.Int>.Type
+23659-23675	call	main.ConvFn<Swift.Int, Swift.Int>
+23659-23675	erasure	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23666-23675	closure	(Swift.Int) -> Swift.Int | captures()
+23668-23668	declref	Swift.Int | $0
+23668-23673	binary	Swift.Int
+23671-23671	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432198
+23671-23671	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+23671-23671	type	Swift.Int.Type
+23673-23673	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+23678-23678	constructor_ref_call	(f: (Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int>
+23678-23678	declref	(main.ConvFn<Swift.Int, Swift.Int>.Type) -> ((Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int> | implicit ConvFn.init(f:)<Swift.Int, Swift.Int>
+23678-23678	type	main.ConvFn<Swift.Int, Swift.Int>.Type
+23678-23691	call	main.ConvFn<Swift.Int, Swift.Int>
+23678-23693	dot_syntax_call	() -> any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23678-23699	call	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23685-23691	closure	(Swift.Int) -> Swift.Int | captures()
+23687-23687	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:11184<Swift.Int>
+23687-23687	dot_syntax_call	(Swift.Int) -> Swift.Int
+23687-23687	type	Swift.Int.Type
+23687-23688	prefix_unary	Swift.Int
+23688-23688	declref	Swift.Int | $0
+23693-23693	declref	(main.ConvFn<Swift.Int, Swift.Int>) -> () -> any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | lib/swallow/tests/expr/gaps.swift:23358<main.ConvFn<Swift.Int, Swift.Int>>
+23703-23703	discard_assignment	[any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>]
+23703-23707	assign	()
+23707-23707	declref	[any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>] | c
+23710	pattern_named	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | d
+23710	pattern_typed	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23738-23738	constructor_ref_call	(f: (Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int>
+23738-23738	declref	(main.ConvFn<Swift.Int, Swift.Int>.Type) -> ((Swift.Int) -> Swift.Int) -> main.ConvFn<Swift.Int, Swift.Int> | implicit ConvFn.init(f:)<Swift.Int, Swift.Int>
+23738-23738	type	main.ConvFn<Swift.Int, Swift.Int>.Type
+23738-23751	call	main.ConvFn<Swift.Int, Swift.Int>
+23738-23751	erasure	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23745-23751	closure	(Swift.Int) -> Swift.Int | captures()
+23747-23747	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:11184<Swift.Int>
+23747-23747	dot_syntax_call	(Swift.Int) -> Swift.Int
+23747-23747	type	Swift.Int.Type
+23747-23748	prefix_unary	Swift.Int
+23748-23748	declref	Swift.Int | $0
+23754-23754	discard_assignment	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+23754-23758	assign	()
+23758-23758	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | d
+23802	pattern_named	any Swift.Sequence<Self.Element == Swift.Int> | c
+23802	pattern_typed	any Swift.Sequence<Self.Element == Swift.Int>
+23829-23829	declref	any Swift.Collection<Self.Element == Swift.Int> | x
+23829-23829	erasure	any Swift.Sequence<Self.Element == Swift.Int>
+23829-23829	open_existential	any Swift.Sequence<Self.Element == Swift.Int>
+23832-23832	discard_assignment	any Swift.Sequence<Self.Element == Swift.Int>
+23832-23836	assign	()
+23836-23836	declref	any Swift.Sequence<Self.Element == Swift.Int> | c
+23839	pattern_named	Swift.Sequence | d
+23839	pattern_typed	Swift.Sequence
+23861-23861	declref	any Swift.Collection<Self.Element == Swift.Int> | x
+23861-23861	erasure	Swift.Sequence
+23861-23861	open_existential	Swift.Sequence
+23864-23864	discard_assignment	Swift.Sequence
+23864-23868	assign	()
+23868-23868	declref	Swift.Sequence | d
+23871	pattern_named	Swift.Collection? | e
+23871	pattern_typed	Swift.Collection?
+23898-23898	declref	any Swift.Collection<Self.Element == Swift.Int> | x
+23898-23898	erasure	Swift.Collection
+23898-23898	inject_into_optional	Swift.Collection?
+23898-23898	open_existential	Swift.Collection
+23901-23901	discard_assignment	Swift.Collection?
+23901-23905	assign	()
+23905-23905	declref	Swift.Collection? | e
+23948	pattern_named	main.Conv | c
+23948	pattern_typed	main.Conv
 2396	pattern_named	() -> ()? | f
 2396	pattern_typed	() -> ()?
+23966-23966	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | x
+23966-23966	erasure	main.Conv
+23966-23966	open_existential	main.Conv
+23969-23969	discard_assignment	main.Conv
+23969-23973	assign	()
+23973-23973	declref	main.Conv | c
+23976	pattern_named	Any | d
+23976	pattern_typed	Any
+23989-23989	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | x
+23989-23989	erasure	Any
+23989-23989	open_existential	Any
+23992-23992	discard_assignment	Any
+23992-23996	assign	()
+23996-23996	declref	Any | d
+23999	pattern_named	main.Conv? | e
+23999	pattern_typed	main.Conv?
+24020-24020	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | x
+24020-24020	erasure	main.Conv
+24020-24020	inject_into_optional	main.Conv?
+24020-24020	open_existential	main.Conv
+24023-24023	discard_assignment	main.Conv?
+24023-24027	assign	()
+24027-24027	declref	main.Conv? | e
+24030	pattern_named	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>? | f
+24030	pattern_typed	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>?
+24061-24061	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | x
+24061-24061	inject_into_optional	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>?
+24064-24064	discard_assignment	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>?
+24064-24068	assign	()
+24068-24068	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>? | f
+24148	pattern_named	[main.Conv] | c
+24148	pattern_typed	[main.Conv]
 2415-2434	closure	() -> ()? | captures()
 2415-2434	inject_into_optional	()?
 2415-2434	tuple	()
+24168-24168	collection_upcast	[main.Conv]
+24168-24168	declref	[any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>] | x
+24168-24168	erasure	main.Conv
+24168-24168	open_existential	main.Conv
 2417	pattern_named	Swift.Int | a
+24171-24171	discard_assignment	[main.Conv]
+24171-24175	assign	()
+24175-24175	declref	[main.Conv] | c
+24178	pattern_named	[Swift.String : main.Conv] | d
+24178	pattern_typed	[Swift.String : main.Conv]
+24206-24206	collection_upcast	[Swift.String : main.Conv]
+24206-24206	declref	[Swift.String : any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>] | y
+24206-24206	erasure	main.Conv
+24206-24206	open_existential	main.Conv
+24209-24209	discard_assignment	[Swift.String : main.Conv]
+24209-24213	assign	()
+24213-24213	declref	[Swift.String : main.Conv] | d
 2425-2425	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 2428-2428	discard_assignment	Swift.Int
 2428-2432	assign	()
+24283	pattern_named	main.Conv.Type | c
+24283	pattern_typed	main.Conv.Type
+24306-24306	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>.Type | x
+24306-24306	erasure	main.Conv.Type
+24306-24306	open_existential	main.Conv.Type
+24309-24309	discard_assignment	main.Conv.Type
+24309-24313	assign	()
+24313-24313	declref	main.Conv.Type | c
+24316	pattern_named	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>.Type | d
+24316	pattern_typed	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>.Type
 2432-2432	declref	Swift.Int | a
+24349-24349	declref	main.ConvL<Swift.Int>.Type | y
+24349-24349	erasure	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>.Type
+24352-24352	discard_assignment	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>.Type
+24352-24356	assign	()
+24356-24356	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>.Type | d
+24359	pattern_named	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>.Type | e
+24359	pattern_typed	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>.Type
 2440	pattern_named	(Swift.Int) -> ()? | g
 2440	pattern_typed	(Swift.Int) -> ()?
+24408-24408	declref	main.ConvL<Swift.Int>.Type | y
+24408-24408	erasure	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>.Type
+24411-24411	discard_assignment	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>.Type
+24411-24415	assign	()
+24415-24415	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>.Type | e
+24497	pattern_named	main.Conv | c
+24497	pattern_typed	main.Conv
+24515-24515	declref	Swift.Bool | b
+24515-24523	ternary	main.Conv
+24519-24519	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | x
+24519-24519	erasure	main.Conv
+24519-24519	open_existential	main.Conv
+24523-24523	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.String> | y
+24523-24523	erasure	main.Conv
+24523-24523	open_existential	main.Conv
+24526-24526	discard_assignment	main.Conv
+24526-24530	assign	()
+24530-24530	declref	main.Conv | c
+24533	pattern_named	[main.Conv] | a
+24533	pattern_typed	[main.Conv]
+24553-24558	array	[main.Conv] | vendor/swift-stdlib/core/Array.swift:34249<main.Conv>
+24554-24554	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | x
+24554-24554	erasure	main.Conv
+24554-24554	open_existential	main.Conv
+24557-24557	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.String> | y
+24557-24557	erasure	main.Conv
+24557-24557	open_existential	main.Conv
+24561-24561	discard_assignment	[main.Conv]
+24561-24565	assign	()
+24565-24565	declref	[main.Conv] | a
+24621	pattern_named	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | c
+24621	pattern_typed	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
 2464-2498	closure	(Swift.Int) -> ()? | captures()
 2464-2498	inject_into_optional	()?
 2464-2498	tuple	()
+24649-24649	declref	any main.ConvK<Swift.Int> & main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | x
+24649-24649	erasure	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+24649-24649	open_existential	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+24652-24652	discard_assignment	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>
+24652-24656	assign	()
+24656-24656	declref	any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | c
+24659	pattern_named	main.ConvK<Swift.Int> | e
+24659	pattern_typed	main.ConvK<Swift.Int>
+24679-24679	archetype_to_super	main.ConvK<Swift.Int>
+24679-24679	declref	any main.ConvK<Swift.Int> & main.Conv<Self.From == Swift.Int, Self.To == Swift.Int> | x
+24679-24679	open_existential	main.ConvK<Swift.Int>
+24682-24682	discard_assignment	main.ConvK<Swift.Int>
+24682-24686	assign	()
+24686-24686	declref	main.ConvK<Swift.Int> | e
+24739	pattern_named	(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> () | c
+24739	pattern_typed	(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> ()
 2474-2474	declref	Swift.Int | i
 2474-2478	binary	Swift.Bool
 2476-2476	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
 2476-2476	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
 2476-2476	type	Swift.Int.Type
+24777-24777	declref	(main.Conv) -> () | f
+24777-24777	function_conversion	(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> ()
 2478-2478	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+24780-24780	discard_assignment	(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> ()
+24780-24784	assign	()
+24784-24784	declref	(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> () | c
 2482-2482	inject_into_optional	()?
 2482-2482	tuple	()
+24858	pattern_named	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | a
+24858	pattern_typed	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>
+24900-24900	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | x
+24903-24903	discard_assignment	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>
+24903-24907	assign	()
+24907-24907	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | a
+24910	pattern_named	any main.ConvTo<Self.To == Swift.Int> | c
+24910	pattern_typed	any main.ConvTo<Self.To == Swift.Int>
 2492-2492	discard_assignment	Swift.Int
 2492-2496	assign	()
+24935-24935	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | x
+24935-24935	erasure	any main.ConvTo<Self.To == Swift.Int>
+24935-24935	open_existential	any main.ConvTo<Self.To == Swift.Int>
+24938-24938	discard_assignment	any main.ConvTo<Self.To == Swift.Int>
+24938-24942	assign	()
+24942-24942	declref	any main.ConvTo<Self.To == Swift.Int> | c
+24945	pattern_named	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | d
+24945	pattern_typed	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>
 2496-2496	declref	Swift.Int | i
+24987-24987	declref	main.ConvL<Swift.Int> | y
+24987-24987	erasure	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>
+24990-24990	discard_assignment	(any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>, any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>)
+24990-24999	assign	()
+24994-24999	tuple	(any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>, any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>)
+24995-24995	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | d
+24998-24998	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | a
+25002-25002	discard_assignment	[any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>]
+25002-25014	assign	()
+25006-25014	array	[any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>] | vendor/swift-stdlib/core/Array.swift:34249<any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int>>
+25007-25007	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | x
+25010-25010	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | a
+25013-25013	declref	any main.Conv & main.ConvTo<Self.From == Swift.Int, Self.To == Swift.Int, Self.To == Swift.Int> | d
 2504-2504	declref	(() -> ()?) -> () | lib/swallow/tests/expr/gaps.swift:2309
 2504-2533	call	()
+25042-25042	discard_assignment	main.Conv.Protocol?
+25042-25063	assign	()
+25046-25046	declref	Any | x
+25046-25063	conditional_checked_cast	main.Conv.Protocol?
+25069-25069	discard_assignment	Swift.Bool
+25069-25099	assign	()
+25073-25073	declref	Any | x
+25073-25099	is_subtype	Swift.Bool
 2514-2533	closure	() -> ()? | captures()
 2514-2533	inject_into_optional	()?
 2514-2533	tuple	()
 2516	pattern_named	Swift.Int | a
+25232-25232	declref	main.CtaE2 | x
+25232-25232	erasure	Swift.Error
+25236	pattern_named	Swift.Error | error
 2524-2524	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+25244	pattern_named	Swift.Error | a
+25252-25252	declref	Swift.Error | error
+25259-25259	discard_assignment	Swift.Error
+25259-25263	assign	()
+25263-25263	declref	Swift.Error | a
 2527-2527	discard_assignment	Swift.Int
 2527-2531	assign	()
+25305-25305	type	main.CtaE2.Type
+25305-25311	dot_syntax_call	main.CtaE2
+25305-25311	erasure	Swift.Error
 2531-2531	declref	Swift.Int | a
+25311-25311	declref	(main.CtaE2.Type) -> main.CtaE2 | lib/swallow/tests/expr/gaps.swift:25164
+25315	pattern_named	Swift.Error | error
+25323	pattern_named	Swift.Error | a
+25331-25331	declref	Swift.Error | error
+25338-25338	discard_assignment	Swift.Error
+25338-25342	assign	()
+25342-25342	declref	Swift.Error | a
+25384-25384	declref	main.CtaE2 | x
+25384-25384	erasure	Swift.Error
+25384-25393	coerce	Swift.Error
 2539-2539	declref	(() -> ()?) -> () | lib/swallow/tests/expr/gaps.swift:2309
 2539-2582	call	()
+25401	pattern_named	Swift.Error | error
+25409	pattern_named	Swift.Error | a
+25417-25417	declref	Swift.Error | error
+25424-25424	discard_assignment	Swift.Error
+25424-25428	assign	()
+25428-25428	declref	Swift.Error | a
+25474-25474	type	main.CtaE2.Type
+25474-25480	dot_syntax_call	main.CtaE2
+25474-25480	erasure	Swift.Error
+25480-25480	declref	(main.CtaE2.Type) -> main.CtaE2 | lib/swallow/tests/expr/gaps.swift:25164
+25484	pattern_named	Swift.Error | error
 2549-2582	closure	() -> ()? | captures(b)
+25498-25498	type	main.CtaE2.Type
+25498-25504	dot_syntax_call	main.CtaE2
+25504-25504	declref	(main.CtaE2.Type) -> main.CtaE2 | lib/swallow/tests/expr/gaps.swift:25164
 2554-2554	declref	Swift.Bool | b
+25564-25564	type	main.CtaE2.Type
+25564-25565	dot_syntax_call	main.CtaE2
+25565-25565	declref	(main.CtaE2.Type) -> main.CtaE2 | lib/swallow/tests/expr/gaps.swift:25164
+25569	pattern_named	main.CtaE2 | error
+25583-25583	declref	main.CtaE2 | error
 2565-2565	nil_literal	()?
+25656-25662	try	()
+25660-25660	declref	() throws(main.CtaE2) -> () | f
+25660-25662	call	() | throws main.CtaE2
+25666	pattern_named	main.CtaE2 | error
+25680-25680	declref	main.CtaE2 | error
+25705	pattern_named	() -> () | c
+25713-25767	closure	() -> () | captures()
+25726-25726	type	main.CtaE2.Type
+25726-25732	dot_syntax_call	main.CtaE2
+25726-25732	erasure	Swift.Error
+25732-25732	declref	(main.CtaE2.Type) -> main.CtaE2 | lib/swallow/tests/expr/gaps.swift:25164
+25736	pattern_named	Swift.Error | error
+25744	pattern_named	Swift.Error | a
+25752-25752	declref	Swift.Error | error
+25759-25759	discard_assignment	Swift.Error
+25759-25763	assign	()
+25763-25763	declref	Swift.Error | a
+25770-25770	discard_assignment	() -> ()
+25770-25774	assign	()
+25774-25774	declref	() -> () | c
 2579-2580	inject_into_optional	()?
 2579-2580	tuple	()
+25793	pattern_named	() throws -> () | c
+25801-25817	closure	() throws -> () | captures()
+25809-25809	type	main.CtaE2.Type
+25809-25815	dot_syntax_call	main.CtaE2
+25809-25815	erasure	Swift.Error
+25815-25815	declref	(main.CtaE2.Type) -> main.CtaE2 | lib/swallow/tests/expr/gaps.swift:25164
+25820-25820	discard_assignment	() throws -> ()
+25820-25824	assign	()
+25824-25824	declref	() throws -> () | c
+25850	pattern_named	() throws(main.CtaE2) -> () | c
+25858-25889	closure	() throws(main.CtaE2) -> () | captures()
 2588-2588	declref	(() -> ()?) -> () | lib/swallow/tests/expr/gaps.swift:2309
 2588-2600	call	()
+25886-25886	type	main.CtaE2.Type
+25886-25887	dot_syntax_call	main.CtaE2
+25887-25887	declref	(main.CtaE2.Type) -> main.CtaE2 | lib/swallow/tests/expr/gaps.swift:25164
+25897-25903	try	()
+25901-25901	declref	() throws(main.CtaE2) -> () | c
+25901-25903	call	() | throws main.CtaE2
+25907	pattern_named	main.CtaE2 | error
+25915	pattern_named	main.CtaE2 | a
+25923-25923	declref	main.CtaE2 | error
+25930-25930	discard_assignment	main.CtaE2
+25930-25934	assign	()
+25934-25934	declref	main.CtaE2 | a
+25973-25979	try	Swift.Int
+25977-25977	declref	() -> Swift.Int | f
+25977-25979	call	Swift.Int
 2598-2600	closure	() -> () | captures()
 2598-2600	function_conversion	() -> ()?
+25983	pattern_named	Swift.Error | error
+25991	pattern_named	Swift.Error | a
+25999-25999	declref	Swift.Error | error
+26006-26006	discard_assignment	Swift.Error
+26006-26010	assign	()
+26010-26010	declref	Swift.Error | a
+26049-26049	discard_assignment	Swift.Int
+26049-26055	assign	()
+26053-26053	declref	() -> Swift.Int | f
+26053-26055	call	Swift.Int
+26059	pattern_named	Swift.Error | error
 2606	pattern_named	() -> () | h
 2606	pattern_typed	() -> ()
+26067	pattern_named	Swift.Error | a
+26075-26075	declref	Swift.Error | error
+26082-26082	discard_assignment	Swift.Error
+26082-26086	assign	()
+26086-26086	declref	Swift.Error | a
+26156-26156	declref	main.CtbE2 | x
+26156-26156	erasure	Swift.Error
+26160	pattern_named	Swift.Error | error
+26168	pattern_named	Swift.Error | a
+26176-26176	declref	Swift.Error | error
+26183-26183	discard_assignment	Swift.Error
+26183-26187	assign	()
+26187-26187	declref	Swift.Error | a
+26228-26228	declref	main.CtbE2 | x
+26228-26228	erasure	Swift.Error
+26232	pattern_enum_element	main.CtbE2 | a
+26232	pattern_is	Swift.Error
+26250	pattern_named	Swift.Error | error
+26258	pattern_named	Swift.Error | a
 2626-2645	closure	() -> () | captures()
+26266-26266	declref	Swift.Error | error
+26273-26273	discard_assignment	Swift.Error
+26273-26277	assign	()
+26277-26277	declref	Swift.Error | a
 2628	pattern_named	Swift.Int | a
+26318-26318	declref	main.CtbE2 | x
+26318-26318	erasure	Swift.Error
+26322	pattern_is	Swift.Error
+26341	pattern_named	Swift.Error | error
+26349	pattern_named	Swift.Error | a
+26357-26357	declref	Swift.Error | error
 2636-2636	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+26364-26364	discard_assignment	Swift.Error
+26364-26368	assign	()
+26368-26368	declref	Swift.Error | a
 2639-2639	discard_assignment	Swift.Int
 2639-2643	assign	()
+26414-26414	declref	main.CtbE2 | x
+26414-26414	erasure	Swift.Error
+26418	pattern_named	Swift.Error | error
+26426	pattern_named	Swift.Error | a
 2643-2643	declref	Swift.Int | a
+26434-26434	declref	Swift.Error | error
+26441-26441	discard_assignment	Swift.Error
+26441-26445	assign	()
+26445-26445	declref	Swift.Error | a
+26495-26495	declref	main.CtbE2 | x
+26495-26495	erasure	Swift.Error
+26499	pattern_is	Swift.Error
+26499	pattern_named	main.CtbE2 | e
 2651-2651	discard_assignment	()?
 2651-2657	assign	()
+26526-26526	declref	main.CtbE2 | e
+26526-26528	member_ref	Swift.Bool | lib/swallow/tests/expr/gaps.swift:26564
+26532-26532	discard_assignment	main.CtbE2
+26532-26536	assign	()
+26536-26536	declref	main.CtbE2 | e
 2655-2655	declref	() -> ()? | f
 2655-2657	call	()?
+26560	pattern_named	Swift.Bool | a
+26560	pattern_typed	Swift.Bool
+26574-26574	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
 2660-2660	discard_assignment	()?
 2660-2667	assign	()
+26635-26635	discard_assignment	Swift.Int
+26635-26645	assign	()
+26639-26645	try	Swift.Int
 2664-2664	declref	(Swift.Int) -> ()? | g
 2664-2667	call	()?
+26643-26643	declref	() throws -> Swift.Int | f
+26643-26645	call	Swift.Int | throws Swift.Error
+26654-26654	declref	main.CtbE2 | x
+26654-26654	erasure	Swift.Error
+26658	pattern_named	Swift.Error | error
 2666-2666	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+26666	pattern_named	Swift.Error | a
+26674-26674	declref	Swift.Error | error
+26681-26681	discard_assignment	Swift.Error
+26681-26685	assign	()
+26685-26685	declref	Swift.Error | a
 2670-2670	declref	() -> () | h
 2670-2672	call	()
+26726-26726	type	main.CtbE2.Type
+26726-26732	dot_syntax_call	main.CtbE2
+26726-26732	erasure	Swift.Error
+26732-26732	declref	(main.CtbE2.Type) -> main.CtbE2 | lib/swallow/tests/expr/gaps.swift:26117
+26736	pattern_named	Swift.Error | error
+26744	pattern_named	Swift.Error | a
+26752-26752	declref	Swift.Error | error
+26759-26759	discard_assignment	Swift.Error
+26759-26763	assign	()
+26763-26763	declref	Swift.Error | a
+26828-26828	discard_assignment	Swift.Int
+26828-26838	assign	()
+26832-26838	try	Swift.Int
+26836-26836	declref	() throws(main.CtbE2) -> Swift.Int | f
+26836-26838	call	Swift.Int | throws main.CtbE2
+26842	pattern_named	main.CtbE2 | error
+26850	pattern_named	main.CtbE2 | a
+26858-26858	declref	main.CtbE2 | error
+26865-26865	discard_assignment	main.CtbE2
+26865-26869	assign	()
+26869-26869	declref	main.CtbE2 | a
+26934-26934	discard_assignment	Swift.Int
+26934-26944	assign	()
+26938-26944	try	Swift.Int
+26942-26942	declref	() throws(main.CtbE2) -> Swift.Int | f
+26942-26944	call	Swift.Int | throws main.CtbE2
+26953-26953	declref	main.CtbE2 | x
+26953-26953	erasure	Swift.Error
+26957	pattern_named	Swift.Error | error
+26965	pattern_named	Swift.Error | a
+26973-26973	declref	Swift.Error | error
+26980-26980	discard_assignment	Swift.Error
+26980-26984	assign	()
+26984-26984	declref	Swift.Error | a
+27021	pattern_named	Swift.Error | error
+27029	pattern_named	Swift.Error | a
+27037-27037	declref	Swift.Error | error
+27044-27044	discard_assignment	Swift.Error
+27044-27048	assign	()
+27048-27048	declref	Swift.Error | a
+27113-27113	discard_assignment	Swift.Int
+27113-27123	assign	()
+27117-27123	try	Swift.Int
+27121-27121	declref	() throws(main.CtbE2) -> Swift.Int | f
+27121-27123	call	Swift.Int | throws main.CtbE2
+27127	pattern_named	main.CtbE2 | a
+27141-27141	discard_assignment	main.CtbE2
+27141-27145	assign	()
+27145-27145	declref	main.CtbE2 | a
+27210-27210	discard_assignment	Swift.Int
+27210-27220	assign	()
+27214-27220	try	Swift.Int
+27218-27218	declref	() throws(main.CtbE2) -> Swift.Int | f
+27218-27220	call	Swift.Int | throws main.CtbE2
+27224	pattern_is	main.CtbE2
+27224	pattern_named	main.CtbE2 | a
+27247-27247	discard_assignment	main.CtbE2
+27247-27251	assign	()
+27251-27251	declref	main.CtbE2 | a
+27322-27322	declref	Swift.Never | x
+27322-27322	erasure	Swift.Error
+27326	pattern_named	Swift.Error | error
+27334	pattern_named	Swift.Error | a
+27342-27342	declref	Swift.Error | error
+27349-27349	discard_assignment	Swift.Error
+27349-27353	assign	()
+27353-27353	declref	Swift.Error | a
+27418-27424	try	Swift.Int
+27422-27422	declref	() -> Swift.Int | f
+27422-27424	call	Swift.Int
+27428	pattern_named	Swift.Error | error
+27436	pattern_named	Swift.Error | a
+27444-27444	declref	Swift.Error | error
+27451-27451	discard_assignment	Swift.Error
+27451-27455	assign	()
+27455-27455	declref	Swift.Error | a
+27499	pattern_named	Swift.Int | p
+27499	pattern_named	Swift.Int | q
+27499	pattern_tuple	(a: Swift.Int, Swift.Int)
+27499-27541	for	vendor/swift-stdlib/core/Collection.swift:39951<[(a: Swift.Int, b: Swift.Int)]> vendor/swift-stdlib/core/Collection.swift:4676<[(a: Swift.Int, b: Swift.Int)]>
+27525-27525	declref	[(a: Swift.Int, b: Swift.Int)] | xs
+27530-27530	discard_assignment	(Swift.Int, Swift.Int)
+27530-27539	assign	()
+27534-27539	tuple	(Swift.Int, Swift.Int)
+27535-27535	declref	Swift.Int | p
+27538-27538	declref	Swift.Int | q
+27580	pattern_named	Swift.Int | p
+27580	pattern_named	Swift.String | q
+27580	pattern_tuple	(b: Swift.Int, a: Swift.String)
+27580-27625	for	vendor/swift-stdlib/core/Collection.swift:39951<[(Swift.Int, Swift.String)]> vendor/swift-stdlib/core/Collection.swift:4676<[(Swift.Int, Swift.String)]>
+27609-27609	declref	[(Swift.Int, Swift.String)] | xs
+27614-27614	discard_assignment	(Swift.Int, Swift.String)
+27614-27623	assign	()
+27618-27623	tuple	(Swift.Int, Swift.String)
+27619-27619	declref	Swift.Int | p
+27622-27622	declref	Swift.String | q
+27661	pattern_named	Swift.Int | p
+27661	pattern_named	Swift.Int | q
+27661	pattern_tuple	(b: Swift.Int, a: Swift.Int)
+27661-27697	for	vendor/swift-stdlib/core/Collection.swift:39951<[(Swift.Int, Swift.Int)]> vendor/swift-stdlib/core/Collection.swift:4676<[(Swift.Int, Swift.Int)]>
+27681-27681	declref	[(Swift.Int, Swift.Int)] | xs
+27686-27686	discard_assignment	(Swift.Int, Swift.Int)
+27686-27695	assign	()
+27690-27695	tuple	(Swift.Int, Swift.Int)
+27691-27691	declref	Swift.Int | p
+27694-27694	declref	Swift.Int | q
+27730	pattern_named	Swift.Int | p
+27730	pattern_named	Swift.Int | q
+27730	pattern_tuple	(x: Swift.Int, y: Swift.Int)
+27749-27749	declref	(Swift.Int, Swift.Int) | x
+27749-27749	destructure_tuple	(x: Swift.Int, y: Swift.Int)
+27749-27749	tuple	(x: Swift.Int, y: Swift.Int)
+27752-27752	discard_assignment	(Swift.Int, Swift.Int)
+27752-27761	assign	()
+27756-27761	tuple	(Swift.Int, Swift.Int)
+27757-27757	declref	Swift.Int | p
+27760-27760	declref	Swift.Int | q
+27794	pattern_named	Swift.Int | p
+27794	pattern_named	Swift.Int | q
+27794	pattern_tuple	(x: Swift.Int, y: Swift.Int)
+27821-27821	declref	(Swift.Int, Swift.Int) | x
+27821-27821	destructure_tuple	(x: Swift.Int, y: Swift.Int)
+27821-27821	tuple	(x: Swift.Int, y: Swift.Int)
+27825-27825	discard_assignment	(Swift.Int, Swift.Int)
+27825-27834	assign	()
+27829-27834	tuple	(Swift.Int, Swift.Int)
+27830-27830	declref	Swift.Int | p
+27833-27833	declref	Swift.Int | q
+27882-27882	declref	(a: Swift.Int, b: Swift.Int) | x
+27886	pattern_named	Swift.Int | p
+27886	pattern_named	Swift.Int | q
+27886	pattern_tuple	(a: Swift.Int, b: Swift.Int)
+27906-27906	discard_assignment	(Swift.Int, Swift.Int)
+27906-27915	assign	()
+27910-27915	tuple	(Swift.Int, Swift.Int)
+27911-27911	declref	Swift.Int | p
+27914-27914	declref	Swift.Int | q
+27968	pattern_named	Swift.Int | p
+27968	pattern_named	Swift.Int | q
+27968	pattern_named	Swift.Int | r
+27968	pattern_tuple	(a: Swift.Int, (c: Swift.Int, d: Swift.Int))
+27968	pattern_tuple	(c: Swift.Int, d: Swift.Int)
+27968-28014	for	vendor/swift-stdlib/core/Collection.swift:39951<[(a: Swift.Int, (c: Swift.Int, d: Swift.Int))]> vendor/swift-stdlib/core/Collection.swift:4676<[(a: Swift.Int, (c: Swift.Int, d: Swift.Int))]>
+27996-27996	declref	[(a: Swift.Int, (c: Swift.Int, d: Swift.Int))] | x
+28000-28000	discard_assignment	(Swift.Int, Swift.Int, Swift.Int)
+28000-28012	assign	()
+28004-28012	tuple	(Swift.Int, Swift.Int, Swift.Int)
+28005-28005	declref	Swift.Int | p
+28008-28008	declref	Swift.Int | q
+28011-28011	declref	Swift.Int | r
+28063	pattern_named	Swift.Int | p
+28063	pattern_named	Swift.Int | q
+28063	pattern_named	Swift.Int | r
+28063	pattern_tuple	(Swift.Int, (c: Swift.Int, Swift.Int))
+28063	pattern_tuple	(c: Swift.Int, Swift.Int)
+28092-28092	declref	(a: Swift.Int, (c: Swift.Int, d: Swift.Int)) | x
+28092-28092	destructure_tuple	(Swift.Int, (c: Swift.Int, Swift.Int))
+28092-28092	destructure_tuple	(c: Swift.Int, Swift.Int)
+28092-28092	tuple	(Swift.Int, (c: Swift.Int, Swift.Int))
+28092-28092	tuple	(c: Swift.Int, Swift.Int)
+28096-28096	discard_assignment	(Swift.Int, Swift.Int, Swift.Int)
+28096-28108	assign	()
+28100-28108	tuple	(Swift.Int, Swift.Int, Swift.Int)
+28101-28101	declref	Swift.Int | p
+28104-28104	declref	Swift.Int | q
+28107-28107	declref	Swift.Int | r
+28153	pattern_named	Swift.Int | p
+28153	pattern_named	Swift.Int | q
+28153	pattern_optional_some	(a: Swift.Int, b: Swift.Int)?
+28153	pattern_tuple	(a: Swift.Int, b: Swift.Int)
+28153-28199	for	vendor/swift-stdlib/core/Collection.swift:39951<[(a: Swift.Int, b: Swift.Int)?]> vendor/swift-stdlib/core/Collection.swift:4676<[(a: Swift.Int, b: Swift.Int)?]>
+28183-28183	declref	[(a: Swift.Int, b: Swift.Int)?] | xs
+28188-28188	discard_assignment	(Swift.Int, Swift.Int)
+28188-28197	assign	()
+28192-28197	tuple	(Swift.Int, Swift.Int)
+28193-28193	declref	Swift.Int | p
+28196-28196	declref	Swift.Int | q
+28237-28237	declref	() -> ((), A) | f
+28237-28239	call	((), A)
+28242-28242	discard_assignment	() -> ((), A)
+28242-28246	assign	()
+28246-28246	declref	() -> ((), A) | f
+28283-28283	declref	() -> (A, A) | f
+28283-28285	call	(A, A)
+28288-28288	discard_assignment	() -> (A, A)
+28288-28292	assign	()
+28292-28292	declref	() -> (A, A) | f
+28309-28309	declref	(() -> ((), ())) -> () | lib/swallow/tests/expr/gaps.swift:28203<()>
+28309-28325	call	()
+28313-28324	closure	() -> ((), ()) | captures()
+28315-28322	tuple	((), ())
+28316-28317	tuple	()
+28320-28321	tuple	()
+28328-28328	declref	(() -> ((), ())) -> () | lib/swallow/tests/expr/gaps.swift:28250<()>
+28328-28344	call	()
+28332-28343	closure	() -> ((), ()) | captures()
+28334-28341	tuple	((), ())
+28335-28336	tuple	()
+28339-28340	tuple	()
+28347-28347	declref	(() -> (Swift.Int, Swift.Int)) -> () | lib/swallow/tests/expr/gaps.swift:28250<Swift.Int>
+28347-28360	call	()
+28351-28360	closure	() -> (Swift.Int, Swift.Int) | captures()
+28353-28358	tuple	(Swift.Int, Swift.Int)
+28354-28354	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28357-28357	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28363-28363	declref	(() -> ((), Swift.Int)) -> () | lib/swallow/tests/expr/gaps.swift:28203<Swift.Int>
+28363-28377	call	()
+28367-28377	closure	() -> ((), Swift.Int) | captures()
+28369-28375	tuple	((), Swift.Int)
+28370-28371	tuple	()
+28374-28374	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28380	pattern_named	() | a
+28388-28389	tuple	()
+28392	pattern_named	((), Swift.Int) | b
+28400-28406	tuple	((), Swift.Int)
+28401-28402	tuple	()
+28405-28405	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28409	pattern_named	() -> () | c
+28409	pattern_typed	() -> ()
+28427-28432	closure	() -> () | captures()
+28429-28430	tuple	()
+28435-28435	discard_assignment	((), ((), Swift.Int), () -> ())
+28435-28447	assign	()
+28439-28447	tuple	((), ((), Swift.Int), () -> ())
+28440-28440	declref	() | a
+28443-28443	declref	((), Swift.Int) | b
+28446-28446	declref	() -> () | c
+28450-28450	discard_assignment	[()]
+28450-28457	assign	()
+28454-28457	array	[()] | vendor/swift-stdlib/core/Array.swift:34249<()>
+28455-28456	tuple	()
+28460-28460	discard_assignment	(() -> ()).Type
+28460-28475	assign	()
+28464-28473	type	(() -> ()).Type
+28464-28475	dot_self	(() -> ()).Type
 2849-2849	declref	A | b
+28534	pattern_named	Swift.String | s
+28542-28542	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+28546	pattern_named	[Swift.Int] | a
+28554-28556	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+28555-28555	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28559	pattern_named	Swift.Int | i
+28559	pattern_typed	Swift.Int
+28578-28578	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28613	pattern_named	Swift.Int | n
+28621-28621	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28660	pattern_named	main.TupS | s
+28668-28668	declref	main.TupS | p
+28671	pattern_named	Swift.String | x
+28679-28684	tuple	(main.TupS, main.TupC)
+28679-28686	tuple_element	main.TupS | .0
+28679-28688	member_ref	Swift.String | lib/swallow/tests/expr/gaps.swift:28538
+28680-28680	declref	main.TupS | s
+28680-28680	load	main.TupS
+28683-28683	declref	main.TupC | q
+28691-28691	declref	main.TupS | s
+28691-28695	assign	()
+28695-28695	declref	main.TupS | p
+28698-28698	discard_assignment	Swift.String
+28698-28702	assign	()
+28702-28702	declref	Swift.String | x
+28751	pattern_named	main.TupS | s
+28759-28759	declref	main.TupS | p
+28762	pattern_named	Swift.Int | x
+28770-28775	tuple	(main.TupS, main.TupC)
+28770-28777	tuple_element	main.TupS | .0
+28770-28779	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:28550
+28770-28782	subscript	Swift.Int | vendor/swift-stdlib/core/Array.swift:29911<Swift.Int>
+28771-28771	declref	main.TupS | s
+28771-28771	load	main.TupS
+28774-28774	declref	main.TupC | q
+28781-28781	declref	Swift.Int | i
+28785	pattern_named	Swift.Int | y
+28793-28800	tuple	([Swift.Int], main.TupC)
+28793-28802	tuple_element	[Swift.Int] | .0
+28793-28805	subscript	Swift.Int | vendor/swift-stdlib/core/Array.swift:29911<Swift.Int>
+28794-28794	declref	main.TupS | s
+28794-28796	load	[Swift.Int]
+28794-28796	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:28550
+28799-28799	declref	main.TupC | q
+28804-28804	declref	Swift.Int | i
+28808-28808	declref	main.TupS | s
+28808-28812	assign	()
+28812-28812	declref	main.TupS | p
+28815-28815	discard_assignment	(Swift.Int, Swift.Int)
+28815-28824	assign	()
+28819-28824	tuple	(Swift.Int, Swift.Int)
+28820-28820	declref	Swift.Int | x
+28823-28823	declref	Swift.Int | y
+28873	pattern_named	main.TupS | s
+28881-28881	declref	main.TupS | p
+28884	pattern_named	Swift.Int | x
+28892-28902	tuple	((main.TupS, main.TupC), Swift.Int)
+28892-28904	tuple_element	(main.TupS, main.TupC) | .0
+28892-28906	tuple_element	main.TupS | .0
+28892-28908	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:28563
+28893-28898	tuple	(main.TupS, main.TupC)
+28894-28894	declref	main.TupS | s
+28894-28894	load	main.TupS
+28897-28897	declref	main.TupC | q
+28901-28901	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28911	pattern_named	Swift.Int | y
+28919-28927	tuple	(a: main.TupS, main.TupC)
+28919-28929	tuple_element	main.TupS | .0
+28919-28931	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:28550
+28919-28933	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<Swift.Int>
+28923-28923	declref	main.TupS | s
+28923-28923	load	main.TupS
+28926-28926	declref	main.TupC | q
+28940-28940	declref	main.TupS | s
+28940-28944	assign	()
+28944-28944	declref	main.TupS | p
+28947-28947	discard_assignment	(Swift.Int, Swift.Int)
+28947-28956	assign	()
+28951-28956	tuple	(Swift.Int, Swift.Int)
+28952-28952	declref	Swift.Int | x
+28955-28955	declref	Swift.Int | y
+28959-28959	declref	(Swift.Int, terminator: Swift.StaticString) -> () | vendor/swift-stdlib/core/EmbeddedPrint.swift:4635<Swift.Int>
+28959-28978	call	()
+28964-28964	default_argument	Swift.StaticString | vendor/swift-stdlib/core/EmbeddedPrint.swift:4635<Swift.Int> | #1
+28965-28970	tuple	(main.TupS, Swift.Int)
+28965-28972	tuple_element	main.TupS | .0
+28965-28974	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:28550
+28965-28977	subscript	Swift.Int | vendor/swift-stdlib/core/Array.swift:29911<Swift.Int>
+28966-28966	declref	main.TupS | s
+28966-28966	load	main.TupS
+28969-28969	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+28976-28976	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 2898-2898	declref	A | b
+28981-28986	tuple	(main.TupS, main.TupC)
+28981-28988	tuple_element	main.TupC | .1
+28981-28990	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:28617
+28981-28994	assign	()
+28982-28982	declref	main.TupS | s
+28982-28982	load	main.TupS
+28985-28985	declref	main.TupC | q
+28994-28994	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+29043	pattern_named	main.TupS? | s
+29051-29051	constructor_ref_call	(__owned main.TupS) -> main.TupS?
+29051-29051	declref	(main.TupS?.Type) -> (__owned main.TupS) -> main.TupS? | vendor/swift-stdlib/core/Optional.swift:6317<main.TupS>
+29051-29051	type	main.TupS?.Type
+29051-29061	call	main.TupS?
+29060-29060	declref	main.TupS | p
+29064	pattern_named	Swift.Int? | x
+29072-29077	tuple	(main.TupS?, main.TupC)
+29072-29079	tuple_element	main.TupS? | .0
+29072-29080	bind_optional	main.TupS
+29072-29082	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:28550
+29072-29085	inject_into_optional	Swift.Int?
+29072-29085	optional_evaluation	Swift.Int?
+29072-29085	subscript	Swift.Int | vendor/swift-stdlib/core/Array.swift:29911<Swift.Int>
+29073-29073	declref	main.TupS? | s
+29073-29073	load	main.TupS?
+29076-29076	declref	main.TupC | q
+29084-29084	declref	Swift.Int | i
+29088	pattern_named	Swift.String | y
+29096-29102	tuple	(main.TupS, main.TupC)
+29096-29104	tuple_element	main.TupS | .0
+29096-29106	member_ref	Swift.String | lib/swallow/tests/expr/gaps.swift:28538
+29097-29097	declref	main.TupS? | s
+29097-29097	load	main.TupS?
+29097-29098	force_value	main.TupS
+29101-29101	declref	main.TupC | q
+29109	pattern_named	Swift.String? | z
+29117-29122	array	[main.TupS?] | vendor/swift-stdlib/core/Array.swift:34249<main.TupS?>
+29117-29125	subscript	main.TupS? | vendor/swift-stdlib/core/Array.swift:29911<main.TupS?>
+29117-29126	bind_optional	main.TupS
+29117-29128	inject_into_optional	Swift.String?
+29117-29128	member_ref	Swift.String | lib/swallow/tests/expr/gaps.swift:28538
+29117-29128	optional_evaluation	Swift.String?
+29118-29118	declref	main.TupS? | s
+29118-29118	load	main.TupS?
+29121-29121	declref	main.TupS? | s
+29121-29121	load	main.TupS?
+29124-29124	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+29131-29131	declref	main.TupS? | s
+29131-29135	assign	()
+29135-29135	declref	main.TupS | p
+29135-29135	inject_into_optional	main.TupS?
+29138-29138	discard_assignment	(Swift.Int?, Swift.String, Swift.String?)
+29138-29150	assign	()
+29142-29150	tuple	(Swift.Int?, Swift.String, Swift.String?)
+29143-29143	declref	Swift.Int? | x
+29146-29146	declref	Swift.String | y
+29149-29149	declref	Swift.String? | z
+29199	pattern_named	main.TupS | s
+29207-29207	declref	main.TupS | p
+29210	pattern_named	Swift.String | x
+29218-29223	tuple	(main.TupS, main.TupC)
+29218-29225	tuple_element	main.TupS | .0
+29218-29239	keypath_application	Swift.String
+29219-29219	declref	main.TupS | s
+29219-29219	load	main.TupS
+29222-29222	declref	main.TupC | q
+29236-29238	keypath	Swift.WritableKeyPath<main.TupS, Swift.String> | lib/swallow/tests/expr/gaps.swift:28538: Swift.String
+29242	pattern_named	Swift.String | y
+29250-29254	load	Swift.String
+29250-29254	member_ref	Swift.String | lib/swallow/tests/expr/gaps.swift:28538
+29251-29251	declref	main.TupS | s
+29257	pattern_named	Swift.String | z
+29265-29270	tuple	(main.TupS, main.TupC)
+29265-29272	tuple_element	main.TupS | .0
+29265-29274	dot_self	main.TupS
+29265-29279	member_ref	Swift.String | lib/swallow/tests/expr/gaps.swift:28538
+29266-29266	declref	main.TupS | s
+29266-29266	load	main.TupS
+29269-29269	declref	main.TupC | q
+29282-29282	declref	main.TupS | s
+29282-29286	assign	()
+29286-29286	declref	main.TupS | p
+29289-29289	discard_assignment	(Swift.String, Swift.String, Swift.String)
+29289-29301	assign	()
+29293-29301	tuple	(Swift.String, Swift.String, Swift.String)
+29294-29294	declref	Swift.String | x
+29297-29297	declref	Swift.String | y
+29300-29300	declref	Swift.String | z
 3017	pattern_named	[Any] | l1
 3017	pattern_typed	[Any]
 3033-3045	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>

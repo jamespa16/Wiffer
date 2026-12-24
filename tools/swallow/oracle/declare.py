@@ -169,7 +169,30 @@ def compare(seed, folder):
     facts = [os.environ.get('FACTS', 'build/oracle/swallow-facts'), '-D', 'SWIFT_USE_EMBEDDED_SWIFT_PLATFORM', '-D', 'SWIFT_STDLIB_HAS_STDIN',
              '--facts', 'main', '--module', 'SwiftShims', 'lib/swallow/shims/SwiftShims.swift', '--module', 'Swift', '@build/oracle/Swift.list', '--module', 'main', path]
     print('== seed', seed, flush=True)
-    theirs = errors(run(['swiftc', '-frontend', '-typecheck', '-diagnostic-style=llvm', *FLAGS, path])[1])
+    def swiftc():
+        r = subprocess.run(['swiftc', '-frontend', '-typecheck', '-diagnostic-style=llvm', *FLAGS, path], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=300)
+        return errors(r.stderr.decode(errors='replace')), r.returncode not in (0, 1)
+
+    # It stops at a unit that it crashes on, with no errors for the later ones.
+    theirs, crashed = swiftc()
+    every = list(lines)
+    for _ in range(5):
+        if not crashed:
+            break
+        some = sorted({unit[i] for i in range(len(lines)) if lines[i]} - {0})
+        while len(some) > 1:
+            half = some[:len(some) // 2]
+            for i, k in enumerate(unit):
+                lines[i] = every[i] if k in half or k == 0 else ''
+            write()
+            some = half if swiftc()[1] else some[len(some) // 2:]
+        print('swiftc crashes on, left out:', units[some[0]])
+        every = [l if unit[i] != some[0] else '' for i, l in enumerate(every)]
+        lines[:] = every
+        write()
+        theirs, crashed = swiftc()
+    if crashed:
+        print('swiftc still crashes: what follows is not a comparison')
     ours = errors(run(facts + ['--quiet'])[1])
     x, y = {unit[n - 1] for n in theirs}, {unit[n - 1] for n in ours}
     for k in sorted(x ^ y):
