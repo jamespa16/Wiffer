@@ -21,6 +21,8 @@ import subprocess
 import sys
 import tempfile
 
+import oracle
+
 PRELUDE = '''protocol P { var p: Int { get } }
 protocol Q: P { var q: Int { get } }
 protocol W<E> { associatedtype E; var e: E { get } }
@@ -402,6 +404,7 @@ def main():
         with open(o.write[1], 'w') as f:
             f.write(program(o.write[0]))
     elif o.forms:
+        os.environ['PATH'] = oracle.TOOLCHAIN + ':' + os.environ['PATH']
         os.chdir(os.path.join(HERE, '../../..'))
         with tempfile.TemporaryDirectory() as folder:
             sys.exit(0 if all([compare(f, folder) for f in o.forms]) else 1)

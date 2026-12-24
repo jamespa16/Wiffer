@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Random protocols and types that conform to them, and classes and their subclasses: does
-Swallow refuse what swiftc refuses, and are the signatures, associated types, witnesses and
-overrides of the rest the same?
+"""Random protocols and types that conform to them, classes and their subclasses, and generic
+signatures: does Swallow refuse what swiftc refuses, and are the signatures, associated types,
+witnesses and overrides of the rest the same?
 
   declare.py SEED...           compares a program for each seed, a line for what differs
   declare.py cSEED...          the same with classes
+  declare.py gSEED...          the same with generic parameters and requirements
   declare.py --write SEED OUT  writes the program
 
 A program is made of units that know nothing of each other, one to four protocols and a few
-types each, or up to four classes. After compare.sh build; FACTS=another binary. Seconds for a seed.
+types each, or up to four classes, or protocols with what is generic over them. After compare.sh build; FACTS=another binary. Seconds for a seed.
 """
 import argparse
 import os
@@ -17,6 +18,8 @@ import re
 import subprocess
 import sys
 import tempfile
+
+import oracle
 
 NAMES = ['A', 'B', 'E']
 CONCRETE = ['Int', 'String', '[Int]', 'Int?', 'Bool', '(Int, String)', '[String: Int]']
@@ -242,7 +245,100 @@ class Classes(Unit):
         self.classes.append({'name': name, 'own': own, 'some': '<Int>' if own else '', 'members': members})
 
 
+class Generics:
+    """Protocols whose associated types say much about each other, and signatures over them."""
+
+    def __init__(self, r, k):
+        self.r, self.k, self.lines, self.protocols = r, k, [], []
+        self.lines.append(f'class B{k} {{ }}')
+        self.lines.append(f'final class D{k}<X>: B{k} {{ }}')
+        self.lines.append(f'struct S{k}<X, Y: Equatable> {{ }}')
+        for i in range(r.choice((1, 2, 2, 3))):
+            self.protocol(i)
+        for i in range(r.choice((1, 2, 3))):
+            self.use(i)
+
+    def maybe(self, p):
+        return self.r.random() < p
+
+    def names(self, p):
+        return p['names'] if p else []
+
+    def path(self, roots, depth=2):
+        """A type parameter: a root and associated types that it probably has."""
+        r = self.r
+        root, bounds = r.choice(list(roots.items()))
+        for _ in range(r.choice((0, 1, 1, 2))):
+            if not bounds:
+                break
+            p = r.choice(bounds)
+            if not p['types']:
+                break
+            n, up = r.choice(list(p['types'].items()))
+            root, bounds = f'{root}.{n}', up
+        return root, bounds
+
+    def concrete(self, roots):
+        r, k = self.r, self.k
+        x = r.choice(('Int', 'String', self.path(roots)[0]))
+        return r.choice((x, x, 'Int', f'[{x}]', f'{x}?', f'D{k}<{x}>', f'S{k}<{x}, Int>', f'({x}, Int)', f'({x}) -> Int', f'[String: {x}]'))
+
+    def requirement(self, roots):
+        r = self.r
+        a, _ = self.path(roots)
+        kind = r.choice(('same', 'same', 'same', 'concrete', 'proto', 'proto', 'proto', 'std', 'class', 'object'))
+        if kind == 'same': return f'{a} == {self.path(roots)[0]}'
+        if kind == 'concrete': return f'{a} == {self.concrete(roots)}'
+        if kind == 'proto': return f'{a}: {r.choice(self.protocols)["name"]}' if self.protocols else f'{a}: Equatable'
+        if kind == 'std': return f'{a}: {r.choice(("Equatable", "Hashable", "Comparable", "Sequence", "Collection", "AnyObject", "BinaryInteger"))}'
+        if kind == 'class': return f'{a}: {r.choice((f"B{self.k}", f"D{self.k}<Int>", f"D{self.k}<{self.path(roots)[0]}>"))}'
+        return f'{a}: AnyObject'
+
+    def where(self, roots, most):
+        n = self.r.choice([0, 1, 1, 2, 2, 3][:most + 2])
+        return ' where ' + ', '.join(self.requirement(roots) for _ in range(n)) if n else ''
+
+    def protocol(self, i):
+        r, name = self.r, f'P{self.k}{"xyzw"[i]}'
+        above = r.sample(self.protocols, min(len(self.protocols), r.choice((0, 0, 1, 2))))
+        me = {'name': name, 'types': {n: b for p in above for n, b in p['types'].items()}}
+        own = []
+        for n in r.sample(NAMES, r.choice((1, 1, 2, 3))):
+            bounds = r.sample(self.protocols + [me], r.choice((0, 0, 1, 1)))
+            me['types'][n] = bounds
+            own.append((n, [b['name'] for b in bounds] + ([r.choice(('Equatable', 'Sequence', 'AnyObject'))] if self.maybe(0.2) else [])))
+        self.protocols.append(me)
+        text = [f'associatedtype {n}' + (': ' + ', '.join(b) if b else '') + (self.where({'Self': [me]}, 1) if self.maybe(0.2) else '') for n, b in own]
+        self.lines.append(f'protocol {name}' + (': ' + ', '.join(p['name'] for p in above) if above else '') + (self.where({'Self': [me]}, 1) if self.maybe(0.2) else '') + ' { ' + '; '.join(text) + ' }')
+
+    def params(self, names):
+        roots, text = {}, []
+        for n in names:
+            b = self.r.sample(self.protocols, self.r.choice((0, 1, 1, 1, min(2, len(self.protocols)))))
+            roots[n] = b
+            text.append(n + (': ' + ' & '.join(p['name'] for p in b) if b else ''))
+        return roots, '<' + ', '.join(text) + '>'
+
+    def use(self, i):
+        r, k = self.r, self.k
+        roots, text = self.params(['T', 'U', 'V'][:r.choice((1, 2, 2, 3))])
+        kind = r.choice(('func', 'func', 'struct', 'extension', 'protocol', 'alias'))
+        if kind == 'func':
+            return self.lines.append(f'func f{k}{i}{text}(' + ', '.join(f'_: {n}' for n in roots) + ')' + self.where(roots, 4) + ' { }')
+        if kind == 'protocol':
+            p = r.choice(self.protocols)
+            return self.lines.append(f'extension {p["name"]}{self.where({"Self": [p]}, 4)} {{ func e{i}() {{ }}; func g{i}{text}(' + ', '.join(f'_: {n}' for n in roots) + f'){self.where(dict(roots, Self=[p]), 3)} {{ }} }}')
+        self.lines.append(f'struct G{k}{i}{text}{self.where(roots, 3 if kind == "struct" else 1)} {{ struct N<W>{self.where(dict(roots, W=[]), 2)} {{ }}; func h<W>(_ w: W){self.where(dict(roots, W=[]), 2)} {{ }} }}')
+        if kind == 'extension':
+            self.lines.append(f'extension G{k}{i}{self.where(roots, 3)} {{ func m() {{ }}; var v: {self.path(roots)[0]} {{ fatalError() }} }}')
+        if kind == 'alias':
+            self.lines.append(f'typealias A{k}{i}<W: {r.choice(self.protocols)["name"]}> = G{k}{i}<{", ".join(r.choice(("W", "W", "Int")) for _ in roots)}>{self.where({"W": []}, 1) if self.maybe(0.3) else ""}')
+
+
 def program(seed, count=120):
+    if str(seed).startswith('g'):
+        r = random.Random(int(str(seed)[1:]))
+        return ['infix operator +++'] + [' ¶ '.join(Generics(r, k).lines) for k in range(count)]
     if str(seed).startswith('c'):
         r = random.Random(int(str(seed)[1:]))
         return ['func make<X>() -> X { fatalError() }'] + [' ¶ '.join(Classes(r, k).lines) for k in range(count)]
@@ -337,6 +433,7 @@ def main():
         with open(o.write[1], 'w') as f:
             f.write('\n'.join(program(o.write[0])).replace(' ¶ ', '\n') + '\n')
         return
+    os.environ['PATH'] = oracle.TOOLCHAIN + ':' + os.environ['PATH']
     os.chdir(os.path.join(HERE, '../../..'))
     with tempfile.TemporaryDirectory() as folder:
         for seed in o.seeds:
