@@ -258,7 +258,7 @@ extension SwlExprChecker {
         case .doStmt(let s):
             let id = body.add(.doStmt, range)
             inJump(id, label, isLoop: false, isDefault: false) {
-                if let clause = s.throwsClause { body[id].thrown = clause.type.map { sema.resolve($0, typeScope) } ?? types.anyError; body[id].flags.insert(.explicit) }
+                if let clause = s.throwsClause { body[id].thrown = clause.type.map { resolve(thrown: $0) } ?? types.anyError; body[id].flags.insert(.explicit) }
                 let block = make(block: s.body)
                 body.setChildren(id, [block] + s.catchClauses.map { make(catch: $0) })
             }
@@ -675,7 +675,9 @@ extension SwlExprChecker {
             return castPattern(e.type, make(patternOrValue: e.expression), range)
         case .tupleExpr(let e):
             if e.elements.count == 1, let only = e.elements.first, only.label == nil { return make(patternOrValue: only.expression) }
-            return body.add(.tuplePattern, range, make(elements: e.elements))
+            let children = make(elements: e.elements)
+            if children.enumerated().contains(where: { i, c in !body[c].label.isEmpty && children[..<i].contains { body[$0].label == body[c].label } }) { fail(range, "cannot create a tuple with a duplicate element label") }
+            return body.add(.tuplePattern, range, children)
         case .optionalChainingExpr(let e): return body.add(.somePattern, range, [make(patternOrValue: e.expression)])
         case .memberAccessExpr(let e):
             guard let (name, decl, type) = element(of: e) else { return nil }

@@ -93,6 +93,12 @@ which it is open. In that, `openedValue` stands for the value inside; its type i
 - the escaping function in `makeTemporarilyEscapable` (the function, then the call of
   the body of `withoutActuallyEscaping`).
 
+What a member gives in terms of the opened type is erased around the call: `Self` to the
+existential, an associated type to `any` of what the protocols say of it, and one whose
+superclass names `Self` (`associatedtype E: C<Self>`) to the nearest superclass that
+doesn't. A member's parameters keep the opened type, with a `functionConversion` around a
+closure that is given for a function of `Self`.
+
 **Opaque types.** `underlyingToOpaque` has one child, a value of the type behind a
 `some P`, and the opaque type. It is only in the declaration that defines it, also for
 a type made of it, `(some P)?`.
@@ -108,7 +114,8 @@ collection.
 
 **Functions as values.** An enum case or `P.method` that isn't called is two
 autoclosures. `covariantFunctionConversion` and `covariantReturnConversion` turn the
-`Self` of a class's method into the type it was asked of. `functionConversion` changes
+`Self` of a class's method into the type it was asked of. `D.method`, declared by D's
+superclass C, takes a `D`, which `derivedToBase` (`archetypeToSuper` for a `T`) makes a C. `functionConversion` changes
 a function's type, also only whether it escapes or that a parameter is `borrowing`
 (`SwlParamFlags.noImplicitCopy` alone, in a type). As an argument, a closure can also have
 several parameters where the function type has one tuple, or none where it has one `Void`:
@@ -117,6 +124,9 @@ the conversion is around it. Function types below `inout` escape.
 **Places.** The type of an expression that names a place is an `lvalue` type; a `load`
 around it reads it. `paren`, `forceValue`, `tupleElement` and `dotSelf` of a place are
 places too: `x.self.a = 1`.
+
+**Optional chains.** `optionalEvaluation` is around the whole chain, with the postfix
+operators and calls after it: `s?.a++.f()` has one.
 
 **Throwing closures.** A closure has the `throws(E)` of the type that is wanted, also if
 nothing in it throws, only as the whole value of a variable, parameter's default value or
@@ -166,7 +176,12 @@ Each is an error with a place, never ignored:
 - `x as AnyObject` for what isn't a class, since there is no Objective-C;
 - a tuple converted to one with its labels in another order, also by a pattern
   (`for (b: x, a: y) in s` over `(a: Int, b: Int)`); `P.Type.Type`, and so `type(of:)`
-  of an `any P.Type`.
+  of an `any P.Type`;
+- a thrown class instance that would have to become its superclass: `throws(D)` where
+  `throws(C)` is wanted, also in `do throws(C)`: the tree has no node for it;
+- `try? self.init(...)` in an extension of `Optional`;
+- a member of a type in a function that calls a local function with captures (`swiftc`
+  takes some of these and passes an undefined value).
 
 ## Known gaps: a wrong tree without an error
 
@@ -239,6 +254,6 @@ An expression as a pattern is checked after the value, not with it: `if case 1 =
 `if case Optional.some(1) = .none` are refused. So are `case let y??` for a value that
 is less optional, which is only a warning in `swiftc`, and `.A.A()` for a nested type.
 
-Also refused though right: a closure whose returns are `[i, 1]` for an
+Also refused though right: `() throws(_) -> Void` as a type; a closure whose returns are `[i, 1]` for an
 `Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`; and
 `f(a, b)` with one `T` for two functions of which only one's type says `borrowing`.

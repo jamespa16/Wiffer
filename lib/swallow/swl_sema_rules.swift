@@ -242,7 +242,10 @@ extension SwlSema {
         if d.kind == .variable { return out }
         // A function that is passed is the same with and without `@escaping`.
         func plain(_ type: SwlType) -> SwlType {
-            types.transform(type) { types.kind($0) == .function && settingEscaping($0, true) != $0 ? plain(settingEscaping($0, true)) : nil }
+            types.transform(type) { t in
+                if self.types.kind(t) == .existential, let less = self.minimal(t) { return less == t ? nil : plain(less) }
+                return self.types.kind(t) == .function && self.settingEscaping(t, true) != t ? plain(self.settingEscaping(t, true)) : nil
+            }
         }
         for p in params(of: d) {
             if p.type.isError { return nil }
@@ -261,6 +264,21 @@ extension SwlSema {
         default: break
         }
         return out
+    }
+    /// `any P & Q` without what another part says already: `Q` where P inherits from it or
+    /// the class conforms to it, `AnyObject` beside a class. (getMinimalCanonicalType)
+    private func minimal(_ type: SwlType) -> SwlType? {
+        let base = types.typeOperand(type, 0), all = types.existentialProtocols(type).map { decls[Int($0)] }
+        var flags = SwlExistentialFlags(rawValue: types.payload(type))
+        if all.count + (base.isNone ? 0 : 1) + (flags.contains(.anyObject) ? 1 : 0) < 2 { return nil }
+        let kept = all.filter { p in
+            if !base.isNone, conformance(of: base, to: p) != nil { return false }
+            return !all.contains { $0 !== p && allInheritedProtocols(of: $0).contains { $0 === p } }
+        }
+        if !base.isNone || kept.contains(where: { signature(of: $0)?.isClass(types.param(0, 0)) == true }) { flags.remove(.anyObject) }
+        let members = types.existentialMembers(type)
+        if kept.isEmpty, members.isEmpty, flags.isEmpty, !base.isNone { return base }
+        return types.existential(kept, superclass: base, flags, members: members)
     }
     /// Port of `conflicting` (lib/AST/Decl.cpp).
     private func conflicts(_ a: SwlDecl, _ b: SwlDecl, _ keys: inout [Int32: SwlOverloadKey]) -> Bool {
@@ -514,6 +532,8 @@ extension SwlSema {
             if !isUnavailable(decl) { return say("cannot override '\(fullName(base))' which has been marked unavailable") }
         }
         if !hasKeyword { say("overriding declaration requires an 'override' keyword") }
+        func isDynamic(_ d: SwlDecl) -> Bool { types.contains(d.kind == .function ? resultType(of: d) : valueType(of: d)) { self.types.kind($0) == .dynamicSelf } }
+        if !nominal.modifiers.contains(.final), isDynamic(base), !isDynamic(decl) { say("cannot override a Self return type with a non-Self return type") }
         if decl.kind == .function, !genericParams(of: decl).isEmpty { say("generic '\(fullName(decl))' in a class cannot override another method in Embedded Swift") }
         if base.module !== decl.module, access(of: base) < .open { say("overriding non-open \(decl.kind.isStorage ? "property" : "method") outside of its defining module") }
         if access(of: decl) < min(access(of: base), access(of: nominal), .public) { say("overriding '\(fullName(decl))' must be as accessible as the declaration it overrides") }

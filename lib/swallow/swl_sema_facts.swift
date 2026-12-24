@@ -156,7 +156,7 @@ extension SwlSema {
                 // An accessor takes what the subscript's caller made of `T...`.
                 paramsFact(params(of: decl).map { p in
                     var p = p
-                    if p.flags.contains(.variadic), let array = known("Array") { p.flags.remove(.variadic); p.type = types.nominal(array, [p.type]) }
+                    if decl.kind == .accessor || decl.modifiers.contains(.implicit), p.flags.contains(.variadic), let array = known("Array") { p.flags.remove(.variadic); p.type = types.nominal(array, [p.type]) }
                     return p
                 })
             }

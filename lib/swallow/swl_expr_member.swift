@@ -65,7 +65,7 @@ extension SwlExprChecker {
                 addProtocols(signature.protocols(of: type), signature.superclass(of: type))
             } else if let o = sema.opaqueSignature(type) {
                 // `some P`, or an associated type of it.
-                addProtocols(o.signature.protocols(of: o.type), o.signature.superclass(of: o.type))
+                addProtocols(o.signature.protocols(of: o.type), sema.superclass(ofOpaque: type))
             }
         case .opened: return members(name, of: types.typeOperand(type, 0))
         case .existential:
@@ -509,7 +509,10 @@ extension SwlExprChecker {
         if types.flags(t).contains(.hasMember) { t = reduce(t) }
         // A method of an instance, asked of the type: a function of the instance first.
         if isMeta, !d.isStatic, d.kind == .function {
-            t = types.function([SwlParam(type: instance, flags: selfFlags(d))], t, .escaping)
+            // `T.method` with a superclass's method takes a T.
+            var asked = instance
+            if d.nominalParent?.kind == .class, !choice.base.isNone, overload.opened.isNone { asked = resolved(types.typeOperand(resolved(rvalue(choice.base)), 0)) }
+            t = types.function([SwlParam(type: asked, flags: selfFlags(d))], t, .escaping)
         }
         for r in ownRequirements(d) {
             if r.kind == .conformance, sema.isSendable(r.proto!) { continue }
@@ -587,7 +590,9 @@ extension SwlSema {
     private func bound(_ t: SwlType) -> SwlType {
         guard let (signature, type) = opaqueSignature(t) else { return .error }
         let all = signature.protocols(of: type), list = canonical(all.filter { !isInvertible($0) })
-        let up = signature.superclass(of: type)
+        // Without `Self`: a `C<Self>` is only the superclass of that that doesn't name it.
+        var up = superclass(ofOpaque: t)
+        while !up.isNone, types.hasOpened(up) { up = superclassType(of: up) }
         if !up.isNone, list.isEmpty { return up }
         var flags: SwlExistentialFlags = []
         if up.isNone, signature.isClass(type), !list.contains(where: { isClassType(types.existential([$0])) }) { flags.insert(.anyObject) }

@@ -223,7 +223,11 @@ extension SwlExprChecker {
                     let f = resolved(to)
                     if types.kind(f) == .function { to = result(f); loc.inAutoclosure = true }
                 }
-                if param.flags.contains(.inout) { to = inout_(to) }
+                if param.flags.contains(.inout) {
+                    // `x += 1`, not `&x += 1`.
+                    if isOp, body[written].kind == .inoutRef { return .failed }
+                    to = inout_(to)
+                }
                 if types.kind(resolved(from)) == .lvalue, isInout(resolved(from)), !param.flags.contains(.inout), body[written].kind == .inoutRef {
                     let bare = withoutOptionals(resolved(to))
                     if pointerKind(bare) == nil, !isVariableOrMember(bare) { return .failed }

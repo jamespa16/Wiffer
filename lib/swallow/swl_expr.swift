@@ -297,6 +297,8 @@ final class SwlExprChecker {
 
     /// What followed a node before it was rewritten (swl_expr_apply.swift).
     var saved: [Int32: Int32] = [:]
+    /// What a call's function was written as, before that was.
+    var callees: [Int32: Int32] = [:]
     /// `let x: T` without a value.
     var uninitialized: Set<Int32> = []
 

@@ -686,7 +686,7 @@ extension SwlExprChecker {
         vars.removeAll(keepingCapacity: true); varLists.removeAll(keepingCapacity: true)
         constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
-        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); targets.removeAll(); restrictions.removeAll()
+        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
         looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)

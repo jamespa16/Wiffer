@@ -689,7 +689,9 @@ extension SwlSema {
                         work.append(.equal([me, name], [symbol(assoc: member.name, proto)]))
                     } else if member.kind == .typealias, member.genericClause == nil, associatedType(member.name, in: proto) == nil {
                         // A typealias in a protocol says the same as `Self.Name == X`.
-                        let type = underlyingType(of: member)
+                        // `= C.D` can't be looked up before there are rules for these protocols.
+                        let isNew = member.typeState == .none && group.contains { $0 === p }
+                        let type = isNew && member.typeSyntax != nil ? resolve(member.typeSyntax!, SwlTypeScope(decl: member, stage: .structural, allowsUnbound: true, isSilent: true)) : underlyingType(of: member)
                         if type.isError { continue }
                         if types.isTypeParameter(type) { work.append(.equal([me, name], term(for: type, root: proto))) }
                         else { work.append(.concrete([me, name], type)) }

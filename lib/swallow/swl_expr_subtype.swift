@@ -78,9 +78,11 @@ extension SwlExprChecker {
         case .dynamicSelf: return types.typeOperand(t, 0)
         case .param, .member, .opaque:
             if types.isTypeParameter(t) { return signature?.superclass(of: t) ?? .none }
-            return sema.opaqueSignature(t).map { $0.signature.superclass(of: $0.type) } ?? .none
+            return sema.superclass(ofOpaque: t)
         case .existential: return sema.superclass(ofExistential: t)
-        case .opened: return superclass(types.typeOperand(t, 0))
+        case .opened:
+            let whole = types.typeOperand(t, 0), up = superclass(whole)
+            return up.isNone || types.kind(whole) != .existential || types.operand(whole, 0) != SwlType.none.id ? up : sema.superclass(ofOpaque: t)
         default: return .none
         }
     }
@@ -124,6 +126,14 @@ extension SwlExprChecker {
         types.isTypeParameter(t) ? signature?.isClass(t) == true : sema.isClassType(t)
     }
 
+    /// A class, or what stands for one: `T.self` is also a `C.Type` where T inherits from C.
+    func mayHaveSuperclass(_ t: SwlType) -> Bool {
+        switch types.kind(t) {
+        case .param, .member, .opaque, .opened: return !hasVariables(t) && !superclass(t).isNone
+        default: return behavior(t) == .class
+        }
+    }
+
     /// Whether there is anything that keeps `a` from converting to `b`, up to the arguments of
     /// types. With a pattern one of them is the type of a parameter or result of an overload.
     func canConvert(_ a: SwlType, _ b: SwlType, _ pattern: SwlPattern? = nil) -> Bool {
@@ -148,7 +158,7 @@ extension SwlExprChecker {
             case .dictionary: return canConvert(argument(a, 0), argument(b, 0), pattern) && canConvert(argument(a, 1), argument(b, 1), pattern)
             case .metatype:
                 let x = argument(a, 0), y = argument(b, 0)
-                if behavior(x) == .class, behavior(y) == .class { return canConvert(x, y, pattern) }
+                if behavior(y) == .class, mayHaveSuperclass(x) { return canConvert(x, y, pattern) }
                 return isLikelyExact(x, y, pattern) ?? true
             case .function:
                 let fa = functionFlags(a), fb = functionFlags(b)
@@ -161,6 +171,8 @@ extension SwlExprChecker {
                 let x = types.functionParams(a), y = types.functionParams(b)
                 if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && (isVariableOrMember(y[0].type) || pattern?.isSource == false && types.isTypeParameter(y[0].type)) }
                 for (p, q) in zip(x, y) {
+                    // `$0` in `{ $0 += 1 }` turns out to be `inout`.
+                    if !p.flags.contains(.inout), q.flags.contains(.inout), isVariableOrMember(p.type) { continue }
                     if p.flags.contains(.inout) != q.flags.contains(.inout) || p.flags.contains(.variadic) != q.flags.contains(.variadic) { return false }
                     if p.flags.contains(.inout) { if isLikelyExact(p.type, q.type, pattern) == false { return false } }
                     else if !canConvert(q.type, p.type, pattern?.flipped) { return false }

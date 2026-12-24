@@ -861,6 +861,14 @@ extension SwlExprChecker {
             guard run(SwlGoal(node: value, wanted: resultType, purpose: .returned)), body[value].kind == .underlyingToOpaque else { return }
             let type = self.type(body[value].first)
             if types.contains(type, { self.types.kind($0) == .dynamicSelf }) { fail(value, "function with opaque return type cannot return the covariant 'Self' type of a class"); return }
+            // `return f()` in `f` says nothing about what it gives.
+            if type == resultType { return }
+            var own: [Int32] = []
+            _ = types.contains(resultType) { if self.types.kind($0) == .opaque { own.append(self.types.payload($0)) }; return false }
+            if types.contains(type, { self.types.kind($0) == .opaque && own.contains(self.types.payload($0)) }) {
+                fail(value, "the opaque return type was inferred as '\(sema.shown(type))', which defines the opaque type in terms of itself")
+                return
+            }
             if !underlying.isNone, underlying != type {
                 let owner = context.kind == .accessor ? context.parent ?? context : context
                 fail(value, "'\(sema.fullName(context.storage ?? owner))' declares an opaque return type, but the return statements in its body do not have matching underlying types")
@@ -920,6 +928,13 @@ extension SwlExprChecker {
         default:
             if t.wanted.isError { failed = true; isReported = true; return }
             if t.purpose == .returned || t.purpose == .initialization, !t.wanted.isNone, types.contains(t.wanted, { self.types.kind($0) == .opaque }) {
+                // `() -> some P` from a closure by itself: its body would have to give a `some P`.
+                if body[t.node].kind == .closure, types.kind(t.wanted) == .function, body.closures[Int(body[t.node].value)].resultType.isNone {
+                    fail(body[t.node].first >= 0 ? body[t.node].first : t.node, "a closure without a result type cannot be returned as '\(sema.shown(t.wanted))'")
+                    failed = true
+                    isReported = true
+                    return
+                }
                 t.opaque = t.wanted
                 t.wanted = openOpaques(in: t.wanted, loc)
             }

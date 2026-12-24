@@ -112,7 +112,7 @@ extension SwlExprChecker {
         case .tuple: return tuple(a, b, kind, loc)
         case .metatype, .existentialMetatype:
             let x = argument(a, 0), y = argument(b, 0)
-            let isClass = kind.strength > 0 && behavior(resolved(x)) == .class && behavior(resolved(y)) == .class
+            let isClass = kind.strength > 0 && mayHaveSuperclass(resolved(x)) && behavior(resolved(y)) == .class
             return later(isClass ? .subtype : .bind, x, y, loc)
         default: break
         }
@@ -212,9 +212,6 @@ extension SwlExprChecker {
                     guard types.kind(whole) == .tuple, types.operandCount(whole) / 2 == x.count else { return .failed }
                     y = types.tupleElements(whole).map { SwlParam(type: $0.type) }
                 }
-                score.add(.functionConversion)
-            } else if x.count == 1, y.count == 0, resolved(x[0].type) == .void {
-                x = []
                 score.add(.functionConversion)
             } else { return .failed }
         }

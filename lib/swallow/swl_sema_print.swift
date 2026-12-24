@@ -86,6 +86,7 @@ extension SwlSema {
 
     private func wrapped(_ type: SwlType) -> String {
         let text = text(type)
+        let type = types.kind(type) == .opened ? types.typeOperand(type, 0) : type
         return types.kind(type) == .function || (types.kind(type) == .existential && isComposition(type)) ? "(" + text + ")" : text
     }
 

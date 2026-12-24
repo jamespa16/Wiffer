@@ -698,10 +698,12 @@ extension SwlSema {
         var base = superclass(of: nominal)
         while !base.isNone {
             let parent = decls[Int(types.payload(base))]
-            for other in members(named: decl.name, of: parent) where other.kind == decl.kind && other.labels == decl.labels && other.isStatic == decl.isStatic && (anywhere || other.parent?.kind == .class) && other !== decl && isUsable(other, from: decl) {
+            for other in members(named: decl.name, of: parent) where other.kind == decl.kind && (!other.isStub || other.modifiers.contains(.required)) && other.labels == decl.labels && other.isStatic == decl.isStatic && (anywhere || other.parent?.kind == .class) && other !== decl && isUsable(other, from: decl) {
                 let (params, args) = contextSubstitution(of: parent, for: base)
                 if overrides(decl, other, params, args) { return other }
             }
+            // An initializer that the superclass doesn't inherit isn't there any more.
+            if decl.kind == .initializer { return nil }
             base = superclassType(of: base)
         }
         return nil

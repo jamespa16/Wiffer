@@ -341,6 +341,8 @@ extension SwlSema {
         }
         if decl.kind != .protocol, genericParams(of: decl).filter({ $0.modifiers.contains(.pack) }).count > 1 { report("generic type cannot declare more than one type pack", decl, id: "generic") }
         if decl.kind == .protocol, let primary = decl.syntax?.as(ProtocolDeclSyntax.self)?.primaryAssociatedTypeClause {
+            var seen: Set<SwlName> = []
+            for p in primary.primaryAssociatedTypes where !seen.insert(name(p.name)).inserted { report("duplicate primary associated type name '\(p.name.text)'", p, in: decl, id: "generic") }
             for p in primary.primaryAssociatedTypes where !([decl] + allInheritedProtocols(of: decl)).contains(where: { $0.members.contains { $0.kind == .associatedType && $0.name == name(p.name) } }) {
                 report("an associated type named '\(p.name.text)' must be declared in the protocol '\(types.text(decl.name))' or a protocol it inherits", p, in: decl, id: "generic")
             }

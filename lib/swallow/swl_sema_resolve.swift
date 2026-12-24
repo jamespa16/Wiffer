@@ -281,7 +281,10 @@ extension SwlSema {
             let up: SwlType
             if let known = protocolSuperclasses[id] { up = known } else {
                 let found = signature(of: decls[Int(id)])?.superclass(of: types.param(0, 0)) ?? .none
-                up = types.kind(found) == .nominal ? found : .none
+                // Of `C<Self.A>` only a superclass that doesn't name Self counts here.
+                var outside = types.kind(found) == .nominal ? found : .none
+                while !outside.isNone, types.flags(outside).contains(.hasParam) { outside = superclassType(of: outside) }
+                up = outside
                 protocolSuperclasses[id] = up
             }
             if !up.isNone { return up }
@@ -423,6 +426,7 @@ extension SwlSema {
                 if e.ellipsis != nil { fail("variadic parameter cannot appear outside of a function parameter list", e, scope); return .error }
                 let type = resolve(e.type, scope)
                 if type.isError { return .error }
+                if let first = e.firstName, let second = e.secondName { fail(first.tokenKind == .wildcard ? "tuple element cannot have two labels" : "tuple element cannot have two labels: '\(first.text)' and '\(second.text)'", e, scope) }
                 elements.append((type, label(e.firstName)))
             }
             if elements.count == 1, !isParen, !elements[0].label.isEmpty { fail("cannot create a single-element tuple with an element label", t, scope) }
@@ -550,6 +554,7 @@ extension SwlSema {
         }
         if name == names.bigSelf, t.name.tokenKind == .keyword(.Self) {
             guard let type = contextSelf(scope) else { fail("'Self' is only available in a type", t, scope); return .error }
+            if args != nil { fail("cannot specialize 'Self'", t, scope); return .error }
             if let place = scope.noSelf, types.kind(type) == .dynamicSelf { fail("covariant 'Self' type cannot be referenced from a \(place)", t, scope, id: "self"); return .error }
             return type
         }
@@ -691,6 +696,14 @@ extension SwlSema {
                     return .error
                 }
             }
+            if (outer + ownArgs).contains(where: { isOpaque($0, scope) }) {
+                // `FN<some P>` with `typealias FN<T> = (T) -> ()`.
+                let hidden = zip(params + own, outer + ownArgs).filter { isOpaque($0.1, scope) }.map { type(of: $0.0) }
+                if types.contains(underlying, { t in self.types.kind(t) == .function && self.types.functionParams(t).contains { p in self.types.contains(p.type) { hidden.contains($0) } } }), !isInSome(Syntax(syntax)) {
+                    fail("'some' cannot appear in parameter position in '\(types.text(decl.name))'", syntax, scope)
+                    return .error
+                }
+            }
             return reduce(substitute(underlying, params + own, outer + ownArgs), scope)
         }
         // Local types keep the parameters of the functions around them.
@@ -700,6 +713,23 @@ extension SwlSema {
             all = expected == 0 ? [] : contextParams(of: decl).prefix(expected).map { type(of: $0) }
         }
         return types.nominal(decl, all + ownArgs)
+    }
+
+    private func isInSome(_ syntax: Syntax) -> Bool {
+        var at = syntax.parent
+        while let next = at, !next.is(FunctionParameterSyntax.self), !next.is(CodeBlockItemSyntax.self) {
+            if next.is(SomeOrAnyTypeSyntax.self) { return true }
+            at = next.parent
+        }
+        return false
+    }
+    /// The type of a `some P` of the declaration that `scope` is of.
+    private func isOpaque(_ type: SwlType, _ scope: SwlTypeScope) -> Bool {
+        switch types.kind(type) {
+        case .opaque: return scope.opaqueOwner?.id == types.payload(type)
+        case .param: return genericParams(of: scope.decl).contains { $0.modifiers.contains(.implicit) && self.type(of: $0) == type }
+        default: return false
+        }
     }
 
     /// What a type parameter is, given the signature around it: nothing is known
@@ -884,16 +914,20 @@ extension SwlSema {
 
     private func resolve(_ t: SomeOrAnyTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
         if t.someOrAnySpecifier.tokenKind == .keyword(.any) {
+            if t.constraint.is(IdentifierTypeSyntax.self), t.constraint.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .keyword(.some) }) { fail("'some' types cannot be used in constraints on existential types", t, scope); return .error }
             let type = resolve(t.constraint, scope)
             if !type.isError, types.kind(type) != .existential, types.kind(type) != .existentialMetatype { fail("'any' has no effect on \(types.isTypeParameter(type) ? "type parameter" : "concrete type") '\(shown(type))'", t, scope) }
             return types.kind(type) == .existential ? withoutInvertible(type) : type
         }
         if scope.isFunctionInput { fail("'some' cannot appear in parameter position in a function type", t, scope); return .error }
+        if scope.place == .variadic, t.parent?.is(FunctionParameterSyntax.self) == true { fail("'some' types are only permitted in properties, subscripts, and functions", t, scope); return .error }
         if let param = opaqueParams[t.id] { return type(of: param) }
         if let known = opaqueResults[t.id] { return known }
         guard let owner = scope.opaqueOwner else { fail("'some' types are only permitted in parameters, results and variables", t, scope); return .error }
         if owner.parent?.kind == .protocol { fail("'some' type cannot be the return type of a protocol requirement; did you mean to add an associated type?", t, scope); return .error }
-        let constraint = resolve(t.constraint, scope)
+        var inner = scope
+        inner.opaqueOwner = nil
+        let constraint = resolve(t.constraint, inner)
         if constraint.isError { return .error }
         if types.kind(constraint) != .existential, types.kind(constraint) != .nominal || decls[Int(types.payload(constraint))].kind != .class {
             fail("a 'some' type must specify only 'Any', 'AnyObject', protocols, and/or a base class", t, scope)

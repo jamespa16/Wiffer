@@ -290,6 +290,22 @@ extension SwlSema {
         return (signature([me], requirements), types.transform(type) { $0 == root ? me : nil })
     }
 
+    /// The superclass of an opaque type, of what is in an existential or of an associated type
+    /// of these. `C<Self>` of a protocol is that of the type itself.
+    func superclass(ofOpaque type: SwlType) -> SwlType {
+        guard let known = opaqueSignature(type) else { return .none }
+        let up = known.signature.superclass(of: known.type), me = types.param(0, 0)
+        if up.isNone || !types.flags(up).contains(.hasParam) { return up }
+        var root = type
+        while types.kind(root) == .member { root = types.typeOperand(root, 0) }
+        if known.type == me {
+            // One that is written is in the parameters of whoever wrote it.
+            let written = types.kind(root) == .opened ? types.typeOperand(root, 0) : decls[Int(types.payload(root))].opaqueConstraints[Int(types.operand(root, 0))]
+            if types.kind(written) != .existential || types.operand(written, 0) != SwlType.none.id { return up }
+        }
+        return substitute(up) { $0 == me ? root : nil }
+    }
+
     /// Whether every stored part is trivial. Public types say so themselves, unless
     /// they are frozen.
     func isBitwiseCopyable(_ nominal: SwlDecl) -> Bool {
@@ -491,6 +507,8 @@ extension SwlSema {
         let name = requirement.name
         func consider(_ decl: SwlDecl) {
             guard decl !== requirement, decl.kind == requirement.kind || decl.kind == .enumElement, decl.labels == requirement.labels else { return }
+            // The compiler's own `==` and `<` have another name in truth, and are only for `Equatable` and `Comparable`.
+            if decl.derivedFor != nil, isOperatorName(name) { return }
             if !out.contains(where: { $0 === decl }) { out.append(decl) }
         }
         var at: SwlDecl? = c.nominal
