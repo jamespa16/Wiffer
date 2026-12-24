@@ -72,7 +72,7 @@ final class SwlRewriteSystem {
     fileprivate(set) var conformances: [Int32: [Int32]] = [:]
     /// By node.
     fileprivate(set) var properties: [Int32: SwlProperties] = [:]
-    fileprivate var propertyTerms: [Int32: SwlTerm] = [:]
+    var propertyTerms: [Int32: SwlTerm] = [:]
     /// Rules and property words by their first symbol, for finding overlaps.
     fileprivate var byFirst: [Int32: [Int]] = [:]
     fileprivate var propertiesByFirst: [Int32: [Int32]] = [:]
@@ -214,7 +214,7 @@ extension SwlSema {
     /// together take 6 million, a function with 100 parameters that are sequences 22.
     static let maxRuleWork = 30_000_000
     /// Of all completions to find a declaration's minimal requirements;
-    /// the most in the stdlib and our programs is 0.4 million, 100 parameters take 22.
+    /// the most in the stdlib and our programs is 0.4 million.
     static let maxMinimizing = 30_000_000
     static let maxTermLength = 24
 
@@ -528,6 +528,11 @@ extension SwlSema {
             return found
         }
         var concretized: Set<UInt64> = []
+        /// `T == Derived<U>, T: Base<Int>` says what U is.
+        func meet(_ p: SwlProperties, _ term: SwlTerm, _ conflict: inout (SwlType, SwlType)?) {
+            if p.concrete.isNone || p.superclass.isNone { return }
+            if let up = asSuperclass(p.concrete, of: p.superclass) { unify(up, p.superclass, root: root(term), &queue, &conflict) }
+        }
 
         repeat {
             while next < queue.count {
@@ -540,16 +545,26 @@ extension SwlSema {
                 case .anyObject(let term): addProperty(term) { $0.anyObject = true }
                 case .concrete(let term, let type):
                     addProperty(term) { p in
-                        if p.concrete.isNone { p.concrete = type; return }
                         var conflict: (SwlType, SwlType)?
+                        if p.concrete.isNone {
+                            p.concrete = type
+                            meet(p, term, &conflict)
+                            if let conflict { system.conflict = conflict }
+                            return
+                        }
                         unify(p.concrete, type, root: root(term), &queue, &conflict)
                         if let conflict { system.conflict = conflict }
                     }
                 case .superclass(let term, let type):
                     addProperty(term) { p in
-                        if p.superclass.isNone { p.superclass = type; return }
-                        // Of two, one inherits from the other, and is kept.
                         var conflict: (SwlType, SwlType)?
+                        if p.superclass.isNone {
+                            p.superclass = type
+                            meet(p, term, &conflict)
+                            if let conflict { system.conflict = conflict }
+                            return
+                        }
+                        // Of two, one inherits from the other, and is kept.
                         if let up = asSuperclass(p.superclass, of: type) { unify(up, type, root: root(term), &queue, &conflict) }
                         else if let up = asSuperclass(type, of: p.superclass) { unify(up, p.superclass, root: root(term), &queue, &conflict); p.superclass = type }
                         else { conflict = (p.superclass, type) }

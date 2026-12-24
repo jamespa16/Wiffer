@@ -296,14 +296,38 @@ extension SwlExprChecker {
             open.append(v)
         }
         work += open.count / 4 + 1
-        var up = Array(open.indices)
+        // What a variable was given still connects what was said of it, as upstream has it:
+        // after `$E := Int?` both `$a -> $E` and `$b -> $E` are of one part.
+        var known: [Int: Int] = [:], fixedVars: [Int] = []
+        if open.count > 1 {
+            for v in scopeVars where Int(vars[Int(v)].parent) == Int(v) && !vars[Int(v)].fixed.isNone {
+                known[Int(v)] = open.count + fixedVars.count
+                fixedVars.append(Int(v))
+            }
+        }
+        /// The variables that a type is written with, each as the one it was joined with.
+        func mentioned(_ t: SwlType, _ f: (Int) -> Void) {
+            var stack = [t]
+            while let next = stack.popLast() {
+                if !hasVariables(next) { continue }
+                work += 1
+                if types.kind(next) == .variable { let v = find(self.index(next)); if let i = place[v] ?? known[v] { f(i) } } else { types.forEachOperand(next) { stack.append($0) } }
+            }
+        }
+        var up = Array(0..<open.count + fixedVars.count)
         func root(_ i: Int) -> Int { var i = i; while up[i] != i { up[i] = up[up[i]]; i = up[i] }; return i }
+        func join(_ i: Int, _ j: Int) { let a = root(i), b = root(j); if a != b { up[max(a, b)] = min(a, b) } }
+        for (i, v) in fixedVars.enumerated() { mentioned(vars[v].fixed) { join(open.count + i, $0) } }
         var live: [(id: Int32, at: Int)] = []
         for id in scopeConstraints where states[Int(id)] != .retired {
             var first = -1
             forEachVariable(of: constraints[Int(id)]) { v in
                 guard let i = place[v] else { return }
-                if first < 0 { first = i } else { let a = root(first), b = root(i); if a != b { up[max(a, b)] = min(a, b) } }
+                if first < 0 { first = i } else { join(first, i) }
+            }
+            if first >= 0, !fixedVars.isEmpty {
+                mentioned(origins[Int(id)].a) { join(first, $0) }
+                if !origins[Int(id)].b.isNone { mentioned(origins[Int(id)].b) { join(first, $0) } }
             }
             live.append((id, first))
         }

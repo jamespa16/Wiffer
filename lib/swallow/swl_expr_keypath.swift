@@ -338,9 +338,9 @@ extension SwlExprChecker {
         let path = body.add(.none, at: id)
         body[path] = body[id]
         body[path].type = keyPathType(2, root, end)
-        let holder = makeLocal(types.name("$kp$"), Int(body[id].start), isLet: true)
+        let holder = makeLocal(types.name("$kp$"), Int(body[id].start), isLet: true, isWritten: false)
         holder.type = body[path].type
-        let param = makeLocal(types.name("$0"), Int(body[id].start), isLet: true)
+        let param = makeLocal(types.name("$0"), Int(body[id].start), isLet: true, isWritten: false)
         param.type = root
         let made = thunk([param], types.function([SwlParam(type: root)], end, .escaping), at: id) { refs in
             let use = make(.declRef, [], holder.type, at: id)

@@ -211,7 +211,15 @@ extension SwlExprChecker {
         case .coerce:
             let to = early[id]!
             if to.isError { return .error }
-            if !isBridged(part(id, 0), to) { require(.conversion, part(id, 0), to, loc.with(.coercion)) }
+            let from = part(id, 0)
+            if isBridged(from, to) { return to }
+            if hasVariables(from) || hasVariables(to) {
+                // Upstream has a disjunction of this and of bridging to Objective-C. What it
+                // says of a variable is only seen when its turn comes: in `{ $0 as T? }`, `$0`
+                // is what the context gives.
+                choices.append([SwlChoice(kind: .coercion, base: to, isFavored: true), SwlChoice(kind: .bridging, base: to)])
+                add(SwlConstraint(kind: .disjunction, a: from, b: .none, loc: loc.with(.coercion), extra: Int32(choices.count - 1)))
+            } else { require(.conversion, from, to, loc.with(.coercion)) }
             return to
         case .forcedCast, .conditionalCast:
             let to = early[id]!
@@ -521,13 +529,34 @@ extension SwlExprChecker {
                 let parts = body.children(c)
                 let isExhaustive = parts.dropFirst().contains { clause in
                     body.children(clause).prefix(Int(body[clause].value)).contains { item in
-                        let p = body[item].first
+                        var p = body[item].first
+                        // `catch let e as any Error`
+                        if body[p].kind == .isPattern, body[p].thrown == types.anyError {
+                            if body[p].first < 0 { return body[body.child(item, 1)].kind == .none }
+                            p = body[p].first
+                        }
                         return body[p].kind == .none || (body[p].kind == .anyPattern || body[p].kind == .namedPattern) && body[body.child(item, 1)].kind == .none
                     }
                 }
                 if parts.count > 1, isExhaustive { for clause in parts.dropFirst() { stack += body.children(clause) } } else { stack += parts }
+            // The value of a local variable with observers is a body of its own.
+            case .localDecl where body[c].decl >= 0:
+                let d = sema.decls[Int(body[c].decl)]
+                if d.kind == .variable, !d.modifiers.contains(.lazy), let value = d.binding?.initializer, hasTry(Syntax(value)) { return true }
             default: stack += body.children(c)
             }
+        }
+        return false
+    }
+    private func hasTry(_ root: Syntax) -> Bool {
+        var stack = [root]
+        while let s = stack.popLast() {
+            if s.is(ClosureExprSyntax.self) { continue }
+            if let t = s.as(TryExprSyntax.self) {
+                if t.questionOrExclamationMark == nil { return true }
+                continue
+            }
+            stack += s.children(viewMode: .sourceAccurate)
         }
         return false
     }

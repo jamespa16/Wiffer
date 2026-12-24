@@ -490,7 +490,12 @@ extension SwlExprChecker {
             let score = match(s, d, i, a, b, options)
             return score > 0 && isOp && nb > na ? score - 10 : score
         }
-        if types.kind(param) == .existential, !isOpen, !hasVariables(candidate), i >= 0 || !types.isTypeParameter(candidate), fits(candidate, existential: param) { return isOp ? 90 : 100 }
+        if types.kind(param) == .existential, !isOpen, !hasVariables(candidate) {
+            // The overload's own T: every protocol is good, but nothing says that it is a class.
+            if i < 0, types.isTypeParameter(candidate) {
+                if !SwlExistentialFlags(rawValue: types.payload(param)).contains(.anyObject), SwlType(id: types.operand(param, 0)).isNone { return isOp ? 90 : 100 }
+            } else if fits(candidate, existential: param) { return isOp ? 90 : 100 }
+        }
         if behavior(param) == .class, isSubclass(candidate, param, SwlPattern(signature: s, isSource: i < 0)) { return 100 }
         if options.contains(.onParam), behavior(candidate) == .array, pointerKind(param) != nil { return 100 }
         if types.kind(candidate) == .tuple, types.kind(param) == .tuple, types.operandCount(candidate) == types.operandCount(param) { return 100 }
@@ -605,6 +610,8 @@ extension SwlExprChecker {
             if i == 1 { score.add(.forceUnchecked); forcedNodes.append(c.loc.node) }
             require(.bind, c.a, choice.base, c.loc)
         case .result: require(.bind, c.a, choice.base, c.loc)
+        case .coercion: require(.conversion, c.a, choice.base, c.loc)
+        case .bridging: failed = true
         case .direction:
             var call = c
             call.kind = .applicable
@@ -648,7 +655,8 @@ final class SwlChoiceStep: SwlStep {
         if let tried {
             c.undo(to: tried.mark)
             self.tried = nil
-            note(c, tried.choice, goals[goals.count - 1].solutions[tried.solutions...])
+            let goal = goals[goals.count - 1]
+            note(c, tried.choice, goal.solutions[tried.solutions...], goal.base.score)
         }
         while part < parts.count {
             if at == 0, let last, last.score[.unavailable] == before[.unavailable] { return false }
@@ -678,9 +686,11 @@ final class SwlChoiceStep: SwlStep {
         return false
     }
     /// What a choice led to.
-    private func note(_ c: SwlExprChecker, _ i: Int, _ solutions: ArraySlice<SwlSolution>) {
+    private func note(_ c: SwlExprChecker, _ i: Int, _ solutions: ArraySlice<SwlSolution>, _ around: SwlScore) {
         guard var top = solutions.first?.score else { return }
         for s in solutions where s.score < top { top = s.score }
+        // A solution of a part has only the part's score; `before` is all of it.
+        top = top + around
         last = (i, top)
         guard let d = c.overloadDecl(list[i]), c.isOperator(d), !c.isGeneric(d) else { return }
         let params = c.sema.params(of: d)

@@ -110,7 +110,7 @@ enum SwlRestriction: UInt8 {
 }
 
 struct SwlChoice {
-    enum Kind: UInt8 { case decl, tupleElement, typeValue, restriction, type, result, direction, function, keyPath }
+    enum Kind: UInt8 { case decl, tupleElement, typeValue, restriction, type, result, direction, function, keyPath, coercion, bridging }
     var kind = Kind.decl
     /// A declaration; which tuple element; `n` of `S<let n: Int>`, which of its parameters.
     var decl: Int32 = -1
@@ -535,8 +535,11 @@ extension SwlExprChecker {
         let c = constraints[Int(id)]
         switch c.kind {
         case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument:
-            if c.restriction != .none { return simplify(restriction: c.restriction, resolved(c.a), resolved(c.b), c.kind, c.loc) }
-            let result = match(c.a, c.b, c.kind, c.loc)
+            // As they were first: the variables in them, though known by now, connect what
+            // comes of it with the rest (`components`).
+            let first = origins[Int(id)]
+            if c.restriction != .none { return simplify(restriction: c.restriction, resolved(first.a), resolved(first.b), c.kind, c.loc) }
+            let result = match(first.a, first.b, c.kind, c.loc)
             // One side was `$T.ArrayLiteralElement` and there is a type for it now: a new
             // constraint, about what that is made of (getFixedTypeRecursive).
             if result == .unsolved, isReduced(origins[Int(id)].a) || isReduced(origins[Int(id)].b) {

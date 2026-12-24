@@ -15,16 +15,34 @@ struct SwlGenericUse {
 }
 
 extension SwlSema {
-    private func kindText(_ decl: SwlDecl) -> String { decl.kind == .struct ? "struct" : decl.kind == .enum ? "enum" : "class" }
+    func nominalText(_ decl: SwlDecl) -> String { decl.kind == .struct ? "struct" : decl.kind == .enum ? "enum" : "class" }
 
     func checkRules(_ decl: SwlDecl) {
+        checkSuppressed(decl)
+        checkClause(decl)
+        checkForeign(decl)
+        checkModifiers(decl)
+        checkAttributes(decl)
+        checkPlacement(decl)
+        checkAccessOfTypes(decl)
+        checkSelf(in: decl)
         switch decl.kind {
         case .struct, .class, .enum:
             checkInheritance(decl)
             checkStoredTypes(decl)
+            synthesizeInitializers(of: decl)
             checkRedeclarations(decl.memberTable)
         case .protocol, .module: checkRedeclarations(decl.memberTable)
-        case .extension: checkInheritance(decl)
+        case .extension:
+            checkInheritance(decl)
+            // A type of another module: its own members are checked there.
+            if let nominal = decl.extended, nominal.module !== decl.module {
+                var table: [SwlName: [SwlDecl]] = [:]
+                for member in decl.members where table[member.name] == nil {
+                    table[member.name] = (nominal.memberTable[member.name] ?? []).filter { $0.module === decl.module && $0.id <= decl.members.last!.id }
+                }
+                checkRedeclarations(table, in: decl)
+            }
         case .associatedType: if decl.parent?.kind != .protocol { report("associated types can only be defined in a protocol", decl, id: "place") }
         case .enumElement: if decl.parent?.kind != .enum { report("enum 'case' is not allowed outside of an enum", decl, id: "place") }
         case .function, .initializer, .deinitializer, .subscript, .variable:
@@ -48,7 +66,7 @@ extension SwlSema {
             next += 1
             guard let wanted = signature(of: use.decl) else { continue }
             let params = contextParams(of: use.decl), mine = signature(of: use.owner)
-            guard params.count == use.args.count else { continue }
+            guard params.count == use.args.count, !use.args.contains(where: isUnfinished) else { continue }
             for (param, arg) in zip(params, use.args) where !param.modifiers.contains(.pack) && (types.kind(arg) == .integer) != param.modifiers.contains(.value) {
                 if types.isTypeParameter(arg) || arg.isError { continue }
                 report("cannot pass type '\(shown(arg))' as a \(param.modifiers.contains(.value) ? "value for generic value" : "type for generic parameter") '\(types.text(param.name))'", use.syntax, in: use.owner, id: "arguments")
@@ -57,7 +75,7 @@ extension SwlSema {
                 let subject = substitute(r.subject, params, use.args)
                 let other = r.type.isNone ? r.type : substitute(r.type, params, use.args)
                 if subject.isError || other.isError || isSatisfied(r.with(subject, other), mine) { continue }
-                let name = types.text(use.decl.name)
+                let name = types.text((use.decl.extended ?? use.decl).name)
                 switch r.kind {
                 case .conformance: report("type '\(shown(subject))' does not conform to protocol '\(types.text(r.proto!.name))'", use.syntax, in: use.owner, id: "arguments")
                 case .sameType: report("'\(name)' requires the types '\(shown(subject))' and '\(shown(other))' be equivalent", use.syntax, in: use.owner, id: "arguments")
@@ -68,6 +86,36 @@ extension SwlSema {
             }
         }
         genericUses = []
+        guard let error = known(names.Error) else { return }
+        for use in thrownUses where !satisfies(use.type, error, signature(of: use.owner)) {
+            report("thrown type '\(shown(use.type))' does not conform to the 'Error' protocol", use.syntax, in: use.owner, id: "thrown")
+        }
+        thrownUses = []
+        guard let copyable = known(names.Copyable) else { return }
+        for use in copyUses where !isUnfinished(use.type) && !satisfies(use.type, copyable, signature(of: use.owner)) {
+            report(use.isParam ? "parameter of noncopyable type '\(shown(use.type))' must specify ownership" : "tuple with noncopyable element type '\(shown(use.type))' is not supported", use.syntax, in: use.owner, id: "ownership")
+        }
+        copyUses = []
+        for use in suppressions {
+            guard let signature = signature(of: use.owner) else { continue }
+            let subject = signature.reduce(use.subject), name = types.text(use.proto.name)
+            if types.isTypeParameter(subject), signature.conforms(subject, to: use.proto) { report("'\(shown(subject))' required to be '\(name)' but is marked with '~\(name)'", use.owner, id: "suppressed") }
+        }
+        suppressions = []
+        for use in mixedCompositions {
+            let flags = SwlExistentialFlags(rawValue: types.payload(use.type)), isClass = flags.contains(.anyObject) || types.operand(use.type, 0) != SwlType.none.id
+            for (flag, name) in [(SwlExistentialFlags.noncopyable, names.Copyable), (.nonescapable, names.Escapable)] where flags.contains(flag) {
+                guard let proto = known(name), isClass || types.existentialProtocols(use.type).contains(where: { let p = decls[Int($0)]; return p === proto || allInheritedProtocols(of: p).contains { $0 === proto } }) else { continue }
+                report("composition cannot contain '~\(types.text(name))' when another member requires '\(types.text(name))'", use.syntax, in: use.owner, id: "suppressed")
+            }
+        }
+        mixedCompositions = []
+    }
+    /// Whether a type in a body has something in it that the solver has yet to find.
+    private func isUnfinished(_ type: SwlType) -> Bool {
+        types.contains(type) { t in
+            self.types.kind(t) == .nominal && (self.types.payload(t) == self.placeholder.id || self.types.operandCount(t) < self.contextParams(of: self.decls[Int(self.types.payload(t))]).count)
+        }
     }
 
     private func checkInheritance(_ decl: SwlDecl) {
@@ -78,6 +126,7 @@ extension SwlSema {
                 let base = decls[Int(types.payload(entry.type))]
                 if base.kind == .class {
                     if i > 0 { report("superclass '\(what)' must appear first in the inheritance clause", entry.syntax, in: decl, id: "inheritance") }
+                    else if decl.writtenAccess == .open, access(of: base) < .open { report("superclass '\(what)' of open class must be open", entry.syntax, in: decl, id: "inheritance") }
                     else if base.modifiers.contains(.final) { report("inheritance from a final class '\(what)'", entry.syntax, in: decl, id: "inheritance") }
                     continue
                 }
@@ -102,38 +151,140 @@ extension SwlSema {
             func check(_ type: SwlType, _ decl: SwlDecl, _ what: String) {
                 if type.isError || satisfies(type, proto, mine) { return }
                 let p = types.text(name)
-                report("\(what) '\(types.text(decl.name))' of '\(p)'-conforming \(kindText(nominal)) '\(types.text(nominal.name))' has non-'\(p)' type '\(shown(type))'", decl, id: "stored")
+                report("\(what) '\(types.text(decl.name))' of '\(p)'-conforming \(nominalText(nominal)) '\(types.text(nominal.name))' has non-'\(p)' type '\(shown(type))'", decl, id: "stored")
             }
             if nominal.kind == .enum { for e in enumElements(of: nominal) { for p in e.payload { check(p.type, e.decl, "associated value") } } }
             else { for p in storedProperties(of: nominal) { check(p.type, p.decl, "stored property") } }
         }
     }
 
-    private func checkRedeclarations(_ table: [SwlName: [SwlDecl]]) {
+    /// Port of CheckRedeclarationRequest (lib/Sema/TypeCheckDeclPrimary.cpp).
+    private func checkRedeclarations(_ table: [SwlName: [SwlDecl]], in context: SwlDecl? = nil) {
         // As they are written: a table's order is another one in every run.
         for list in table.values.filter({ $0.count > 1 }).sorted(by: { ($0[0].file, $0[0].offset) < ($1[0].file, $1[0].offset) }) {
-            for (i, decl) in list.enumerated() where i > 0 && !decl.modifiers.contains(.implicit) && !has(decl, names.available) {
-                for other in list[..<i] where !other.modifiers.contains(.implicit) && !has(other, names.available) && isRepeated(decl, other) {
+            var keys: [Int32: SwlOverloadKey] = [:]
+            for decl in list where (context == nil || decl.parent === context) && !decl.modifiers.contains(.implicit) {
+                for other in list where other !== decl && other.module === decl.module {
+                    // Of two in a file the second one is wrong.
+                    if other.file == decl.file, !other.modifiers.contains(.implicit), decl.offset < other.offset { continue }
+                    if other.modifiers.contains(.implicit), other.kind != .initializer || decl.kind != .initializer { continue }
+                    // The same one overridden twice, whatever the types are.
+                    if decl.modifiers.contains(.override) || decl.modifiers.contains(.required), decl.kind == other.kind, decl.isStatic == other.isStatic, decl.labels == other.labels, !other.modifiers.contains(.implicit),
+                       let base = overridden(by: decl), base === overridden(by: other) {
+                        report("'\(fullName(decl))' has already been overridden", decl, id: "override")
+                        break
+                    }
+                    guard isVisible(other, from: decl), conflicts(decl, other, &keys), !isForOtherVersions(decl, other) else { continue }
+                    if other.modifiers.contains(.implicit) {
+                        // An inherited one: what is wrong with that the override check says.
+                        if other.isStub || other.nominalParent?.kind == .class && overridden(by: other) != nil { continue }
+                        report("invalid redeclaration of synthesized '\(fullName(decl))'", decl, id: "redeclaration")
+                        break
+                    }
                     report("invalid redeclaration of '\(fullName(decl))'", decl, id: "redeclaration")
                     break
                 }
             }
         }
     }
-    private func isRepeated(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
-        let types = (a.kind.isNominal || a.kind == .typealias, b.kind.isNominal || b.kind == .typealias)
-        // An extension's member is a requirement's default.
-        guard a.module === b.module, a.parent?.kind != .protocol || b.parent?.kind == .protocol, b.parent?.kind != .protocol || a.parent?.kind == .protocol, isVisible(a, from: b), isVisible(b, from: a) else { return false }
-        if types.0 || types.1 { return types.0 && types.1 && signature(of: a.parent!) === signature(of: b.parent!) }
-        guard a.kind == b.kind, a.isStatic == b.isStatic, a.labels == b.labels,
-              a.modifiers.intersection([.prefix, .postfix]) == b.modifiers.intersection([.prefix, .postfix]) else { return false }
-        let mine = signature(of: a) ?? signature(of: a.parent!), theirs = signature(of: b) ?? signature(of: b.parent!)
-        guard mine?.requirements ?? [] == theirs?.requirements ?? [], mine?.params.count == theirs?.params.count else { return false }
-        switch a.kind {
-        case .variable, .enumElement: return true
-        case .function, .initializer, .subscript: return !interfaceType(of: a).isError && interfaceType(of: a) == interfaceType(of: b)
-        default: return false
+    /// The declarations of a block: here only a full name that is the same counts.
+    func checkRedeclarations(ofBlock list: [SwlDecl]) {
+        var keys: [Int32: SwlOverloadKey] = [:]
+        for (i, decl) in list.enumerated() where i > 0 {
+            let isRepeated = list[..<i].contains { other in
+                other.name == decl.name && other.labels == decl.labels && (other.kind == .function) == (decl.kind == .function) && conflicts(decl, other, &keys)
+            }
+            if isRepeated { report("invalid redeclaration of '\(fullName(decl))'", decl, id: "redeclaration") }
         }
+    }
+    /// What two functions of the same name differ in, if they can both be there.
+    /// (ValueDecl::getOverloadSignatureType)
+    struct SwlOverloadKey: Equatable {
+        var params: [SwlType] = []
+        var flags: [Int32] = []
+        var result = SwlType.none
+        var isOpaque = false
+        var requirements: [SwlRequirement] = []
+        var generics = 0
+    }
+    func overloadKey(_ d: SwlDecl) -> SwlOverloadKey? {
+        var out = SwlOverloadKey()
+        let signature = signature(of: d) ?? d.parent.flatMap { self.signature(of: $0) }
+        out.requirements = signature?.requirements ?? []
+        out.generics = signature?.params.count ?? 0
+        if d.kind == .variable { return out }
+        // A function that is passed is the same with and without `@escaping`.
+        func plain(_ type: SwlType) -> SwlType {
+            types.transform(type) { types.kind($0) == .function && settingEscaping($0, true) != $0 ? plain(settingEscaping($0, true)) : nil }
+        }
+        for p in params(of: d) {
+            if p.type.isError { return nil }
+            out.params.append(plain(p.type))
+            out.flags.append(p.flags.inType.subtracting(.isolated).rawValue)
+        }
+        switch d.kind {
+        case .function, .subscript:
+            let result = resultType(of: d)
+            if result.isError { return nil }
+            out.isOpaque = !d.opaqueConstraints.isEmpty
+            out.result = types.kind(result) == .opaque ? types.existential([]) : plain(result)
+        case .enumElement: out.result = d.parent.map { selfType(of: $0) } ?? .none
+        default: break
+        }
+        return out
+    }
+    /// Port of `conflicting` (lib/AST/Decl.cpp).
+    private func conflicts(_ a: SwlDecl, _ b: SwlDecl, _ keys: inout [Int32: SwlOverloadKey]) -> Bool {
+        func isInstance(_ d: SwlDecl) -> Bool { d.isInTypeContext && (d.kind.isStorage || d.kind == .function) && !d.isStatic }
+        func isType(_ d: SwlDecl) -> Bool { d.kind.isNominal || d.kind == .typealias || d.kind == .associatedType }
+        func isExtension(_ d: SwlDecl) -> Bool { d.parent?.kind == .extension && d.nominalParent?.kind == .protocol }
+        func key(_ d: SwlDecl) -> SwlOverloadKey? {
+            if let known = keys[d.id] { return known }
+            guard let made = overloadKey(d) else { return nil }
+            keys[d.id] = made
+            return made
+        }
+        guard a.isInTypeContext == b.isInTypeContext, isExtension(a) == isExtension(b), isInstance(a) == isInstance(b),
+              (a.kind == .subscript) == (b.kind == .subscript), (a.kind == .initializer) == (b.kind == .initializer),
+              a.modifiers.intersection([.prefix, .postfix]) == b.modifiers.intersection([.prefix, .postfix]),
+              !a.kind.isOperator, !b.kind.isOperator, a.kind != .precedenceGroup, b.kind != .precedenceGroup, a.kind != .macro, b.kind != .macro else { return false }
+        func isCompound(_ d: SwlDecl) -> Bool { d.kind == .function || d.kind == .initializer || d.kind == .subscript || d.kind == .enumElement && !d.labels.isEmpty }
+        if isCompound(a) != isCompound(b) {
+            if a.kind == .variable && !b.labels.isEmpty || b.kind == .variable && !a.labels.isEmpty { return false }
+        } else if a.labels != b.labels { return false }
+        let cases = (a.kind == .enumElement, b.kind == .enumElement)
+        if cases.0 && b.kind == .function || cases.1 && a.kind == .function { return key(a) != nil && key(a) == key(b) }
+        if cases.0 && cases.1 || cases.0 && isType(b) || cases.1 && isType(a) { return true }
+        if (a.kind == .function) != (b.kind == .function) || (a.kind == .variable) != (b.kind == .variable) { return true }
+        if isType(a) {
+            // Aliases can be there for other arguments.
+            return a.kind != .typealias || b.kind != .typealias || a.parent === b.parent || a.parent.flatMap { signature(of: $0) } === b.parent.flatMap { signature(of: $0) }
+        }
+        guard let mine = key(a), let theirs = key(b) else { return false }
+        return mine == theirs
+    }
+    /// Two that are never there together, as `@available(swift, obsoleted: 4)` says.
+    private func isForOtherVersions(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
+        guard has(a, names.available), has(b, names.available) else { return false }
+        let differs = a.kind == .initializer && b.kind == .initializer && a.modifiers.contains(.failable) != b.modifiers.contains(.failable)
+            || a.kind.isFunction && b.kind.isFunction && a.modifiers.contains(.throwing) != b.modifiers.contains(.throwing)
+            || a.kind == .variable && b.kind == .variable && !isStored(a) && !isStored(b) && variableType(of: a) != variableType(of: b)
+        guard differs else { return false }
+        func range(_ d: SwlDecl) -> (from: [Int]?, to: [Int]?) {
+            var out: (from: [Int]?, to: [Int]?) = (nil, nil)
+            for attribute in d.attributes where attribute.name == names.available {
+                guard case .availability(let list)? = attribute.syntax.arguments, list.first?.argument.trimmedDescription == "swift" else { continue }
+                for part in list {
+                    guard case .availabilityLabeledArgument(let a) = part.argument, case .version(let v) = a.value else { continue }
+                    let version = v.trimmedDescription.split(separator: ".").compactMap { Int($0) }
+                    if a.label.text == "introduced" { out.from = version } else if a.label.text == "obsoleted" { out.to = version }
+                }
+            }
+            return out
+        }
+        func ends(_ x: [Int]?, before y: [Int]?) -> Bool { x != nil && y != nil && !y!.lexicographicallyPrecedes(x!) }
+        let (mine, theirs) = (range(a), range(b))
+        return ends(mine.to, before: theirs.from) || ends(theirs.to, before: mine.from)
     }
 
     private func checkPlace(_ decl: SwlDecl) {
@@ -143,14 +294,127 @@ extension SwlSema {
                     : "'\(types.text(decl.name))' may only be declared within a type", decl, id: "place")
             return
         }
+        if decl.kind == .deinitializer, nominal.kind == .enum, let copyable = known(names.Copyable), conformance(of: selfType(of: nominal), to: copyable) == nil {
+            report("deinitializers are not supported on noncopyable enums", decl, id: "place")
+        }
         if decl.kind == .deinitializer, nominal.kind != .class, let copyable = known(names.Copyable), conformance(of: selfType(of: nominal), to: copyable) != nil {
-            report("deinitializer cannot be declared in \(kindText(nominal)) '\(types.text(nominal.name))' that conforms to 'Copyable'", decl, id: "place")
+            report("deinitializer cannot be declared in \(nominalText(nominal)) '\(types.text(nominal.name))' that conforms to 'Copyable'", decl, id: "place")
+        }
+    }
+
+    /// What isn't implemented yet for types that can't be copied, and what needs a lifetime
+    /// that can't be said without a feature that only the stdlib is built with.
+    private func checkSuppressed(_ decl: SwlDecl) {
+        guard decl.module !== swift, !decl.modifiers.contains(.implicit) else { return }
+        if decl.kind == .enum, let copyable = known(names.Copyable), decl.modifiers.contains(.indirect) || decl.members.contains(where: { $0.kind == .enumElement && $0.modifiers.contains(.indirect) }), conformance(of: selfType(of: decl), to: copyable) == nil {
+            report("noncopyable enum '\(types.text(decl.name))' cannot be marked indirect or have indirect cases yet", decl, id: "suppressed")
+        }
+        guard let escapable = known(names.Escapable) else { return }
+        let result: SwlType, what: String
+        switch decl.kind {
+        case .function: (result, what) = (resultType(of: decl), decl.isInTypeContext ? "a method" : "a function")
+        case .initializer: (result, what) = (decl.parent.map { selfType(of: $0) } ?? .error, "an initializer")
+        case .subscript: (result, what) = (resultType(of: decl), "the 'get' accessor")
+        case .variable:
+            if decl.accessors.isEmpty { return }
+            (result, what) = (variableType(of: decl), "the 'get' accessor")
+        case .struct:
+            guard decl.members.contains(where: { $0.kind == .initializer && $0.modifiers.contains(.implicit) }) || !decl.members.contains(where: { $0.kind == .initializer }) else { return }
+            (result, what) = (selfType(of: decl), "an implicit initializer")
+        default: return
+        }
+        if result.isError || result.isNone || !(types.kind(result) == .nominal || types.isTypeParameter(result)) || satisfies(result, escapable, signature(of: decl)) { return }
+        report("\(what) cannot return a nonescapable result", decl, id: "suppressed")
+    }
+
+    /// Whether C has a type for it. After getForeignRepresentableIn (lib/AST/Type.cpp),
+    /// without Objective-C's.
+    func isForeign(_ type: SwlType, in user: SwlDecl) -> Bool {
+        switch types.kind(type) {
+        case .function:
+            if functionFlagsOf(type).contains(.throwing) || functionFlagsOf(type).contains(.async) { return false }
+            let result = types.typeOperand(type, 0)
+            return types.functionParams(type).allSatisfy { $0.flags.isDisjoint(with: [.inout, .variadic]) && isForeign($0.type, in: user) } && (result == .void || isForeign(result, in: user))
+        case .nominal:
+            let decl = decls[Int(types.payload(type))], name = types.text(decl.name)
+            if decl.kind == .enum, has(decl, types.name("c")) || has(decl, types.name("objc")) { return true }
+            // What a C header has.
+            if decl.module !== swift { return decl.kind != .class && decl.module !== user.module }
+            let argument = types.operandCount(type) == 1 ? types.typeOperand(type, 0) : SwlType.none
+            switch name {
+            case "Int", "Int8", "Int16", "Int32", "Int64", "Int128", "UInt", "UInt8", "UInt16", "UInt32", "UInt64", "UInt128", "Bool", "Float", "Double", "Float16", "Float80",
+                 "Scalar", "OpaquePointer", "UnsafeRawPointer", "UnsafeMutableRawPointer", "CVaListPointer": return true
+            case "UnsafePointer", "UnsafeMutablePointer": return argument == .void || isForeign(argument, in: user)
+            case "Optional":
+                if types.kind(argument) == .function { return isForeign(argument, in: user) }
+                guard types.kind(argument) == .nominal else { return types.kind(argument) == .existential && isForeign(argument, in: user) }
+                return ["OpaquePointer", "UnsafeRawPointer", "UnsafeMutableRawPointer", "UnsafePointer", "UnsafeMutablePointer"].contains(types.text(decls[Int(types.payload(argument))].name)) && isForeign(argument, in: user)
+            default: return false
+            }
+        // Nothing but `Any` and `AnyObject`: that is upstream's rule, whatever it is good for.
+        case .existential: return type == types.existential([], []) || type == types.existential([], .anyObject)
+        default: return false
+        }
+    }
+    private func functionFlagsOf(_ type: SwlType) -> SwlFunctionFlags { SwlFunctionFlags(rawValue: types.payload(type)) }
+    /// `@_cdecl("f")` and `@c`
+    private func checkForeign(_ decl: SwlDecl) {
+        guard decl.kind == .function, decl.module !== swift, let name = ["_cdecl", "c"].first(where: { has(decl, types.name($0)) }) else { return }
+        if decl.isInTypeContext { return report("'@\(name)' can only be applied to global functions", decl, id: "foreign") }
+        func say(_ why: String) { report("global function cannot be marked '@\(name)' because \(why)", decl, id: "foreign") }
+        if !genericParams(of: decl).isEmpty { return say("it has generic parameters") }
+        if decl.modifiers.contains(.throwing) { return say("it throws") }
+        for p in params(of: decl) {
+            if p.flags.contains(.variadic) { say("it has a variadic parameter") }
+            else if p.flags.contains(.inout) { say("inout parameters cannot be represented in C") }
+            else if !p.type.isError, !isForeign(p.type, in: decl) { say("the type of the parameter '\(types.text(p.name))' cannot be represented in C") }
+        }
+        let result = resultType(of: decl)
+        if !result.isError, result != .void, result != types.never, !isForeign(result, in: decl) { say("its result type cannot be represented in C") }
+    }
+
+    /// The types in a `where` clause, once it is known what they are; and `T == [U]` with
+    /// `U == T`, which has no end.
+    private func checkClause(_ decl: SwlDecl) {
+        let scope = SwlTypeScope(decl: decl)
+        for p in genericParams(of: decl) {
+            if let written = p.syntax?.as(GenericParameterSyntax.self)?.inheritedType, written.is(CompositionTypeSyntax.self) { _ = resolve(written, scope) }
+        }
+        guard let clause = decl.whereClause else { return }
+        for entry in clause.requirements {
+            switch entry.requirement {
+            case .sameTypeRequirement(let r):
+                if case .type(let t) = r.leftType { _ = resolve(t, scope) }
+                if case .type(let t) = r.rightType { _ = resolve(t, scope) }
+            case .conformanceRequirement(let r):
+                _ = resolve(r.leftType, scope)
+                if !r.rightType.is(SuppressedTypeSyntax.self) { _ = resolve(r.rightType, scope) }
+            case .layoutRequirement: continue
+            }
+        }
+        guard let list = signature(of: decl)?.requirements.filter({ $0.kind == .sameType }) else { return }
+        // Which one each stands for, then what is in what that is known to be.
+        var stand: [SwlType: SwlType] = [:], inside: [SwlType: [SwlType]] = [:]
+        func root(_ t: SwlType) -> SwlType { var t = t, n = 0; while let next = stand[t], n < 1000 { t = next; n += 1 }; return t }
+        for r in list where types.isTypeParameter(r.type) { let a = root(r.subject), b = root(r.type); if a != b { stand[a] = b } }
+        for r in list where !types.isTypeParameter(r.type) {
+            _ = types.contains(r.type) { t in
+                if self.types.isTypeParameter(t) { inside[root(r.subject), default: []].append(root(t)) }
+                return false
+            }
+        }
+        for start in inside.keys {
+            var stack = inside[start]!, seen: Set<SwlType> = []
+            while let next = stack.popLast() {
+                if next == start { return report("self-referential generic requirement", clause, in: decl, id: "circular") }
+                if seen.insert(next).inserted { stack += inside[next] ?? [] }
+            }
         }
     }
 
     private func checkParams(_ decl: SwlDecl) {
-        guard decl.kind == .function || decl.kind == .initializer, !decl.modifiers.contains(.implicit), let copyable = known(names.Copyable) else { return }
-        for p in params(of: decl) where p.flags.isDisjoint(with: [.inout, .owned, .shared, .noImplicitCopy]) && !satisfies(p.type, copyable, signature(of: decl)) {
+        guard decl.kind == .function || decl.kind == .initializer || decl.kind == .subscript, !decl.modifiers.contains(.implicit), let copyable = known(names.Copyable) else { return }
+        for p in params(of: decl) where !saysOwner(p.flags) && !satisfies(p.type, copyable, signature(of: decl)) {
             report("parameter of noncopyable type '\(shown(p.type))' must specify ownership", decl, id: "ownership")
         }
     }
@@ -161,17 +425,88 @@ extension SwlSema {
         report("thrown type '\(shown(type))' does not conform to the 'Error' protocol", decl, id: "thrown")
     }
 
+    /// Port of checkSingleOverride's errors (lib/Sema/TypeCheckDeclOverride.cpp) for what
+    /// there is without Objective-C and concurrency.
     private func checkOverride(_ decl: SwlDecl) {
-        guard decl.parent?.kind == .class, decl.kind != .deinitializer, !decl.modifiers.contains(.implicit) else { return }
-        let isMarked = decl.modifiers.contains(.override) || (decl.kind == .initializer && decl.modifiers.contains(.required))
-        guard let base = isMarked ? overridden(by: decl) : inheritedMatch(decl) else { return }
-        if decl.kind == .initializer {
-            if !isMarked, !base.modifiers.contains(.convenience) { report("overriding declaration requires an 'override' keyword", decl, id: "override") }
+        guard decl.kind != .deinitializer, !decl.modifiers.contains(.implicit), let nominal = decl.nominalParent, nominal.kind == .class else { return }
+        func say(_ message: String) { report(message, decl, id: "override") }
+        let hasKeyword = decl.modifiers.contains(.override)
+        if decl.kind == .initializer, decl.modifiers.contains(.required) {
+            // Every subclass has to call it and write its own.
+            let least: SwlAccess = access(of: nominal) == .open ? .public : access(of: nominal) >= .internal ? .internal : .fileprivate
+            if access(of: decl) < least { say("'required' initializer must be accessible wherever class '\(types.text(nominal.name))' can be subclassed") }
+        }
+        if decl.parent?.kind != .class {
+            if inheritedMatch(decl, anywhere: true) != nil { say("'\(fullName(decl))' declared in an extension cannot override a member of the superclass") }
+            else if hasKeyword { say("'\(fullName(decl))' does not override any member of its superclass") }
             return
         }
-        guard isVisible(base, from: decl) else { return }
-        if base.modifiers.contains(.final) || (base.isStatic && !base.modifiers.contains(.class)) {
-            report("'\(fullName(decl))' overrides a \(base.modifiers.contains(.final) ? "'final'" : "'static'") declaration", decl, id: "override")
-        } else if !isMarked { report("overriding declaration requires an 'override' keyword", decl, id: "override") }
+        guard let base = hasKeyword || (decl.kind == .initializer && decl.modifiers.contains(.required)) ? overridden(by: decl) : inheritedMatch(decl) else {
+            // One of an extension isn't in the vtable.
+            if let other = inheritedMatch(decl, anywhere: true), isVisible(other, from: decl) { say("'\(fullName(decl))' cannot override a declaration from an extension") }
+            return
+        }
+        if decl.kind == .initializer {
+            if base.modifiers.contains(.required), !decl.modifiers.contains(.required) {
+                return say(hasKeyword ? "use the 'required' modifier to override a required initializer" : "'required' modifier must be present on all overrides of a required initializer")
+            }
+            if base.modifiers.contains(.convenience) {
+                if hasKeyword { say("initializer does not override a designated initializer from its superclass") }
+            } else if !hasKeyword, !base.modifiers.contains(.required) { say("overriding declaration requires an 'override' keyword") }
+            if decl.modifiers.contains(.failable), !base.modifiers.contains(.failable) { say("failable initializer '\(fullName(decl))' cannot override a non-failable initializer") }
+            return checkOverriddenEffects(decl, base)
+        }
+        guard isVisible(base, from: decl) else {
+            if hasKeyword { say("'\(fullName(decl))' does not override any member of its superclass") }
+            return
+        }
+        if base.modifiers.contains(.final) || (base.isStatic && !base.modifiers.contains(.class)) || base.parent?.modifiers.contains(.final) == true {
+            return say("'\(fullName(decl))' overrides a \(base.modifiers.contains(.final) ? "'final'" : "'static'") declaration")
+        }
+        if isUnavailable(base) {
+            guard hasKeyword else { return }
+            if !isUnavailable(decl) { return say("cannot override '\(fullName(base))' which has been marked unavailable") }
+        }
+        if !hasKeyword { say("overriding declaration requires an 'override' keyword") }
+        if decl.kind == .function, !genericParams(of: decl).isEmpty { say("generic '\(fullName(decl))' in a class cannot override another method in Embedded Swift") }
+        if base.module !== decl.module, access(of: base) < .open { say("overriding non-open \(decl.kind.isStorage ? "property" : "method") outside of its defining module") }
+        if access(of: decl) < min(access(of: base), access(of: nominal), .public) { say("overriding '\(fullName(decl))' must be as accessible as the declaration it overrides") }
+        if decl.kind.isStorage { checkOverride(storage: decl, base) } else { checkOverriddenEffects(decl, base) }
+    }
+
+    private func checkOverride(storage decl: SwlDecl, _ base: SwlDecl) {
+        func say(_ message: String) { report(message, decl, id: "override") }
+        let name = types.text(decl.name), mine = storage(of: decl), theirs = storage(of: base)
+        let isObserved = decl.accessors.contains { $0.accessorKind == .willSet || $0.accessorKind == .didSet }
+        if decl.modifiers.contains(.lazy) || isStored(decl), !isObserved { return say("cannot override with a stored property '\(name)'") }
+        // `private(set)` of another file, as if there were no setter.
+        let isSettable = theirs.write != .immutable && !base.modifiers.contains(.let) && (base.writtenSetterAccess.map { $0 > .fileprivate || base.file == decl.file && isInScope(base, $0, from: decl) } ?? true)
+        if mine.write == .inheritedWithObservers, !isSettable { return say("cannot observe read-only property '\(name)'; it can't change") }
+        if isSettable, mine.write == .immutable { return say("cannot override mutable property with read-only property '\(name)'") }
+        if base.modifiers.contains(.let) { return say("cannot override immutable 'let' property '\(name)' with the getter of a 'var'") }
+        func getter(_ d: SwlDecl) -> SwlDecl? { d.accessors.first { $0.accessorKind == .get } }
+        if getter(decl)?.modifiers.contains(.throwing) == true, getter(base)?.modifiers.contains(.throwing) != true { return say("cannot override non-throwing property '\(name)' with a throwing one") }
+        guard let nominal = decl.nominalParent, let parent = base.nominalParent else { return }
+        var up = superclass(of: nominal)
+        while !up.isNone, types.payload(up) != parent.id { up = superclassType(of: up) }
+        if up.isNone { return }
+        let (params, args) = contextSubstitution(of: parent, for: up)
+        let type = valueType(of: decl), wanted = substitute(valueType(of: base), params, args)
+        if type.isError || wanted.isError { return }
+        if decl.kind == .variable, !isSubtype(type, wanted) { return say("property '\(name)' with type '\(shown(type))' cannot override a property with type '\(shown(wanted))'") }
+        let owned: SwlModifiers = [.weak, .unowned, .unmanaged]
+        if !decl.modifiers.isDisjoint(with: owned), decl.modifiers.intersection(owned) != base.modifiers.intersection(owned) { return say("cannot override '\(name)' with a property that holds its value in another way ('weak', 'unowned')") }
+        // Whoever may set it.
+        if theirs.write != .immutable, !base.modifiers.contains(.let), type != wanted, genericParams(of: decl).isEmpty, types.kind(wanted) != .dynamicSelf { say("cannot override mutable \(decl.kind == .subscript ? "subscript" : "property") '\(name)' of type '\(shown(wanted))' with covariant type '\(shown(type))'") }
+    }
+
+    private func checkOverriddenEffects(_ decl: SwlDecl, _ base: SwlDecl) {
+        let mine = thrownType(of: decl)
+        if mine.isNone || mine.isError { return }
+        if thrownType(of: base).isNone { return report("cannot override non-throwing '\(fullName(base))' with a throwing one", decl, id: "override") }
+        let theirs = thrownType(of: base)
+        if theirs != types.anyError, mine == types.anyError || !types.contains(theirs, { self.types.isTypeParameter($0) }) && !isSubtype(mine, theirs) {
+            report("'\(fullName(decl))' throws '\(shown(mine))', which the overridden declaration's '\(shown(theirs))' doesn't allow", decl, id: "override")
+        }
     }
 }

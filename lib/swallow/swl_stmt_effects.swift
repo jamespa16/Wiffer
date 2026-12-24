@@ -24,7 +24,7 @@ extension SwlExprChecker {
     /// tree is as high as operators, calls and members are long.
     func thrown(in root: Int32) -> SwlType { thrown(root, isTried: true) }
 
-    private func thrown(_ root: Int32, isTried: Bool) -> SwlType {
+    func thrown(_ root: Int32, isTried: Bool) -> SwlType {
         var open = [effects(of: root, isTried)]
         while true {
             let last = open.count - 1, e = open[last]
@@ -97,19 +97,31 @@ extension SwlExprChecker {
                 }
             }
             return isExhaustive ? e.rest : both(e.rest, inside)
+        case .localDecl:
+            // The initial value of a variable with observers is a body of its own, but it
+            // runs where the variable is.
+            return observedThrows[node.decl] ?? .none
+        case .deferStmt:
+            if !inner.isNone, inner != types.never, checked.insert(id).inserted { fail(id, "errors cannot be thrown out of a defer body") }
+            return .none
         case .call, .binary, .prefixUnary, .postfixUnary:
             let type = body[children[0]].type
             guard types.kind(type) == .function, functionFlags(type).contains(.throwing) else { return inner }
             var throwsNow = throwsType(type)
             if throwsNow == types.never { throwsNow = .none }
             if !throwsNow.isNone, let d = calledDecl(children[0]), d.modifiers.contains(.rethrows) {
-                let args = children.dropFirst().flatMap { body[$0].kind == .varargs ? body.children($0) : [$0] }
+                // Those that are functions where it is declared: `T` may be one here.
+                let params = sema.params(of: d)
+                let args = children.dropFirst().enumerated().flatMap { i, c -> [Int32] in
+                    if i < params.count, types.kind(withoutOptionals(params[i].type)) != .function { return [] }
+                    return body[c].kind == .varargs ? body.children(c) : [c]
+                }
                 if !args.contains(where: { canThrow(argument: $0) }) { throwsNow = .none }
             }
             body[id].thrown = throwsNow
             if throwsNow.isNone { body[id].flags.remove(.throwing) } else {
                 body[id].flags.insert(.throwing)
-                if !e.isTried, !hasErrors, checked.insert(id).inserted { fail(id, "call can throw but is not marked with 'try'") }
+                if !e.isTried { needsTry(id, "call can throw but is not marked with 'try'") }
             }
             return both(inner, throwsNow)
         case .memberRef, .subscriptRef, .declRef:
@@ -117,10 +129,66 @@ extension SwlExprChecker {
             let type = sema.thrownType(of: getter)
             body[id].thrown = type
             body[id].flags.insert(.throwing)
-            if !e.isTried, !hasErrors, checked.insert(id).inserted { fail(id, "property access can throw but is not marked with 'try'") }
+            if !e.isTried { needsTry(id, "property access can throw but is not marked with 'try'") }
             return both(inner, type)
         default: return inner
         }
+    }
+    /// What throws an F where an E is wanted is an error: there is no conversion. A `do` whose
+    /// clauses don't take everything throws what it catches again, also when nothing in it
+    /// throws; then that is `any Error` (checkNonExhaustiveDoBody, checkThrownErrorType).
+    /// `wanted` is what the place of `root` takes, or none where nothing may be thrown.
+    private func checkThrownTypes(_ root: Int32, _ wanted: SwlType) {
+        func isWrong(_ type: SwlType, _ wanted: SwlType) -> Bool {
+            !wanted.isNone && !wanted.isError && wanted != types.anyError && !type.isNone && !type.isError && type != types.never && type != wanted
+        }
+        func report(_ at: Int32, isEnd: Bool, _ type: SwlType, _ wanted: SwlType) {
+            guard checked.insert(at).inserted else { return }
+            let message = "thrown expression type '\(sema.shown(type))' cannot be converted to error type '\(sema.shown(wanted))'"
+            let end = Int(body[at].end)
+            if isEnd { fail(SwlRange(end, end), message) } else { fail(at, message) }
+        }
+        func thrown(by type: SwlType) -> SwlType {
+            types.kind(type) == .function && functionFlags(type).contains(.throwing) ? throwsType(type) : .none
+        }
+        var stack = [(node: root, wanted: wanted)]
+        while let (id, wanted) = stack.popLast() {
+            work += 1
+            let node = body[id], children = body.children(id)
+            var inside = wanted
+            switch node.kind {
+            case .closure:
+                let closure = body.closures[Int(node.value)]
+                for c in closure.captureList where c.value >= 0 { stack.append((c.value, wanted)) }
+                inside = thrown(by: body[closure.node].type)
+            case .autoclosure: inside = thrown(by: node.type)
+            case .forceTry, .optionalTry: inside = types.anyError
+            case .deferStmt: inside = .none
+            case .doStmt where children.count > 1:
+                let explicit = node.flags.contains(.explicit) ? node.thrown : .none
+                let type = !explicit.isNone ? explicit : node.type.isNone || node.type == types.never ? types.anyError : node.type
+                let isExhaustive = children.dropFirst().contains { clause in
+                    body.children(clause).prefix(Int(body[clause].value)).contains { body[body.child($0, 1)].kind == .none && isIrrefutable(body[$0].first) }
+                }
+                if !isExhaustive, isWrong(type, wanted) { report(children.last!, isEnd: true, type, wanted) }
+                for c in children.dropFirst() { stack.append((c, wanted)) }
+                stack.append((children[0], !isExhaustive && wanted.isNone ? .none : type))
+                continue
+            case .call, .binary, .prefixUnary, .postfixUnary, .memberRef, .subscriptRef, .declRef:
+                if node.flags.contains(.throwing), isWrong(node.thrown, wanted) { report(id, isEnd: false, node.thrown, wanted) }
+            case .localDecl:
+                let type = observedThrows[node.decl] ?? .none
+                if isWrong(type, wanted) { report(id, isEnd: false, type, wanted) }
+            default: break
+            }
+            for c in children { stack.append((c, inside)) }
+        }
+    }
+    /// Each call without a `try`, if there is nothing else wrong.
+    private func needsTry(_ id: Int32, _ message: String) {
+        guard !hasErrors || lacksTry, checked.insert(id).inserted else { return }
+        fail(id, message)
+        lacksTry = true
     }
     /// The function that a call's callee names, if it is one.
     private func calledDecl(_ id: Int32) -> SwlDecl? {
@@ -134,6 +202,11 @@ extension SwlExprChecker {
             }
         }
     }
+    private var isInRethrows: Bool {
+        var d: SwlDecl? = context
+        while let at = d, !at.kind.isType, at.kind != .module { if at.modifiers.contains(.rethrows) { return true }; d = at.parent }
+        return false
+    }
     /// Whether a function passed to one that `rethrows` throws.
     private func canThrow(argument id: Int32) -> Bool {
         var at = id
@@ -145,7 +218,10 @@ extension SwlExprChecker {
             // Its body throws in the place of the call.
             return !(throwing[at] ?? .none).isNone
         case .closure:
+            // One with a `try` throws by its type, whatever is behind the `try`; only in a
+            // function that `rethrows` it's looked at more closely.
             if body.closures[Int(body[at].value)].hasExplicitThrows { return true }
+            if !isInRethrows { return mayThrow(type) }
             return !(throwing[at] ?? .none).isNone
         default: return types.kind(type) == .function && functionFlags(type).contains(.throwing) && throwsType(type) != types.never
         }
@@ -164,18 +240,190 @@ extension SwlExprChecker {
     /// raw values, the statements of a main file.
     func finishBody() {
         settleLocals()
+        if !hasErrors { for decl in ownedLocals { sema.checkOwnership(decl) } }
         checkEffects()
+        checkRethrows()
         checkUnused()
+        checkSelfAssignments()
+        checkInitialisers()
+    }
+
+    // MARK: rethrows
+
+    /// A `rethrows` function throws only what a function that it is given throws: who calls it
+    /// with one that doesn't throw has no `try`. (Port of what TypeCheckEffects.cpp does in one:
+    /// classifyApply, classifyArgument, classifyFunctionBody, checkDoCatch.)
+    private func checkRethrows() {
+        guard context.kind.isFunction, context.modifiers.contains(.rethrows), body.root >= 0, !hasErrors else { return }
+        if let at = ownThrow(in: body, body.root) {
+            fail(at, body[at].kind == .throwStmt ? "a function declared 'rethrows' may only throw if its parameter does"
+                 : "call can throw, but the error is not handled; a function declared 'rethrows' may only throw if its parameter does")
+        }
+    }
+    /// Something below a node that throws whatever the parameters do, outside of what stops
+    /// errors; or nil. The recursion
+    /// is only into bodies of `do` and of closures, whose nesting the parser limits.
+    private func ownThrow(in b: SwlBody, _ root: Int32) -> Int32? {
+        var stack = [root]
+        while let id = stack.popLast() {
+            work += 1
+            let children = b.children(id)
+            switch b[id].kind {
+            case .localDecl where b === body && !(observedThrows[b[id].decl] ?? .none).isNone: return id
+            case .closure:
+                for c in b.closures[Int(b[id].value)].captureList where c.value >= 0 { stack.append(c.value) }
+                continue
+            case .autoclosure, .forceTry, .optionalTry: continue
+            case .throwStmt: return id
+            case .doStmt where children.count > 1:
+                let own = ownThrow(in: b, children[0])
+                let isExhaustive = children.dropFirst().contains { clause in
+                    b.children(clause).prefix(Int(b[clause].value)).contains { b[b.child($0, 1)].kind == .none && isIrrefutable(b[$0].first, in: b) }
+                }
+                if let own, !isExhaustive { return own }
+                // What a clause throws follows from the parameters if what it catches does.
+                if own != nil { stack += children.dropFirst() }
+                continue
+            case .call, .binary, .prefixUnary, .postfixUnary:
+                if b[id].flags.contains(.throwing), throwsItself(b, id, children) { return id }
+            case .memberRef, .subscriptRef, .declRef: if b[id].flags.contains(.throwing) { return id }
+            default: break
+            }
+            stack += children
+        }
+        return nil
+    }
+    private func isIrrefutable(_ id: Int32, in b: SwlBody) -> Bool {
+        if b === body { return isIrrefutable(id) }
+        return [.anyPattern, .namedPattern].contains(b[id].kind)
+    }
+    private func throwsItself(_ b: SwlBody, _ id: Int32, _ children: [Int32]) -> Bool {
+        // A closure that is called where it is made.
+        var callee = children[0]
+        while [.paren, .dotSelf, .functionConversion, .covariantFunctionConversion, .tryExpr].contains(b[callee].kind) { callee = b[callee].first }
+        if b[callee].kind == .closure { return false }
+        let (isMine, decl) = function(in: b, children[0])
+        if isMine { return false }
+        guard let decl else { return true }
+        if decl.modifiers.contains(.rethrows) || isLikeRethrows(decl) {
+            let params = sema.params(of: decl)
+            for (i, c) in children.dropFirst().enumerated() {
+                if i < params.count, !mayThrow(withoutOptionals(params[i].type)) { continue }
+                for argument in b[c].kind == .varargs ? b.children(c) : [c] where argumentThrows(b, argument) { return true }
+            }
+            return false
+        }
+        return !isInside(decl)
+    }
+    private func mayThrow(_ type: SwlType) -> Bool { types.kind(type) == .function && functionFlags(type).contains(.throwing) && throwsType(type) != types.never }
+    /// Whether a function that is passed throws by itself.
+    private func argumentThrows(_ b: SwlBody, _ id: Int32) -> Bool {
+        var at = id
+        while [.functionConversion, .covariantFunctionConversion, .paren, .dotSelf, .load, .injectIntoOptional, .bindOptional, .optionalEvaluation, .forceValue, .tryExpr, .unsafeExpr].contains(b[at].kind) { at = b[at].first }
+        switch b[at].kind {
+        case .nilLiteral: return false
+        case .closure: return false
+        case .autoclosure: return b.children(at).contains { ownThrow(in: b, $0) != nil }
+        default: break
+        }
+        if !mayThrow(withoutOptionals(rvalues(b[at].type))) { return false }
+        if b[at].kind == .defaultArgument { return true }
+        let (isMine, decl) = function(in: b, at)
+        if isMine { return false }
+        guard let decl else { return true }
+        return decl.modifiers.contains(.rethrows) || !isInside(decl)
+    }
+    /// A function or closure made inside the one that `rethrows` counts as not throwing by
+    /// itself, whatever it does. That is upstream's rule, as measured.
+    private func isInside(_ decl: SwlDecl) -> Bool {
+        var at = decl.parent
+        while let next = at, next.kind != .module {
+            if next === context { return true }
+            if next.kind.isType || next.kind == .extension { return false }
+            at = next.parent
+        }
+        return false
+    }
+    /// What a callee or argument names: a parameter of the function that `rethrows`, one that
+    /// can't be changed, or a function.
+    private func function(in b: SwlBody, _ id: Int32) -> (isMine: Bool, decl: SwlDecl?) {
+        var at = id
+        while true {
+            switch b[at].kind {
+            case .declRef, .otherConstructorRef, .memberRef:
+                guard b[at].decl >= 0 else { return (false, nil) }
+                let d = sema.decls[Int(b[at].decl)]
+                if let i = body.params.firstIndex(where: { $0 === d }) {
+                    let written = sema.params(of: context)
+                    return (i >= written.count || !written[i].flags.contains(.inout), nil)
+                }
+                return (false, d.kind.isFunction ? d : nil)
+            case .dotSyntaxCall, .constructorRefCall, .functionConversion, .covariantFunctionConversion, .paren, .dotSelf, .load, .bindOptional, .forceValue, .optionalEvaluation, .injectIntoOptional, .unsafeExpr: at = b[at].first
+            case .dotSyntaxBaseIgnored: at = b.child(at, 1)
+            default: return (false, nil)
+            }
+        }
+    }
+    /// `func f<E>(_ g: () throws(E) -> ()) throws(E)`. (isRethrowLikeTypedThrows)
+    private func isLikeRethrows(_ decl: SwlDecl) -> Bool {
+        guard decl.kind.isFunction, let signature = sema.signature(of: decl) else { return false }
+        let thrown = sema.thrownType(of: decl)
+        guard types.kind(thrown) == .param, sema.genericParams(of: decl).contains(where: { sema.type(of: $0) == thrown }) else { return false }
+        let protocols = signature.protocols(of: thrown).filter { !sema.isInvertible($0) && !sema.has($0, sema.names.marker) }
+        guard protocols.count == 1, protocols[0].name == sema.names.Error, protocols[0].module === sema.swift else { return false }
+        return sema.params(of: decl).allSatisfy { !mayThrow($0.type) || throwsType($0.type) == thrown }
     }
     /// A function that is named and not called, or a closure, as a statement. (Port of what
     /// upstream's `checkIgnoredExpr` has errors for; its warnings aren't given.)
+    /// `x = x`, for something stored. As upstream, only a statement that isn't in a closure,
+    /// and a property only of what is written the same.
+    private func checkSelfAssignments() {
+        guard body.root >= 0 else { return }
+        func place(_ id: Int32) -> Int32 {
+            var at = id
+            while [.paren, .dotSelf, .load].contains(body[at].kind) { at = body[at].first }
+            return at
+        }
+        func holder(_ id: Int32) -> Int32 {
+            let base = body[id].first
+            return base >= 0 && body[base].kind == .load ? body[base].first : base
+        }
+        var stack = [body.root]
+        while let id = stack.popLast() {
+            if body[id].kind == .closure || body[id].kind == .autoclosure { continue }
+            let children = body.children(id)
+            if body[id].kind != .assign {
+                // Not `try x = x`.
+                stack += children.filter { body[$0].kind != .assign || body[id].kind == .brace || body[id].kind.isStatement }
+                continue
+            }
+            let a = place(children[0]), b = place(children[1])
+            guard body[a].kind == body[b].kind, body[a].decl >= 0, body[a].decl == body[b].decl else { continue }
+            let d = sema.decls[Int(body[a].decl)]
+            guard d.kind == .variable, sema.isStored(d) else { continue }
+            if body[a].kind == .declRef { fail(id, "assigning a variable to itself") } else if body[a].kind == .memberRef {
+                let x = holder(a), y = holder(b)
+                if x >= 0, y >= 0, body[x].kind == .declRef, body[y].kind == .declRef, body[x].decl == body[y].decl { fail(id, "assigning a property to itself") }
+            }
+        }
+    }
     private func checkUnused() {
         guard body.root >= 0 else { return }
         var stack = [body.root]
         while let id = stack.popLast() {
             let children = body.children(id)
             stack += children
+            // `if case let x? = 1`: the Optional is only there because of the pattern.
+            if body[id].kind == .bindingCondition, !body[id].flags.contains(.explicit), body[children[0]].kind == .somePattern, body[children[1]].kind == .injectIntoOptional {
+                let type = rvalues(body[body[children[1]].first].type)
+                if object(type) == nil, !type.isError { fail(children[0], "optional pattern '?' cannot match value of non-optional type '\(sema.shown(type))'") }
+            }
             guard body[id].kind == .brace || body[id].kind == .closure else { continue }
+            // `{ f }` where what it gives isn't wanted.
+            if body[id].kind == .closure, let value = children.last, !body[value].kind.isStatement, types.kind(body[id].type) == .function, types.typeOperand(body[id].type, 0) == .void, types.kind(rvalues(body[value].type)) == .function {
+                fail(value, "function is unused")
+                continue
+            }
             for c in children where !body[c].kind.isStatement && !body[c].flags.contains(.impliedResult) {
                 // On a closure, `single` is about what is in it.
                 if body[c].kind == .closure { fail(c, "closure expression is unused"); continue }
@@ -198,6 +446,42 @@ extension SwlExprChecker {
             }
         }
     }
+    /// `self.init` and `super.init`: only as a statement, one of the two kinds, and the one
+    /// that the initialiser is for. (Port of BodyInitKindRequest, of checkClassConstructorBody
+    /// and of the rule for RebindSelfInConstructorExpr in MiscDiagnostics.cpp.)
+    private func checkInitialisers() {
+        guard context.kind == .initializer, body.root >= 0 else { return }
+        var stack: [(id: Int32, isStatement: Bool, isNested: Bool)] = [(body.root, true, false)]
+        var isChained: Bool?, isMixed = false, first: Int32 = -1
+        while let (id, isStatement, isNested) = stack.popLast() {
+            let kind = body[id].kind
+            if kind == .rebindSelf {
+                var at = body[id].first
+                while [.injectIntoOptional, .paren, .tryExpr, .forceTry, .optionalTry, .unsafeExpr, .forceValue, .call].contains(body[at].kind) { at = body[at].first }
+                let isSuper = body[at].kind == .dotSyntaxCall && isSuperRef(body.child(at, 1))
+                if !isStatement || isNested {
+                    fail(id, isSuper ? "initializer chaining ('super.init') cannot be nested in another expression" : "initializer delegation ('self.init') cannot be nested in another expression")
+                } else if let known = isChained {
+                    if known != isSuper, !isMixed { isMixed = true; fail(id, "initializer cannot both delegate ('self.init') and chain to a superclass initializer ('super.init')") }
+                } else { (isChained, first) = (isSuper, id) }
+            }
+            let holds = kind == .brace || kind == .closure
+            for c in body.children(id).reversed() { stack.append((c, holds, isNested || kind == .closure || kind == .deferStmt)) }
+        }
+        guard let nominal = context.nominalParent, nominal.kind == .class else { return }
+        let isConvenience = context.modifiers.contains(.convenience), name = types.text(nominal.name)
+        if isChained == true, isConvenience {
+            fail(first, "convenience initializer for '\(name)' must delegate (with 'self.init') rather than chaining to a superclass initializer (with 'super.init')")
+        } else if isChained == false, !isConvenience, context.parent?.kind == .class {
+            sema.report("designated initializer for '\(name)' cannot delegate (with 'self.init'); did you mean this to be a convenience initializer?", context, id: "initializer")
+        } else if isChained == nil, !isConvenience, let parent = sema.superclassDecl(of: nominal) {
+            // `super.init()` at the end, if there is only the one to call.
+            let all = parent.members.filter { $0.kind == .initializer && !$0.modifiers.contains(.convenience) }
+            if all.count == 1, all[0].modifiers.contains(.throwing), sema.params(of: all[0]).allSatisfy(\.hasDefault), !context.modifiers.contains(.throwing) || context.modifiers.contains(.rethrows) {
+                sema.report("missing call to superclass's initializer; 'super.init' is a throwing initializer and requires either an explicit call or that this initializer is also marked as 'throws'", context, id: "initializer")
+            }
+        }
+    }
     /// The function that a call names.
     private func called(_ call: Int32) -> SwlDecl? {
         var at = body[call].first
@@ -214,13 +498,15 @@ extension SwlExprChecker {
     private func checkEffects() {
         guard body.root >= 0 else { return }
         let out = thrown(body.root, isTried: false)
-        guard !out.isNone, !hasErrors else { return }
-        if context.kind == .module { return }
+        if hasErrors { return }
         var allowed = SwlType.none
         if context.kind.isFunction, context.modifiers.contains(.throwing) || context.modifiers.contains(.rethrows) {
             allowed = sema.thrownType(of: context)
-            if allowed.isNone || allowed == types.anyError { return }
-        }
+            if allowed.isNone { allowed = types.anyError }
+        } else if context.throwsNever { allowed = types.never }
+        checkThrownTypes(body.root, isObservedValue ? types.anyError : allowed)
+        if isObservedValue { return }
+        if out.isNone || hasErrors || context.kind == .module || allowed == types.anyError { return }
         func isFine(_ type: SwlType) -> Bool { type.isNone || type == types.never || type == allowed }
         if isFine(out) { return }
         // Where it comes from.

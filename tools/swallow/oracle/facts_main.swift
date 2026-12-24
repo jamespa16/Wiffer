@@ -46,6 +46,7 @@ func megabytes() -> Int {
         var modules: [(name: String, paths: [String])] = []
         var conditions: Set<String> = []
         var wanted: Set<String> = []
+        var package: String?
         var sizeLimit = SwlTypes.maxSize, time = false, quiet = false, tables = false, expressions = false
         var args = Array(CommandLine.arguments.dropFirst())
         while !args.isEmpty {
@@ -53,6 +54,7 @@ func megabytes() -> Int {
             switch a {
             case "-D": conditions.insert(args.removeFirst())
             case "--facts": wanted.insert(args.removeFirst())
+            case "--package-name": package = args.removeFirst()
             case "--max-type-size": sizeLimit = Int(args.removeFirst()) ?? sizeLimit
             case "--time": time = true
             case "--conformances": tables = true
@@ -81,25 +83,27 @@ func megabytes() -> Int {
         }
         lap("parse")
         let sema = SwlSema(front)
+        sema.packageName = package
         lap("collect \(sema.decls.count) declarations")
         for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
             sema.checkAll(module)
             lap("check \(sema.types.text(module.name))")
         }
         if expressions {
-            var nodes = 0, bodies = 0, slowest = 0.0, worst = "", last = seconds()
+            var nodes = 0, bodies = 0, slowest = 0.0, worst = "", last = seconds(), most = 0, hardest = ""
             for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
                 sema.types.sizeLimit = sizeLimit
                 let note = { (d: SwlDecl, body: SwlBody) in
                     nodes += body.nodes.count
                     bodies += 1
+                    if sema.mostExprWork > most { most = sema.mostExprWork; hardest = sema.key(d) + " " + sema.describe(d) }
                     let now = seconds()
                     if now - last > slowest { slowest = now - last; worst = sema.key(d) + " " + sema.describe(d) }
                     last = now
                 }
                 if quiet { sema.checkBodies(of: module, body: note) } else { sema.expressionFacts(of: module, { print($0) }, body: note) }
             }
-            lap("expressions: \(bodies) bodies, \(nodes) nodes, solver work \(sema.exprWork), at most \(sema.mostExprWork) for one expression; slowest \(Int(slowest * 1000)) ms \(worst)")
+            lap("expressions: \(bodies) bodies, \(nodes) nodes, solver work \(sema.exprWork), at most \(most) for one expression in \(hardest); slowest \(Int(slowest * 1000)) ms \(worst)")
         } else if !quiet {
             for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
                 if tables { sema.conformanceList(of: module) { print($0) } } else { sema.facts(of: module) { print($0) } }

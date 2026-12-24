@@ -17,7 +17,7 @@ extension SwlExprChecker {
         for o in overloads where o.choice.kind == .decl {
             let d = sema.decls[Int(o.choice.decl)]
             if o.choice.isUnavailable, special(d) == .none { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
-            else if d.kind == .initializer, let made = d.nominalParent, sema.isUnavailable(made, from: context) { fail(o.loc.node, "'\(types.text(made.name))' is unavailable") }
+            else if d.kind == .initializer, let made = d.nominalParent, sema.isUnavailable(type: made, from: context) { fail(o.loc.node, "'\(types.text(made.name))' is unavailable") }
             if score[.unavailable] > 0 { checkConformances(o, d) }
         }
         for t in targets { apply(t) }
@@ -92,13 +92,16 @@ extension SwlExprChecker {
         #if SWL_TRACE
         trace("apply \(t.node) \(t.node < 0 ? .none : body[t.node].kind) @\(t.node < 0 ? 0 : body[t.node].start)")
         #endif
-        if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); return }
+        if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); unlabel(pattern: t.pattern); return }
         var id = apply(t.node)
         if t.purpose == .initialization, t.wanted.isNone {
             if t.pattern >= 0 { checkLabels(t.pattern, rvalues(type(id))) }
             id = coerce(id, t.pattern < 0 ? rvalues(type(id)) : shape(t.pattern, rvalues(type(id))))
         } else if !t.wanted.isNone, !(simplify(t.wanted) == .void && (t.purpose == .closureResult || t.purpose == .branch)) {
             id = coerce(id, simplify(t.wanted))
+            if !t.opaque.isNone, types.kind(rvalues(body[id].type)) == .function, !functionFlags(rvalues(body[id].type)).contains(.escaping) {
+                fail(id, "using non-escaping function in a context expecting an '@escaping' closure")
+            }
             if !t.opaque.isNone { id = make(.underlyingToOpaque, [id], t.opaque, at: id) }
         } else if !t.whole.isNone, simplify(t.whole) != .void { id = coerce(id, simplify(t.whole)) }
         else if t.purpose == .subject || t.purpose == .sequence, isLValue(type(id)) { id = loaded(id) }
@@ -553,6 +556,18 @@ extension SwlExprChecker {
             return isInitializable ? load(id) : id
         }
         let d = sema.decls[Int(o.choice.decl)]
+        if d.kind.isType {
+            // `.Nested()`: the type, after one that only says where it is.
+            base = rvalue(node: base)
+            let value = make(.typeRef, [], o.type, at: id)
+            body[value].start = body[id].end
+            body[id].kind = .dotSyntaxBaseIgnored
+            body[id].type = o.type
+            body[id].decl = -1
+            body[id].value = -1
+            body.setChildren(id, [base, value])
+            return id
+        }
         if o.choice.base.isNone, !d.isInTypeContext { return reference(id, o) }
         let isSuper = body[given].kind == .superRef
         let baseType = rvalue(type(base))
@@ -603,7 +618,7 @@ extension SwlExprChecker {
             // What isn't known until the program runs is worked out once, outside.
             let instance = types.kind(type(base)) == .metatype ? types.typeOperand(type(base), 0) : .none
             if body[base].kind == .typeRef, !types.isTypeParameter(instance), types.kind(instance) != .dynamicSelf { return curry(ref, o, d, whole, made, at: at) }
-            let holder = makeLocal(types.name("$base$"), Int(body[base].start), isLet: true)
+            let holder = makeLocal(types.name("$base$"), Int(body[base].start), isLet: true, isWritten: false)
             holder.type = type(base)
             let use = make(.declRef, [], type(base), at: base)
             body[use].decl = holder.id
@@ -789,6 +804,11 @@ extension SwlExprChecker {
                 if type(given) == wanted { new = given }
                 else if p.flags.contains(.autoclosure) {
                     let value = coerce(given, result(p.type))
+                    var inner = value
+                    while body[inner].kind == .injectIntoOptional { inner = body[inner].first }
+                    if [.inoutToPointer, .arrayToPointer, .stringToPointer].contains(body[inner].kind) {
+                        fail(value, "cannot perform pointer conversion of value of type '\(sema.shown(rvalues(type(given))))' to autoclosure result type '\(sema.shown(result(p.type)))'")
+                    }
                     new = make(.autoclosure, [value], p.type, at: value)
                     if functionFlags(p.type).contains(.escaping) { hasEscapingAutoclosure = true }
                 } else { new = coerce(given, wanted) }
@@ -799,6 +819,15 @@ extension SwlExprChecker {
         return out
     }
 
+    /// Whether what is called is a type as it's written, and not a value that is a type:
+    /// `S()`, `(S.self)()`, `T.self()` and `.Nested()`, but `x.init()`.
+    private func namesType(_ id: Int32) -> Bool {
+        var at = id
+        while [.paren, .dotSelf, .load].contains(body[at].kind) { at = body[at].first }
+        if chainBases[at] != nil { return true }
+        if body[at].kind == .dotSyntaxBaseIgnored { at = body.child(at, 1) }
+        return body[at].kind == .typeRef
+    }
     private func call(_ id: Int32, _ function: Int32, _ args: [Int32]) -> Int32 {
         var function = function
         var node = callee(id)
@@ -811,6 +840,7 @@ extension SwlExprChecker {
                 return coerce(rvalue(node: id), made)
             }
             guard let o = overload(at: id) else { return fail(internal: id, "no initialiser was chosen") }
+            if !namesType(function) { fail(SwlRange(Int(body[function].end), Int(body[function].end)), "initializing from a metatype value must reference 'init' explicitly") }
             let ref = body.add(.constructorRefCall, SwlRange(Int(body[function].start), Int(body[function].end)), [], .implicit)
             function = member(ref, o, function, isApplied: true)
             node = id
@@ -923,6 +953,27 @@ extension SwlExprChecker {
         out.kids = kids
         return out
     }
+    /// `self.init(...)` that can fail in an initialiser that can't.
+    private func checkDelegation(_ value: Int32) {
+        var at = value
+        while true {
+            if body[at].kind == .optionalTry { return fail(at, "a non-failable initializer cannot use 'try?' to delegate to another initializer") }
+            guard [.injectIntoOptional, .paren, .tryExpr, .forceTry, .unsafeExpr].contains(body[at].kind) else { break }
+            at = body[at].first
+        }
+        var ref = at
+        while [.call, .dotSyntaxCall, .paren, .functionConversion, .covariantReturnConversion, .covariantFunctionConversion].contains(body[ref].kind) { ref = body[ref].first }
+        guard body[ref].kind == .otherConstructorRef, body[ref].decl >= 0 else { return }
+        let d = sema.decls[Int(body[ref].decl)]
+        if object(type(at)) != nil, d.modifiers.contains(.failable), !d.modifiers.contains(.failableIUO) {
+            fail(at, "a non-failable initializer cannot delegate to failable initializer '\(sema.fullName(d))' written with 'init?'")
+        }
+    }
+    func isSuperRef(_ id: Int32) -> Bool {
+        var at = id
+        while [.paren, .load, .derivedToBase].contains(body[at].kind) { at = body[at].first }
+        return body[at].kind == .superRef
+    }
     /// What stands for a node, given what stands for its parts.
     private func applied(_ id: Int32, _ kids: [Int32], _ parts: [Int32]) -> Int32 {
         let node = body[id]
@@ -940,7 +991,13 @@ extension SwlExprChecker {
                 // `self.init`
                 let d = sema.decls[Int(o.choice.decl)]
                 let me = container(o, d)
-                let isClass = d.nominalParent?.kind == .class
+                let isClass = d.nominalParent?.kind == .class || isClass(me)
+                var function = Optional(context)
+                while let at = function, !at.kind.isFunction || at.kind == .function && !at.isInTypeContext { function = at.parent }
+                if function?.kind != .initializer { fail(id, "'\(isSuperRef(base) ? "super" : "self").init' cannot be called outside of an initializer") }
+                if isSuperRef(base), d.modifiers.contains(.convenience) || d.nominalParent?.kind == .protocol {
+                    fail(id, "must call a designated initializer of the superclass '\(sema.shown(me))'")
+                }
                 let own = with(result: declared(o, d, result(o.type)), o.type)
                 let ref = body.add(.otherConstructorRef, SwlRange(Int(node.end), Int(node.end)))
                 body[ref].decl = d.id
@@ -974,6 +1031,7 @@ extension SwlExprChecker {
             var f = Optional(context)
             while let at = f, !at.kind.isFunction { f = at.parent }
             if object(type(value)) != nil, f?.modifiers.contains(.failable) == false, f?.modifiers.contains(.failableIUO) == false {
+                checkDelegation(value)
                 value = make(.forceValue, [value], object(type(value)) ?? .error, at: value)
             }
             body.setChildren(id, [value])
@@ -1033,6 +1091,12 @@ extension SwlExprChecker {
         case .tuple:
             set(list)
             body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
+            if let copyable = sema.known(sema.names.Copyable) {
+                for c in list where types.kind(rvalue(type(c))) == .nominal || types.isTypeParameter(rvalue(type(c))) {
+                    let element = rvalue(type(c))
+                    if !sema.satisfies(element, copyable, signature) { fail(c, "tuple with noncopyable element type '\(sema.shown(element))' is not supported") }
+                }
+            }
         case .inoutRef: set(list)
         case .consume, .copy, .borrow, .dynamicType:
             set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })

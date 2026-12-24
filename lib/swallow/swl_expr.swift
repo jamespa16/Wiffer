@@ -187,6 +187,10 @@ final class SwlExprChecker {
     var checkedLocals: Set<Int32> = []
     /// What `localValue` has checked.
     var localValues: [Int32: SwlExprChecker] = [:]
+    /// This is the value of a local variable with observers, whose errors its function handles.
+    var isObservedValue = false
+    /// What such values throw, by variable.
+    var observedThrows: [Int32: SwlType] = [:]
     var pendingSwitches: [Int32] = []
     /// Nodes of expressions whose turn hasn't come (`make`), and the types that
     /// expressions name; `none` is a value.

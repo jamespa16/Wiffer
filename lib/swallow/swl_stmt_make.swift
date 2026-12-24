@@ -27,12 +27,14 @@ extension SwlExprChecker {
     /// The statements of a block, whose declarations go into the current scope.
     func make(statements list: CodeBlockItemListSyntax) -> [Int32] {
         // Functions and types can be used before their place.
+        let start = scopes.count
         var locals: [Int: [SwlDecl]] = [:]
         for item in list {
             guard case .decl(let d) = item.item, !d.is(VariableDeclSyntax.self) else { continue }
+            if d.is(ImportDeclSyntax.self) { fail(span(d), "an import is only valid at file scope"); continue }
             let made = sema.makeDecls(d, in: context, file)
             for decl in made {
-                if decl.kind == .extension || decl.kind == .protocol || decl.kind.isOperator || decl.kind == .precedenceGroup { fail(span(d), "this declaration is only valid at file scope"); continue }
+                if decl.kind == .extension || decl.kind.isOperator || decl.kind == .precedenceGroup || decl.kind == .enumElement { fail(span(d), "this declaration is only valid at file scope"); continue }
                 if decl.kind.isNominal {
                     for member in decl.members { decl.memberTable[member.name, default: []].append(member) }
                     decl.hasMemberTable = true
@@ -50,6 +52,14 @@ extension SwlExprChecker {
                 if let v = d.as(VariableDeclSyntax.self) { out += make(variables: v) }
                 else { for decl in locals[offset(d.position)] ?? [] { out.append(localDecl(decl, span(d))) } }
             } else { out += make(item: item) }
+        }
+        if start < scopes.count {
+            // Two variables are seen where the second one is made.
+            let made = scopes[start...].map(\.decl).filter { !$0.modifiers.contains(.implicit) }.sorted { $0.offset < $1.offset }
+            var byName: [SwlName: [SwlDecl]] = [:]
+            for d in made { byName[d.name, default: []].append(d) }
+            let twice = byName.values.filter { $0.count > 1 && $0.contains { $0.kind != .variable } }
+            for list in twice.sorted(by: { $0[0].offset < $1[0].offset }) { sema.checkRedeclarations(ofBlock: list) }
         }
         // Every local declaration in here, however deep, can use the variables after it.
         if firstLocal < localIDs.count, first < scopes.count {
@@ -108,9 +118,17 @@ extension SwlExprChecker {
             let value = binding.initializer.map { make($0.value) } ?? implicitNil(binding, d)
             patternDecls = []
             var pattern = inPattern(isLet) { make(pattern: binding.pattern) }
-            if let type { pattern = typed(pattern, type, binding.initializer?.value) }
+            if let type {
+                pattern = typed(pattern, type, binding.initializer?.value, isBinding: true)
+                if let owner = patternDecls.first, !owner.opaqueConstraints.isEmpty, binding.initializer == nil, binding.accessorBlock == nil {
+                    fail(span(type), "property declares an opaque return type, but has no initializer expression from which to infer an underlying type")
+                }
+            }
+            if binding.id == bindings[0].id, let first = patternDecls.first { sema.checkLocalModifiers(d.modifiers, isLet: isLet, first) }
+            checkNames()
             for decl in patternDecls {
                 sema.addModifiers(d.modifiers, to: decl)
+                if !decl.modifiers.isDisjoint(with: [.weak, .unowned, .unmanaged]) { ownedLocals.append(decl) }
                 decl.binding = binding
                 if value == nil { uninitialized.insert(decl.id) }
             }
@@ -130,6 +148,10 @@ extension SwlExprChecker {
         func value(_ kind: SwlNodeKind, _ e: ExprSyntax?) -> Int32 { body.add(kind, range, e.map { [make($0)] } ?? []) }
         switch s.as(StmtSyntaxEnum.self) {
         case .labeledStmt(let s):
+            if sema.isReserved(sema.name(s.label)) { fail(span(s.label), sema.reservedMessage(sema.name(s.label))) }
+            let isLabelled = [.forStmt, .whileStmt, .repeatStmt, .doStmt].contains(s.statement.kind)
+                || s.statement.as(ExpressionStmtSyntax.self).map { [.ifExpr, .switchExpr].contains($0.expression.kind) } ?? false
+            if !isLabelled { fail(span(s.label), "labels are only valid on loops, if, and switch statements") }
             let id = make(statement: s.statement, sema.name(s.label))
             body[id].start = Int32(span(s).start)
             return id
@@ -197,6 +219,7 @@ extension SwlExprChecker {
                     var pattern = inPattern(nil) { make(pattern: s.pattern) }
                     if s.caseKeyword != nil { body[id].flags.insert(.explicit) }
                     if let type = s.typeAnnotation?.type { pattern = typed(pattern, type) }
+                    if s.caseKeyword == nil { checkNames() }
                     for decl in patternDecls { declare(decl) }
                     let clause = s.whereClause.map { make($0.condition) } ?? body.add(.none, range)
                     body.setChildren(id, [pattern, sequence, clause, make(block: s.body)])
@@ -485,9 +508,11 @@ extension SwlExprChecker {
         defer { patternLet = outer }
         return make()
     }
-    func typed(_ pattern: Int32, _ type: TypeSyntax, _ value: ExprSyntax? = nil) -> Int32 {
+    func typed(_ pattern: Int32, _ type: TypeSyntax, _ value: ExprSyntax? = nil, isBinding: Bool = false) -> Int32 {
         let id = body.add(.typedPattern, at: pattern, [pattern], [])
-        let resolved = value.flatMap { sema.countedArray(type, $0, typeScope) } ?? sema.settingEscaping(sema.resolveParameter(type, typeScope).type, true)
+        var scope = place(.variable)
+        if isBinding { scope.opaqueOwner = patternDecls.first }
+        let resolved = value.flatMap { sema.countedArray(type, $0, typeScope) } ?? sema.settingEscaping(sema.resolveParameter(type, scope).type, true)
         if resolved.isError { hasErrors = true }
         body[id].type = resolved
         body[id].thrown = resolved
@@ -495,6 +520,10 @@ extension SwlExprChecker {
         return id
     }
 
+    /// swiftc doesn't look at `$x` in the patterns of conditions and cases.
+    private func checkNames() {
+        for d in patternDecls where sema.isReserved(d.name) { fail(SwlRange(Int(d.offset), Int(d.offset)), sema.reservedMessage(d.name)) }
+    }
     private func variable(_ token: TokenSyntax, _ range: SwlRange) -> Int32 {
         let name = token.tokenKind == .keyword(.self) ? types.name("self") : sema.name(token)
         let position = offset(token.positionAfterSkippingLeadingTrivia)
@@ -503,7 +532,7 @@ extension SwlExprChecker {
         else if let shared = sharedDecls {
             guard let known = shared.first(where: { $0.name == name }) else { fail(range, "'\(types.text(name))' must be bound in every pattern"); return body.add(.anyPattern, range) }
             decl = known
-        } else { decl = makeLocal(name, position, isLet: patternLet ?? true) }
+        } else { decl = makeLocal(name, position, isLet: patternLet ?? true, isWritten: false) }
         if patternDecls.contains(where: { $0.name == name }) { fail(range, "invalid redeclaration of '\(types.text(name))'") }
         patternDecls.append(decl)
         let id = body.add(.namedPattern, range, [], patternLet ?? true ? .isLet : [])
@@ -599,7 +628,9 @@ extension SwlExprChecker {
         case .optionalChainingExpr(let e): return body.add(.somePattern, range, [make(patternOrValue: e.expression)])
         case .memberAccessExpr(let e):
             guard let (name, decl, type) = element(of: e) else { return nil }
-            return remembered(made(name, decl, type))
+            let id = remembered(made(name, decl, type))
+            if e.base != nil { writtenParents.insert(id) }
+            return id
         case .declReferenceExpr(let e):
             if e.baseName.tokenKind == .wildcard { return body.add(.anyPattern, range) }
             guard let (name, decl, type) = element(named: e) else { return nil }
@@ -611,6 +642,7 @@ extension SwlExprChecker {
             else if let name = e.calledExpression.as(DeclReferenceExprSyntax.self) { found = element(named: name) }
             guard let found else { return nil }
             let id = remembered(made(found.0, found.1, found.2))
+            if e.calledExpression.as(MemberAccessExprSyntax.self)?.base != nil { writtenParents.insert(id) }
             let sub: Int32
             if e.arguments.count == 1, let only = e.arguments.first, only.label == nil { sub = make(patternOrValue: only.expression) }
             else { sub = body.add(.tuplePattern, range, make(elements: e.arguments)) }
@@ -638,6 +670,7 @@ extension SwlExprChecker {
         guard let base = e.base else { return (name, nil, .none) }
         guard let type = type(of: base), !type.isError, let nominal = nominal(type), nominal.kind == .enum,
               let decl = (nominal.memberTable[name] ?? []).first(where: { $0.kind == .enumElement }) else { return nil }
+        if base.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .wildcard }) { fail(span(base), "type placeholder not allowed here") }
         return (name, decl, type)
     }
     /// The same for `a`, inside of the enum.

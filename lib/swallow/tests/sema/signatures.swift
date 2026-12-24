@@ -30,3 +30,136 @@ extension Named where Self: Collection, Element == Label { var labels: [Label] {
 extension Dictionary where Value == [Key] { subscript(all key: Key) -> Value { [] } }
 typealias Bytes<C: Collection> = Slice<C> where C.Element == UInt8
 extension Bytes { func checksum() -> UInt8 { 0 } }
+
+// Equal types that a protocol already shortens.
+class C1: P1 { }
+protocol P1 { }
+protocol P2: C2 { }
+class C2: P2 { }
+func a1<T: C2 & P2>(_: T) { }
+func a2<T: C1 & P1>(_: T) { }
+protocol Q1 { associatedtype E: Q1 where E.B == E; associatedtype B }
+struct G1<T: Q1, U: Q1> { func h<W>(_ w: W) where T.E.B == W { }; func i<W: Q1>(_ w: W) where W.E == T.E.B { } }
+protocol R1 { associatedtype A: R1 where Self.A == Self.A.A }
+protocol R2 { associatedtype B: R1 where Self == Self.B.A }
+func b1<T: R1, U: R2>(_: T, _: U) where T.A.A == U.B.A, T.A.A: AnyObject { }
+func b2<T: R1, U: R1>(_: T, _: U) where T.A.A == U.A.A { }
+func b3<T: R1, U>(_: T, _: U) where T.A.A.A == U { }
+protocol X1 { associatedtype B: X1 }
+protocol X2: X1 { associatedtype E }
+extension X1 where Self.B: Hashable, Self.B.B == Self, Self.B: X2 { func g0<T: X1>(_: T) where Self.B: AnyObject { } }
+func c1<T: X1, U: X1>(_: T, _: U) where T.B == U.B, T.B.B == T { }
+func c2<T: Sequence, U: Sequence>(_: T, _: U) where T.Iterator.Element == U, U.Element == T.Element { }
+func c3<T: Collection>(_: T) where T.SubSequence == T, T.Element: Equatable { }
+func c4<T: Collection>(_: T) where T.SubSequence.SubSequence: Hashable { }
+protocol Y1 { associatedtype A: Y1, AnyObject where Self.E == Self; associatedtype E }
+protocol Y2 { associatedtype E: Y1, Sequence; associatedtype A }
+func d1<T: Y2>(_: T) where T == T.E, T: Y1 { }
+func d2<T: Y2 & Y1>(_: T) { }
+func d3<T: Y2, U: Y1>(_: T, _: U) where T.E == U { }
+func d4<T: Y2, U: Y1>(_: T, _: U) where T.E == U, U.E == T.E { }
+
+class Sg2C { }
+protocol Sg2A1: Sg2C { }
+protocol Sg2A2: AnyObject { }
+protocol Sg2A3: Sg2A1 { associatedtype E where Self == Self.E.B, E: Sg2A4 }
+protocol Sg2A4 { associatedtype B }
+protocol Sg2A5: Sg2C, Sg2A4 { }
+protocol Sg2A6: Sg2A4 where B == Self { }
+protocol Sg2A7: Sg2C, Sg2A4 where B == Self { }
+
+class Sg3D<A> { }
+class Sg3E1<A>: Sg3D<[A]> { }
+protocol Sg3P { associatedtype B }
+func sg3_f1<T, U>(_: T, _: U) where T == Sg3D<Int>, T: Sg3D<U> { }
+func sg3_f2<T, U>(_: T, _: U) where T == Sg3E1<Int>, T: Sg3D<U> { }
+func sg3_f3<T: Sg3P, U>(_: T, _: U) where T.B == Sg3E1<U>, T.B: Sg3D<[Int]> { }
+func sg3_f4<T, U>(_: T, _: U) where T: Sg3E1<Int>, T: Sg3D<U> { }
+
+// What an equal type needs to conform.
+protocol Sg5X { associatedtype A: Equatable }
+protocol Sg5X2 { associatedtype A: Sequence }
+protocol Sg5E0 { }
+extension Array: Sg5E0 where Element: Sg5E0 { }
+protocol Sg5X3 { associatedtype A: Sg5E0 }
+func sg5_f1<T: Sg5X, U>(_: T, _: U) where T.A == [U] { }
+func sg5_f2<T: Sg5X2, U>(_: T, _: U) where T.A == [U] { }
+func sg5_f3<T: Sg5X3, U>(_: T, _: U) where T.A == [U] { }
+func sg5_f4<T: Sg5X, U>(_: T, _: U) where T.A == U? { }
+func sg5_f5<T: Sg5X, U, V>(_: T, _: U, _: V) where T.A == [U: V] { }
+func sg5_f6<T, U>(_: T, _: U) where T: Equatable, T == [U] { }
+struct Sg5G<T: Sg5X, U> { func g() where T.A == [U] { } }
+extension Sg5G where T.A == [U] { func m() { }; var v: T.A { fatalError() } }
+protocol Sg5Y: Sg5X where A == [B] { associatedtype B }
+
+// What libraries write.
+func sg7_a1<S: Sequence>(_ s: S) where S.Element == (Int, String) { }
+func sg7_a2<S: Sequence, T>(_ s: S, _: T) where S.Element == [T], T: Hashable { }
+func sg7_a3<C: Collection>(_ c: C) where C.Element: Collection, C.Element.Element == C.Element { }
+func sg7_a4<A: Collection, B: Collection>(_ a: A, _ b: B) where A.Element == B.Element, A.Element: Equatable { }
+func sg7_a5<A: Collection, B: Collection>(_ a: A, _ b: B) where A.Index == B.Index, A.SubSequence == B.SubSequence { }
+func sg7_a6<C: RangeReplaceableCollection & MutableCollection>(_ c: C) where C.Element == Character { }
+func sg7_a7<C: BidirectionalCollection>(_ c: C) where C.SubSequence == Substring { }
+func sg7_a8<C: Collection>(_ c: C) where C.SubSequence == C { }
+func sg7_a9<C: Collection>(_ c: C) where C.SubSequence: RandomAccessCollection, C.Indices == Range<Int> { }
+func sg7_b1<K: Hashable, V, S: Sequence>(_ s: S, _: K, _: V) where S.Element == (key: K, value: V) { }
+func sg7_b2<K, V, S: Sequence>(_ s: S, _: K, _: V) where S.Element == Dictionary<K, V>.Element { }
+func sg7_b3<S: Sequence, K>(_ s: S, _: K) where S.Element == Set<K> { }
+func sg7_b4<S: Sequence>(_ s: S) where S.Element: Sequence, S.Element.Element: Sequence, S.Element.Element.Element == UInt8 { }
+func sg7_b5<I: IteratorProtocol>(_ i: I) where I.Element == I { }
+func sg7_b6<S: Sequence>(_ s: S) where S.Iterator == S { }
+func sg7_b7<S: Sequence>(_ s: S) where S.Iterator == IndexingIterator<S> { }
+func sg7_b8<S: Sequence, T>(_ s: S, _: T) where S == Array<T>, T: Equatable { }
+func sg7_b9<S: StringProtocol>(_ s: S) where S.SubSequence == Substring { }
+func sg7_c1<T: FixedWidthInteger>(_ t: T) where T.Magnitude: UnsignedInteger, T.Stride == Int { }
+func sg7_c2<T: BinaryInteger>(_ t: T) where T.Words.Element == UInt, T.Magnitude == T { }
+func sg7_c3<T: Strideable>(_ t: T) where T.Stride: SignedInteger { }
+func sg7_c4<T: SIMD>(_ t: T) where T.Scalar: FixedWidthInteger, T.MaskStorage == T { }
+func sg7_c5<T: SIMD, U: SIMD>(_ t: T, _ u: U) where T.Scalar == U.Scalar, T.MaskStorage == U.MaskStorage { }
+func sg7_c6<T: RawRepresentable>(_ t: T) where T.RawValue == String { }
+func sg7_c7<T: RawRepresentable>(_ t: T) where T.RawValue: RawRepresentable, T.RawValue.RawValue == Int { }
+func sg7_c8<T: OptionSet>(_ t: T) where T.RawValue: FixedWidthInteger, T.Element == T { }
+func sg7_c9<T: SetAlgebra>(_ t: T) where T.Element: Comparable, T.ArrayLiteralElement == T.Element { }
+struct Sg7Z<A: Sequence, B: Sequence> where A.Element == B.Element { let a: A; let b: B; struct I { var x: A.Iterator; var y: B.Iterator } }
+extension Sg7Z: Equatable where A: Equatable, B: Equatable { }
+extension Sg7Z where A: Collection, B == [A.Element] { func f() { } }
+extension Sg7Z where A == Set<B.Element> { func g() { } }
+extension Sg7Z where A.Element: Hashable, B.Iterator == A.Iterator { func h<T: Collection>(_: T) where T.Element == A.Element { } }
+extension Dictionary where Value: Collection, Value.Element == Key { func f() { } }
+extension Dictionary where Value == [Key] { func g() { } }
+extension Array where Element == Array<Int> { func f() { } }
+extension Array where Element: Collection, Element.Element: Comparable { func g() { } }
+extension Optional where Wrapped == String { func f() { } }
+extension Collection where Element == [String: Int], Index == Int { func ff() { } }
+extension Collection where Self: RandomAccessCollection, SubSequence == Slice<Self> { func fg() { } }
+extension Sequence where Element: Sequence, Element.Element: Hashable { func fh() -> Set<Element.Element> { [] } }
+extension LazySequenceProtocol where Elements == Self { func fi() { } }
+extension Result where Failure == Never, Success: Sequence { func f() { } }
+extension KeyValuePairs where Key == Value { func f() { } }
+func sg7_d1<L: Collection, R>(_ l: L, _ r: R) where L.Element == R?, R: Comparable { }
+func sg7_d2<L: Collection>(_ l: L) where L.Element == Optional<L.Index> { }
+func sg7_d3<L: Collection, F>(_ l: L, _ f: F) where F == (L.Element) -> L.Index { }
+func sg7_d4<T, C: Collection>(_: T, _ c: C) where T == C.SubSequence, C: Equatable { }
+func sg7_d5<T, C: Collection>(_: T, _ c: C) where T: Collection, T.Element == C.Element, C.SubSequence == T { }
+
+// Typealiases ask what their own parameters ask.
+typealias Sg8H<T: Hashable> = [T]
+struct Sg8O<K: Hashable> { typealias P = (K, Int); typealias Q<U: Comparable> = (K, U); struct N { } ; typealias R = Int }
+func sg8_a1<K, V>(_: Dictionary<K, V>.Element) { }
+func sg8_a2<K>(_: Sg8O<K>.P) { }
+func sg8_a3<K, U>(_: Sg8O<K>.Q<U>) { }
+func sg8_a4<K>(_: Sg8H<K>) { }
+func sg8_a5<K>(_: K, _: Sg8O<K>.R) { }
+func sg8_a6<S: Sequence, K>(_: S, _: K) where S.Element == Sg8O<K>.P { }
+func sg8_a7<S: Sequence, K>(_: S, _: K) where S.Element == Sg8H<K> { }
+func sg8_a8<S: Sequence, K>(_: S, _: K) where S.Element == [Sg8O<K>.P?] { }
+func sg8_a9<K>(_: K) -> Sg8O<K>.P { fatalError() }
+func sg8_b1<K>(_: (Sg8O<K>.P) -> Void) { }
+struct Sg8M<K> { func f() where K: Sequence, K.Element == Sg8O<K>.P { } }
+typealias Sg8L<K> = Sg8O<K>.P where K: Hashable
+func sg8_b2<K>(_: Sg8L<K>) { }
+func sg8_b3<K>(_: Sg8O<K>.N) { }
+typealias Sg8W<T> = Set<T> where T: Hashable
+func sg8_b4<K>(_: Sg8W<K>) { }
+typealias Sg8Y<A: Sequence> = Int
+func sg8_b5<K>(_: K, _: Sg8Y<K>) { }

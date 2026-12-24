@@ -278,7 +278,9 @@ extension SwlExprChecker {
             types.contains(t) { x in
                 guard self.types.kind(x) == .variable else { return false }
                 let raw = self.index(x)
-                if self.find(raw) == v { return true }
+                // In the type that another variable got it has to be this one: what was
+                // seen of one through that type isn't passed on when it is merged.
+                if depth == 0 ? self.find(raw) == v : raw == v { return true }
                 return depth == 0 && Int(self.vars[raw].parent) == raw && !self.vars[raw].fixed.isNone && has(self.vars[raw].fixed, 1)
             }
         }

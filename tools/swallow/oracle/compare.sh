@@ -64,7 +64,7 @@ program() {
   case "$n" in
   kernel) module=main; flags=(--flag=-import-objc-header --flag=bridge.h --flag=-parse-as-library) ;;
   swallow)
-    flags=(--flag=-parse-as-library --flag=-package-name --flag=swallow)
+    flags=(--flag=-parse-as-library --flag=-package-name --flag=swallow); CONDITIONS+=(--package-name swallow)
     # shellcheck disable=SC2046
     ls lib/swallow/*.swift $(cat lib/swallow/SRCS) > $O/swallow.list ;;
   esac
@@ -113,13 +113,13 @@ for what in "$@"; do
     echo "=== fixtures"; F=lib/swallow/tests/sema
     stdlib
     python3 $T/oracle.py fixture $O/Swift.oracle $O/Swift.facts $F/stdlib.digest --digest | tail -1
-    for n in signatures conformances members lookup; do
+    for n in signatures conformances members lookup inference classes; do
       python3 $T/oracle.py facts "$O/$n.oracle" --module main --flag=-parse-as-library "$F/$n.swift"
       facts main "$F/$n.swift" "$O/$n"
       python3 $T/oracle.py fixture "$O/$n.oracle" "$O/$n.facts" "$F/$n.facts" | tail -1
     done
     F=lib/swallow/tests/expr
-    for n in calls statements existentials values classes keypaths members casts opaque names programs gaps; do
+    for n in calls statements existentials values classes keypaths members casts opaque names programs gaps everyday; do
       SHOW=0 bodies "$F/$n.swift"
       python3 $T/expressions.py fixture "$O/$n.x" "$O/$n.y" "$F/$n.facts" --allow $T/allow-expressions.txt || status=1
     done ;;

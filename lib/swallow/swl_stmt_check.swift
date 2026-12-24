@@ -120,6 +120,7 @@ extension SwlSema {
         func check(opensParameters: Bool) -> SwlExprChecker {
             let c = SwlExprChecker(self, d, file(of: d))
             c.body.parameter = Int32(index)
+            c.noSelf = "default argument expression"
             if !isAutoclosure {
                 c.scopes = scopes.map { ($0.name, $0.decl, -1) }
             }
@@ -184,6 +185,7 @@ extension SwlSema {
         if let done = topLevels[file.index], done.checker == nil { topLevels[file.index] = nil }
         let top = topLevel(file, module)
         guard let c = top.checker, !top.list.isEmpty else { return nil }
+        if !isMainOrEmpty(file) { return nil }
         advance(top, to: top.list.count)
         top.checker = nil
         c.finishBody()
@@ -227,6 +229,12 @@ extension SwlSema {
         mostExprWork = max(mostExprWork, c.mostWork)
         c.settleCaptures()
         c.checkSelfUses()
+        // The types that are written in it.
+        if openBodies == 0 {
+            let count = diagnostics.count
+            checkGenericUses()
+            if diagnostics.count > count { c.hasErrors = true }
+        }
         c.body.hasErrors = c.hasErrors
         return c.body
     }
@@ -433,6 +441,10 @@ extension SwlExprChecker {
         }
         if hasErrors { body.hasErrors = true }
         for id in body.children(body.root) { check(id) }
+        if !opaqueResult.isNone, underlying.isNone, !hasErrors {
+            let owner = context.kind == .accessor ? context.storage ?? context : context
+            fail(SwlRange(Int(owner.offset), Int(owner.offset)), "'\(sema.fullName(owner))' declares an opaque return type, but has no return statements in its body from which to infer an underlying type")
+        }
         finishBody()
     }
     /// The local declarations that waited for variables after them. Then each that this
@@ -487,6 +499,7 @@ extension SwlExprChecker {
         if binding.initializer == nil, let d = variables.first, sema.variableType(of: d).isError { return }
         if !isInside { enter() }
         guard let value = binding.initializer.map({ make($0.value) }) ?? binding.parent?.parent?.as(VariableDeclSyntax.self).flatMap({ implicitNil(binding, $0) }) else { return }
+        if !isInside, let d = variables.first, d.isInTypeContext, !d.modifiers.contains(.lazy) { noSelf = "stored property initializer" }
         existingDecls = variables
         patternDecls = []
         var pattern = inPattern(variables.first?.modifiers.contains(.let) ?? true) { make(pattern: binding.pattern) }
@@ -525,7 +538,7 @@ extension SwlExprChecker {
             let node: Int32
             if let value = syntax.rawValue?.value {
                 node = make(value)
-                if literalProtocol(node) == nil || body[node].kind == .interpolatedString || body[node].kind == .nilLiteral { fail(node, "raw value for enum case must be a literal"); continue }
+                if literalProtocol(node) == nil || [.interpolatedString, .nilLiteral, .magicLiteral].contains(body[node].kind) { fail(node, "raw value for enum case must be a literal"); continue }
                 next = body[node].kind == .integerLiteral ? swlInteger(body.texts[Int(body[node].value)]) : nil
             } else {
                 let place = SwlRange(offset(syntax.name.positionAfterSkippingLeadingTrivia), offset(syntax.name.positionAfterSkippingLeadingTrivia))
@@ -579,6 +592,7 @@ extension SwlExprChecker {
             mostWork = max(mostWork, c.mostWork)
             body.nested.append(c.body)
             localValues[d.id] = nil
+            if c.isObservedValue, c.body.root >= 0 { observedThrows[d.id] = c.thrown(c.body.root, isTried: false) }
             // What it could see isn't asked for again.
             c.scopes = []; c.later = []; c.snapshots = [:]; c.snapshotBase = []; c.localBlocks = []
             // A property's value has nothing from around the type.
@@ -587,6 +601,7 @@ extension SwlExprChecker {
         var stack = [d]
         while let d = stack.popLast() {
             sema.check(d)
+            sema.checkRules(d)
             if d.kind == .function || d.kind == .initializer || d.kind == .enumElement || d.kind == .subscript {
                 for i in sema.params(of: d).indices {
                     guard let value = sema.checkDefaultArgument(of: d, i, scopes.map { ($0.name, $0.decl) }) else { continue }
@@ -642,7 +657,11 @@ extension SwlExprChecker {
                 }
             }
         }
+        c.isObservedValue = !d.isInTypeContext && !d.modifiers.contains(.lazy)
         c.checkBinding(value, sema.siblings(of: d), isInside: !d.isInTypeContext)
+        if !isNested, d.modifiers.contains(.lazy), types.kind(d.type) == .function, !functionFlags(d.type).contains(.escaping) {
+            sema.report("the 'get' accessor cannot return a nonescapable result", d, id: "suppressed")
+        }
         if !isNested { localValues[d.id] = c }
         return c
     }
@@ -721,6 +740,8 @@ extension SwlExprChecker {
                 type = takesAll ? types.anyError : types.never
             }
             if !isNested { body[id].type = type }
+            // The clauses of a `do` in which nothing throws are checked all the same.
+            if type == types.never, explicit.isNone { type = types.anyError }
             for clause in children.dropFirst() {
                 for item in body.children(clause).prefix(Int(body[clause].value)) { match(body.child(item, 0), type) }
                 check(clause)
@@ -836,6 +857,7 @@ extension SwlExprChecker {
         if !opaqueResult.isNone {
             guard run(SwlGoal(node: value, wanted: resultType, purpose: .returned)), body[value].kind == .underlyingToOpaque else { return }
             let type = self.type(body[value].first)
+            if types.contains(type, { self.types.kind($0) == .dynamicSelf }) { fail(value, "function with opaque return type cannot return the covariant 'Self' type of a class"); return }
             if !underlying.isNone, underlying != type {
                 let owner = context.kind == .accessor ? context.parent ?? context : context
                 fail(value, "'\(sema.fullName(context.storage ?? owner))' declares an opaque return type, but the return statements in its body do not have matching underlying types")
@@ -890,7 +912,7 @@ extension SwlExprChecker {
             let s = fresh(SwlLoc(node: t.node, part: .sequence), [.subtype, .noescape])
             require(.equal, s, v, loc)
             let written = body[t.pattern].kind == .typedPattern ? body[t.pattern].thrown : .none
-            let element = written.isNone ? fresh(SwlLoc(node: t.pattern, part: .pattern), .noescape) : written
+            let element = !written.isNone ? written : body[t.pattern].kind == .enumPattern ? open(t.pattern) : fresh(SwlLoc(node: t.pattern, part: .pattern), .noescape)
             add(SwlConstraint(kind: .forEach, a: s, b: element, loc: SwlLoc(node: t.node, part: .sequence)), active: true)
         default:
             if t.wanted.isError { failed = true; isReported = true; return }
@@ -911,6 +933,18 @@ extension SwlExprChecker {
             // `let (a, b) = c ? x : y`: each branch can lose its labels, not the result; and
             // a generic result needn't have them.
             else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .tuplePattern { require(.conversion, v, open(t.pattern), loc) }
+            // `if case let x? = e` needs an Optional, and makes one of what isn't.
+            else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .somePattern {
+                let type = open(t.pattern)
+                var at = t.pattern
+                while body[at].kind == .somePattern { at = body[at].first }
+                if body[at].kind == .namedPattern || body[at].kind == .anyPattern { t.wanted = type }
+                require(.conversion, v, type, loc)
+            }
+            // `if case E.a = .b`
+            else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .enumPattern, !body[t.pattern].thrown.isNone, isVariable(resolved(v)) {
+                require(.conversion, v, open(t.pattern), loc)
+            }
         }
     }
     /// `let r: Int?? = c?.p` and `= try? f()`: what the chain gives is an `Int`, not an `Int?`
@@ -929,7 +963,13 @@ extension SwlExprChecker {
         require(.bind, resolved(inner), to, loc)
     }
     private func open(_ pattern: Int32) -> SwlType {
-        guard body[pattern].kind == .tuplePattern else { return fresh(SwlLoc(node: pattern, part: .pattern), .noescape) }
+        if body[pattern].kind == .somePattern { return optional(open(body[pattern].first)) }
+        guard body[pattern].kind == .tuplePattern else {
+            let v = fresh(SwlLoc(node: pattern, part: .pattern), .noescape)
+            let loc = SwlLoc(node: pattern, part: .contextual)
+            if body[pattern].kind == .enumPattern, !body[pattern].thrown.isNone { require(.conversion, openUnbounds(in: body[pattern].thrown, loc), v, loc) }
+            return v
+        }
         return types.tuple(body.children(pattern).map { (open($0), body[$0].label) })
     }
 
@@ -939,12 +979,16 @@ extension SwlExprChecker {
         case .sequence: return shape(t.pattern, elementType(type))
         default:
             if !t.opaque.isNone { return t.opaque }
-            if !t.wanted.isNone { return simplify(t.wanted) }
+            // `if case let x? = 1` is an error: only an Optional becomes one more.
+            let isWrapped = t.purpose == .initialization && !t.isOptional && t.pattern >= 0 && body[t.pattern].kind == .somePattern && object(rvalues(type)) == nil
+            if !t.wanted.isNone, !isWrapped { return simplify(t.wanted) }
             return shape(t.pattern, rvalues(type))
         }
     }
     /// A tuple pattern's own labels, `(a, b)`, are what its type has.
     func shape(_ pattern: Int32, _ type: SwlType) -> SwlType {
+        // `weak var a = b` is a `B?`.
+        if body[pattern].kind == .namedPattern, sema.decls[Int(body[pattern].decl)].modifiers.contains(.weak), object(type) == nil, !type.isError { return optional(type) }
         if body[pattern].kind == .somePattern, let inner = object(type) {
             let new = shape(body[pattern].first, inner)
             return new == inner ? type : optional(new)
@@ -1041,7 +1085,8 @@ extension SwlExprChecker {
             for s in statements.dropFirst() { if failed { return }; run(SwlGoal(node: s)) }
         case .statementBody:
             let type = simplify(c.a)
-            branchType = hasVariables(type) ? .none : type
+            // A type that is known in part helps each branch: `if let x = if b { f() } else { nil }`.
+            branchType = isVariableOrMember(type) ? .none : type
             branchWhole = type
             branchTypes = []
             check(body[c.extra].first)

@@ -59,7 +59,7 @@ the trees, too, which takes much longer for large types.
 `kind`, `flags`, `type`, `start`/`end` (byte offsets of the first token and of the
 start of the last), `decl` (index into `sema.decls`), `subs` (generic arguments as a
 Pack type: the context's, then the declaration's own; for a protocol's member `Self`
-first), `value` (depends on the kind), `thrown` (what a call, member or subscript
+first), `value` (depends on the kind), `thrown` (what a call, variable, member or subscript
 throws; what a `do` or a `try!` catches). Conformances aren't stored: `sema.conformance(of:to:)`.
 
 Every implicit conversion, load, default argument and optional injection is a node
@@ -96,6 +96,10 @@ which it is open. In that, `openedValue` stands for the value inside; its type i
 **Opaque types.** `underlyingToOpaque` has one child, a value of the type behind a
 `some P`, and the opaque type. It is only in the declaration that defines it, also for
 a type made of it, `(some P)?`.
+
+**Pointers.** `&a` passed as a pointer is an `inoutRef` below `inoutToPointer`, or below
+`arrayToPointer` where `a` is an array and the pointer is one to its elements or a raw
+one. An array or a string without `&` is below `arrayToPointer` or `stringToPointer`.
 
 **Casts.** `isCast`, `forcedCast`, `conditionalCast`, and `isPattern` for patterns.
 `value` is a `SwlCastKind`: how it can be done. `enumIsCase` asks whether its child, an
@@ -158,6 +162,7 @@ Each is an error with a place, never ignored:
 - methods and static members in key paths;
 - members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
   attributes are known, the member or call isn't found;
+- `x as AnyObject` for what isn't a class, since there is no Objective-C;
 - a tuple converted to one with its labels in another order, also by a pattern
   (`for (b: x, a: y) in s` over `(a: Int, b: Int)`); `P.Type.Type`, and so `type(of:)`
   of an `any P.Type`.
@@ -168,52 +173,70 @@ Valid code that the checker accepts, but not as `swiftc` does. The examples are 
 with `swiftc`'s typed tree. They don't occur in js, browse, the kernel or the stdlib,
 whose trees are equal. What was in this list and works now is in `tests/expr/gaps.swift`.
 `tools/swallow/oracle/pairs.py` finds more of them: every value where every type is
-wanted, and every pair of values, with `swiftc`'s answer for each.
+wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bodies
+(`s1`, ...), with `swiftc`'s answer for each. `declare.py` does the same for
+declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
+generic signatures (`g1`).
 
 | Example | What goes wrong |
 |---|---|
 | `f([], p)` for `func f<T>(_ x: T?, _ y: T)` and a `p` of type `UnsafeRawPointer` | The array is an `[Any]` instead of `[()]`. |
-| `[nil, .init()].compactMap { $0 } + [c]` for a class instance `c` | The first array is a `[C?]` instead of `[C??]`; the result's type is right. |
+| `let r: [any P] = [try? f(.init()), c].compactMap { $0 }` for a class instance `c` | The closure gives an `(any P)?` instead of a `C?` whose array is converted afterwards. The result is the same. |
+
+A generic signature whose parameters are equal to their own associated types
+(`T == T.E.E`) can have other requirements than `swiftc`'s that say the same.
+Two protocols of one type that have an associated type of the same name with different
+defaults: a member that names it asks the other protocol first.
 
 ## Accepted though wrong
 
-`swiftc` has errors for these, and Swallow says nothing yet. None of them changes what
-a correct program means.
+Declarations are checked by upstream's own rules: modifiers, attributes and what they
+are given, accessors, parameters, operators, overrides, witnesses, access, where `Self`
+may stand. `tests/decl` has a line for each kind of mistake, with our message in a
+comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still accepted:
 
-- Modifiers where they don't belong: `mutating` on a class's method, `override` or
-  `final` in a struct, `static` or `private` on a local, `lazy` without a value or on a
-  `let`, `weak` and `unowned` on what isn't a class, `open`, `indirect`, `infix`.
-- A type that Embedded Swift doesn't have, in a type written in a body:
-  `let r: AnyHashable? = s`.
-- Two parameters, or two generic parameters, of the same name; two local types too.
-- Accessors that don't go together; `let` with accessors; a setter without a getter.
-- Members of protocols with bodies, or without `{ get }`; stored properties in
-  extensions; functions without a body.
-- Defaults of `inout` and variadic parameters; a parameter without a label after a
-  variadic one; generic parameters that the signature doesn't use; operator functions
-  with the wrong number of parameters or without an operator declaration.
+- What depends on a feature that Wiffer builds don't turn on: concurrency
+  (`nonisolated`, global actors), `@_extern`, `@_rawLayout`, `@_lifetime`, `@const`.
+- An `@inlinable` body, a default argument or a `@frozen` type that names something
+  internal.
+- What `@_specialize` and `@_typeEraser` are given.
+- Bodies: after the first `throw` in a body that can't throw, the others.
 - Definite initialisation, exclusivity and moves are SH9's.
 - Two array literals for one `T` of which one is what a closure gives, and whose elements
   have only `Any` in common: `f([1, 2]) { strings }`.
-- `k.init()` for a `k` of type `K.Type` whose initialiser isn't `required`.
 - `swiftc`'s warnings.
+
+Refused though right: a nested type whose outer type's arguments are left out where only
+the context gives them, a local generic typealias without arguments, and members of
+`any P & C` that use an associated type which only `C`, or another protocol, says. The
+parser refuses `infix operator +++; func f() { }` on one line.
+
+Statements are allowed in `main.swift`, and in a module's only file; anywhere else they
+are errors. `package` needs `SwlSema.packageName`, as swiftc needs `-package-name`.
 
 ## Limits
 
 Hostile source gives an error, never a trap or a long wait: nesting and size of files
-(`SwlLimits`), steps of the solver (`maxWork`) and nodes of a body, depth and size of a type, written or
-put together by the solver (`SwlTypes.maxDepth`, `maxSize`), elements of tuples that a
-body converts (`maxTupleParts`), rules looked at for
-a generic signature (`maxRuleWork`, `maxMinimizing`), protocols inherited
-(`maxInherited`). What names a protocol whose requirements were given up isn't worked
+(`SwlLimits`), steps of the solver (`maxWork`) and nodes of a body, depth and size of a
+type, written or put together by the solver (`SwlTypes.maxDepth`, `maxSize`), elements of
+tuples that a body converts (`maxTupleParts`), rules looked at for a generic signature
+(`maxRuleWork`, `maxMinimizing`), protocols inherited (`maxInherited`). What names a protocol whose requirements were given up isn't worked
 out again. The tests of nested and chained bodies need at most 431 KB of
-stack and fail at 512 KB; 200 global variables that need each other take 543 KB. An error that starts with "internal error" is a bug here, whatever the source
-is.
+stack and fail at 512 KB; 200 global variables that need each other take 543 KB. An error that
+starts with "internal error" is a bug here, whatever the source is.
 
 These limits refuse some programs that `swiftc` takes: `let b = (a, a)`,
 `let c = (b, b)` and so on, 14 times, where the tuple is converted or passed, is "this
 expression's type is too large". A message writes the first 100 parts of a type and `...` for
 the rest (`sema.shown`); facts and keys have all of it (`sema.text`).
+
+The solver tries the same overloads as `swiftc`, so what takes long there does here:
+`print("\(n)" + (b ? "\(n)" : "") + ...)` needs about ten times the work for each more
+term in parentheses. `swiftc` gives up at five of them, Swallow at four.
+
+An expression as a pattern is checked after the value, not with it: `if case 1 = .max` and
+`if case Optional.some(1) = .none` are refused. So are `case let y??` for a value that
+is less optional, which is only a warning in `swiftc`, and `.A.A()` for a nested type.
 
 Also refused though right: a closure whose returns are `[i, 1]` for an
 `Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`.
