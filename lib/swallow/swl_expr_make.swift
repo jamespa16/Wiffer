@@ -688,6 +688,10 @@ extension SwlExprChecker {
                 body[child].label = sema.label(element.label)
                 return child
             }
+            for (i, c) in children.enumerated() where !body[c].label.isEmpty && children[..<i].contains(where: { body[$0].label == body[c].label }) {
+                fail(span(e), "cannot create a tuple with a duplicate element label")
+                break
+            }
             return body.add(.tuple, span(e), children)
         case .arrayExpr(let e): return body.add(.array, span(e), e.elements.map { make($0.expression) })
         case .dictionaryExpr(let e):

@@ -143,6 +143,20 @@ extension SwlExprChecker {
 
     // MARK: Statements
 
+    /// `discard self`, which only a consuming member of what has a deinitializer can say.
+    /// (visitDiscardStmt)
+    private func whyNotDiscardable(_ e: ExprSyntax) -> String? {
+        if closure >= 0 { return "'discard' statement cannot appear in closure" }
+        let member = context.kind == .accessor ? context.storage ?? context : context
+        guard context.kind.isFunction, member.isInTypeContext, let nominal = member.nominalParent else { return "'discard' statement cannot appear in a function outside a type" }
+        if member.isStatic || context.kind == .initializer || context.kind == .deinitializer { return "'discard' statement cannot appear in static method, initializer or deinitializer" }
+        if let copyable = sema.known(sema.names.Copyable), sema.satisfies(sema.selfType(of: nominal), copyable, signature) { return "'discard' statement can only appear in noncopyable type's member" }
+        if !nominal.members.contains(where: { $0.kind == .deinitializer }) { return "'discard' has no effect for type '\(types.text(nominal.name))' unless it has a deinitializer" }
+        if nominal.module !== context.module { return "can only 'discard' type '\(types.text(nominal.name))' from the same module" }
+        if e.as(DeclReferenceExprSyntax.self).map({ $0.baseName.tokenKind == .keyword(.self) }) != true { return "you can only discard 'self'" }
+        return context.modifiers.isDisjoint(with: [.consuming, .legacyConsuming]) ? "'discard' statement can only appear in consuming instance method" : nil
+    }
+
     private func make(statement s: StmtSyntax, _ label: SwlName) -> Int32 {
         let range = span(s)
         func value(_ kind: SwlNodeKind, _ e: ExprSyntax?) -> Int32 { body.add(kind, range, e.map { [make($0)] } ?? []) }
@@ -163,7 +177,10 @@ extension SwlExprChecker {
             if isInDefer { fail(range, "'return' cannot transfer control out of a defer statement") }
             return value(.returnStmt, s.expression)
         case .throwStmt(let s): return value(.throwStmt, s.expression)
-        case .discardStmt(let s): return value(.discardStmt, s.expression)
+        case .discardStmt(let s):
+            let id = value(.discardStmt, s.expression)
+            if let message = whyNotDiscardable(s.expression) { fail(span(s.discardKeyword), message) }
+            return id
         case .yieldStmt(let s):
             switch s.yieldedExpressions {
             case .single(let e): return value(.yieldStmt, e)
@@ -269,7 +286,12 @@ extension SwlExprChecker {
             let range = span(element.condition)
             switch element.condition {
             case .expression(let e): return make(e)
-            case .availability: return body.add(.availableCondition, range)
+            case .availability(let c):
+                if c.availabilityKeyword.tokenKind == .poundAvailable, context.module !== sema.swift,
+                   !c.availabilityArguments.contains(where: { if case .token(let t) = $0.argument { t.text == "*" } else { false } }) {
+                    fail(range, "must handle potential future platforms with '*'")
+                }
+                return body.add(.availableCondition, range)
             case .matchingPattern(let c):
                 let value = make(c.initializer.value)
                 patternDecls = []

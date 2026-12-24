@@ -309,6 +309,7 @@ extension SwlExprChecker {
                 } else {
                     let d = sema.decls[Int(o.choice.decl)]
                     guard d.kind.isStorage else { fail(one, "key path cannot refer to instance method '\(sema.fullName(d))'"); return id }
+                    if d.accessors.contains(where: { $0.accessorKind == .get && $0.modifiers.contains(.throwing) }) { fail(one, "cannot form key path to '\(types.text(d.name))', which can throw") }
                     if hasMutatingGetter(d) { fail(one, "key path cannot refer to '\(types.text(d.name))', which has a mutating getter") }
                     body[one].value = -1
                     if d.kind == .subscript {
@@ -323,7 +324,9 @@ extension SwlExprChecker {
             }
             end = rvalue(self.type(one))
             body[one].type = end
+            if !isCopyable(end) { fail(one, "key path cannot refer to noncopyable type '\(sema.shown(end))'") }
         }
+        if !isCopyable(root) { fail(id, "key path cannot refer to noncopyable type '\(sema.shown(root))'") }
         let kind = types.kind(type)
         if isChain, end != leaf {
             end = leaf

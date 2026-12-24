@@ -54,6 +54,7 @@ extension SwlSema {
             checkOverride(decl)
             checkThrown(decl)
             for accessor in decl.accessors { checkThrown(accessor) }
+            checkInferredOpaque(decl)
         default: break
         }
     }
@@ -416,6 +417,18 @@ extension SwlSema {
         guard decl.kind == .function || decl.kind == .initializer || decl.kind == .subscript, !decl.modifiers.contains(.implicit), let copyable = known(names.Copyable) else { return }
         for p in params(of: decl) where !saysOwner(p.flags) && !satisfies(p.type, copyable, signature(of: decl)) {
             report("parameter of noncopyable type '\(shown(p.type))' must specify ownership", decl, id: "ownership")
+        }
+    }
+
+    /// `let a = f()` where `f` gives `some P`, outside a function; and `var n: N { get throws }`.
+    private func checkInferredOpaque(_ decl: SwlDecl) {
+        guard decl.kind == .variable || decl.kind == .subscript else { return }
+        let type = valueType(of: decl)
+        if decl.kind == .variable, !decl.isLocal, decl.typeSyntax == nil, types.contains(type, { self.types.kind($0) == .opaque && self.types.payload($0) != decl.id }) {
+            report("property definition has inferred type '\(shown(type))', involving the 'some' return type of another declaration", decl, id: "opaque")
+        }
+        if decl.accessors.contains(where: { $0.accessorKind == .get && $0.modifiers.contains(.throwing) }), let copyable = known(names.Copyable), !satisfies(type, copyable, signature(of: decl)) {
+            report("getter of noncopyable type cannot be 'throws'", decl, id: "ownership")
         }
     }
 

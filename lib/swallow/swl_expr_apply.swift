@@ -324,7 +324,7 @@ extension SwlExprChecker {
             return
         }
     }
-    private func isCopyable(_ t: SwlType) -> Bool {
+    func isCopyable(_ t: SwlType) -> Bool {
         let t = rvalue(t)
         guard types.isTypeParameter(t) || [.nominal, .existential, .opaque].contains(types.kind(t)), let copyable = sema.known(sema.names.Copyable) else { return true }
         return sema.satisfies(t, copyable, signature)
@@ -1230,6 +1230,7 @@ extension SwlExprChecker {
     private func cast(_ id: Int32, _ value: Int32) -> Int32 {
         let kind = body[id].kind
         let from = type(value)
+        if !isCopyable(from) || !isCopyable(kind == .isCast ? simplify(body[id].thrown) : body[id].type) { fail(id, "noncopyable types cannot be conditionally cast"); return id }
         let to = kind == .conditionalCast ? object(body[id].type) ?? .error : kind == .isCast ? simplify(body[id].thrown) : body[id].type
         checkCast(to, id, kind == .forcedCast)
         let how = castKind(from, to)
