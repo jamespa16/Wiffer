@@ -152,7 +152,7 @@ extension SwlExprChecker {
         // `(a, a)` of one again and again has few types and very many elements, and each takes
         // as long as several other steps. (Many such conversions go over `maxWork`, one doesn't.)
         work += 8 * x.count
-        if work > SwlExprChecker.maxWork { isTooComplex = true; return .failed }
+        if work > sema.workLimit { isTooComplex = true; return .failed }
         for (p, q) in zip(x, y) {
             if p.label != q.label {
                 // Labels can be left out or added, not changed, except in subtypes.

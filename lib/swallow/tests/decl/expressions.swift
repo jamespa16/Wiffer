@@ -57,7 +57,7 @@ func g1() { print(x) ; let x = 1 }  // ! cannot find 'x' in scope
 func g2() { Int.foo; Int.max() }  // ! cannot call value of non-function type 'Swift.Int' | type 'Swift.Int' has no member 'foo'
 func g3() { let e: Never = 1 }  // ! cannot convert value of type 'Swift.Int' to specified type 'Swift.Never'
 func g4() { S(b: "a"); S(c: 1) }  // ! no way to call this with arguments of type (Swift.Int) | no way to call this with arguments of type (Swift.String)
-func g5() { (1, 2).3; (a: 1).b }  // ! value of type '(Swift.Int, Swift.Int)' has no member '3' | value of type 'Swift.Int' has no member 'b'
+func g5() { (1, 2).3; (a: 1).b }  // ! cannot create a single-element tuple with an element label | value of type '(Swift.Int, Swift.Int)' has no member '3'
 func g6() { let (a, b) = 1; let (c, d) = (1, 2, 3) }  // ! tuple pattern has the wrong length for tuple type '(Swift.Int, Swift.Int, Swift.Int)' | tuple pattern has the wrong length for tuple type 'Swift.Int'
 func g7<T>(_ t: T) { t == t; t.foo() }  // ! operator '==' cannot be applied to operands of type 'A' and 'A' | value of type 'A' has no member 'foo'
 func g8<T: Equatable>(_ t: T, _ u: T.Foo) {}  // ! 'Foo' is not a member type of type 'A'
@@ -67,9 +67,9 @@ func h2(_ f: () -> Void) { let g = f; h3(f) }  // ! no way to call this with arg
 func h3(_ f: @escaping () -> Void) {}
 func h4(_ f: @autoclosure () -> Int) { h4(f); h4({ 1 }) }  // ! no way to call this with arguments of type (() -> Swift.Int) | no way to call this with arguments of type (() -> Swift.Int)
 func h5() { self.foo; super.foo }  // ! 'super' cannot be used outside of class members | cannot find 'self' in scope
-func h6() { \S.zz; \S.b.foo; \.b }  // ! cannot infer key path type from context; consider explicitly specifying a root type | value of type 'Swift.Int' has no member 'foo' | value of type 'expressions.S' has no member 'zz'
+func h6() { \S.zz; \S.b.foo; \.b }  // ! cannot infer key path type from context; consider explicitly specifying a root type | result of key path is unused | result of key path is unused | result of key path is unused | value of type 'Swift.Int' has no member 'foo' | value of type 'expressions.S' has no member 'zz'
 func h7() { let k: KeyPath<S, Int> = \.zz; S()[keyPath: 1] }  // ! no subscript of 'expressions.S' takes arguments of type (Swift.Int) | value of type 'expressions.S' has no member 'zz'
-func h8() { _ = _; _ + 1 }  // ! failed to produce a type for this expression
+func h8() { _ = _; _ + 1 }  // ! '_' can only appear in a pattern or on the left side of an assignment | '_' can only appear in a pattern or on the left side of an assignment
 func h9() { S.init; S.f(1); .foo }  // ! failed to produce a type for this expression | function is unused | no way to call this with arguments of type (Swift.Int)
 func i1() { let a: S = .init(q: 1); let b: S = .zz }  // ! cannot convert value of type '<<error type>>' to specified type 'expressions.S' | type 'expressions.S' has no member 'zz'
 func i2(_ s: String) { s[0]; s.count = 1 }  // ! cannot assign to property: 'count' is a get-only property | no subscript of 'Swift.String' takes arguments of type (Swift.Int)

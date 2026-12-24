@@ -366,10 +366,6 @@ extension SwlExprChecker {
         defer { isVisible = saved }
         return coerce(id, to)
     }
-    /// An argument.
-    private func coerce(_ id: Int32, _ p: SwlParam) -> Int32 {
-        p.flags.isSuperset(of: [.shared, .noImplicitCopy]) ? coerceVisibly(id, p.type) : coerce(id, p.type)
-    }
     private func upcast(_ id: Int32, _ to: SwlType) -> Int32 {
         let from = type(id)
         var literal = id
@@ -531,11 +527,7 @@ extension SwlExprChecker {
         var flags: SwlParamFlags = []
         var me = me
         if d.isStatic || d.kind == .initializer || d.kind == .enumElement { me = types.metatype(me) }
-        else if d.nominalParent?.kind != .class {
-            if d.modifiers.contains(.mutating) { flags = .inout }
-            else if d.modifiers.contains(.consuming) || d.modifiers.contains(.legacyConsuming) { flags = .owned }
-            // Upstream's type says nothing of `borrowing`.
-        }
+        else { flags = selfFlags(d) }
         return types.function([SwlParam(type: me, flags: flags)], types.kind(t) == .function ? unlabelled(function: t) : t, .escaping)
     }
 
@@ -833,7 +825,7 @@ extension SwlExprChecker {
         for (i, p) in params.enumerated() {
             var new: Int32
             if p.flags.contains(.variadic) {
-                let list = match.arguments[i].map { coerce(args[Int($0)], p) }
+                let list = match.arguments[i].map { coerce(args[Int($0)], p.type) }
                 let range = list.isEmpty ? SwlRange(Int(body[call].start), Int(body[call].end)) : SwlRange(Int(body[list[0]].start), Int(body[list.last!].end))
                 new = body.add(.varargs, range, list, .implicit)
                 body[new].type = arrayDecl.map { types.nominal($0, [p.type]) } ?? .error
@@ -861,7 +853,7 @@ extension SwlExprChecker {
                     }
                     new = make(.autoclosure, [value], p.type, at: value)
                     if functionFlags(p.type).contains(.escaping) { hasEscapingAutoclosure = true }
-                } else { new = p.flags.contains(.inout) ? coerce(given, wanted) : coerce(given, p) }
+                } else { new = p.flags.contains(.noImplicitCopy) ? coerceVisibly(given, wanted) : coerce(given, wanted) }
             }
             body[new].label = p.label
             out.append(new)
@@ -1317,7 +1309,8 @@ extension SwlExprChecker {
         func witness(_ type: SwlType, _ proto: SwlDecl, _ labels: [String]) -> SwlDecl? {
             guard let ref = sema.conformance(of: type, to: proto) else { return types.isTypeParameter(type) ? requirement(proto, labels) : nil }
             guard let r = requirement(proto, labels) else { return nil }
-            return sema.witness(for: r, in: ref)
+            // What an opaque type or its associated types use is only known as the requirement.
+            return sema.witness(for: r, in: ref) ?? (ref.normal == nil ? r : nil)
         }
         func requirement(_ proto: SwlDecl, _ labels: [String]) -> SwlDecl? {
             proto.members.first { $0.kind == .initializer && $0.labels.map { types.text($0) } == labels }

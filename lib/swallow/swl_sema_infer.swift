@@ -122,7 +122,18 @@ extension SwlSema {
         var base = me
         while !base.isNone {
             let nominal = decls[Int(types.payload(base))]
-            for decl in nominal.memberTable[name] ?? [] { if let type = use(decl, base) { return type } }
+            var found: [SwlType] = []
+            for decl in nominal.memberTable[name] ?? [] { if let type = use(decl, base), !found.contains(type) { found.append(type) } }
+            if found.count > 1 {
+                // Extensions can each have their own: the one that fits is meant.
+                let fitting = found.filter { fits(Binding(name: name, type: $0), c) }
+                if fitting.count > 1 {
+                    report("type '\(shown(me))' does not conform to protocol '\(types.text(c.proto.name))': '\(types.text(name))' could be more than one type", c.context, id: "associatedType")
+                    return .error
+                }
+                return fitting.first ?? found[0]
+            }
+            if let type = found.first { return type }
             base = superclassType(of: base)
         }
         // A typealias in a protocol or its extension, unless it depends on Self.

@@ -186,8 +186,6 @@ generic signatures (`g1`), also with the library's types and typealiases (`h1`).
 
 A generic signature whose parameters are equal to their own associated types
 (`T == T.E.E`) can have other requirements than `swiftc`'s that say the same.
-Two protocols of one type that have an associated type of the same name with different
-defaults: a member that names it asks the other protocol first.
 
 ## Accepted though wrong
 
@@ -201,7 +199,8 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
 - An `@inlinable` body, a default argument or a `@frozen` type that names something
   internal.
 - What `@_specialize` and `@_typeEraser` are given.
-- Bodies: after the first `throw` in a body that can't throw, the others.
+- A noncopyable value converted to an optional or an existential for a function *value*
+  whose parameter is `borrowing`: the type doesn't say so. Of a named function it is an error.
 - Definite initialisation, exclusivity and moves are SH9's.
 - Two array literals for one `T` of which one is what a closure gives, and whose elements
   have only `Any` in common: `f([1, 2]) { strings }`.

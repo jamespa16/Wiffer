@@ -498,7 +498,7 @@ extension SwlExprChecker {
             if failed { worklist.removeAll(keepingCapacity: true); return }
             if states[Int(id)] != .active { continue }
             work += 1
-            if work > SwlExprChecker.maxWork { isTooComplex = true; failed = true; worklist.removeAll(); return }
+            if work > sema.workLimit { isTooComplex = true; failed = true; worklist.removeAll(); return }
             // A type that was too large is an error, whatever a constraint expects of it.
             if types.overflowed { failed = true; continue }
             switch simplify(id) {

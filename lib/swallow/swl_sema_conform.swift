@@ -139,7 +139,14 @@ extension SwlSema {
             }
             table.entries[id] = entries[0]
         }
-        table.order = order.enumerated().map { ($0, table.entries[$1]!) }.sorted { a, b in a.1.context.id != b.1.context.id ? a.1.context.id < b.1.context.id : a.0 < b.0 }.map(\.1)
+        // By context, and there as found.
+        var found: [(at: Int, entry: SwlConformance)] = []
+        for id in order { found.append((found.count, table.entries[id]!)) }
+        found.sort { a, b in
+            let x = a.entry.context.id, y = b.entry.context.id
+            return x == y ? a.at < b.at : x < y
+        }
+        table.order = found.map { $0.entry }
         table.list = table.entries.values.sorted { a, b in a.context.id != b.context.id ? a.context.id < b.context.id : compareTypeDecls(a.proto, b.proto) < 0 }
         return table
     }
@@ -701,7 +708,7 @@ extension SwlSema {
             let pa = types.functionParams(a), pb = types.functionParams(b)
             guard pa.count == pb.count else { return false }
             for (x, y) in zip(pa, pb) {
-                guard x.flags == y.flags, unify(x.type, y.type, &bindings, &later) else { return false }
+                guard x.flags.written == y.flags.written, unify(x.type, y.type, &bindings, &later) else { return false }
             }
             return unify(types.typeOperand(a, 0), types.typeOperand(b, 0), &bindings, &later)
         }

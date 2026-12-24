@@ -245,12 +245,22 @@ extension SwlExprChecker {
         guard d.nominalParent?.kind == .protocol else { return true }
         return sema.places(of: types.param(0, 0), in: d, { self.known(of: type, $0) }).isDisjoint(with: .notCovariant)
     }
-    /// A requirement's type without what `any P<Int>` says of it: that isn't made of `Self`.
+    /// A requirement's type without what `any P<Int>`, or P's own `where Element == Int`, says
+    /// of it: that isn't made of `Self`.
     private func known(of existential: SwlType, _ t: SwlType) -> SwlType {
-        guard types.kind(existential) == .existential, !types.existentialMembers(existential).isEmpty, types.flags(t).contains(.hasMember) else { return t }
-        let members = types.existentialMembers(existential)
-        // Whatever it is, it isn't made of `Self`.
-        return types.transform(t) { x in members.contains { $0.member == x } ? .void : nil }
+        guard types.kind(existential) == .existential, types.flags(t).contains(.hasMember) else { return t }
+        let members = types.existentialMembers(existential), me = types.param(0, 0)
+        let signature = sema.opaqueSignature(types.opened(existential, 0))?.signature
+        return types.transform(t) { x in
+            guard self.types.kind(x) == .member else { return nil }
+            var root = x
+            while self.types.kind(root) == .member { root = self.types.typeOperand(root, 0) }
+            guard root == me else { return nil }
+            var short = signature?.reduce(x) ?? x
+            if short.isError { short = x }
+            // Whatever it is, it isn't made of `Self`.
+            return members.contains { $0.member == x || $0.member == short } ? .void : short
+        }
     }
 
     func simplifyMember(_ c: SwlConstraint) -> SwlMatchResult {
@@ -294,6 +304,14 @@ extension SwlExprChecker {
     }
 
     // MARK: References
+
+    /// How a method of a struct or an enum takes `self`, as its curried type says.
+    func selfFlags(_ d: SwlDecl) -> SwlParamFlags {
+        if d.nominalParent?.kind == .class || d.isStatic { return [] }
+        if d.modifiers.contains(.mutating) { return .inout }
+        if d.modifiers.contains(.consuming) || d.modifiers.contains(.legacyConsuming) { return .owned }
+        return d.modifiers.contains(.borrowing) ? .noImplicitCopy : []
+    }
 
     /// Requirements of a declaration that its type's own don't include.
     private func ownRequirements(_ d: SwlDecl) -> [SwlRequirement] {
@@ -491,7 +509,7 @@ extension SwlExprChecker {
         if types.flags(t).contains(.hasMember) { t = reduce(t) }
         // A method of an instance, asked of the type: a function of the instance first.
         if isMeta, !d.isStatic, d.kind == .function {
-            t = types.function([SwlParam(type: instance, flags: d.modifiers.contains(.mutating) ? .inout : [])], t, .escaping)
+            t = types.function([SwlParam(type: instance, flags: selfFlags(d))], t, .escaping)
         }
         for r in ownRequirements(d) {
             if r.kind == .conformance, sema.isSendable(r.proto!) { continue }

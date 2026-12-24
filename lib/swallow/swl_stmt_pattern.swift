@@ -67,7 +67,8 @@ extension SwlExprChecker {
             let elements = types.kind(type) == .tuple ? types.tupleElements(type) : []
             guard types.kind(type) == .tuple, elements.count == children.count else {
                 if children.count == 1 {
-                    // Sometimes a bracket is just a bracket, whatever its label.
+                    if !body[children[0]].label.isEmpty, !type.isError { failPattern(id, "tuple pattern cannot match values of the non-tuple type '\(sema.shown(type))'"); return }
+                    // Sometimes a bracket is just a bracket.
                     if !isOpen { body.replace(id, with: children[0]) }
                     bind(pattern: isOpen ? children[0] : id, type)
                     return

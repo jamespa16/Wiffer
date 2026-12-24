@@ -60,9 +60,9 @@ func h0(_ z: RD<P>) { z.ds() }  // ! value of type 'places.RD<places.P>' has no 
 extension RD { func dq() where T: P {} }
 func h1(_ z: RD<P>) { z.dq() }  // ! value of type 'places.RD<places.P>' has no member 'dq'
 enum E0 { case a, b(Int); init(_ x: Int) { self = .a }; func method(_ x: Int) {}; static func st(_ x: Int) -> E0 { .a } }
-func h2(_ e: E0) { switch e { case .init(_): break; default: break } }  // ! expression pattern of type '_' cannot match values of type 'places.E0'
-func h3(_ e: E0) { switch e { case .st(_): break; default: break } }  // ! expression pattern of type '_' cannot match values of type 'places.E0'
-func h4(_ e: E0) { if case .method(_) = e {} }  // ! expression pattern of type '_' cannot match values of type 'places.E0'
+func h2(_ e: E0) { switch e { case .init(_): break; default: break } }  // ! '_' can only appear in a pattern or on the left side of an assignment
+func h3(_ e: E0) { switch e { case .st(_): break; default: break } }  // ! '_' can only appear in a pattern or on the left side of an assignment
+func h4(_ e: E0) { if case .method(_) = e {} }  // ! '_' can only appear in a pattern or on the left side of an assignment
 protocol OP { func m() -> some P }  // ! 'some' type cannot be the return type of a protocol requirement; did you mean to add an associated type?
 protocol OQ { var p: some P { get } }  // ! 'some' type cannot be the return type of a protocol requirement; did you mean to add an associated type?
 protocol OR { subscript() -> some P { get } }  // ! 'some' type cannot be the return type of a protocol requirement; did you mean to add an associated type?

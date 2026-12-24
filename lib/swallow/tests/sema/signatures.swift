@@ -163,3 +163,56 @@ typealias Sg8W<T> = Set<T> where T: Hashable
 func sg8_b4<K>(_: Sg8W<K>) { }
 typealias Sg8Y<A: Sequence> = Int
 func sg8_b5<K>(_: K, _: Sg8Y<K>) { }
+
+// MARK: What nested arguments, members of superclasses and witnesses ask
+
+class Sh9D<A> { }
+class Sh9E<A>: Sh9D<[A]> { }
+protocol Sh9P { associatedtype B }
+func sh9_a1<T: Sh9P, U>(_: T, _: U) where T.B == Sh9E<U>, T.B: Sh9D<[Int]> { }
+func sh9_a2<T, U>(_: T, _: U) where T == Sh9E<U>, T: Sh9D<[Int]> { }
+func sh9_a3<T: Sh9P, U: Sh9P>(_: T, _: U) where T.B == Sh9E<U.B>, T.B: Sh9D<[Int]> { }
+func sh9_a4<T, U, V>(_: T, _: U, _: V) where T: Sh9D<(U, V)>, T: Sh9D<(Int, V)> { }
+struct Sh9O<K: Hashable> { typealias P = (K, Int); typealias Q<U: Sequence> = (K, U.Element); struct N { } }
+struct Sh9G<T> { var t: [T] }
+extension Sh9G: Sequence where T: Hashable { func makeIterator() -> IndexingIterator<[T]> { t.makeIterator() } }
+func sh9_b1<T>(_: T) -> Set<T>.Element { fatalError() }
+func sh9_b2<T>(_: T, _: Dictionary<T, Int>.Value) { }
+func sh9_b3<T>(_: T) -> Sh9G<T>.Iterator? { nil }
+func sh9_b4<T>(_: T) -> Sh9G<T>.Element? { nil }
+func sh9_b5<T, U>(_: T, _: U, _: Sh9O<T>.Q<U>) { }
+func sh9_b6<T>(_: T) -> LazySequence<Set<T>>.Elements? { nil }
+protocol Sh9X: Collection { associatedtype B: Collection where Self.Element == Self }
+protocol Sh9Z { associatedtype E; associatedtype F: Sh9Z where F.E == E }
+protocol Sh9W: Sh9Z where E == Self { }
+protocol Sh9Y { associatedtype C: Collection where C.Indices: Sh9X }
+func sh9_c1<U: Collection>(_: U) where U.Indices: Sh9X { }
+func sh9_c2<U: Collection>(_: U) where U.Indices: Sh9X, U.Index: Hashable { }
+func sh9_c3<U: Collection>(_: U) where U.SubSequence.Element: Hashable, U.Iterator.Element: Comparable { }
+func sh9_c4<T: Sh9Z>(_: T) where T.F: Sh9W { }
+func sh9_c5<T: Sh9Z>(_: T) where T.F.F: Sh9W, T.E: Sequence { }
+class Sh9K1<T> { typealias E = [T]; typealias F = T; struct N { }; typealias G = Int }
+class Sh9K2<U>: Sh9K1<U> { }
+func sh9_d1<T, U>(_: T, _: U) where T: Sh9K1<U>, T.E == [Int] { }
+func sh9_d2<T, U>(_: T, _: U) where T: Sh9K2<U>, T.F == Int { }
+func sh9_d3<T, U, V>(_: T, _: U, _: V) where T: Sh9K1<U>, V == T.F { }
+func sh9_d4<T, U>(_: T, _: U) where T: Sh9K1<U>, T.F: Hashable { }
+func sh9_d5<T, U>(_: T, _: U) where T: Sh9K1<U>, T.G == Int { }
+func sh9_d6<T: Sh9K1<U>, U>(_: T, _: U) where T.F == Int { }
+struct Sh9S<T, U> where T: Sh9K1<U> { func f() where T.F == Int { }; func g<V>(_: V) where V == T.F { }; func h() where T.F: Sequence { } }
+extension Sh9S where T.F == Int { func e() { } }
+protocol Sh9R { associatedtype A: Sh9K1<Int>; associatedtype B where B == A.F }
+func sh9_d7<T: Sh9R, U>(_: T, _: U) where T.A: Sh9K1<U> { }
+protocol Sh9V { associatedtype F }
+func sh9_d8<T, U>(_: T, _: U) where T: Sh9V, T: Sh9K1<U>, T.F == Int { }
+func sh9_d9<T, U>(_: T, _: U) where T: Sequence, T: Sh9K1<U>, T.Element == Int { }
+func sh9_e1<T>(_: T) where Set<T>: Collection { }
+func sh9_e2<T>(_: T) where Set<T>.Element: Comparable { }
+struct Sh9C<T> where Set<T>: Hashable { }
+extension Array where Set<Element>: Hashable { func sh9_q() { } }
+class Sh9B: Sh9V { typealias F = Int }
+protocol Sh9U: Sh9B { }
+func sh9_e3<T: Sh9U>(_: T) where T: Sh9B { }
+func sh9_e4<T: Sh9V & Sh9B, U>(_: T, _: U) where U == T.F { }
+func sh9_e5<T, U>(_: T, _: U) where T == [U], T.Element == Int { }
+func sh9_e6<T, U, V>(_: T, _: U, _: V) where T == Dictionary<U, V>, T.Index: Hashable, T.Value: Sequence, V.Element == U { }

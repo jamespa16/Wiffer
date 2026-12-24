@@ -32,7 +32,10 @@ extension SwlSema {
             checkStoredTypes(decl)
             synthesizeInitializers(of: decl)
             checkRedeclarations(decl.memberTable)
-        case .protocol, .module: checkRedeclarations(decl.memberTable)
+        case .protocol:
+            checkConstraints(decl)
+            checkRedeclarations(decl.memberTable)
+        case .module: checkRedeclarations(decl.memberTable)
         case .extension:
             checkInheritance(decl)
             // A type of another module: its own members are checked there.
@@ -43,7 +46,9 @@ extension SwlSema {
                 }
                 checkRedeclarations(table, in: decl)
             }
-        case .associatedType: if decl.parent?.kind != .protocol { report("associated types can only be defined in a protocol", decl, id: "place") }
+        case .associatedType:
+            if decl.parent?.kind != .protocol { report("associated types can only be defined in a protocol", decl, id: "place") }
+            else { checkConstraints(decl) }
         case .enumElement: if decl.parent?.kind != .enum { report("enum 'case' is not allowed outside of an enum", decl, id: "place") }
         case .function, .initializer, .deinitializer, .subscript, .variable:
             checkPlace(decl)
@@ -114,8 +119,26 @@ extension SwlSema {
     }
     /// Whether a type in a body has something in it that the solver has yet to find.
     private func isUnfinished(_ type: SwlType) -> Bool {
-        types.contains(type) { t in
+        types.flags(type).contains(.hasError) || types.contains(type) { t in
             self.types.kind(t) == .nominal && (self.types.payload(t) == self.placeholder.id || self.types.operandCount(t) < self.contextParams(of: self.decls[Int(self.types.payload(t))]).count)
+        }
+    }
+
+    /// What a protocol or an associated type is said to conform to: no `any P`, and the
+    /// arguments in `Collection<Set<A>>` have to be possible ones.
+    private func checkConstraints(_ decl: SwlDecl) {
+        for entry in inherited(by: decl) where entry.suppressed == nil && !entry.type.isError {
+            if types.kind(entry.type) == .existential, !isConstraint(entry.syntax.type, from: decl) {
+                report("inheritance from non-protocol, non-class type '\(shown(entry.type))'", entry.syntax, in: decl, id: "inheritance")
+            }
+            for m in types.kind(entry.type) == .existential ? types.existentialMembers(entry.type).map(\.type) : [entry.type] { noteUses(in: m, entry.syntax, decl.kind == .protocol ? decl : decl.parent ?? decl) }
+        }
+    }
+    private func noteUses(in type: SwlType, _ syntax: some SyntaxProtocol, _ owner: SwlDecl) {
+        _ = types.contains(type) { t in
+            guard self.types.kind(t) == .nominal, self.types.operandCount(t) > 0 else { return false }
+            self.genericUses.append(SwlGenericUse(decl: self.decls[Int(self.types.payload(t))], args: (0..<self.types.operandCount(t)).map { self.types.typeOperand(t, $0) }, owner: owner, syntax: Syntax(syntax)))
+            return false
         }
     }
 

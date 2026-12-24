@@ -64,7 +64,7 @@ struct M { @_cdecl("m1") static func m1(_ x: S) {}; @_cdecl("m2") func m2() {} }
 @_cdecl("g5") func g5(_ x: UnsafePointer<(UInt8, UInt8)>?, _ y: UnsafePointer<E>, _ z: Any?) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C | global function cannot be marked '@_cdecl' because the type of the parameter 'y' cannot be represented in C
 @_cdecl("g6") func g6(_ x: UnsafePointer<Never>) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
 @_cdecl("g7") func g7(_ x: UnsafePointer<Int?>) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
-@_cdecl("g8") func g8() async {}  // ? '_Concurrency' module not imported, required for async
+@_cdecl("g8") func g8() async {}  // ! '_Concurrency' module not imported, required for async
 @_cdecl("g9") func g9(_ x: some P) {}  // ! global function cannot be marked '@_cdecl' because it has generic parameters
 @c func h1(_ x: S) {}  // ! global function cannot be marked '@c' because the type of the parameter 'x' cannot be represented in C
 @c(h2x) func h2(_ x: Int) -> Int { x }

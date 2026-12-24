@@ -237,7 +237,7 @@ protocol P16_38y where B == [Int] { associatedtype B: P16_38x; func t10() throws
 extension P16_38y { func t10() throws -> [String: B] { fatalError() } }
 extension P16_38y where B: Equatable { static func +++ (a: Self, b: Self) -> Self { fatalError() } }  // ! no type for 'A.B' can satisfy both 'A.B == [Swift.Int]' and 'A.B : P16_38x'
 protocol P16_38z: P16_38x, P16_38y { associatedtype E; var v20: (Self) -> Int { get }; func f21(a: [String: Self], b: @escaping (Int) -> Int); var v22: [String: Int] { get } }  // ! no type for 'A.B' can satisfy both 'A.B == [Swift.Int]' and 'A.B : P16_38x'
-extension P16_38z { func t10() throws -> [String: B] { fatalError() } }
+extension P16_38z { func t10() throws -> [String: B] { fatalError() } }  // ! no type for 'A.B' can satisfy both 'A.B == [Swift.Int]' and 'A.B : P16_38x'
 struct T16_38a { func f02(a: @escaping (Int) -> Int, b: [Int]) { fatalError() }; func f03(_ x: (Self, Int)) -> Int { fatalError() }; func t01() throws -> [String: Int] { fatalError() }; func g00<T: Equatable>(_ x: T, _ y: [String: Int]) -> T { fatalError() } }
 extension T16_38a: P16_38x {  }
 protocol P17_61x { associatedtype A: Hashable = Int; var v00: (Self) -> Int { get }; func t01() throws -> Self; mutating func m02(_ x: A) -> Self; func f03(a: @escaping (Int) -> Int, b: @escaping (Self) -> Int) }
@@ -371,8 +371,8 @@ protocol P28_98x { associatedtype A; var v00: Int { get }; mutating func m01(_ x
 extension P28_98x { var v00: Int { fatalError() } }
 protocol P28_98y where A == Int { associatedtype A: P28_98x; func f10(_ x: A) -> A }  // ! no type for 'A.A' can satisfy both 'A.A == Swift.Int' and 'A.A : P28_98x'
 protocol P28_98z: P28_98y { func f20(_ x: A) -> (A, Int); func f21(_ x: Self) -> Int; var v22: (Self) -> Int { get } }  // ! no type for 'A.A' can satisfy both 'A.A == Swift.Int' and 'A.A : P28_98x'
-extension P28_98z { func f21(_ x: Self) -> Int { fatalError() } }
-extension P28_98z { var v22: (Self) -> Int { fatalError() } }
+extension P28_98z { func f21(_ x: Self) -> Int { fatalError() } }  // ! no type for 'A.A' can satisfy both 'A.A == Swift.Int' and 'A.A : P28_98x'
+extension P28_98z { var v22: (Self) -> Int { fatalError() } }  // ! no type for 'A.A' can satisfy both 'A.A == Swift.Int' and 'A.A : P28_98x'
 extension P28_98z where A == Int { func f10(_ x: A) -> A { fatalError() } }  // ! no type for 'A.A' can satisfy both 'A.A == Swift.Int' and 'A.A : P28_98x'
 struct T28_98a<T>: P28_98x { typealias A = Int; mutating func m01(_ x: Int) -> (Self, Int) { fatalError() } }
 struct T28_98b<T: Equatable> { typealias A = T; mutating func m01(_ x: T) -> (Self, Int) { fatalError() }; var v00: Int { fatalError() } }
@@ -422,9 +422,9 @@ final class T31_9a<T, U>: P31_9x { func f00(a: Int, b: U?) { fatalError() } }
 struct T31_9b<T> {  }
 extension T31_9b: P31_9y where T: Hashable { mutating func m12(_ x: [String: Self]) -> Int { fatalError() }; typealias E = Int; func g10<T: Comparable>(_ x: T, _ y: Int?) -> T { fatalError() }; var v13: (Int) -> Int { get { fatalError() } set { } }; func f11(_ x: Int) -> Self { fatalError() }; func f00(a: Int, b: Int?) { fatalError() } }  // ! conditional conformance of type 'inference.T31_9b<A>' to protocol 'P31_9y' does not imply conformance to inherited protocol 'P31_9x'
 protocol P31_103x { associatedtype B: Hashable where B == Int; init(n00: [String: Int]); static func +++ (a: Self, b: Self) -> Int }
-protocol P31_103y<E>: P31_103x { associatedtype E: Hashable; associatedtype B: P31_103x where B == Int; static func +++ (a: Self, b: Self) -> E; var v11: [Self] { get }; func g12<T: Comparable>(_ x: T, _ y: Int) -> T }  // ! no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P31_103x' | no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P31_103x'
-extension P31_103y { var v11: [Self] { fatalError() } }
-extension P31_103y { init(n00: [String: Int]) { fatalError() } }
+protocol P31_103y<E>: P31_103x { associatedtype E: Hashable; associatedtype B: P31_103x where B == Int; static func +++ (a: Self, b: Self) -> E; var v11: [Self] { get }; func g12<T: Comparable>(_ x: T, _ y: Int) -> T }  // ! no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P31_103x' | no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P31_103x' | no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P31_103x'
+extension P31_103y { var v11: [Self] { fatalError() } }  // ! no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P31_103x'
+extension P31_103y { init(n00: [String: Int]) { fatalError() } }  // ! no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P31_103x'
 protocol P31_103z { associatedtype A; var v20: (Int, Int) { get set }; func g21<T: Hashable>(_ x: T, _ y: A) -> T }
 struct T31_103a { static func +++ (a: Self, b: Self) -> Int { fatalError() }; var v11: [Self] { fatalError() }; init(n00: [String: Int]) { fatalError() }; typealias E = Int; func g12<T: Comparable>(_ x: T, _ y: Int) -> T { fatalError() } }
 extension T31_103a: P31_103y {  }  // ? type 'T31_103a' does not conform to protocol 'P31_103y'
@@ -470,7 +470,7 @@ extension P34_103x { func f01(_ x: Self) -> [B] { fatalError() } }
 enum T34_103a<T: Equatable, U>: P34_103x { mutating func m00(_ x: Self) -> [Int?] { fatalError() }; mutating func m00(_ x: Self) -> [Int] { fatalError() } }  // ! type 'inference.T34_103a<A, B>' does not conform to protocol 'P34_103x': 'B' could be more than one type
 protocol P34_114x<B> where B == Int { associatedtype B: Equatable = [Int]; func f00(_ x: Int) -> [String: B] }
 extension P34_114x { func f00(_ x: Int) -> [String: B] { fatalError() } }
-protocol P34_114y: P34_114x { associatedtype B: P34_114x; mutating func m10(_ x: @escaping (Self) -> Int) -> Int; func g11<T: Hashable>(_ x: T, _ y: Self) -> T; func f12(_ x: Self) -> (Self) -> Int }  // ! no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P34_114x'
+protocol P34_114y: P34_114x { associatedtype B: P34_114x; mutating func m10(_ x: @escaping (Self) -> Int) -> Int; func g11<T: Hashable>(_ x: T, _ y: Self) -> T; func f12(_ x: Self) -> (Self) -> Int }  // ! no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P34_114x' | no type for 'A.B' can satisfy both 'A.B == Swift.Int' and 'A.B : P34_114x'
 struct T34_114a {  }
 extension T34_114a: P34_114y { func f00(_ x: Int) -> [String: Int] { fatalError() }; func f12(_ x: Self) -> (Self) -> Int { fatalError() }; func g11<T: Hashable>(_ x: T, _ y: Self) -> T { fatalError() }; mutating func m10(_ x: @escaping (Self) -> Int) -> Int { fatalError() } }  // ? type 'T34_114a' does not conform to protocol 'P34_114y'
 struct T34_114b: P34_114x {  }

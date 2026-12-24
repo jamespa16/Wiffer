@@ -16,10 +16,10 @@ class R3: R1 { var x: Int; init(t: Int) { x = 1; super.init(s: t) } }  // ! 'req
 class R4: R1 { let x = 1 }  // ? 'required' initializer 'init(s:)' must be provided by subclass of 'R1'
 class I1 { var a = 1; convenience init() { self.init() } }  // ! invalid redeclaration of synthesized 'init()'
 struct I2 { var foo: Int }
-extension I2 { init(foo: Int) { self.foo = foo } }  // ? invalid redeclaration of synthesized memberwise 'init(foo:)'
+extension I2 { init(foo: Int) { self.foo = foo } }  // ! invalid redeclaration of synthesized 'init(foo:)'
 struct I3 { var foo = 1 }
 extension I3 { init() { self.foo = 2 } }  // ! invalid redeclaration of synthesized 'init()'
-extension I3 { init(foo: Int) { self.foo = foo } }  // ? invalid redeclaration of synthesized memberwise 'init(foo:)'
+extension I3 { init(foo: Int) { self.foo = foo } }  // ! invalid redeclaration of synthesized 'init(foo:)'
 func t1() throws(any Hashable & Error) {}  // ! thrown type 'Swift.Error & Swift.Hashable' does not conform to the 'Error' protocol
 func t2() throws(Int) {}  // ! thrown type 'Swift.Int' does not conform to the 'Error' protocol
 func t3(_ f: () throws(Int) -> Void) {}  // ! thrown type 'Swift.Int' does not conform to the 'Error' protocol

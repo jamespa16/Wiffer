@@ -71,7 +71,7 @@ struct S41 { @_implements(P37, f()) func f() {} }  // ! containing type 'S41' do
 @unchecked struct S71 {}  // ? attribute can only be applied to types, not declarations
 struct S72: @unchecked P37 { func f() {} }
 struct S73: @retroactive P37 { func f() {} }  // ? '@retroactive' only applies in inheritance clauses in extensions
-struct S74: @foo P37 { func f() {} }  // ! unknown attribute 'foo'
+struct S74: @foo P37 { func f() {} }  // ! '@foo' cannot be used in an inheritance clause | unknown attribute 'foo'
 precedencegroup G75 { higherThan: G76 }  // ! cycle in 'higherThan' relation
 precedencegroup G76 { higherThan: G75 }  // ! cycle in 'higherThan' relation
 precedencegroup G77 { associativity: foo }  // ! Expected 'none', 'left', or 'right' after 'associativity'

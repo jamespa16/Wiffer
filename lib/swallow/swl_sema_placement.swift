@@ -138,7 +138,7 @@ extension SwlSema {
                 if decl.kind == .class { if decl.writtenAccess == .open { say("a class cannot be both 'final' and 'open'") } }
                 else if !isInClass { say("only classes and class members may be marked with 'final'") }
                 else if decl.writtenAccess == .open { say("a \(kindName(decl)) cannot be both 'final' and 'open'") }
-                else if decl.modifiers.contains(.static), parent?.kind != .extension || decl.kind != .function { say("static declarations are already final") }
+                else if decl.modifiers.contains(.static), parent?.kind != .extension { say("static declarations are already final") }
             case "required":
                 if !isInClass { say("'required' initializer in non-class type") }
                 else if parent?.kind == .extension { say("'required' initializer must be declared directly in a class, not in an extension") }
@@ -561,9 +561,14 @@ extension SwlSema {
     /// Whether a name is written in backticks.
     private func isEscaped(_ decl: SwlDecl) -> Bool {
         guard let syntax = decl.syntax else { return false }
-        let name = syntax.as(StructDeclSyntax.self)?.name ?? syntax.as(EnumDeclSyntax.self)?.name ?? syntax.as(ClassDeclSyntax.self)?.name
-            ?? syntax.as(ProtocolDeclSyntax.self)?.name ?? syntax.as(TypeAliasDeclSyntax.self)?.name
-            ?? syntax.as(AssociatedTypeDeclSyntax.self)?.name ?? syntax.as(EnumCaseElementSyntax.self)?.name
+        var name: TokenSyntax?
+        if let d = syntax.as(StructDeclSyntax.self) { name = d.name }
+        else if let d = syntax.as(EnumDeclSyntax.self) { name = d.name }
+        else if let d = syntax.as(ClassDeclSyntax.self) { name = d.name }
+        else if let d = syntax.as(ProtocolDeclSyntax.self) { name = d.name }
+        else if let d = syntax.as(TypeAliasDeclSyntax.self) { name = d.name }
+        else if let d = syntax.as(AssociatedTypeDeclSyntax.self) { name = d.name }
+        else if let d = syntax.as(EnumCaseElementSyntax.self) { name = d.name }
         if name == nil, decl.kind == .variable, decl.file >= 0, decl.offset >= 0 { return front.files[Int(decl.file)].source[Int(decl.offset)] == 0x60 }
         return name?.text.utf8.first == 0x60
     }

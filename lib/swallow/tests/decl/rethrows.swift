@@ -17,7 +17,7 @@ struct NE16 {}
 typealias T17 = () throws(NE16) -> Void  // ! thrown type 'rethrows.NE16' does not conform to the 'Error' protocol
 func f18() throws(NE16) {}  // ! thrown type 'rethrows.NE16' does not conform to the 'Error' protocol
 let c19: () throws(NE16) -> Void = { }  // ! thrown type 'rethrows.NE16' does not conform to the 'Error' protocol
-func f20() { let _ = { () throws(NE16) in } }  // ? unable to infer closure type without a type annotation
+func f20() { let _ = { () throws(NE16) in } }  // ! this expression has no valid type | thrown type 'rethrows.NE16' does not conform to the 'Error' protocol
 func f21(_ g: () throws(NE16) -> Void) {}  // ! thrown type 'rethrows.NE16' does not conform to the 'Error' protocol
 struct S22 { var p: Int { get throws(NE16) { 1 } } }  // ! thrown type 'rethrows.NE16' does not conform to the 'Error' protocol
 func f23() { try thr() }  // ! errors thrown from here are not handled

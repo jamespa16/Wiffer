@@ -69,9 +69,9 @@ func h2() { let x: Int }
 func h3() { let x }  // ! type annotation missing in pattern
 func h4() { var x; x = 1 }  // ! type annotation missing in pattern
 func h5() { let _: Int }
-func h6() { _ }  // ! failed to produce a type for this expression
-func h7() { let y = _ }  // ! failed to produce a type for this expression
-func h8() { (_, _) }  // ! failed to produce a type for this expression
+func h6() { _ }  // ! '_' can only appear in a pattern or on the left side of an assignment
+func h7() { let y = _ }  // ! '_' can only appear in a pattern or on the left side of an assignment
+func h8() { (_, _) }  // ! '_' can only appear in a pattern or on the left side of an assignment | '_' can only appear in a pattern or on the left side of an assignment
 func h9() { 1 + 1; "a"; C }  // ! expected member name or initializer call after type name
 func i1() { C.self; Int }  // ! expected member name or initializer call after type name
 func i2() { let i = Int; _ = i }  // ! expected member name or initializer call after type name

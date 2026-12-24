@@ -784,7 +784,7 @@ extension SwlSema {
             if !widens, mine.contains(.throwing) != theirs.contains(.throwing) || x != y { return false }
             mine.remove(.throwing); theirs.remove(.throwing)
             let p = types.functionParams(a), q = types.functionParams(b)
-            return mine == theirs && p.count == q.count && zip(p, q).allSatisfy { $0.flags == $1.flags && ($0.flags.contains(.inout) ? $0.type == $1.type : matches($1.type, $0.type)) }
+            return mine == theirs && p.count == q.count && zip(p, q).allSatisfy { $0.flags.written == $1.flags.written && ($0.flags.contains(.inout) ? $0.type == $1.type : matches($1.type, $0.type)) }
                 && matches(types.typeOperand(a, 0), types.typeOperand(b, 0))
         case (.nominal, .nominal):
             return asSuperclass(a, of: b) == b

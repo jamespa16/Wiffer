@@ -748,10 +748,20 @@ extension SwlSema {
         } else if let args, types.kind(base) == .nominal, let proto = lookupMemberType(name, in: decls[Int(types.payload(base))], from: scope.decl)?.decl, proto.kind == .protocol {
             return parameterized(proto, args, t, scope)
         } else if let type = memberType(named: name, of: base, from: scope.decl, args: args) {
-            if let aliases = scope.aliases, types.kind(base) == .nominal, let alias = lookupMemberType(name, in: decls[Int(types.payload(base))], from: scope.decl)?.decl,
-               alias.kind == .typealias, let parent = alias.parent {
-                let (params, outer) = contextSubstitution(of: parent, for: base), own = genericParams(of: alias), mine = packed(args ?? [], for: own)
-                if mine.count == own.count { aliases.all.append((alias, params + own, outer + mine)) }
+            if types.kind(base) == .nominal, args != nil || scope.aliases != nil, let found = lookupMemberType(name, in: decls[Int(types.payload(base))], from: scope.decl)?.decl, let parent = found.parent {
+                if found.kind == .associatedType {
+                    // What was found for it is as good as a typealias where the conformance is stated.
+                    if let c = conformance(of: base, to: parent)?.normal {
+                        let (params, outer) = contextSubstitution(of: c.context, for: base)
+                        scope.aliases?.all.append((c.context, params, outer))
+                    }
+                } else if found.kind == .typealias || found.kind.isNominal {
+                    let (params, outer) = contextSubstitution(of: parent, for: base), own = genericParams(of: found), mine = packed(args ?? [], for: own)
+                    if mine.count == own.count {
+                        if !own.isEmpty { note(found, outer + mine, t, scope) }
+                        if found.kind == .typealias { scope.aliases?.all.append((found, params + own, outer + mine)) }
+                    }
+                }
             }
             // `extension S where T == Int { typealias I = ... }`
             if !scope.isSilent, types.kind(base) == .nominal {

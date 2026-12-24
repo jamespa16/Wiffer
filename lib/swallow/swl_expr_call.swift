@@ -536,7 +536,7 @@ extension SwlExprChecker {
             let part = SwlLoc(node: node, part: .closureParam, index: Int32(i))
             if let given, i < given.count, closure.paramTypes[i].isNone {
                 if given[i].flags.contains(.inout) { params[i].flags.insert(.inout) }
-                params[i].flags.formUnion(given[i].flags.intersection([.owned, .shared]))
+                params[i].flags.formUnion(given[i].flags.intersection([.owned, .shared, .noImplicitCopy]))
                 let type = resolved(given[i].type)
                 if !isVariableOrMember(type) { require(.bind, params[i].type, type, part) }
                 if failed { return false }

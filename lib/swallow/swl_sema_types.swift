@@ -119,11 +119,14 @@ public struct SwlParamFlags: OptionSet, Hashable {
     static let unwrapped = SwlParamFlags(rawValue: 2048)
     /// The part that is in a function's type.
     static let typeMask: Int32 = 127
-    /// `borrowing` is what a parameter is anyway: only `__shared` makes another type.
+    /// `(borrowing T) -> U` is another type than `(T) -> U`, though it is written and mangled
+    /// the same: in a type, `noImplicitCopy` alone says so.
     var inType: SwlParamFlags {
         let kept = SwlParamFlags(rawValue: rawValue & SwlParamFlags.typeMask)
-        return contains([.shared, .noImplicitCopy]) ? kept.subtracting(.shared) : kept
+        return contains(.noImplicitCopy) && !contains(.owned) ? kept.subtracting(.shared).union(.noImplicitCopy) : kept
     }
+    /// For overrides, whose function types may differ in that.
+    var written: SwlParamFlags { subtracting(.noImplicitCopy) }
 }
 
 public struct SwlExistentialFlags: OptionSet {

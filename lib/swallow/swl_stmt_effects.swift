@@ -510,14 +510,19 @@ extension SwlExprChecker {
         if out.isNone || hasErrors || context.kind == .module || allowed == types.anyError { return }
         func isFine(_ type: SwlType) -> Bool { type.isNone || type == types.never || type == allowed }
         if isFine(out) { return }
-        // Where it comes from.
-        var at = body.root, isCaught = false
-        while let next = body.children(at).first(where: { !isFine(thrown($0, isTried: true)) }) {
-            if body[at].kind == .doStmt, body.children(at).count > 1 { isCaught = next == body[at].first }
-            at = next
+        // Everywhere that it comes from.
+        var stack = [(at: body.root, isCaught: false)], count = 0
+        while let (at, isCaught) = stack.popLast(), count < 100 {
+            let from = body.children(at).filter { !isFine(thrown($0, isTried: true)) }
+            if !from.isEmpty {
+                let isDo = body[at].kind == .doStmt && body.children(at).count > 1
+                for c in from.reversed() { stack.append((c, isDo ? c == body[at].first : isCaught)) }
+                continue
+            }
+            count += 1
+            fail(at, allowed.isNone || allowed == types.never ? "errors thrown from here are not handled" + (isCaught ? " because the enclosing catch is not exhaustive" : "")
+                 : "thrown expression type '\(sema.shown(thrown(at, isTried: true)))' cannot be converted to error type '\(sema.shown(allowed))'")
         }
-        fail(at, allowed.isNone || allowed == types.never ? "errors thrown from here are not handled" + (isCaught ? " because the enclosing catch is not exhaustive" : "")
-             : "thrown expression type '\(sema.shown(thrown(at, isTried: true)))' cannot be converted to error type '\(sema.shown(allowed))'")
     }
 
     /// The closure that decides whether `self` can be left out: the innermost that can
