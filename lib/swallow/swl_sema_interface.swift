@@ -748,9 +748,10 @@ extension SwlSema {
             }
         }
         for (x, y) in zip(mine, theirs) {
-            // `borrowing` is what a parameter is anyway.
-            let kinds: SwlParamFlags = [.inout, .owned, .variadic]
-            guard x.flags.intersection(kinds) == y.flags.intersection(kinds) else { return false }
+            // `borrowing` is what a parameter is anyway, and `consuming` that of an initializer.
+            let kinds: SwlParamFlags = [.inout, .variadic]
+            func isOwned(_ p: SwlParamFlags) -> Bool { p.contains(.owned) || a.kind == .initializer && !p.contains(.shared) }
+            guard x.flags.intersection(kinds) == y.flags.intersection(kinds), isOwned(x.flags) == isOwned(y.flags) else { return false }
             // `(Self, Int)` is of another class in each of the two.
             if types.flags(x.type).union(types.flags(y.type)).contains(.hasDynamicSelf) { return false }
             let theirs = adapt(y.type)

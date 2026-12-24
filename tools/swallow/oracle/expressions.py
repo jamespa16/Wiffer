@@ -179,22 +179,28 @@ class Walk:
 
 def options(argv):
     o = {'stdlib': False, 'module': 'main', 'flags': [], 'usrs': [], 'files': []}
-    it = iter(argv)
+    it, part = iter(argv), ('1', '1')
     for a in it:
         if a == '--stdlib': o['stdlib'], o['module'] = True, 'Swift'
         elif a == '--module': o['module'] = next(it)
         elif a == '--usrs': o['usrs'].append(next(it))
         elif a.startswith('--flag='): o['flags'].append(a[7:])
+        elif a == '--part': part = next(it).split('/')
         else: o['files'].append(a)
-    o['files'] = oracle.files_of(o['files'])
+    # 2/5: the second fifth of the files. The dumps of a large module fill the disk; what is in
+    # the other files is named by --usrs.
+    o['all'] = oracle.files_of(o['files'])
+    o['files'] = o['all'][int(part[0]) - 1::int(part[1])]
     return o
 
 def dump(o, d, bodies):
     paths = o['files']
-    args = oracle.flags(o['module'], o['stdlib'], o['flags'], paths) + ['-dump-ast', '-dump-ast-format', 'json', '-suppress-warnings', '-output-filelist', d + '/out.list']
+    args = oracle.flags(o['module'], o['stdlib'], o['flags'], o['all']) + ['-dump-ast', '-dump-ast-format', 'json', '-suppress-warnings', '-output-filelist', d + '/out.list']
     if not bodies: args.append('-experimental-skip-all-function-bodies')
     with open(d + '/out.list', 'w') as f:
-        for i, p in enumerate(paths): f.write('%s/%d.json\n' % (d, i)); args += ['-primary-file', p]
+        for i, p in enumerate(paths): f.write('%s/%d.json\n' % (d, i))
+    chosen = set(paths)
+    for p in o['all']: args += ['-primary-file', p] if p in chosen else [p]
     r = oracle.run(args)
     errors = [l for l in r.stderr.split('\n') if ' error: ' in l]
     if errors or r.returncode: print('swiftc: %d errors, status %d\n%s' % (len(errors), r.returncode, '\n'.join(errors[:10])), file=sys.stderr)
