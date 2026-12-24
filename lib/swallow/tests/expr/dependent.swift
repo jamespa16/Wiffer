@@ -58,3 +58,15 @@ func closures(_ names: [String], _ p: Pt) {
     _ = grown("a", ["b"])
     _ = grown([], [1])
 }
+class Base { }
+final class Leaf: Base { }
+func upcasts(_ c: [Leaf], _ o: [Leaf]?, _ an: Any, _ b: Bool, _ d: [String: Leaf]) {
+    let _: [Base] = c as [Leaf]
+    let _: [Base] = an as! [Leaf]
+    let _: [Base] = b ? c as [Leaf] : (c)
+    let _: [Base] = (o ?? c) as [Leaf]
+    let _: [Base] = c + c as [Leaf]
+    let _: [String: Base] = d as [String: Leaf]
+    let _: [Bool?] = [an is Leaf] as [Bool]
+    _ = has([1] as [Int], nil)
+}

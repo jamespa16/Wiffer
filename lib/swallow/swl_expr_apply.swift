@@ -307,6 +307,9 @@ extension SwlExprChecker {
                 if next < 0 { return body[at].start }
                 at = next
             case .memberRef: return body.nameStarts[at] ?? body[at].end
+            case .coerce, .forcedCast, .conditionalCast, .isCast:
+                if let word = body.nameStarts[at] { return word }
+                at = body[at].first
             case .subscriptRef, .ternary: return body[at].value >= 0 ? body[at].value : body[at].end
             case .optionalEvaluation, .injectIntoOptional, .forceValue: return body[at].end
             default: return body[at].start

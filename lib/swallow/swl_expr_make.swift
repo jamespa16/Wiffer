@@ -790,12 +790,14 @@ extension SwlExprChecker {
         case .asExpr(let e):
             let kind: SwlNodeKind = e.questionOrExclamationMark == nil ? .coerce : e.questionOrExclamationMark!.tokenKind == .exclamationMark ? .forcedCast : .conditionalCast
             let id = body.add(kind, span(e), [make(e.expression)])
+            body.nameStarts[id] = Int32(offset(e.asKeyword.positionAfterSkippingLeadingTrivia))
             let type = sema.resolve(e.type, typeScope)
             if type.isError { hasErrors = true }
             body[id].type = reduce(sema.settingEscaping(type, true))
             return id
         case .isExpr(let e):
             let id = body.add(.isCast, span(e), [make(e.expression)])
+            body.nameStarts[id] = Int32(offset(e.isKeyword.positionAfterSkippingLeadingTrivia))
             let type = sema.resolve(e.type, typeScope)
             if type.isError { hasErrors = true }
             body[id].thrown = reduce(type)

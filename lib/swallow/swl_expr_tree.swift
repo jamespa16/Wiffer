@@ -328,7 +328,7 @@ public final class SwlBody {
     public internal(set) var nested: [SwlBody] = []
     /// Of a default argument: which parameter of `owner` it is for.
     public internal(set) var parameter: Int32 = -1
-    /// Where the name of a member with labels starts, `init(side:)`.
+    /// Where the name of a member with labels starts, `init(side:)`; a cast's `as` or `is`.
     var nameStarts: [Int32: Int32] = [:]
     /// A local function's: what it uses of the functions around it.
     public internal(set) var captures: [SwlDecl] = []
