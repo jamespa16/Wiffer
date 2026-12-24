@@ -4,7 +4,8 @@
 #
 #   tools/swallow/oracle/libtests.sh [LIB...]
 #
-# After `compare.sh build x:hello`. All but swallow and silgen without a name. host.swift stands
+# After `compare.sh build x:hello`. Not swallow and silgen: their tests are one module with
+# swift-syntax, which compare.sh doesn't split. host.swift stands
 # for the C headers of the tests. swiftc's side is kept in build/oracle/libtests: delete it after
 # changing a library.
 set -uo pipefail
@@ -36,6 +37,7 @@ if [[ $# == 0 ]]; then
   done
 fi
 for n in "$@"; do
+  [[ $n != swallow && $n != silgen ]] || { echo "=== the tests of $n: not compared, they need swift-syntax"; status=1; continue; }
   files "$n" | awk 'NF && !s[$0]++' > "$D/$n.list"
   echo "=== the tests of $n: $(wc -l < "$D/$n.list" | tr -d ' ') files"
   if [[ ! -f "$D/$n.x" ]]; then

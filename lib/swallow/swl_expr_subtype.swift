@@ -199,6 +199,10 @@ extension SwlExprChecker {
                 if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && (isVariableOrMember(y[0].type) || pattern?.isSource == false && types.isTypeParameter(y[0].type)) }
                 for (p, q) in zip(x, y) {
                     let p = plain(p), q = plain(q)
+                    if q.flags.contains(.inout), !p.flags.contains(.inout), isVariableOrMember(p.type) {
+                        if opensInout { continue }
+                        sawOpenInout = true
+                    }
                     if p.flags.contains(.inout) != q.flags.contains(.inout) || p.flags.contains(.variadic) != q.flags.contains(.variadic) { return false }
                     if p.flags.contains(.inout) { if isLikelyExact(p.type, q.type, pattern) == false { return false } }
                     else if !canConvert(q.type, p.type, pattern?.flipped) { return false }

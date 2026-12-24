@@ -291,3 +291,20 @@ func rkParts(_ s: inout [UInt8], _ d: RkFeed) {
     func altered(_ f: (inout [UInt8]) -> Void) -> [UInt8] { [] }
     c.feed(altered { $0[5 + 4 + 2 + 32 + 1 + 1] = 0x05 })
 }
+
+// Closures whose `$0` is `inout` as a part of other types.
+func inoutPair<S: Sequence>(_ s: S, _ k: S.Element) -> (Int, S.Element) { fatalError() }
+func inoutPair<S: Sequence>(last k: S.Element?, _ s: S) -> (Int, S.Element) { fatalError() }
+func inoutParts(_ b: Bool) {
+    _ = inoutPair([], { $0 += 1 })
+    _ = inoutPair([nil], { $0 += 1 })
+    _ = inoutPair(last: { $0 += 1 }, [nil])
+    let maybe: ((inout Int) -> Void)? = b ? { $0 += 1 } : nil
+    _ = maybe
+}
+// swiftc takes the closure for the parameter's own function here.
+func defaultClosure(_ a: @autoclosure () -> Any = { 1 }) { _ = a() }
+func defaultClosure2(_ a: @autoclosure () -> () -> Int = ({ 1 })) { _ = a() }
+// A set of overloads that waits for its base comes after those made since.
+func mappedCounts(_ v: [Int]) -> Int { v.map { $0 + 1 }.count + v.map { $0 + 2 }.count + v.map { $0 + 3 }.count }
+func mappedArrays(_ s: [UInt8]) -> [UInt8] { Array(s[1...]) + Array(s[2...]) + Array(s[3...]) }

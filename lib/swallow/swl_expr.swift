@@ -294,6 +294,9 @@ final class SwlExprChecker {
     var levels: [Int32] = []
     /// The node that the first of them is for.
     var firstLevel = 0
+    /// Whether a closure's `$0` was compared with an `inout` parameter before anything said
+    /// what it is, and whether that is fine (the second attempt).
+    var sawOpenInout = false, opensInout = false
     /// Whatever failed has been reported.
     var isReported = false
     /// Variables may be left over: only whether there is a contradiction matters.

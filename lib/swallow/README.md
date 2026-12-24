@@ -206,6 +206,7 @@ grows with how `swiftc`'s does.
 | Example | What goes wrong |
 |---|---|
 | `[] + ints + strings + ["x"].compactMap { Int($0) }` | A sum of arrays that have only `Any` in common. The closure gives `Any?`, and `swiftc`'s `Int?`, with the array converted. The result is the same. |
+| `let (a, b): (Int, Base) = f { ([].min()!, sub) }` with `f<T>(_ g: () -> T) -> T` | `T` is `(Int, Sub)` and the call's result is converted; `swiftc` has `(Int, Base)` and converts in the closure. The values are the same. |
 
 A generic signature whose parameters are equal to their own associated types
 (`T == T.E.E`) can have other requirements than `swiftc`'s that say the same.
@@ -260,6 +261,7 @@ An expression as a pattern is checked after the value, not with it: `if case 1 =
 `if case Optional.some(1) = .none` are refused. So are `case let y??` for a value that
 is less optional, which is only a warning in `swiftc`, and `.A.A()` for a nested type.
 
-Also refused though right: `() throws(_) -> Void` as a type; a closure whose returns are `[i, 1]` for an
+Also refused though right: `q(a.lazy.map { $0.p }, \.[0])` with a `KeyPath<S, S.Element>`, where only
+`swiftc` prefers the lazy `map`; `() throws(_) -> Void` as a type; a closure whose returns are `[i, 1]` for an
 `Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`; and
 `Array([1])` in a module that has its own `func Array`; `f(a, b)` with one `T` for two functions of which only one's type says `borrowing`.

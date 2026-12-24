@@ -471,6 +471,16 @@ extension SwlExprChecker {
 
     /// What was found before the search began has variables in it, which have types now.
     private func simplifyState() {
+        // Only a closure's parameters can be `inout` without saying so. From here on they do,
+        // wherever its type is a part of another.
+        if closureInfo.contains(where: { types.functionParams(simplify($0.value)).contains { !$0.flags.contains(.inout) && isInout($0.type) } }) {
+            for i in vars.indices where !vars[i].fixed.isNone { vars[i].fixed = flagged(simplify(vars[i].fixed)) }
+            for (closure, type) in closureInfo { closureInfo[closure] = flagged(simplify(type)) }
+            for (d, type) in localTypes { localTypes[d] = flagged(simplify(type)) }
+            for i in overloads.indices { overloads[i].type = flagged(simplify(overloads[i].type)) }
+            for i in matches.indices { matches[i].function = flagged(simplify(matches[i].function)) }
+            for i in typed.indices { typed[i].type = flagged(simplify(typed[i].type)) }
+        }
         for i in overloads.indices {
             overloads[i].type = simplify(overloads[i].type)
             if !overloads[i].choice.base.isNone { overloads[i].choice.base = simplify(overloads[i].choice.base) }
@@ -577,6 +587,16 @@ extension SwlExprChecker {
             let m = mark()
             solve(&solutions, m)
             undo(to: m)
+            // `b ? { $0 += 1 } : nil`: that `$0` isn't `inout` yet keeps the closure from what
+            // is wanted. swiftc finds the type when it looks for what is wrong.
+            if solutions.isEmpty, sawOpenInout, !isTooComplex, !isReported, !types.overflowed {
+                analyses.removeAll()
+                newestAnalysed = -1
+                opensInout = true
+                solve(&solutions, m)
+                opensInout = false
+                undo(to: m)
+            }
             if isTooComplex { solutions = [] }
             #if SWL_TRACE
             trace("solutions \(solutions.count) of \(body[target.node].kind), too complex \(isTooComplex)")

@@ -7,16 +7,13 @@
 extension SwlExprChecker {
     /// Rewrites the expressions and patterns of a solved system.
     func apply() {
-        // Only a closure's parameters can be `inout` without saying so.
-        let isFlagged = !closureInfo.contains { types.functionParams(simplify($0.value)).contains { !$0.flags.contains(.inout) && isInout($0.type) } }
-        func finished(_ t: SwlType) -> SwlType { isFlagged ? simplify(t) : flagged(simplify(t)) }
         for t in typed where t.type.id >= 0 {
-            let type = finished(t.type)
+            let type = simplify(t.type)
             body[t.node].type = type
             if body[t.node].kind == .closure { setType(closure: t.node, type) }
         }
-        for (closure, type) in closureInfo { setType(closure: body.closures[Int(closure)].node, finished(type)) }
-        for (d, type) in localTypes { settle(sema.decls[Int(d)], finished(type)) }
+        for (closure, type) in closureInfo { setType(closure: body.closures[Int(closure)].node, simplify(type)) }
+        for (d, type) in localTypes { settle(sema.decls[Int(d)], simplify(type)) }
         for o in overloads where o.choice.kind == .decl {
             let d = sema.decls[Int(o.choice.decl)]
             if o.choice.isUnavailable, special(d) == .none { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
