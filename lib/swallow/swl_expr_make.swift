@@ -462,6 +462,7 @@ extension SwlExprChecker {
             }
             if let member = e.expression.as(MemberAccessExprSyntax.self), let base = member.base, let type = type(of: base), !type.isError,
                let args = sema.resolve(arguments: e.genericArgumentClause, typeScope) {
+                noteExtension(of: sema.name(member.declName.baseName), in: type, e)
                 return sema.memberType(named: sema.name(member.declName.baseName), of: type, from: context, args: args)
             }
             return nil
@@ -474,6 +475,7 @@ extension SwlExprChecker {
                 return sema.use(SwlSema.FoundType(decl: decl), nil, e, typeScope)
             }
             guard let type = type(of: base), !type.isError else { return nil }
+            noteExtension(of: name, in: type, e)
             let word = e.declName.baseName.text
             if word == "Type", types.kind(type) == .existential, isConstraint(base) { return types.make(.existentialMetatype, 0, [type.id]) }
             if word == "Type", types.kind(type) == .existentialMetatype, base.is(MemberAccessExprSyntax.self) { fail(span(e), "'\(e.trimmedDescription)' is not supported"); return .error }
@@ -582,6 +584,11 @@ extension SwlExprChecker {
         discards.contains(span(e).start) ? body.add(.discardAssignment, span(e)) : error(e, "'_' can only appear in a pattern or on the left side of an assignment")
     }
     /// `_` in `[_](x)`, for a type that is to be found.
+    /// A type in an `extension [T] where T: P` is only there for these.
+    private func noteExtension(of name: SwlName, in type: SwlType, _ e: some SyntaxProtocol) {
+        guard types.kind(type) == .nominal, let ext = sema.lookupMemberType(name, in: decl(type), from: context)?.decl.parent else { return }
+        sema.note(member: ext, of: type, e, typeScope)
+    }
     private func type(ofElement e: ExprSyntax) -> SwlType? { e.is(DiscardAssignmentExprSyntax.self) ? types.nominal(sema.placeholder) : type(of: e) }
 
     /// The parts of an expression that aren't in brackets.
@@ -940,7 +947,6 @@ extension SwlExprChecker {
             if found.isEmpty { return error(e, "module '\(types.text(module.name))' has no member named '\(types.text(name))'") }
             return named(name, found, span(token), nil)
         }
-        if token.text == "deinit" { return error(token, "deinitializers cannot be accessed") }
         let inner = make(base)
         let name: SwlName
         switch token.tokenKind {

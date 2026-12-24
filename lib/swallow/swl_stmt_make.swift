@@ -583,6 +583,8 @@ extension SwlExprChecker {
         else if let shared = sharedDecls {
             guard let known = shared.first(where: { $0.name == name }) else { fail(range, "'\(types.text(name))' must be bound in every pattern"); return body.add(.anyPattern, range) }
             decl = known
+            let isLet = patternLet ?? true
+            if known.modifiers.contains(.let) != isLet { fail(range, "'\(isLet ? "let" : "var")' pattern binding must match previous '\(isLet ? "var" : "let")' pattern binding") }
         } else { decl = makeLocal(name, position, isLet: patternLet ?? true, isWritten: false) }
         if patternDecls.contains(where: { $0.name == name }) { fail(range, "invalid redeclaration of '\(types.text(name))'") }
         patternDecls.append(decl)

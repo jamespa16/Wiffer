@@ -497,7 +497,7 @@ extension SwlSema {
         return types.nominal(decl, out)
     }
     /// Its requirements are checked at the end: checkGenericUses.
-    private func note(member ext: SwlDecl, of base: SwlType, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) {
+    func note(member ext: SwlDecl, of base: SwlType, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) {
         guard !scope.isSilent, scope.stage == .interface, ext.kind == .extension, ext.whereClause != nil, let nominal = ext.extended else { return }
         var at: SwlDecl? = scope.decl
         while let next = at { if next === ext { return }; at = next.parent }
@@ -696,13 +696,9 @@ extension SwlSema {
                     return .error
                 }
             }
-            if (outer + ownArgs).contains(where: { isOpaque($0, scope) }) {
-                // `FN<some P>` with `typealias FN<T> = (T) -> ()`.
-                let hidden = zip(params + own, outer + ownArgs).filter { isOpaque($0.1, scope) }.map { type(of: $0.0) }
-                if types.contains(underlying, { t in self.types.kind(t) == .function && self.types.functionParams(t).contains { p in self.types.contains(p.type) { hidden.contains($0) } } }), !isInSome(Syntax(syntax)) {
-                    fail("'some' cannot appear in parameter position in '\(types.text(decl.name))'", syntax, scope)
-                    return .error
-                }
+            if hidesOpaque(underlying, params + own, outer + ownArgs, syntax, scope) {
+                fail("'some' cannot appear in parameter position in '\(types.text(decl.name))'", syntax, scope)
+                return .error
             }
             return reduce(substitute(underlying, params + own, outer + ownArgs), scope)
         }
@@ -815,6 +811,13 @@ extension SwlSema {
                 if all.count > 1, all.contains(where: { underlyingType(of: $0) != underlyingType(of: all[0]) }) { fail("ambiguous type name '\(types.text(name))' in '\(shown(base))'", t, scope) }
                 if let found = lookupMemberType(name, in: nominal, from: scope.decl)?.decl {
                     if let ext = found.parent { note(member: ext, of: base, t, scope) }
+                    if found.kind == .typealias, types.operandCount(base) > 0, let parent = found.parent {
+                        let (params, outer) = contextSubstitution(of: parent, for: base)
+                        if hidesOpaque(underlyingType(of: found, silently: true), params, outer, t, scope) {
+                            fail("'some' cannot appear in parameter position in '\(types.text(name))'", t, scope)
+                            return .error
+                        }
+                    }
                     if found.kind == .associatedType { checkDefault(found, base, t, scope) }
                 }
             }
@@ -912,15 +915,22 @@ extension SwlSema {
         }
     }
 
+    /// `FN<some P>` with `typealias FN<T> = (T) -> ()`.
+    private func hidesOpaque(_ underlying: SwlType, _ params: [SwlDecl], _ args: [SwlType], _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) -> Bool {
+        guard args.contains(where: { isOpaque($0, scope) }), !isInSome(Syntax(syntax)) else { return false }
+        let hidden = zip(params, args).filter { isOpaque($0.1, scope) }.map { type(of: $0.0) }
+        return types.contains(underlying) { t in self.types.kind(t) == .function && self.types.functionParams(t).contains { p in self.types.contains(p.type) { hidden.contains($0) } } }
+    }
+
     private func resolve(_ t: SomeOrAnyTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
         if t.someOrAnySpecifier.tokenKind == .keyword(.any) {
-            if t.constraint.is(IdentifierTypeSyntax.self), t.constraint.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .keyword(.some) }) { fail("'some' types cannot be used in constraints on existential types", t, scope); return .error }
+            if t.constraint.is(IdentifierTypeSyntax.self) || t.constraint.is(MemberTypeSyntax.self), t.constraint.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .keyword(.some) }) { fail("'some' types cannot be used in constraints on existential types", t, scope); return .error }
             let type = resolve(t.constraint, scope)
             if !type.isError, types.kind(type) != .existential, types.kind(type) != .existentialMetatype { fail("'any' has no effect on \(types.isTypeParameter(type) ? "type parameter" : "concrete type") '\(shown(type))'", t, scope) }
             return types.kind(type) == .existential ? withoutInvertible(type) : type
         }
         if scope.isFunctionInput { fail("'some' cannot appear in parameter position in a function type", t, scope); return .error }
-        if scope.place == .variadic, t.parent?.is(FunctionParameterSyntax.self) == true { fail("'some' types are only permitted in properties, subscripts, and functions", t, scope); return .error }
+        if t.parent?.as(FunctionParameterSyntax.self)?.ellipsis != nil { fail("'some' types are only permitted in properties, subscripts, and functions", t, scope); return .error }
         if let param = opaqueParams[t.id] { return type(of: param) }
         if let known = opaqueResults[t.id] { return known }
         guard let owner = scope.opaqueOwner else { fail("'some' types are only permitted in parameters, results and variables", t, scope); return .error }

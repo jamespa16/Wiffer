@@ -862,7 +862,11 @@ extension SwlExprChecker {
             let type = self.type(body[value].first)
             if types.contains(type, { self.types.kind($0) == .dynamicSelf }) { fail(value, "function with opaque return type cannot return the covariant 'Self' type of a class"); return }
             // `return f()` in `f` says nothing about what it gives.
-            if type == resultType { return }
+            if type == resultType {
+                // It has that type already.
+                body.setChildren(id, [body[value].first])
+                return
+            }
             var own: [Int32] = []
             _ = types.contains(resultType) { if self.types.kind($0) == .opaque { own.append(self.types.payload($0)) }; return false }
             if types.contains(type, { self.types.kind($0) == .opaque && own.contains(self.types.payload($0)) }) {

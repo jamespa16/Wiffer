@@ -218,9 +218,18 @@ extension SwlExprChecker {
         for (p, q) in zip(x, y) {
             if p.flags.contains(.variadic) != q.flags.contains(.variadic) { return .failed }
             if p.flags.contains(.autoclosure) != q.flags.contains(.autoclosure), types.kind(p.flags.contains(.autoclosure) ? q.type : p.type) == .function { score.add(.functionToAutoclosure) }
-            if p.flags.contains(.inout) != q.flags.contains(.inout), !isVariable(resolved(p.type)) || !isVariable(resolved(q.type)) {
-                // A closure's parameter without a type takes the flag from here.
-                return .failed
+            // The type of a closure's parameter that isn't written can turn out to be an `inout T`.
+            func plain(_ p: SwlParam) -> SwlParam {
+                let t = resolved(p.type)
+                return !p.flags.contains(.inout) && isInout(t) ? SwlParam(type: argument(t, 0), flags: p.flags.union(.inout)) : p
+            }
+            let p = plain(p), q = plain(q)
+            if p.flags.contains(.inout) != q.flags.contains(.inout) {
+                let open = resolved(p.flags.contains(.inout) ? q.type : p.type)
+                guard isVariable(open) else { return .failed }
+                require(.bind, open, inout_(p.flags.contains(.inout) ? p.type : q.type), loc)
+                if failed { return .failed }
+                continue
             }
             if p.flags.contains(.inout) { require(.bind, p.type, q.type, loc) }
             else { require(isConversion ? .subtype : .bind, q.type, p.type, loc.function()) }

@@ -72,7 +72,7 @@ extension SwlExprChecker {
             addProtocols(types.existentialProtocols(type).map { sema.decls[Int($0)] }, sema.superclass(ofExistential: type))
         default: break
         }
-        out.removeAll { $0.kind == .macro || $0.kind == .extension || $0.kind.isOperator || !sema.isUsable($0, from: context) }
+        out.removeAll { $0.kind == .macro || $0.kind == .extension || $0.kind == .deinitializer || $0.kind.isOperator || !sema.isUsable($0, from: context) }
         removeShadowed(&out)
         memberCache[SwlMemberKey(type: key, name: name)] = out
         return out
