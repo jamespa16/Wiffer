@@ -153,7 +153,17 @@ extension SwlSema {
             return out
         }
         let params = params(of: d), own = used(params[index].type)
-        for i in params.indices where i != index && !used(params[i].type).isDisjoint(with: own) { return false }
+        /// Not those of which only a member is there: `(T.Element) -> Void`.
+        func named(_ t: SwlType) -> Set<SwlType> {
+            var out: Set<SwlType> = [], stack = [t], seen: Set<SwlType> = []
+            while let t = stack.popLast() {
+                if types.kind(t) == .param { out.insert(t) }
+                if t.isNone || types.kind(t) == .member || !seen.insert(t).inserted { continue }
+                types.forEachOperand(t) { stack.append($0) }
+            }
+            return out
+        }
+        for i in params.indices where i != index && !named(params[i].type).isDisjoint(with: named(params[index].type)) { return false }
         for r in signature(of: d)?.requirements ?? [] {
             let subject = used(r.subject), other = used(r.type)
             if subject.isDisjoint(with: own), other.isDisjoint(with: own) { continue }

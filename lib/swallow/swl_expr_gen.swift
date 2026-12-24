@@ -457,7 +457,7 @@ extension SwlExprChecker {
         let out = fresh(loc.with(.result), .noescape)
         // What is called doesn't wait for what it gives, also if it could be set.
         let called = resolved(function)
-        add(SwlConstraint(kind: .applicable, a: types.function(params, out, .escaping), b: isLValue(called) ? rvalue(called) : function, loc: loc.with(.function)), active: true)
+        add(SwlConstraint(kind: .applicable, a: types.function(params, out, .escaping), b: isLValue(called) && types.kind(rvalue(called)) == .function ? rvalue(called) : function, loc: loc.with(.function)), active: true)
         reconsider(function)
         simplifyAll()
         return out

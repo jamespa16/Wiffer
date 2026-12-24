@@ -978,10 +978,27 @@ extension SwlSema {
         for other in members(named: names.`init`, of: base) where !other.modifiers.contains(.convenience) && other.parent?.kind == .class && !isUnavailable(other) && isVisible(other, from: nominal) && isInScope(other, writtenAccess(orOf: other), from: nominal) {
             // `init(_: Int8)` doesn't take the place of `init(_: String)`.
             if nominal.members.contains(where: { $0.kind == .initializer && $0.labels == other.labels && overrides($0, other, params, args) }) { continue }
-            let list = self.params(of: other).map { p in var p = p; p.type = substitute(p.type, params, args); return p }
-            let decl = makeImplicit(.initializer, names.`init`, in: nominal, list, other.modifiers.contains(.failable) ? optional(me) : me,
+            let decl = makeImplicit(.initializer, names.`init`, in: nominal, [], other.modifiers.contains(.failable) ? optional(me) : me,
                                     other.modifiers.intersection([.failable, .throwing, .required]).union(.override))
-            decl.thrownType = other.thrownType
+            // Its own type parameters, behind those of this class instead of the superclass's.
+            let theirs = genericParams(of: other)
+            for param in theirs {
+                let own = makeDecl(.genericParam, param.name, in: decl, file: nominal.file, offset: nominal.offset)
+                (own.depth, own.index, own.modifiers) = (decl.depthOfParams, param.index, param.modifiers)
+                decl.genericParams.append(own)
+            }
+            let from = params + theirs, to = args + decl.genericParams.map { type(of: $0) }
+            decl.labels = other.labels
+            decl.params = self.params(of: other).map { p in var p = p; p.type = substitute(p.type, from, to); return p }
+            decl.hasOpaqueParams = other.hasOpaqueParams
+            decl.thrownType = other.thrownType.isNone ? .none : substitute(other.thrownType, from, to)
+            if !theirs.isEmpty {
+                let outer = signature(of: nominal)
+                let all = (signature(of: other)?.requirements ?? []).map { r in r.with(substitute(r.subject, from, to), r.type.isNone ? r.type : substitute(r.type, from, to)) }
+                    .filter { types.isTypeParameter($0.subject) || !$0.type.isNone && types.isTypeParameter($0.type) }
+                decl.signature = signature((outer?.params ?? []) + decl.genericParams.map { type(of: $0) }, (outer?.requirements ?? []) + all)
+                decl.signatureState = .done
+            }
             if !inherits {
                 decl.isStub = true
                 nominal.memberTable[names.`init`]?.removeAll { $0 === decl }

@@ -266,6 +266,7 @@ extension SwlExprChecker {
                 return error(syntax, "static member '\(types.text(name))' cannot be used on instance of type '\(types.text(base.selfNominal!.name))'")
             }
             target = unresolved(.unresolvedDot, name, range, [target], labels == nil ? [] : .compound)
+            if labels != nil { body.nameStarts[target] = Int32(range.start) }
             // Only `min` and `max`, and then only if every member is there on conditions.
             if ["min", "max"].contains(types.text(name)) {
                 body.alternatives.append(sema.lookupInModules(name, from: context).filter { $0.kind == .function && sema.isUsable($0, from: context) })
