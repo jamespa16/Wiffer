@@ -169,6 +169,8 @@ extension SwlExprChecker {
         } else {
             if fa.contains(.async) != fb.contains(.async) || fa.contains(.conventionC) != fb.contains(.conventionC) { return .failed }
         }
+        // Where a type is written the same representation is better.
+        if fa.contains(.conventionC) != fb.contains(.conventionC), [.contextual, .branch, .optionalPayload].contains(loc.part) { score.add(.functionConversion) }
         // What they throw: nothing is `Never`.
         var ta = throwsType(a), tb = throwsType(b)
         if ta.isNone { ta = types.never }
@@ -230,7 +232,7 @@ extension SwlExprChecker {
         let ka = types.kind(a), kb = types.kind(b)
         // What a closure without `return` gives where nothing is wanted.
         // The one of a function or a branch only if it never returns.
-        if loc.part == .contextual || loc.part == .branch, kind.strength >= 1, a == types.never && !body[loc.node].flags.isDisjoint(with: [.impliedResult, .onlyResult]) || b == .void && isImplied(loc) {
+        if loc.part == .contextual || loc.part == .branch, !loc.inFunction, kind.strength >= 1, a == types.never && !body[loc.node].flags.isDisjoint(with: [.impliedResult, .onlyResult]) || b == .void && isImplied(loc) {
             score.add(.functionConversion)
             return .solved
         }
@@ -413,7 +415,12 @@ extension SwlExprChecker {
         }
     }
     /// What a pointer to `from` can point to: the same, or anything if it's raw.
-    private func payload(_ loc: SwlLoc) -> SwlLoc { loc.part == .contextual || loc.part == .branch ? loc.with(.optionalPayload) : loc }
+    private func payload(_ loc: SwlLoc) -> SwlLoc {
+        if loc.part == .contextual || loc.part == .branch { return loc.with(.optionalPayload) }
+        var loc = loc
+        if loc.part == .argument { loc.inOptional = true }
+        return loc
+    }
     private func pointees(_ from: SwlType, _ pointer: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
         if types.operandCount(pointer) == 0 || resolved(pointee(pointer)) == .void {
             // Any will do: `[]` has elements of type `()` then.

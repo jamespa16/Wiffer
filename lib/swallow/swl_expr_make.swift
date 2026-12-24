@@ -51,6 +51,12 @@ extension SwlExprChecker {
         if defers > 0 { deferHome[decl.id] = defers }
         scopes.append((decl.name, decl, closure))
     }
+    /// The statements that a local declaration is one of.
+    private func block(of decl: SwlDecl) -> SyntaxIdentifier? {
+        var at = decl.syntax
+        while let next = at, !next.is(CodeBlockItemListSyntax.self) { at = next.parent }
+        return at?.id
+    }
     /// A variable of a `let`, `var` or `guard` statement: each name once in a block.
     func declareVariable(_ decl: SwlDecl) {
         if blockNames.contains(decl.name) { fail(SwlRange(Int(decl.offset), Int(decl.offset)), "invalid redeclaration of '\(types.text(decl.name))'") }
@@ -205,7 +211,9 @@ extension SwlExprChecker {
         if let local = near, !isHidden(local, name) {
             if local.kind.isType { return typeNode(declaredLocal(local, syntax), range) }
             if local.kind == .function {
-                let all = scopes.filter { $0.name == name && $0.decl.kind == .function }.map(\.decl)
+                // Those of the same block. They hide the ones further out, whatever the arguments.
+                let here = block(of: local)
+                let all = scopes.filter { $0.name == name && $0.decl.kind == .function && block(of: $0.decl) == here }.map(\.decl)
                 if all.count > 1 { return named(name, all, range, labels) }
             }
             return declRef(local, range)
@@ -709,7 +717,7 @@ extension SwlExprChecker {
         while true {
             switch body[at].kind {
             case .bindOptional: hasBind = true; at = body[at].first
-            case .unresolvedDot, .call, .subscriptRef, .forceValue, .unresolvedSpecialize: at = body[at].first
+            case .unresolvedDot, .call, .subscriptRef, .forceValue, .unresolvedSpecialize, .dotSelf: at = body[at].first
             case .unresolvedMember:
                 let end = body.add(.unresolvedChain, at: id, [id])
                 return hasBind ? body.add(.optionalEvaluation, at: id, [end]) : end
@@ -765,7 +773,7 @@ extension SwlExprChecker {
         while at >= 0 {
             switch body[at].kind {
             case .bindOptional: return true
-            case .unresolvedDot, .call, .subscriptRef, .forceValue: at = body[at].first
+            case .unresolvedDot, .call, .subscriptRef, .forceValue, .dotSelf: at = body[at].first
             default: return false
             }
         }
@@ -779,7 +787,7 @@ extension SwlExprChecker {
             let labels = e.declName.argumentNames != nil
             return chain(unresolved(.unresolvedMember, token.tokenKind == .keyword(.`init`) ? sema.names.`init` : sema.name(token), range, [], labels ? .compound : []), e)
         }
-        if token.tokenKind == .keyword(.self) { return body.add(.dotSelf, range, [make(base)]) }
+        if token.tokenKind == .keyword(.self) { return chain(body.add(.dotSelf, range, [make(base)]), e) }
         if let module = moduleNamed(base) {
             let name = sema.name(token)
             if module === sema.builtin, let type = sema.builtinType(types.text(name), []) { return chain(typeNode(type, range), e) }

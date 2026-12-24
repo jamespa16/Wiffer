@@ -891,7 +891,9 @@ extension SwlExprChecker {
                 t.wanted = openOpaques(in: t.wanted, loc)
             }
             if !t.wanted.isNone { t.wanted = t.opensParameters ? openParameters(in: t.wanted, loc) : openUnbounds(in: t.wanted, loc) }
+            isInBranch = t.purpose == .branch
             let v = generate(t.node, t.wanted)
+            isInBranch = false
             if failed { return }
             if v.isError { failed = true; return }
             if !t.wanted.isNone {

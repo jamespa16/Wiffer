@@ -90,13 +90,14 @@ func megabytes() -> Int {
             var nodes = 0, bodies = 0, slowest = 0.0, worst = "", last = seconds()
             for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
                 sema.types.sizeLimit = sizeLimit
-                sema.expressionFacts(of: module, { if !quiet { print($0) } }) { d, body in
+                let note = { (d: SwlDecl, body: SwlBody) in
                     nodes += body.nodes.count
                     bodies += 1
                     let now = seconds()
                     if now - last > slowest { slowest = now - last; worst = sema.key(d) + " " + sema.describe(d) }
                     last = now
                 }
+                if quiet { sema.checkBodies(of: module, body: note) } else { sema.expressionFacts(of: module, { print($0) }, body: note) }
             }
             lap("expressions: \(bodies) bodies, \(nodes) nodes, solver work \(sema.exprWork), at most \(sema.mostExprWork) for one expression; slowest \(Int(slowest * 1000)) ms \(worst)")
         } else if !quiet {

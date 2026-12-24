@@ -174,6 +174,12 @@ extension SwlExprChecker {
                     && (p.flags.contains(.inout) ? p.type == q.type : isSubtype(q.type, p.type))
             } && isSubtype(result(a), result(b))
         }
+        if types.kind(a) == .existentialMetatype, types.kind(b) == .existentialMetatype { return isSubtype(argument(a, 0), argument(b, 0)) }
+        // canConvert doesn't look at what an existential says of its associated types.
+        if types.kind(a) == .existential, types.kind(b) == .existential {
+            let given = types.existentialMembers(a)
+            if !types.existentialMembers(b).allSatisfy({ m in given.contains { $0.member == m.member && $0.type == m.type } }) { return false }
+        }
         return canConvert(a, b)
     }
     private func unlabelled(_ t: SwlType) -> SwlType {
