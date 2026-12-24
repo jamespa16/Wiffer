@@ -94,7 +94,7 @@ private func swlTestRules(_ t: Tests, _ stdlib: [SwlSource]) {
                  "impliedjumps", "inheriting", "inheriting2", "inheriting3", "initowners", "inlined", "instances", "jumps", "labels", "leftovers", "leftovers2",
                  "localattributes", "minimals", "misplaced", "mixtures", "moveonly2", "moves", "nested", "noncopyable", "noncopyables", "oddities", "opaqueclasses",
                  "opaques", "overlays", "ownership", "placeholderneeds", "placeholders", "recursive", "reoverride", "repeats", "rethrowing", "selves", "slots",
-                 "somewhere", "throwers", "throwing2", "trailing", "unavailables", "unbounds", "underscores", "upstream", "valuejumps", "voids", "usable", "usable2", "usable3",
+                 "somewhere", "throwers", "throwing2", "trailing", "unavailables", "unbounds", "underscores", "upstream", "valuejumps", "voids", "usable", "usable2", "usable3", "everydaymistakes3",
                  "sections", "weaklocals", "everydaymistakes", "everydaymistakes2"]
     let valid = ["valid_rules", "valid_access", "valid_overrides", "valid_types", "valid_rethrows", "valid_names", "valid_metatypes", "valid_existentials", "valid_copies", "valid_params", "valid_members", "valid_initialisers", "valid_weak", "valid_oddities"]
     let sources = (wrong + valid).map { SwlSource(path: $0 + ".swift", bytes: t.readFile("lib/swallow/tests/decl/" + $0 + ".swift") ?? []) }
