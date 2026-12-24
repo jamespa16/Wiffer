@@ -83,35 +83,40 @@ final class SgnBoxInit: SgnAddressInit {
     override var isVariable: Bool { true }
     let decl: SwlDecl
     let box: Value
+    private let variable: Value
     private let uninitialized: SgnCleanupHandle
     private let release: SgnCleanupHandle
 
-    init(_ s: SgnFunction, _ d: SwlDecl, _ mark: SgnMark?, argument: Int = 0, isDescribed: Bool = true, isFromVarDecl: Bool = true, isVar: Bool = false) throws(SgnError) {
+    init(_ s: SgnFunction, _ d: SwlDecl, _ mark: SgnMark?, argument: Int = 0, isDescribed: Bool = true, isFromVarDecl: Bool = true, isVar: Bool = false, isWrapped: Bool = false) throws(SgnError) {
         decl = d
         let place = s.location
         defer { s.location = place }
         s.move(to: d)
         let formal = s.e.captureType(SgnCapture(decl: d, kind: .box)), isLet = d.modifiers.contains(.let) && !isVar
-        let l = s.e.lowered(formal, s.sig), t = BridgedType(s.environment(l))
+        var l = s.e.lowered(formal, s.sig)
+        // One that isn't copied implicitly, as what it is.
+        if isWrapped { l = s.ast.moveOnlyWrapped(l) }
+        let t = BridgedType(s.environment(l))
         let boxType = s.environment(s.e.box(l, s.sig, isMutable: !t.isMoveOnly() || !isLet))
         var a = NsilInstSpec(.allocBoxInst)
         a.types = [BridgedType(boxType)]
         if isDescribed, !s.isDerived { a.variable = s.debugVariable(s.e.variableName(d), isLet: isLet, argument: argument) }
-        if t.isMoveOnly() { a.flags |= 1 << UInt32(NsilBit.moveable) }
+        if t.isMoveOnly(), !isWrapped { a.flags |= 1 << UInt32(NsilBit.moveable) }
         var b = try s.value(a)
         if let mark { b = try s.markUninitialized(b, mark) }
-        let borrow = try s.beginBorrow(b, isLexical: s.isLexical(t), fromVarDecl: isFromVarDecl)
+        let borrow = try s.beginBorrow(b, isLexical: !isWrapped && s.isLexical(t), fromVarDecl: isFromVarDecl)
         box = borrow
         let p = try s.projectBox(borrow)
+        variable = p
         release = s.push(.endBox(address: p, borrow: borrow, box: b), .dormant)
         uninitialized = s.push(.custom { (s, _) throws(SgnError) in
             try s.ends(.endBorrowInst, [borrow])
             try s.ends(.deallocBoxInst, [b])
         })
-        super.init(p)
+        super.init(isWrapped ? try s.unwrapped(p) : p)
     }
     override func finish(_ s: SgnFunction) throws(SgnError) {
-        s.variables[decl.id] = SgnVarLoc(value: to, box: box)
+        s.variables[decl.id] = SgnVarLoc(value: variable, box: box)
         try super.finish(s)
         try s.set(uninitialized, .dead)
         try s.set(release, .active)
@@ -1026,7 +1031,8 @@ extension SgnFunction {
         let rows = try m.rows(Array(children.dropFirst()))
         let next = makeBlock(), depth = cleanups.count, access = accesses.count
         if isMoveOnly(t) { return try emitNoncopyableSwitch(id, m, rows, next) }
-        let v = try single(try emit(children[0], .guaranteed))
+        var v = try single(try emit(children[0], .guaranteed))
+        if let x = v.value, isWrapped(x) { v = SgnValue(try unwrapped(x), v.cleanup, isLValue: v.isLValue) }
         var subject: SgnMatched
         if isPlusOne(v) {
             var x = v

@@ -199,6 +199,13 @@ extension SgnFunction {
         guard i.shape.me != nil, let last = i.type.node.function!.parameters.last(where: { _ in true }) else { return false }
         return nsilIsIndirect(last.convention, true)
     }
+    /// Whether it reads a `consuming` or `borrowing` parameter of a copyable type.
+    func isOfWrapped(_ id: Int32) -> Bool {
+        var at = stripped(id)
+        while body[at].kind == .load { at = stripped(body.child(at, 0)) }
+        guard body[at].kind == .declRef, let v = variables[body[at].decl] else { return false }
+        return isWrapped(v.value)
+    }
     func isMoveOnly(_ t: SwlType) -> Bool { !t.isNone && lowered(t).isMoveOnly() }
 
     // MARK: Making places
@@ -295,7 +302,7 @@ extension SgnFunction {
         if isField, n.kind == .tupleElement, isLateLet(body.child(s, 0)) { return try lvalue(s, kind) }
         // A member of a noncopyable value isn't copied either.
         let isPart = (n.kind == .memberRef || n.kind == .subscriptRef) && isMoveOnly(type(body.child(s, 0)))
-        if isMoveOnly(t) || returnPlace != 0 || isPart || isLent && n.kind == .load {
+        if isMoveOnly(t) || returnPlace != 0 || isPart || isLent && n.kind == .load || n.kind == .load && isOfWrapped(s) {
             // Noncopyable values stay where they are.
             let lent = returnPlace == 2 ? SgnAccessKind.borrowedAddress : .borrowedObject
             switch n.kind {
@@ -386,6 +393,7 @@ extension SgnFunction {
     func isMutable(_ d: SwlDecl) -> Bool {
         if d.isParameter || d === selfDecl, let at = variables[d.id], at.box != nil, at.value.bridged.getType().isMoveOnly() { return at.enforcement >= 0 }
         if d.modifiers.contains(.let) { return false }
+        if let at = variables[d.id], at.isHeldCapture { return true }
         return !d.isParameter || !(variables[d.id].map { $0.box == nil && $0.enforcement == 0 && !d.selfFlags.contains(.inout) && !isInOut(d) } ?? true)
     }
 
@@ -397,7 +405,7 @@ extension SgnFunction {
             try ignored(children[0], isMetatype: true)
             return try variable(d, subs, kind, t, isDirect: true)
         }
-        let up = baseKind(d, s, kind, baseType, isBorrow: isMoveOnly(t) || isMoveOnly(baseType))
+        let up = baseKind(d, s, kind, baseType, isBorrow: isMoveOnly(t) || isMoveOnly(baseType) || isOfWrapped(children[0]))
         var isField = d.parent?.selfNominal?.kind != .class
         if case .accessor = s { isField = false }
         if case .materialize = s { isField = false }
@@ -474,14 +482,14 @@ extension SgnFunction {
         switch p {
         case .value(let v, let enforcement, _):
             guard let a = v.value else { return v }
-            if v.isAddress, a.bridged.getType().isMoveOnly(), a is ProjectBoxInst || a is GlobalAddrInst || a is PointerToAddressInst {
+            if v.isAddress, a.bridged.getType().isMoveOnly(), a is ProjectBoxInst || a is GlobalAddrInst || a is PointerToAddressInst || a is CopyableToMoveOnlyWrapperAddrInst {
                 let b = enforcement >= 0 ? try enterAccess(a, l.kind, enforcement) : a
                 return SgnValue(try marked(b, l.kind), isLValue: !l.kind.isRead)
             }
             return enforcement < 0 ? v : SgnValue(try enterAccess(a, l.kind, enforcement), isLValue: !l.kind.isRead)
         case .structField(let d):
             guard let base, let v = base.value, let i = e.fieldIndex(d) else { throw error("internal error: no such field") }
-            if v.bridged.getType().isAddress() { return SgnValue(try structElementAddr(v, i), isLValue: !l.kind.isRead) }
+            if v.bridged.getType().isAddress() { return SgnValue(try structElementAddr(try unwrapped(v), i), isLValue: !l.kind.isRead) }
             return SgnValue(try structExtract(try borrowed(base).value!, i))
         case .classField(let d):
             guard let base, let v = base.value else { throw error("internal error: a field of nothing") }
@@ -501,7 +509,7 @@ extension SgnFunction {
             return SgnValue(try marked(a, l.kind), isLValue: !l.kind.isRead)
         case .tupleElement(let i):
             guard let base, let v = base.value else { throw error("internal error: an element of nothing") }
-            if v.bridged.getType().isAddress() { return SgnValue(try tupleElementAddr(v, i), isLValue: !l.kind.isRead) }
+            if v.bridged.getType().isAddress() { return SgnValue(try tupleElementAddr(try unwrapped(v), i), isLValue: !l.kind.isRead) }
             return SgnValue(try single(builder().createTupleExtract(try scopeBorrowed(base).value!.bridged, i)))
         case .forceValue(_, let id):
             guard let base else { throw error("internal error: `!` of nothing") }
@@ -767,6 +775,10 @@ extension SgnFunction {
             }
             var v = try project(p, base, l)
             let isValue = !v.isAddress
+            if isValue, let x = v.value, isWrapped(x) {
+                // A tuple is taken apart later, as a copy of its own.
+                if isTuple(l.type), !isTrivial(x) { v = managed(try copy(x)) } else if want.zero == .none { v = SgnValue(try unwrapped(x)) }
+            }
             let isBehindAccessor = isValue && l.parts.dropLast().contains { if case .accessor = $0 { true } else { false } }
             if v.isAddress {
                 let isAbstract = isLoadable(v.type) && v.type.getObjectType() != lowered(l.type).getObjectType()
@@ -851,6 +863,7 @@ extension SgnFunction {
     func addressOf(_ l: SgnLValue, as t: BridgedType) throws(SgnError) -> SgnValue {
         let v = try addressOf(l)
         if v.type.getObjectType() == t.getObjectType() { return v }
+        if let x = v.value, isWrapped(x), BridgedType(v.type.ast.node.children[0]) == t.getObjectType() { return v }
         guard isLoadable(v.type), isLoadable(t) else { throw unsupported("`inout` with another abstraction") }
         var whole = l
         whole.kind = .readWrite
