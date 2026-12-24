@@ -149,6 +149,7 @@ extension SgnFunction {
     func assign(_ v: SgnValue, _ to: Value) throws(SgnError) {
         let v = v.isAddress ? v : try plusOne(v)
         guard let value = v.value else { return }
+        let to = try unwrapped(to)
         if value.bridged.getType().isAddress() {
             let take = v.hasCleanup
             if take { try forward(v.cleanup) }
@@ -166,8 +167,9 @@ extension SgnFunction {
         let t = a.bridged.getType()
         let isZeroOk = !take && (isGuaranteed ? want.zero != .none : want.zero == .immediate)
         if !isLoadable(t) {
-            if isZeroOk { return SgnValue(a) }
-            return try buffer(t, want) { (to) throws(SgnError) in try self.copyAddr(a, to, take: take, initialize: true) }
+            if isZeroOk { return SgnValue(try unwrapped(a)) }
+            let own = isWrapped(a) ? BridgedType(t.ast.node.children[0], isAddress: true) : t
+            return try buffer(own, want) { (to) throws(SgnError) in try self.copyAddr(a, to, take: take, initialize: true) }
         }
         if isZeroOk, !isTrivial(t) {
             let b = try loadBorrow(a)

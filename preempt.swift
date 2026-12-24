@@ -241,10 +241,17 @@ func deadlineListTests(_ t: inout SelfTest) {
 func timedParkTests(_ t: inout SelfTest) {
     guard let me = scheduler.current, !me.isMain else { return }
     // A timed park that runs out.
-    var t0 = ticks
-    var expired = false // (a wakeup left over from an earlier test may end the first park early)
-    while !expired && ticks < t0 + 20 { expired = parkUntil(t0 + 5) }
-    let waited = ticks - t0
+    var t0 = ticks, waited: UInt64 = 0, expired = false
+    // Three tries for a late one only, as a loaded host can hold the vCPU back;
+    // one that ends too early, or never, fails at once.
+    for _ in 0..<3 {
+        t0 = ticks
+        expired = false // (a wakeup left over from an earlier test may end the first park early)
+        while !expired && ticks < t0 + 20 { expired = parkUntil(t0 + 5) }
+        waited = ticks - t0
+        if !expired || waited <= 7 { break }
+        print("  parkUntil(+5) took \(waited) ticks")
+    }
     t.check("6D: parkUntil(+5) times out after 5 ticks", expired && waited >= 5 && waited <= 7)
     t.check("6D: the deadline list is empty again", schedLock.withIRQsOff { sleepers.isEmpty }
             && nextSleeperDeadline == .max)

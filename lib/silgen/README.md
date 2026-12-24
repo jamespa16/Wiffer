@@ -97,7 +97,10 @@ when its fix comes in.
 - No swift_willThrowTyped for generic errors (a debugger hook) and no temporary for them; no
   destroy_addr of an enum in memory in the branch where it has no payload (nothing is alive
   there); order in thunks.
-- `borrowing`/`consuming` copyable parameters without @moveOnly wrapping; opaque results printed
+- A `borrowing` copyable parameter that is consumed as a whole (an error in Swift) is taken out of
+  its wrapper earlier; a `consuming` tuple before its element's address is taken (the passes
+  trap on `tuple_element_addr` of a wrapped tuple); a closure that returns a captured one (an error in Swift) loads it first.
+- Opaque results printed
   as the underlying type; [weak_imported], [_specialize], [export_implementation] of
   declarations.
 - Where a borrow ends in the getter of a key path to a stored function; `ignored_use` of a

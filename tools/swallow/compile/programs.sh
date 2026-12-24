@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # programs.sh [program...]: /bin programs from source by our compiler alone (build.sh's swallow)
-# and by swiftc, both -Osize and linked with wld, run in the interpreter (slwrun) with the same
+# and by swiftc, both -Osize (LEVEL) and linked with wld, run in the interpreter (slwrun) with the same
 # arguments, and what they say compared. Default: hello cat wc ls nc. programs.py does the
 # same in QEMU with what this leaves in $W.
 # OUT: where swallow is (build/silgen). TOOLS: where slwrun and wld are (built there if they
 # aren't). HEAVY: a command in front of each compile. LIMIT: seconds for one of ours.
-# FLAGS: more options for ours, such as --verify.
+# FLAGS: more options for ours, such as --verify. LEVEL=-Onone: both without optimization
+# (another W then: swiftc's objects stay there).
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-O=${OUT:-build/silgen} W=${W:-build/silgen/programs} H=(${HEAVY:-}); B=${TOOLS:-$W}
+LEVEL=${LEVEL:--Osize}; O=${OUT:-build/silgen} W=${W:-build/silgen/programs$([[ $LEVEL == -Onone ]] && echo .Onone)} H=(${HEAVY:-}); B=${TOOLS:-$W}
 mkdir -p "$W" "$B"
 [[ $# -gt 0 ]] || set -- hello cat wc ls nc
 [[ -x "$B/slwrun" ]] || tools/swallow/silroute/run/build-run.sh "$B/slwrun" || exit 1
 [[ -x "$B/wld" ]] || tools/wld/build-wld.sh "$B/wld" || exit 1
 LIB=(user/libwiffer/*.swift abi/*.swift heap.swift)
-SFLAGS=(-target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize
+SFLAGS=(-target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo "$LEVEL"
   -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns)
+OURS=() COPT=-Os; [[ $LEVEL == -Onone ]] && OURS=(-Onone) COPT=-O0
 TABLES="$(swiftc -print-target-info -target x86_64-unknown-none-elf |
   sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a"
 for f in start font; do clang -target x86_64-unknown-none-elf -c user/libwiffer/$f.S -o "$W/$f.o" || exit 1; done
@@ -46,14 +48,14 @@ for n; do
   D="$W/$n"; mkdir -p "$D"
   if [[ ! -f "$D/up.o" || -n "$(find "user/$n/main.swift" "${LIB[@]}" -newer "$D/up.o")" ]]; then
     if ! ${H[@]+"${H[@]}"} swiftc "${SFLAGS[@]}" -module-name "$n" -emit-ir "user/$n/main.swift" "${LIB[@]}" -o "$D/up.ll" 2> "$D/up.log" ||
-       ! clang -target x86_64-unknown-none-elf -Os -fPIC -ffunction-sections -Wno-override-module -c "$D/up.ll" -o "$D/up.o" 2>> "$D/up.log"; then
+       ! clang -target x86_64-unknown-none-elf "$COPT" -fPIC -ffunction-sections -Wno-override-module -c "$D/up.ll" -o "$D/up.o" 2>> "$D/up.log"; then
       echo "BAD  $n: swiftc failed"; grep -m3 error: "$D/up.log"; bad=$((bad + 1)); continue
     fi
     rm -f "$D/up.ll"
   fi
   rm -f "$D/our.o" "$D/our.elf"
   # shellcheck disable=SC2086
-  if ! SWALLOW_TIMES=1 ${H[@]+"${H[@]}"} perl -e 'alarm shift; exec @ARGV' "${LIMIT:-600}" "$O/swallow" ${FLAGS:-} -o "$D/our.o" --outline "$D/our.outline" \
+  if ! SWALLOW_TIMES=1 ${H[@]+"${H[@]}"} perl -e 'alarm shift; exec @ARGV' "${LIMIT:-600}" "$O/swallow" ${OURS[@]+"${OURS[@]}"} ${FLAGS:-} -o "$D/our.o" --outline "$D/our.outline" \
     --stdlib "@$O/stdlib.list" --module "$n" "user/$n/main.swift" "${LIB[@]}" > "$D/our.log" 2>&1 || [[ ! -f "$D/our.o" ]]; then
     echo "BAD  $n: no object"; grep -E '^after|^raw: |^canonical: .*[^s]$|^optimized: .*[^s]$|error|^not lowered|^no object|^can.t' "$D/our.log" | cut -c1-260 | head "-${N:-20}"; bad=$((bad + 1)); continue
   fi

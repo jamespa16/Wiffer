@@ -14,6 +14,7 @@ struct T { var x: Int; var y: Int }
 struct NC: ~Copyable { var x: Int; deinit }
 enum E { case a(C), b, c(Int) }
 enum F { case one, two }
+enum Bad: Error { case plain, text(String) }
 protocol P {}
 protocol CP: AnyObject {}
 
@@ -364,6 +365,142 @@ bb0(%0 : $@callee_guaranteed () -> ()):
 sil @escape : $@convention(thin) (@guaranteed @callee_guaranteed () -> ()) -> () {
 bb0(%0 : $@callee_guaranteed () -> ()):
   %1 = convert_escape_to_noescape %0 to $@callee_guaranteed () -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: the error is $Bad, which is not compatible with $any Error
+sil @typed_error_to_any : $@convention(thin) (@guaranteed @callee_guaranteed () -> (Int, @error Bad)) -> () {
+bb0(%0 : $@callee_guaranteed () -> (Int, @error Bad)):
+  %1 = convert_function %0 to $@callee_guaranteed () -> (Int, @error any Error)
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: the error is $any Error, which is not compatible with $Bad
+sil @any_error_to_typed : $@convention(thin) (@guaranteed @callee_guaranteed () -> @error any Error) -> () {
+bb0(%0 : $@callee_guaranteed () -> @error any Error):
+  %1 = convert_function %0 to $@callee_guaranteed () -> @error Bad
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: another convention for the error
+sil @direct_error_to_indirect : $@convention(thin) (@guaranteed @callee_guaranteed () -> @error Bad) -> () {
+bb0(%0 : $@callee_guaranteed () -> @error Bad):
+  %1 = convert_function %0 to $@callee_guaranteed () -> @error_indirect Bad
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_escape_to_noescape: the error is $Bad, which is not compatible with $any Error
+sil @typed_error_noescape : $@convention(thin) (@guaranteed @callee_guaranteed () -> @error Bad) -> () {
+bb0(%0 : $@callee_guaranteed () -> @error Bad):
+  %1 = convert_escape_to_noescape %0 to $@noescape @callee_guaranteed () -> @error any Error
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: parameter 1 is $T, which is not compatible with $S
+sil @another_parameter : $@convention(thin) (@guaranteed @callee_guaranteed (Int, T) -> ()) -> () {
+bb0(%0 : $@callee_guaranteed (Int, T) -> ()):
+  %1 = convert_function %0 to $@callee_guaranteed (Int, S) -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: another convention for parameter 0
+sil @another_parameter_convention : $@convention(thin) (@guaranteed @callee_guaranteed (@guaranteed C) -> ()) -> () {
+bb0(%0 : $@callee_guaranteed (@guaranteed C) -> ()):
+  %1 = convert_function %0 to $@callee_guaranteed (@owned C) -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: result 0 is $C, which is not compatible with $S
+sil @another_result : $@convention(thin) (@guaranteed @callee_guaranteed () -> @owned C) -> () {
+bb0(%0 : $@callee_guaranteed () -> @owned C):
+  %1 = convert_function %0 to $@callee_guaranteed () -> @owned S
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: another convention for result 0
+sil @another_result_convention : $@convention(thin) (@guaranteed @callee_guaranteed () -> Int) -> () {
+bb0(%0 : $@callee_guaranteed () -> Int):
+  %1 = convert_function %0 to $@callee_guaranteed () -> @out Int
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: 2 parameters become 1
+sil @fewer_parameters : $@convention(thin) (@guaranteed @callee_guaranteed (Int, Int) -> ()) -> () {
+bb0(%0 : $@callee_guaranteed (Int, Int) -> ()):
+  %1 = convert_function %0 to $@callee_guaranteed (Int) -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: result 0 is $Optional<Int>, which is not compatible with $Int
+sil @optional_integer : $@convention(thin) (@guaranteed @callee_guaranteed () -> Optional<Int>) -> () {
+bb0(%0 : $@callee_guaranteed () -> Optional<Int>):
+  %1 = convert_function %0 to $@callee_guaranteed () -> Int
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: another representation
+sil @thick_as_thin : $@convention(thin) (@guaranteed @callee_guaranteed () -> ()) -> () {
+bb0(%0 : $@callee_guaranteed () -> ()):
+  %1 = convert_function %0 to $@convention(thin) () -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: only the result is @noescape
+sil @noescape_by_convert : $@convention(thin) (@guaranteed @callee_guaranteed () -> ()) -> () {
+bb0(%0 : $@callee_guaranteed () -> ()):
+  %1 = convert_function %0 to $@noescape @callee_guaranteed () -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: the result is not async
+sil @async_to_sync : $@convention(thin) (@guaranteed @async @callee_guaranteed () -> ()) -> () {
+bb0(%0 : $@async @callee_guaranteed () -> ()):
+  %1 = convert_function %0 to $@callee_guaranteed () -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_function: parameter 0: the error is $Bad, which is not compatible with $any Error
+sil @typed_error_in_parameter : $@convention(thin) (@guaranteed @callee_guaranteed (@guaranteed @callee_guaranteed () -> @error Bad) -> ()) -> () {
+bb0(%0 : $@callee_guaranteed (@guaranteed @callee_guaranteed () -> @error Bad) -> ()):
+  %1 = convert_function %0 to $@callee_guaranteed (@guaranteed @callee_guaranteed () -> @error any Error) -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 thin_to_thick_function: the error is $Bad, which is not compatible with $any Error
+sil @typed_error_to_thick : $@convention(thin) (@convention(thin) () -> @error Bad) -> () {
+bb0(%0 : $@convention(thin) () -> @error Bad):
+  %1 = thin_to_thick_function %0 to $@callee_guaranteed () -> @error any Error
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 thin_to_thick_function: another convention for parameter 0
+sil @another_convention_to_thick : $@convention(thin) (@convention(thin) (@guaranteed C) -> ()) -> () {
+bb0(%0 : $@convention(thin) (@guaranteed C) -> ()):
+  %1 = thin_to_thick_function %0 to $@callee_guaranteed (@owned C) -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 thin_to_thick_function: the types differ in more than the representation
+sil @subclass_to_thick : $@convention(thin) (@convention(thin) (@guaranteed C) -> ()) -> () {
+bb0(%0 : $@convention(thin) (@guaranteed C) -> ()):
+  %1 = thin_to_thick_function %0 to $@callee_guaranteed (@guaranteed D) -> ()
   %r = tuple ()
   return %r
 }

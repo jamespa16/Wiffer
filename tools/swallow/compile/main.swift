@@ -245,7 +245,9 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     explain("canonical")
     if !verify("canonical") || !manager.errors.isEmpty || !manager.lostCalls.isEmpty || failed > 0 { isBroken = true }
     if write("canonical") { return !isBroken }
-    if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) + manager.run(pipelines: SoptPipelines.lowering()) }
+    if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) }
+    // For -Onone, too, as swiftc does (-Xllvm -sil-print-pass-name).
+    missing += manager.run(pipelines: SoptPipelines.lowering())
     cmpLap("optimized: \(module.functions.count) functions")
     explain("optimized")
     for l in manager.lostCalls.prefix(20) { print("\(l.pass) lost a call of @\(l.callee) in @\(l.caller)") }
@@ -261,7 +263,9 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     if write("optimized") || a.out.isEmpty { return true }
 
     // The object.
-    let m = SlwModule(module, layouts, a.isKernel ? .kernel : SlwOptions())
+    var options = a.isKernel ? SlwOptions.kernel : SlwOptions()
+    options.codegen.inline = a.isOptimized
+    let m = SlwModule(module, layouts, options)
     m.lower(roots: module.functions.filter { $0.isDefinition && m.isRoot($0) })
     for x in m.problems.prefix(400) { print("not lowered: \(x.message) [\(x.item)]") }
     do throws(SlwError) {

@@ -401,4 +401,101 @@ func stTestNoncopyable(_ t: Tests) {
     70: cannot use 'after' after partial consume | 76: partially consumed here | 78: used here | \
     87: 'both' consumed more than once | 95: multiple consumes here | 87: 'both' consumed more than once | 95: multiple consumes here
     """, "errors")
+
+    // `consuming` and `borrowing` parameters of copyable types: `@moveOnly T` in the function.
+    t.section("noncopyable values: parameters of copyable types")
+    said = []
+    stMandatory(t, library, """
+    sil_stage raw
+    import Builtin
+    import Swift
+    class C { init() }
+    struct S { var c: C; var i: Int }
+    sil @eat : $@convention(thin) (@owned S) -> ()
+
+    // `copy t`
+    sil [ossa] @copies : $@convention(thin) <T> (@in_guaranteed T) -> @out T {
+    bb0(%0 : $*T, %1 : @noImplicitCopy $*T):
+      %2 = copyable_to_moveonlywrapper_addr %1
+      %3 = mark_unresolved_non_copyable_value [no_consume_or_assign] %2
+      %4 = moveonlywrapper_to_copyable_addr %3
+      explicit_copy_addr %4 to [init] %0
+      %6 = tuple ()
+      return %6
+    }
+    // The second field is looked at after all of it has gone.
+    sil [ossa] @second : $@convention(thin) (@owned S) -> Int {
+    bb0(%0 : @noImplicitCopy @_eagerMove @owned $S):
+      %1 = alloc_stack [var_decl] $@moveOnly S, var, name "s"
+      %2 = mark_unresolved_non_copyable_value [consumable_and_assignable] %1
+      %3 = moveonlywrapper_to_copyable_addr %2
+      store %0 to [init] %3
+      %5 = begin_access [deinit] [static] %2
+      %6 = load [take] %5
+      %7 = moveonlywrapper_to_copyable [owned] %6
+      %8 = function_ref @eat : $@convention(thin) (@owned S) -> ()
+      %9 = apply %8(%7) : $@convention(thin) (@owned S) -> ()
+      end_access %5
+      %11 = begin_access [read] [static] %2
+      %12 = moveonlywrapper_to_copyable_addr %11
+      %13 = struct_element_addr %12, #S.i
+      %14 = load [trivial] %13
+      end_access %11
+      destroy_addr %2
+      dealloc_stack %1
+      return %14
+    }
+    // The same with a reference, which the call may have released.
+    struct R { var i: Int; var c: C }
+    sil @eatR : $@convention(thin) (@owned R) -> ()
+    sil [ossa] @secondObject : $@convention(thin) (@owned R) -> @owned C {
+    bb0(%0 : @noImplicitCopy @_eagerMove @owned $R):
+      %1 = alloc_stack [var_decl] $@moveOnly R, var, name "r"
+      %2 = mark_unresolved_non_copyable_value [consumable_and_assignable] %1
+      %3 = moveonlywrapper_to_copyable_addr %2
+      store %0 to [init] %3
+      %5 = begin_access [deinit] [static] %2
+      %6 = load [take] %5
+      %7 = moveonlywrapper_to_copyable [owned] %6
+      %8 = function_ref @eatR : $@convention(thin) (@owned R) -> ()
+      %9 = apply %8(%7) : $@convention(thin) (@owned R) -> ()
+      end_access %5
+      %11 = begin_access [read] [static] %2
+      %12 = moveonlywrapper_to_copyable_addr %11
+      %13 = struct_element_addr %12, #R.c
+      %14 = load [copy] %13
+      end_access %11
+      destroy_addr %2
+      dealloc_stack %1
+      return %14
+    }
+    sil [ossa] @secondOfTuple : $@convention(thin) (@owned C, Int) -> Int {
+    bb0(%0 : @noImplicitCopy @_eagerMove @owned $C, %1 : @noImplicitCopy @_eagerMove $Int):
+      %2 = tuple (%0, %1)
+      %3 = alloc_stack [var_decl] $@moveOnly (C, Int), var, name "t"
+      %4 = mark_unresolved_non_copyable_value [consumable_and_assignable] %3
+      %5 = moveonlywrapper_to_copyable_addr %4
+      store %2 to [init] %5
+      %7 = begin_access [modify] [static] %4
+      %8 = tuple_element_addr %7, 1
+      store %1 to [trivial] %8
+      end_access %7
+      %11 = begin_access [read] [static] %4
+      %12 = tuple_element_addr %11, 1
+      %13 = load [trivial] %12
+      end_access %11
+      destroy_addr %4
+      dealloc_stack %3
+      return %13
+    }
+    """, ["sil-move-only-checker"], prepare: { l in
+        l.module.ast.diagnosticHandler = { said.append("\($0.location.position): \($0.message)") }
+    }) { l in
+        t.equal(stMoves(l, "copies"), "copyable_to_moveonlywrapper_addr moveonlywrapper_to_copyable_addr explicit_copy_addr", "copies")
+        t.check(stMoves(l, "secondOfTuple").split(separator: " ").contains("load"), "secondOfTuple", stMoves(l, "secondOfTuple"))
+    }
+    t.equal(said.joined(separator: " | "), """
+    22: 's' used after consume | 26: consumed here | 34: used here | \
+    46: 'r' used after consume | 50: consumed here | 58: used here
+    """, "errors")
 }

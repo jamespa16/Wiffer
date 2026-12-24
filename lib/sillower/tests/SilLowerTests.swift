@@ -407,6 +407,78 @@ func accessorTests(_ t: Tests, _ library: Library) {
     }
 }
 
+/// What the optimizer leaves none of, but -Onone does: switch_value, the builtin
+/// COWBufferForReading and mark_dependence_addr.
+func unoptimizedTests(_ t: Tests, _ library: Library) {
+    t.section("instructions that only -Onone leaves")
+    let start = "sil_stage canonical\nimport Builtin\nimport Swift\nimport SwiftShims\nclass C { init() }\n"
+    /// Says by a digit in `cases` which way each of `values` goes; the default is the last way.
+    func choice(_ type: String, _ literals: [String], hasDefault: Bool, _ values: [(String, Int)]) -> String {
+        let n = literals.count, ways = n + (hasDefault ? 1 : 0)
+        var s = start + "sil @choose : $@convention(thin) (\(type)) -> Builtin.Int64 {\nbb0(%0 : $\(type)):\n"
+        for (k, l) in literals.enumerated() { s += "  %\(k + 1) = integer_literal $\(type), \(l)\n" }
+        s += "  switch_value %0"
+        for k in 0 ..< n { s += ", case %\(k + 1): bb\(k + 1)" }
+        s += (hasDefault ? ", default bb\(n + 1)" : "") + "\n"
+        for k in 0 ..< ways { s += "bb\(k + 1):\n  %\(n + 1 + k) = integer_literal $Builtin.Int64, \(k)\n  br bb\(ways + 1)(%\(n + 1 + k))\n" }
+        s += "bb\(ways + 1)(%\(n + ways + 1) : $Builtin.Int64):\n  return %\(n + ways + 1)\n}\n"
+        s += "sil @main : $@convention(thin) () -> () {\nbb0:\n  %0 = function_ref @choose : $@convention(thin) (\(type)) -> Builtin.Int64\n"
+        var r = 1
+        for (v, way) in values {
+            s += "  %\(r) = integer_literal $\(type), \(v)\n  %\(r + 1) = apply %0(%\(r)) : $@convention(thin) (\(type)) -> Builtin.Int64\n"
+            s += "  %\(r + 2) = integer_literal $Builtin.Int64, \(way)\n  %\(r + 3) = builtin \"cmp_ne_Int64\"(%\(r + 1), %\(r + 2)) : $Builtin.Int1\n  cond_fail %\(r + 3), \"wrong\"\n"
+            r += 5
+        }
+        return s + "  %\(r) = tuple ()\n  return %\(r)\n}\n"
+    }
+    func ends(_ sil: String, _ want: XStop, _ what: String) {
+        for inlines in [false, true] {
+            var options = SlwOptions()
+            options.codegen.inline = inlines
+            let r = lowerText(library, Array(sil.utf8), .source, all: true, options)
+            t.equal(r.errors.first?.message ?? r.invalid.first ?? r.failure, "", what + " lowers")
+            guard let o = r.object else { continue }
+            let stop = runProgram(o).1
+            t.check(stop == want, what, describe(stop))
+        }
+    }
+    let some = ["3", "-1", "70000", "4", "5", "6", "-2147483648"]
+    let ways = [("3", 0), ("-1", 1), ("70000", 2), ("4", 3), ("5", 4), ("6", 5), ("-2147483648", 6), ("0", 7), ("7", 7), ("2147483647", 7)]
+    ends(choice("Builtin.Int32", some, hasDefault: true, ways), .returned, "seven numbers and a default")
+    ends(choice("Builtin.Int32", some, hasDefault: true, [("5", 5)]), .trapped, "another way is noticed")
+    ends(choice("Builtin.Int64", ["-1", "4294967295"], hasDefault: true, [("-1", 0), ("4294967295", 1), ("0", 2)]), .returned, "64 bits")
+    ends(choice("Builtin.Int8", ["-128", "127", "0"], hasDefault: true, [("-128", 0), ("127", 1), ("0", 2), ("-1", 3)]), .returned, "8 bits")
+    ends(choice("Builtin.Int1", ["-1", "0"], hasDefault: false, [("-1", 0), ("0", 1)]), .returned, "both of a bit, without a default")
+    ends(choice("Builtin.Int1", ["-1"], hasDefault: true, [("-1", 0), ("0", 1)]), .returned, "one case and a default")
+    ends(choice("Builtin.Int21", ["-1", "65"], hasDefault: true, [("-1", 0), ("65", 1), ("66", 2)]), .returned, "21 bits")
+    let wide = lowerText(library, Array(choice("Builtin.Int128", ["1"], hasDefault: true, []).utf8), .source, all: true)
+    t.equal(wide.errors.first?.message ?? wide.failure, "choose: switch_value: a value of one scalar was expected", "128 bits")
+
+    for (offset, end) in [(0, XStop.returned), (8, .trapped)] {
+        ends(start + """
+        sil @main : $@convention(thin) () -> () {
+        bb0:
+          %0 = alloc_stack $Builtin.Int64
+          %1 = address_to_pointer %0 to $Builtin.RawPointer
+          %2 = raw_pointer_to_ref %1 to $C
+          %3 = builtin "COWBufferForReading"<C>(%2) : $C
+          mark_dependence_addr %0 on %3
+          %5 = ref_to_raw_pointer %3 to $Builtin.RawPointer
+          %6 = integer_literal $Builtin.Word, \(offset)
+          %7 = index_raw_pointer %5, %6
+          %8 = builtin "cmp_eq_RawPointer"(%1, %7) : $Builtin.Int1
+          %9 = integer_literal $Builtin.Int1, -1
+          %10 = builtin "xor_Int1"(%8, %9) : $Builtin.Int1
+          cond_fail %10, "another object"
+          dealloc_stack %0
+          %13 = tuple ()
+          return %13
+        }
+
+        """, end, "a buffer for reading is the buffer, and \(offset)")
+    }
+}
+
 /// One word in place of another of its kind: most of these load.
 func swapped(_ s: [UInt8], _ count: Int, _ rng: inout TestRandom) -> [UInt8] {
     var words: [Range<Int>] = [], i = 0
@@ -486,6 +558,7 @@ func libTests(_ t: Tests) {
     repeatTests(t, library)
     machineTests(t, library)
     accessorTests(t, library)
+    unoptimizedTests(t, library)
     programTests(t, library)
     mutants(t, text)
 }

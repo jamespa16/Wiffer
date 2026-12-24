@@ -908,6 +908,8 @@ upstream and our own verifier:
 - **Speed of js with our passes (2026-12-24):** executed instructions in `slwrun` against
   `swiftc`'s passes, same back end: json +1.5 %, regex -1.6 %, richards -0.9 %, strings
   -0.5 %, 119 tests of test262 +1.8 %. loop-rotate and bcopts save up to 4.8 % and stay.
+- **Open:** from source, the kernel's `heap` and `pmm` don't become static globals: the
+  specialised `InlineArray(repeating:)` is still a call when initialize-static-globals runs.
 - **Open:** `destroy-addr-hoisting`. Without it variables at the end of a scope are destroyed
   in another order than `swiftc`'s, each once.
 - **Open: memory from source.** wc peaks at 1,075 MB: mandatory-inlining makes 2.4 million
@@ -995,9 +997,9 @@ the optimiser; see "size and speed" below.
   and a console flush took 179M cycles. They are now instructions at the call site.
 - **Decided:** a non-throwing function can be converted to a throwing type, and a throw
   is the carry flag. So every non-throwing function returns with carry clear (one byte, `clc`); no thunks.
-- At -Onone upstream's code needs `_swift_typedAllocate`, `_swift_typedDeallocate`,
-  `__udivti3` and `__umodti3`, which libwiffer doesn't have. Ours needs none of them;
-  `_swift_reportErrorAt`, which both need, is there since SH9.
+- At -Onone upstream's code needs `__udivti3` and `__umodti3`, which libwiffer doesn't have.
+  Ours needs neither. `_swift_reportErrorAt`, `_swift_typedAllocate` and
+  `_swift_typedDeallocate` are there since SH9.
 - **`test/embedded`: 145 of the 160 programs that can be compared pass** (210 tests; the
   other 50 have nothing to compare, half of them because they are about concurrency).
   `tools/swallow/embedded/floor.txt` has every test with its cause. The 15 that fail: key
@@ -1040,8 +1042,53 @@ and jump threading in `lib/asm`.
   prints what `swiftc`'s build prints, and its 38 million events, retains and releases
   among them, come in the same order as before.
 - **One epilogue** for returns that differ in the carry flag only.
-- **Open:** the back end's inliner is off (js: 1.3% bigger, richards 17% faster); page times
-  before and after the change to large structs aren't measured.
+
+**As built, the back end's inliner (2026-12-24):** on for all optimized code of our back end
+(`sil-route` with any `WIFFER_SILOPT`, and `swallow`), off at -Onone. Measured at fc945a3, with
+the overflow checks that ranges prove needless gone (`ranges.swift`) in every build here.
+
+- **Tests:** `--test` and the test262 sample (3,099) pass with either set of passes. `--test --uefi`
+  was run with ours only: one timing check failed on the loaded host, the second run passed.
+
+- **Size** in bytes, without → with it:
+
+  | | `swiftc`'s SIL passes | ours (`WIFFER_SILOPT=all`) |
+  |---|---|---|
+  | kernel | 2,431,504 → 2,307,840 | 2,417,352 → 2,295,368 |
+  | browse | 8,409,040 → 7,823,904 | 8,336,104 → 7,730,768 |
+  | js | 3,252,928 → 3,121,784 | 3,217,352 → 3,082,120 |
+  | /bin | 17,339,344 → 16,192,496 (-6.6%) | 17,289,368 → 16,106,776 (-6.8%) |
+
+- **Speed** in seconds (QEMU TCG, the best of 12 runs), without → with it:
+
+  | | json | regex | richards | strings |
+  |---|---|---|---|---|
+  | `swiftc`'s SIL passes | 2.19 → 1.88 | 2.90 → 2.28 | 4.04 → 3.18 | 2.50 → 2.16 |
+  | ours | 2.32 → 2.01 | 2.71 → 2.26 | 3.82 → 3.11 | 2.48 → 2.19 |
+
+  deltablue uses up its time budget of 5 s in every build, so it compares nothing.
+- **The deepest kernel stack** goes from 11,792 to 9,744 bytes with `swiftc`'s passes and from
+  9,896 to 9,264 with ours; a stack has 64 KB. That is counted in the program, not measured:
+  calls through pointers aren't followed, and a cycle counts once. It compares builds and
+  is no upper bound.
+- **Page times of the change to large structs:** the page program from before and after it.
+  QEMU's CPU time, 12 rounds in rotating order: the median of after / before in a round, and
+  in how many rounds "after" was slower:
+
+  | | grid | svg | hn |
+  |---|---|---|---|
+  | `swiftc`'s SIL passes | 0.962 (1) | 1.033 (7) | 0.991 (4) |
+  | ours | 0.913 (0) | 0.913 (0) | 0.932 (0) |
+  | control: one program twice | 1.019 (8) | 1.037 (9) | 1.013 (7) |
+
+  So pages are 7 to 9% faster with our passes. With `swiftc`'s, svg and hn differ by no more
+  than the control does.
+- **A new task's stack is cleared** (`spawn`). It held what the frames' last user had left,
+  and QEMU takes the slow path for every write to a page that it has translated code from:
+  a small loop with a spilled variable on such a page made `iotest /disk` take 46 to 53 s
+  instead of 1.4 to 1.9.
+- **Open:** the allocator knows nothing about loops, so it can spill in a small one
+  (`regalloc.swift` has the example).
 
 ---
 
@@ -1194,12 +1241,12 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   hands on.
 - **First programs by our compiler alone:** 18 small programs, from source to a linked file
   without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments.
-- **22 programs in Wiffer by our compiler alone (2026-12-23):** `WIFFER_COMPILER=swallow`
-  builds those in `tools/swallow/compile/PROGRAMS` (fetch, sysmon, wbuild and most of the small
-  ones), and `./run.sh --test` passes with them: 628 PASS, 0 FAIL. `wbuild --compiler swallow` makes
-  the same files byte for byte. The kernel and the other programs are still `swiftc`'s. js's
-  passes need more than 3.9 GB, browse hasn't been tried through the whole tool, and the
-  Vulkan programs have no test without `--venus`.
+- **27 programs in Wiffer by our compiler alone (2026-12-24):** `WIFFER_COMPILER=swallow`
+  builds those in `tools/swallow/compile/PROGRAMS`, all of `/bin` but js and browse, and
+  `./run.sh --test` passes with them (628 PASS, 0 FAIL), as do the gpu, venus and selfhost
+  sections. `wbuild --compiler swallow` makes the same files byte for byte, and the same
+  compiler tool. The kernel is still `swiftc`'s. browse gets through the checker and SILGen
+  (1.2 GB) and was stopped at 8 GB in the passes; js needed more than 3.9 GB there.
 - **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
   an override that throws another type than its method, get thunks. Before, the caller would
   have misread the error, and the verifier in `lib/silload` accepted it.
@@ -1246,9 +1293,9 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   their messages, access enforcement, the checker of noncopyable types, `mandatory-arc-opts` and
   the missing `return` are there, too. From `swiftc -emit-silgen` through our passes and our
   back end, eight programs give `swiftc`'s answers (`answers.sh`, `OPTS=Silgen`), and fetch
-  passed its HTTP and HTTPS checks in QEMU. **Open:** `swallow` builds no program at -Onone
-  yet. It doesn't run the lowering passes there, and the back end stops at `switch_value`,
-  `COWBufferForReading` or `mark_dependence_addr`.
+  passed its HTTP and HTTPS checks in QEMU. At -Onone, which
+  isn't used by any build, `swallow` built 22 programs of `/bin` and 26 small ones; the small
+  ones print what `swiftc -Onone`'s do (2026-12-24).
 - **Key paths in the passes, done** (`sopt_specialize_keypaths.swift`): reads and writes through
   a key path written down in the same function become direct accesses. In 33 functions the
   instructions are `sil-opt`'s.

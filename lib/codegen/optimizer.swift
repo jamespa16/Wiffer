@@ -8,6 +8,7 @@
 //     stores to stack slots that nobody reads;
 //   - block parameters that are always the same, blocks that only jump, branches on a
 //     parameter that a predecessor knows, blocks with one predecessor that jumps to them;
+//   - checks for overflow and comparisons that can only come out one way (ranges.swift);
 //   - what nobody uses.
 //
 // SIL has been through SIL's own optimizer; what is left is what lowering brings: the
@@ -87,23 +88,28 @@ private struct CgPlace { var root: Int64; var offset: Int64; var known: Bool }
 private struct CgLink { var value: UInt64; var edge: Int32; var order: Int32 }
 
 final class CgOptimizer {
-    private let f: CgFunction
-    private let cfg = CgCFG(), dom = CgDominators()
+    let f: CgFunction
+    let cfg = CgCFG(), dom = CgDominators()
     /// What stands for a value; itself if nothing does.
     private let repl = CgVec<Int32>()
     /// Value number * 2, + 1 for the opposite (i1).
-    private let number = CgVec<Int32>()
+    let number = CgVec<Int32>()
     private let heads = CgVec<Int32>(), seen = CgVec<CgSeen>()
     /// By value number: a constant it is known to be, in `factBlock` and below.
     private let factValue = CgVec<Int64>(), factBlock = CgVec<Int32>()
     /// By value number: it isn't negative, in this block and below.
-    private let signBlock = CgVec<Int32>()
+    let signBlock = CgVec<Int32>()
+    /// By value number: how it compares with others; by value: the block that computes it,
+    /// and for an overflow bit the block that checks it (ranges.swift).
+    let boundHead = CgVec<Int32>(), boundList = CgVec<CgBound>(), homes = CgVec<Int32>(), testedIn = CgVec<Int32>()
+    var fuel = 0
     private let sharing = CgSlotSharing()
-    private let live = CgVec<Bool>(), visited = CgVec<Bool>()
+    private let live = CgVec<Bool>()
+    let visited = CgVec<Bool>()
     /// The symbols that instructions refer to which are unreachable since this round.
     private let cut = CgVec<Int32>()
     /// The instructions of each block after the pass, as indices.
-    private let list = CgVec<Int32>(), listStart = CgVec<Int32>(), listCount = CgVec<Int32>()
+    let list = CgVec<Int32>(), listStart = CgVec<Int32>(), listCount = CgVec<Int32>()
     /// Constants, which all go to the start of the entry block.
     private let prelude = CgVec<Int32>()
     private let known = CgVec<CgKnown>()
@@ -114,7 +120,8 @@ final class CgOptimizer {
     private let out = CgVec<CgInst>(), incoming = CgVec<Int32>(), usedElsewhere = CgVec<Bool>()
     private let uses = CgVec<Int32>()
     private var links: [CgLink] = []
-    private var block: Int32 = 0, epoch: Int32 = 0
+    private(set) var block: Int32 = 0
+    private var epoch: Int32 = 0
     private(set) var changes = 0
 
     init(_ module: CgModule) { f = CgFunction(module) }
@@ -135,7 +142,7 @@ final class CgOptimizer {
 
     // MARK: Values
 
-    private func find(_ v: Int32) -> Int32 {
+    func find(_ v: Int32) -> Int32 {
         var x = v
         while repl[x] != x { x = repl[x] }
         var y = v
@@ -147,16 +154,16 @@ final class CgOptimizer {
         repl[v] = by; number[v] = number[by]
         changes += 1
     }
-    private func def(_ v: Int32) -> CgInst? {
+    func def(_ v: Int32) -> CgInst? {
         let d = f.values[v].def
         return d < 0 ? nil : f.insts[d]
     }
-    private func constant(_ v: Int32) -> UInt64? {
+    func constant(_ v: Int32) -> UInt64? {
         guard let x = def(v), x.op == .iconst else { return nil }
         return UInt64(bitPattern: x.imm)
     }
-    private static func mask(_ t: CgType) -> UInt64 { t.bits >= 64 ? ~0 : (1 << UInt64(t.bits)) - 1 }
-    private static func signed(_ v: UInt64, _ t: CgType) -> Int64 {
+    static func mask(_ t: CgType) -> UInt64 { t.bits >= 64 ? ~0 : (1 << UInt64(t.bits)) - 1 }
+    static func signed(_ v: UInt64, _ t: CgType) -> Int64 {
         let s = Int64(64 - t.bits)
         return (Int64(bitPattern: v) << s) >> s
     }
@@ -168,12 +175,14 @@ final class CgOptimizer {
         f.insts.append(x)
         repl.append(x.result); number.append(x.result * 2)
         factValue.append(0); factBlock.append(-1); signBlock.append(-1)
+        boundHead.append(-1); homes.append(block); testedIn.append(-1)
         return x.result
     }
     private func shared(_ i: CgInst) -> Int32 {
         let k = CgKey(op: i.op, type: i.type, aux: 0, a: i.a, b: -1, c: -1, sym: i.sym, imm: i.imm)
         if let s = lookup(k) { return s.value }
         let v = newValue(i, i.type)
+        homes[v] = 0
         prelude.append(f.values[v].def)
         insert(k, v, 0)
         return v
@@ -213,6 +222,7 @@ final class CgOptimizer {
             switch x.op {
             case .icmp:
                 learnSign(x, c == 1)
+                if x.type != .i1 { let cc = CgCC(rawValue: x.aux)!; learnOrder(c == 1 ? cc : cc.inverted, find(x.a), find(x.b)) }
                 // x == constant
                 if x.aux == (c == 1 ? CgCC.eq : CgCC.ne).rawValue, let k = constant(find(x.b)) { todo.append((find(x.a), k)) }
             case .and: if c == 1 { todo.append((find(x.a), 1)); todo.append((find(x.b), 1)) }
@@ -236,15 +246,17 @@ final class CgOptimizer {
         if cc == .sgt || cc == .sge {
             // More than -1
             if let k = constant(b), cc == .sgt, k == CgOptimizer.mask(x.type) { signBlock[number[a] >> 1] = block; return }
-            if constant(a) == nil && !isPositive(a) && isPositive(b) { signBlock[number[a] >> 1] = block }
-        } else if constant(b) == nil && !isPositive(b) && isPositive(a) { signBlock[number[b] >> 1] = block }
+            if constant(a) == nil && !hasSign(a) && isPositive(b) { signBlock[number[a] >> 1] = block }
+        } else if constant(b) == nil && !hasSign(b) && isPositive(a) { signBlock[number[b] >> 1] = block }
     }
+    /// A comparison said that `v` isn't negative.
+    private func hasSign(_ v: Int32) -> Bool { let k = signBlock[number[v] >> 1]; return k >= 0 && dom.dominates(k, block) }
     /// `v` isn't negative, as far as we know here.
-    private func isPositive(_ v: Int32, _ depth: Int = 0) -> Bool {
+    private func isPositive(_ v: Int32) -> Bool { isPositive(v, 0) || constant(v) == nil && isNeverNegative(v) }
+    private func isPositive(_ v: Int32, _ depth: Int) -> Bool {
         let t = f.values[v].type
         if let c = constant(v) { return CgOptimizer.signed(c, t) >= 0 }
-        let k = signBlock[number[v] >> 1]
-        if k >= 0 && dom.dominates(k, block) { return true }
+        if hasSign(v) { return true }
         guard depth < 4, let x = def(v) else { return false }
         func operand(_ o: Int32) -> Bool { isPositive(find(o), depth + 1) }
         switch x.op {
@@ -260,7 +272,7 @@ final class CgOptimizer {
         default: return false
         }
     }
-    private func fact(_ v: Int32) -> UInt64? {
+    func fact(_ v: Int32) -> UInt64? {
         let n = number[v], b = factBlock[n >> 1]
         if b < 0 || !dom.dominates(b, block) { return nil }
         let c = UInt64(bitPattern: factValue[n >> 1])
@@ -526,6 +538,7 @@ final class CgOptimizer {
         let t = x.type
         if constant(x.a) != nil && constant(x.b) == nil { swap(&x.a, &x.b); cc = cc.swapped; x.aux = cc.rawValue }
         if x.a == x.b { return const(.i1, cc == .eq || cc == .ule || cc == .uge || cc == .sle || cc == .sge ? 1 : 0) }
+        if t != .i1, let yes = decide(cc, x.a, x.b) { return const(.i1, yes ? 1 : 0) }
         // Signed comparisons of what isn't negative with what is
         if cc == .slt || cc == .sge, let c = constant(x.b), CgOptimizer.signed(c, t) <= 0, isPositive(x.a) { return const(.i1, cc == .sge ? 1 : 0) }
         if cc == .sgt || cc == .sle, let c = constant(x.b), CgOptimizer.signed(c, t) <= 0, isPositive(x.a) {
@@ -694,6 +707,7 @@ final class CgOptimizer {
         var size = 64
         while size < f.insts.count { size *= 2 }
         heads.fill(-1, size); seen.removeAll()
+        findHomes()
         live.fill(false, n); visited.fill(false, n)
         list.removeAll(); listStart.fill(0, n); listCount.fill(0, n); prelude.removeAll()
         known.removeAll(); knownBlock = -1
@@ -761,7 +775,7 @@ final class CgOptimizer {
     }
 
     /// The edges from `p` to `b`: `body` gets where the arguments are in the pool, and which.
-    private func forEachEdge(_ p: Int32, _ b: Int32, _ body: (Int32, Int) -> Void) {
+    func forEachEdge(_ p: Int32, _ b: Int32, _ body: (Int32, Int) -> Void) {
         let x = visited[p] ? f.insts[list[Int(listStart[p] + listCount[p]) - 1]] : f.terminator(p)
         switch x.op {
         case .jump: if f.pool[x.poolStart] == b { body(x.poolStart + 2, 0) }
@@ -798,6 +812,7 @@ final class CgOptimizer {
                 learn(x.a, UInt64(bitPattern: f.cases[Int(x.imm) + which - 1]) & CgOptimizer.mask(x.type))
             }
         }
+        rotated(b)
         let blk = f.blocks[b]
         for i in blk.first..<(blk.first + blk.count) where !instruction(i) {
             for j in (i + 1)..<max(i + 1, blk.first + blk.count) where f.insts[j].sym >= 0 { cut.append(f.insts[j].sym) }
@@ -843,6 +858,14 @@ final class CgOptimizer {
             default: break
             }
             if op != x.op { x.op = op; x.resultCount = 1; f.values[x.result + 1].def = -1; f.insts[i] = x; changes += 1 }
+        }
+        if x.resultCount == 2, x.type != .i1, let (op, sum, flag) = CgOptimizer.unchecked(x.op) {
+            // Can it overflow?
+            let flags = proved(sum, x.type, x.a, x.b)
+            if flags & flag != 0 {
+                replace(x.result + 1, const(.i1, 0))
+                x.op = op; x.aux = flags; x.resultCount = 1; f.values[x.result + 1].def = -1; f.insts[i] = x
+            }
         }
         switch x.op {
         case .iconst, .fconst, .vzero, .symaddr, .symabs, .slotaddr:
@@ -952,16 +975,22 @@ final class CgOptimizer {
             f.insts[i] = x; list.append(i)
             return true
         default:
-            let before = x.op
+            // What was proved about a sum is about these operands.
+            let before = x.op, flags = x.aux, a = x.a, b = x.b, isSum = x.op == .add || x.op == .sub || x.op == .mul
+            if isSum { x.aux = 0 }
             if let v = simplify(&x) { replace(x.result >= 0 ? x.result : f.insts[i].result, v); return true }
             if x.op != before { x.result = f.insts[i].result; x.resultCount = 1 }
+            else if isSum && (x.a == a && x.b == b || x.op != .sub && x.a == b && x.b == a) { x.aux = flags }
         }
         f.insts[i] = x
         // Computed before?
         var k = CgKey(op: x.op, type: x.type, aux: x.aux, a: x.a, b: x.b, c: x.c, sym: x.sym, imm: x.imm), opposite: Int32 = 0
         if x.op == .icmp { opposite = normalize(&k) } else if x.op == .xor && x.type == .i1 && constant(x.b) == 1 {
             number[x.result] = number[x.a] ^ 1
-        } else if x.op == .add || x.op == .mul || x.op == .and || x.op == .or || x.op == .xor, k.a > k.b { swap(&k.a, &k.b) }
+        } else {
+            if x.op == .add || x.op == .sub || x.op == .mul { k.aux = 0 }
+            if x.op == .add || x.op == .mul || x.op == .and || x.op == .or || x.op == .xor, k.a > k.b { swap(&k.a, &k.b) }
+        }
         if let s = lookup(k) {
             let same = number[s.value] ^ opposite ^ (x.op == .icmp ? opposites(s.value) : 0)
             if x.op == .icmp { number[x.result] = same } else if x.resultCount == 1 { number[x.result] = number[s.value] }
@@ -1025,6 +1054,18 @@ final class CgOptimizer {
 
     // MARK: Putting it together again
 
+    /// The sum without a check, and which of the proofs (ranges.swift) makes it do.
+    private static func unchecked(_ op: CgOp) -> (CgOp, CgSum, UInt8)? {
+        switch op {
+        case .saddo: return (.add, .add, 1)
+        case .uaddo: return (.add, .add, 2)
+        case .ssubo: return (.sub, .sub, 1)
+        case .usubo: return (.sub, .sub, 2)
+        case .smulo: return (.mul, .mul, 1)
+        case .umulo: return (.mul, .mul, 2)
+        default: return nil
+        }
+    }
     private static func hasEffect(_ x: CgInst) -> Bool {
         switch x.op {
         case .store, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin, .cobeginind,

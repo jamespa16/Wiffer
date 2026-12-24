@@ -14,7 +14,7 @@ extension SlwFunctionLowering {
         switch i.nsilKind {
         // Nothing to do.
         case .debugValueInst, .debugStepInst, .allocGlobalInst, .endAccessInst, .fixLifetimeInst, .endLifetimeInst,
-             .extendLifetimeInst, .ignoredUseInst, .deallocStackRefInst,
+             .extendLifetimeInst, .ignoredUseInst, .deallocStackRefInst, .markDependenceAddrInst,
              // Exclusivity isn't checked at run time, as upstream without EmbeddedDynamicExclusivity.
              .beginUnpairedAccessInst, .endUnpairedAccessInst:
             break
@@ -460,6 +460,10 @@ extension SlwFunctionLowering {
         }
         switch name {
         case "prepareInitialization": return value([])
+        case "COWBufferForReading":
+            // The buffer itself: only the optimizer knows what else it says.
+            try need(1)
+            return value(x)
         case "sizeof": return value([f.iconst(.i64, Int64(try type().size))])
         case "strideof": return value([f.iconst(.i64, Int64(try type().stride))])
         case "alignof": return value([f.iconst(.i64, Int64(try type().align))])
