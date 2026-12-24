@@ -82,21 +82,12 @@ when its fix comes in.
 
 - stdlib: Cell and ConstCell (`@_rawLayout`).
 
-### Accepted, but an error in Swift
-
-- A stored field, except the first, of a `consuming` copyable parameter that is read after the
-  parameter was given away (`use(s); return s.i`): the SIL is swiftc's, but the move checker of
-  `lib/silopt` says nothing (`getCanType` in `lib/nativesil` keeps the wrapper). A field that
-  holds a reference may be read after its release. Noncopyable types give the error.
-
 ### Refused with an error and a location
 
 - Collection casts with `as?`; parameterised existentials (`any Q<Int>`); key paths with
   subscripts, AnyKeyPath, PartialKeyPath; tuples nested deeper than 50; weak in a value without
   an address; some conversions of function types; C parameter forms; tuples yielded; derived
   CodingKey; parameter packs.
-- `copy x` of a `consuming` or `borrowing` parameter of a generic type: the SIL is swiftc's, but
-  the move checker of `lib/silopt` doesn't know `explicit_copy_addr` ("can't verify").
 - From the checker: property wrappers, dynamicMemberLookup, dynamicCallable.
 - stdlib: 15 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).
