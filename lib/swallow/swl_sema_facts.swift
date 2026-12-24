@@ -61,10 +61,11 @@ extension SwlSema {
 
     /// Where its name is, as `<file>:<line>:<column>`.
     private func place(_ decl: SwlDecl, from module: SwlDecl? = nil) -> String {
-        // An implicit initialiser is where its type's name is.
-        if decl.kind == .initializer, decl.modifiers.contains(.implicit), decl.derivedFor == nil, let nominal = decl.nominalParent, let name = nominal.syntax?.as(StructDeclSyntax.self)?.name {
+        // An implicit initialiser is where its type's name is, one that a class inherits where its members start.
+        if decl.kind == .initializer, decl.modifiers.contains(.implicit), decl.derivedFor == nil, let nominal = decl.nominalParent,
+           let token = nominal.syntax?.as(StructDeclSyntax.self)?.name ?? nominal.syntax?.as(ClassDeclSyntax.self).map({ overridden(by: decl) == nil ? $0.name : $0.memberBlock.leftBrace }) {
             let file = front.files[Int(nominal.file)]
-            let at = file.location(file.offset(of: name.positionAfterSkippingLeadingTrivia))
+            let at = file.location(file.offset(of: token.positionAfterSkippingLeadingTrivia))
             return file.path + ":\(at.line):\(at.column)"
         }
         if decl.modifiers.contains(.implicit) || decl.file < 0 { return "derived" }

@@ -84,8 +84,9 @@ extension SwlExprChecker {
         case .optionalTry: return .none
         case .throwStmt:
             guard let value = children.first else { return .none }
-            let type = body[value].kind == .erasure && body[value].flags.contains(.implicit) ? rvalues(body[body[value].first].type) : body[value].type
-            return both(inner, type)
+            // `throw E.a` where any error is wanted throws `any Error`, also for a `catch`:
+            // looking through that conversion is upstream's FullTypedThrows.
+            return both(inner, body[value].type)
         case .doStmt:
             let inside = e.first
             if children.count == 1 { return inside }

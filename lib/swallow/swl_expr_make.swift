@@ -51,6 +51,12 @@ extension SwlExprChecker {
         if defers > 0 { deferHome[decl.id] = defers }
         scopes.append((decl.name, decl, closure))
     }
+    /// The statements that a local declaration is one of.
+    private func block(of decl: SwlDecl) -> SyntaxIdentifier? {
+        var at = decl.syntax
+        while let next = at, !next.is(CodeBlockItemListSyntax.self) { at = next.parent }
+        return at?.id
+    }
     /// A variable of a `let`, `var` or `guard` statement: each name once in a block.
     func declareVariable(_ decl: SwlDecl) {
         if blockNames.contains(decl.name) { fail(SwlRange(Int(decl.offset), Int(decl.offset)), "invalid redeclaration of '\(types.text(decl.name))'") }
@@ -205,7 +211,9 @@ extension SwlExprChecker {
         if let local = near, !isHidden(local, name) {
             if local.kind.isType { return typeNode(declaredLocal(local, syntax), range) }
             if local.kind == .function {
-                let all = scopes.filter { $0.name == name && $0.decl.kind == .function }.map(\.decl)
+                // Those of the same block. They hide the ones further out, whatever the arguments.
+                let here = block(of: local)
+                let all = scopes.filter { $0.name == name && $0.decl.kind == .function && block(of: $0.decl) == here }.map(\.decl)
                 if all.count > 1 { return named(name, all, range, labels) }
             }
             return declRef(local, range)
@@ -425,6 +433,8 @@ extension SwlExprChecker {
             return key.isError || value.isError ? .error : types.nominal(decl, [key, value])
         case .optionalChainingExpr(let e): return type(of: e.expression).map { $0.isError ? .error : optional($0) }
         case .tupleExpr(let e):
+            // `()` is a value here.
+            if e.elements.isEmpty { return nil }
             var out: [(type: SwlType, label: SwlName)] = []
             for element in e.elements {
                 guard let type = type(of: element.expression) else { return nil }
@@ -440,11 +450,11 @@ extension SwlExprChecker {
             for element in list.elements {
                 var flags: SwlParamFlags = [], type: SwlType
                 if let written = element.expression.as(TypeExprSyntax.self) { (type, flags) = sema.resolveParameter(written.type, typeScope) }
-                else if let named = self.type(of: element.expression) { type = sema.settingEscaping(named, false) } else { return nil }
+                else if let named = typeOrVoid(element.expression) { type = sema.settingEscaping(named, false) } else { return nil }
                 if type.isError { return .error }
                 params.append(SwlParam(type: type, flags: flags))
             }
-            guard let result = type(of: e.rightOperand) else { return nil }
+            guard let result = typeOrVoid(e.rightOperand) else { return nil }
             var flags = SwlFunctionFlags.escaping
             if let clause = arrow.effectSpecifiers?.throwsClause {
                 flags.insert(.throwing)
@@ -520,6 +530,11 @@ extension SwlExprChecker {
         while let inner = insideDelegation(at) { at = inner }
         if at.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self)?.base?.is(SuperExprSyntax.self) != true { delegates = true }
         return body.add(.rebindSelf, span(expr), [id])
+    }
+    /// Beside an arrow `()` is a type.
+    private func typeOrVoid(_ expr: ExprSyntax) -> SwlType? {
+        if let tuple = expr.as(TupleExprSyntax.self), tuple.elements.isEmpty { return .void }
+        return type(of: expr)
     }
     /// `T.self` gives the type; `T` alone is only what is called or has members.
     private func mayNameType(_ expr: ExprSyntax) -> Bool {
@@ -625,7 +640,12 @@ extension SwlExprChecker {
             body[id].value = Int32(offset(e.questionMark.positionAfterSkippingLeadingTrivia))
             return id
         case .inOutExpr(let e): return make(address: e)
-        case .forceUnwrapExpr(let e): return chain(body.add(.forceValue, span(e), [make(e.expression)]), e)
+        case .forceUnwrapExpr(let e):
+            let value = make(e.expression)
+            var at = value
+            while [.paren, .tryExpr, .unsafeExpr].contains(body[at].kind) { at = body[at].first }
+            if body[at].kind == .nilLiteral { fail(at, "'nil' literal cannot be force unwrapped") }
+            return chain(body.add(.forceValue, span(e), [value]), e)
         case .optionalChainingExpr(let e): return chain(body.add(.bindOptional, span(e), [make(e.expression)]), e)
         case .tryExpr(let e):
             let kind: SwlNodeKind = e.questionOrExclamationMark == nil ? .tryExpr : e.questionOrExclamationMark!.tokenKind == .exclamationMark ? .forceTry : .optionalTry
@@ -709,7 +729,7 @@ extension SwlExprChecker {
         while true {
             switch body[at].kind {
             case .bindOptional: hasBind = true; at = body[at].first
-            case .unresolvedDot, .call, .subscriptRef, .forceValue, .unresolvedSpecialize: at = body[at].first
+            case .unresolvedDot, .call, .subscriptRef, .forceValue, .unresolvedSpecialize, .dotSelf: at = body[at].first
             case .unresolvedMember:
                 let end = body.add(.unresolvedChain, at: id, [id])
                 return hasBind ? body.add(.optionalEvaluation, at: id, [end]) : end
@@ -765,7 +785,7 @@ extension SwlExprChecker {
         while at >= 0 {
             switch body[at].kind {
             case .bindOptional: return true
-            case .unresolvedDot, .call, .subscriptRef, .forceValue: at = body[at].first
+            case .unresolvedDot, .call, .subscriptRef, .forceValue, .dotSelf: at = body[at].first
             default: return false
             }
         }
@@ -779,7 +799,7 @@ extension SwlExprChecker {
             let labels = e.declName.argumentNames != nil
             return chain(unresolved(.unresolvedMember, token.tokenKind == .keyword(.`init`) ? sema.names.`init` : sema.name(token), range, [], labels ? .compound : []), e)
         }
-        if token.tokenKind == .keyword(.self) { return body.add(.dotSelf, range, [make(base)]) }
+        if token.tokenKind == .keyword(.self) { return chain(body.add(.dotSelf, range, [make(base)]), e) }
         if let module = moduleNamed(base) {
             let name = sema.name(token)
             if module === sema.builtin, let type = sema.builtinType(types.text(name), []) { return chain(typeNode(type, range), e) }

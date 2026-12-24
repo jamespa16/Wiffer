@@ -70,8 +70,15 @@ extension SgnFunction {
     private func isWhole(_ t: SwlType, _ at: Int) -> Bool {
         // What is captured isn't a parameter that somebody wrote.
         guard at < parameterTypes.count - info.shape.captures.count else { return false }
-        let x = parameterTypes[at].getObjectType()
-        return x.sgnIsTuple && x.getNumTupleElements() == types.tupleElements(t).count
+        return hasShape(parameterTypes[at].getObjectType(), t)
+    }
+    /// Whether a type is the lowered tuple `t` in some abstraction: with `((T, T))` for a pair
+    /// `T`, the first pair isn't all of the parameter, although both have two elements.
+    private func hasShape(_ x: BridgedType, _ t: SwlType) -> Bool {
+        guard isTuple(t), x.sgnIsTuple else { return isTuple(t) == x.sgnIsTuple }
+        let list = types.tupleElements(t)
+        guard x.getNumTupleElements() == list.count else { return false }
+        return list.enumerated().allSatisfy { hasShape(x.getTupleElementType($0.offset).getObjectType(), $0.element.type) }
     }
     /// Whether a tuple that comes in pieces has one that comes whole.
     private func hasWholePart(_ t: SwlType, _ at: inout Int) -> Bool {
@@ -418,6 +425,25 @@ extension SgnFunction {
                 let own = a.bridged.getType().getObjectType()
                 return own == lowered(t).getObjectType() ? place(a) : SgnConvertedInit(place(a), own)
             }
+            // `() -> (T, Int)` for a pair `T`: a tuple is split only as far as the type says.
+            if isTuple(t), let slots = resultSlots(t) {
+                var held: [SgnResultInit] = [], next = 0, address = 0
+                func make(_ t: SwlType) -> SgnInit {
+                    guard next < slots.count, !isTuple(t) || hasShape(slots[next].type, t) else { return SgnTupleInit(types.tupleElements(t).map { make($0.type) }) }
+                    next += 1
+                    if slots[next - 1].isIndirect { address += 1; return place(returnAddresses[address - 1], t) }
+                    held.append(SgnResultInit())
+                    return held[held.count - 1]
+                }
+                try emit(id, into: make(t))
+                for c in made { try set(c, .dead) }
+                guard block != nil else { return }
+                for (h, w) in zip(held, directResultTypes()) {
+                    guard let v = h.value else { throw error("internal error: a result without a value", id) }
+                    direct.append(try forward(try converted(v, w)))
+                }
+                return
+            }
             // A tuple for a generic result.
             if returnAddresses.count == 1, i.results.count == 1, isTuple(t) {
                 let to = place(returnAddresses[0])
@@ -463,6 +489,18 @@ extension SgnFunction {
             }
         }
         if block != nil { try branchThroughCleanups(d, direct) }
+    }
+    /// The results' types if one of them is a tuple that is only a part of `t`. Nil: all of `t`, or its leaves.
+    private func resultSlots(_ t: SwlType) -> [(type: BridgedType, isIndirect: Bool)]? {
+        var addresses = returnAddresses[...], direct = directResultTypes()[...]
+        var out: [(type: BridgedType, isIndirect: Bool)] = []
+        for r in info.type.node.function!.results {
+            let isIndirect = r.convention == .Indirect
+            guard let x = isIndirect ? addresses.popFirst()?.bridged.getType() : direct.popFirst() else { return nil }
+            out.append((x.getObjectType(), isIndirect))
+        }
+        guard out.contains(where: { $0.type.sgnIsTuple }), !(out.count == 1 && hasShape(out[0].type, t)) else { return nil }
+        return out
     }
     /// emitBorrowOrMutateAccessorResult
     private func returnedPlace(_ id: Int32) throws(SgnError) -> Value {

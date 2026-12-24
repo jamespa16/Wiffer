@@ -149,7 +149,11 @@ extension SgnFunction {
                 return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted))))
             }
             if wanted.ast.node.function?.representation == .CFunctionPointer, body[inner].kind == .functionConversion { return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted)))) }
-            return SgnRValue(t, try converted(try single(try emit(child(), .none)), lowered(t)))
+            var v = try single(try emit(child(), .none))
+            let to = lowered(t)
+            // Another signature first, then no escaping.
+            if let f = v.type.ast.node.function, let g = to.ast.node.function, !f.isNoEscape, g.isNoEscape, f.representation == .Thick, g.representation == .Thick, !isCompatible(v.type.ast, to.ast) { v = try converted(v, lowered(types.sgnEscaping(t))) }
+            return SgnRValue(t, try converted(v, to))
         case .metatypeConversion:
             let v = try single(try emit(child(), .none)), to = lowered(t)
             // `Self` as the class, or a class as one above it.
@@ -1320,6 +1324,17 @@ extension SgnFunction {
 
     // MARK: `self` of an initialiser
 
+    /// What another failable initialiser gave; if that is nil, this one gives nil as well.
+    func orFail(_ v: SgnValue) throws(SgnError) -> SgnValue {
+        guard let failure = failDest else { throw error("internal error: a failable initialiser in one that isn't") }
+        let x = v.value!, yes = makeBlock()
+        try condBranch(try isSome(x), yes, try block(for: failure))
+        block = yes
+        guard v.isAddress else { return managed(try enumPayload(.uncheckedEnumDataInst, try forward(v), someIndex)) }
+        try forward(v.cleanup)
+        let p = try enumPayload(.uncheckedTakeEnumDataAddrInst, x, someIndex)
+        return isTrivial(p) ? SgnValue(p) : SgnValue(p, push(.destroy(p)))
+    }
     /// visitRebindSelfInConstructorExpr
     private func rebindSelf(_ id: Int32) throws(SgnError) -> SgnRValue {
         guard let me = selfDecl, let at = variables[me.id] else { throw error("internal error: no `self` to make", id) }
@@ -1328,18 +1343,7 @@ extension SgnFunction {
         delegatedSelf = nil
         var v = try single(try emit(c, .none))
         if v.isAddress, isLoadable(v.type) { v = managed(try load(try forward(v), take: true)) }
-        if object(type(c)) != nil {
-            guard let failure = failDest else { throw error("internal error: a failable initialiser in one that isn't", id) }
-            // The value may be missing: then this one gives nil as well.
-            let x = v.value!, yes = makeBlock()
-            try condBranch(try isSome(x), yes, try block(for: failure))
-            block = yes
-            if v.isAddress {
-                try forward(v.cleanup)
-                let p = try enumPayload(.uncheckedTakeEnumDataAddrInst, x, someIndex)
-                v = isTrivial(p) ? SgnValue(p) : SgnValue(p, push(.destroy(p)))
-            } else { v = managed(try enumPayload(.uncheckedEnumDataInst, try forward(v), someIndex)) }
-        }
+        if object(type(c)) != nil { v = try orFail(v) }
         let to = at.value, want = to.bridged.getType().getObjectType()
         if !v.isAddress, v.type != want { v = managed(try simple(.uncheckedRefCastInst, [try forward(v)], want)) }
         if initSelfState == 3 { try initialize(to, v, isInit: true) } else { try assign(v, to) }

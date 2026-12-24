@@ -110,7 +110,8 @@ extension SwlSema {
     }
 
     private func checkRedeclarations(_ table: [SwlName: [SwlDecl]]) {
-        for (_, list) in table where list.count > 1 {
+        // As they are written: a table's order is another one in every run.
+        for list in table.values.filter({ $0.count > 1 }).sorted(by: { ($0[0].file, $0[0].offset) < ($1[0].file, $1[0].offset) }) {
             for (i, decl) in list.enumerated() where i > 0 && !decl.modifiers.contains(.implicit) && !has(decl, names.available) {
                 for other in list[..<i] where !other.modifiers.contains(.implicit) && !has(other, names.available) && isRepeated(decl, other) {
                     report("invalid redeclaration of '\(fullName(decl))'", decl, id: "redeclaration")
