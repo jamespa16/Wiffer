@@ -433,3 +433,11 @@ func lbv9(_ xs: [(a: Int, b: Int)?]) { for case let (a: p, b: q)? in xs { _ = (p
 func tv1<T>(_ f: () -> ((), T)) { f(); _ = f }
 func tv2<T>(_ f: () -> (T, T)) { f(); _ = f }
 func tv3() { tv1({ ((), ()) }); tv2({ ((), ()) }); tv2 { (1, 2) }; tv1 { ((), 1) }; let a = (); let b = ((), 1); let c: () -> () = { () }; _ = (a, b, c); _ = [()]; _ = (() -> ()).self }
+// A member of a tuple made in place.
+struct TupS { var s = ""; var a = [1]; var i: Int { get { 1 } set { } } }
+final class TupC { var n = 1 }
+func tupb3(_ p: TupS, _ q: TupC) { var s = p; let x = (s, q).0.s; s = p; _ = x }
+func tupb4(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = (s, q).0.a[i]; let y = (s.a, q).0[i]; s = p; _ = (x, y) }
+func tupb5(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = ((s, q), 1).0.0.i; let y = (a: s, q).a.a.count; s = p; _ = (x, y); print((s, 1).0.a[0]); (s, q).1.n = 1 }
+func tupb6(_ p: TupS, _ q: TupC, _ i: Int) { var s = Optional(p); let x = (s, q).0?.a[i]; let y = (s!, q).0.s; let z = [s, s][0]?.s; s = p; _ = (x, y, z) }
+func tupb7(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = (s, q).0[keyPath: \.s]; let y = (s).s; let z = (s, q).0.self.s; s = p; _ = (x, y, z) }

@@ -6,14 +6,16 @@ Swallow refuse what swiftc refuses, and are the typed trees of the rest the same
   pairs.py --write FORM OUT    writes a form's program, one function a line
   pairs.py --list              the forms: 0-15, c0-c15 (optional chains), 20-39 (pairs), t0-t9
                                (every type where every other one is wanted), v0-v5 (what is
-                               done with one value of a type) and p0-p5 (patterns)
+                               done with one value of a type), p0-p5 (patterns) and r0, r1, ... (expressions
+                               put together at random, as many as you like)
 
-There is nothing random in it: a form's number is its seed. After compare.sh build and a run
+Nothing in it differs between two runs: a form's number is its seed. After compare.sh build and a run
 of compare.sh x:... (for build/oracle/Swift.usrs); FACTS=another binary. About a minute and
 250 MB for a form. `silent` is what only swiftc refuses, `ours` what only Swallow does.
 """
 import argparse
 import os
+import random
 import re
 import subprocess
 import sys
@@ -211,7 +213,74 @@ def used(number, t, u):
     return f'func z(_ {"x0" if number == 4 else "x"}: {escaping(t)}) throws {{ {x} }}'
 
 
+# Expressions of a wanted type, put together from others: `Int` in braces stands for one of
+# that type, `?` for one of any type.
+MIXED_PRELUDE = PAIR_PRELUDE + CHAIN_PRELUDE + '''func hf(_ f: (Int) -> Int) -> Int { f(1) }
+func hg<T, U>(_ t: T, _ f: (T) throws -> U) rethrows -> U { try f(t) }
+func hk<T>(_ f: () -> T, _ g: ((T) -> T)? = nil) -> T { f() }
+func hv(_ x: Int...) -> Int { 1 }
+func ho(_ x: Int) -> Int { x }
+func ho(_ x: Double) -> Double { x }
+func ho(_ x: String) -> Int? { nil }
+func ho<T>(_ x: [T]) -> T? { nil }
+func hp(_ x: some P) -> Int { x.p }
+func hp(_ x: any P, k: Int = 1) -> any P { x }
+extension Array { func firstTwo() -> (Element, Element)? { nil }; subscript(safe i: Int) -> Element? { nil } }
+'''
+MIXED = {n: [u.strip() for u in t.replace('\n', '').split('¦')] for n, t in {
+    'Int': r'''i¦1¦7¦n.rawValue¦st.p¦aq.q¦{C}.p¦{any P}.p¦{Int} + {Int}¦{Int} * {Int} - {Int}¦-{Int}¦({Int})¦{Int?} ?? {Int}¦{Int?}!¦{Bool} ? {Int} : {Int}¦{[Int]}[{Int}]¦{[Int]}.count¦{String}.count¦
+{[Int]}.reduce({Int}) { $0 + $1 }¦{[Int]}.reduce(0, +)¦Int({Double})¦Int({String}) ?? {Int}¦q({Int}, {Int})¦q3({Int?}, {Int})¦q7({Int}) { {Int} }¦hf { $0 + {Int} }¦hf({F})¦hg({Int}) { $0 * {Int} }¦hk({ {Int} })¦hk { {Int} }¦
+hv({Int}, {Int})¦ho({Int})¦ho({[Int]}) ?? {Int}¦hp({C})¦hp(st)¦{F}({Int})¦({Int}, {?}).0¦max({Int}, {Int})¦{ {Int} }()¦{ (z: Int) -> Int in z + {Int} }({Int})¦(try? {T Int}) ?? {Int}¦try! {T Int}¦try {T Int}¦
+(if {Bool} { {Int} } else { {Int} })¦gi.t¦(({?}) as? Int) ?? {Int}¦Int({Int?} ?? 0)¦{(Int, C)}.0¦{[Int]}.map { $0 + {Int} }[0]¦{[Int]}.sorted { $0 > $1 }[0]¦{[Int]}.min()!¦{Int} & {Int} | 1¦{Int} << 2¦{C}.id({Int})¦{String}.isEmpty ? {Int} : 0''',
+    'T Int': 'th()¦tg({Int})¦hg({Int}) { try tg($0) }',
+    'Double': 'd¦1¦2.5¦{Double} + {Double}¦{Double} * 2¦Double({Int})¦q({Double}, {Double})¦{Bool} ? {Double} : {Double}¦ho({Double})¦od ?? {Double}¦-{Double}¦[{Double}, {Double}].reduce(0, +)¦({Double} - 1) / {Double}',
+    'Bool': '''b¦true¦{Int} == {Int}¦{Int} < {Int}¦{Double} > {Double}¦!{Bool}¦{Bool} && {Bool}¦{Bool} || {Bool}¦{Int?} == nil¦{Int?} == {Int}¦{String} == {String}¦{[Int]}.isEmpty¦{[Int]}.contains({Int})¦{[Int]}.contains { $0 == {Int} }¦
+{[Int]} == {[Int]}¦{?} is C¦{C} === {C}¦{[Int]}.allSatisfy { $0 > {Int} }¦n == .a¦({Int}, {String}) == ({Int}, {String})¦{C?} != nil¦st == S()¦{C?}?.p == {Int}¦q({Bool}, {Bool})¦({Bool})''',
+    'String': r'''s¦"x"¦"a\({?})"¦{String} + {String}¦String({Int})¦"\({Int}) \({String})"¦os ?? {String}¦{Bool} ? {String} : {String}¦q({String}, {String})¦hg({Int}) { "\($0)" }¦{[String]}[0]¦{[String]}.joined(separator: {String})¦String({String}.reversed())¦{String}.lowercased()''',
+    'Int?': r'''oi¦nil¦{Int}¦{C?}?.p¦{[Int]}.first¦{[Int]}.first { $0 > {Int} }¦try? {T Int}¦{Int?}.map { $0 + {Int} }¦{Int?}.flatMap { {Bool} ? $0 : nil }¦Int({String})¦{Bool} ? {Int} : nil¦{Bool} ? nil : {Int?}¦{Int?} ?? {Int?}¦tm({Int})¦
+{[Int]}.max()¦dd[{String}]¦{[Int]}[safe: {Int}]¦{?} as? Int¦ho({String})¦ho({[Int]})¦{C?}.map { $0.p }¦{C?}.map(\.p)¦.some({Int})¦q({Int?}, {Int})¦q({Int}, {Int?})¦{C?}?.id({Int})¦{C?}?.up?.p¦(if {Bool} { {Int} } else { nil })¦ooi ?? {Int?}¦{[Int]}.firstTwo()?.0''',
+    '[Int]': r'''ia¦[{Int}, {Int}]¦[]¦[{Int}]¦{[Int]} + {[Int]}¦{[Int]}.map { $0 + {Int} }¦{[Int]}.filter { $0 > {Int} }¦{[Int]}.sorted()¦{[Int]}.sorted { $0 > $1 }¦Array({[Int]}.reversed())¦[{C}, {C}].map { $0.p }¦{[C]}.map(\.p)¦{[String]}.map { $0.count }¦
+{[Int]}.compactMap { $0 > {Int} ? $0 : nil }¦{[Int]}.flatMap { [$0, {Int}] }¦{Bool} ? {[Int]} : []¦(0..<{Int}).map { $0 * {Int} }¦Array(0..<{Int})¦{[Int]}.map({F})¦{[Int]}.enumerated().map { $0 + $1 }¦{[Int]}.enumerated().map { i, z in i * z }¦q({[Int]}, {[Int]})¦
+{[String]}.compactMap { Int($0) }¦zip({[Int]}, {[Int]}).map { $0 + $1 }¦zip({[Int]}, {[C]}).map { $0.0 + $0.1.p }¦[Int](repeating: {Int}, count: {Int})¦dd.map { $0.value }¦Array(dd.values)¦({[Int]})¦{[Int]}.map { z in let w = z + {Int}; return w * 2 }''',
+    '[String]': r'''sa¦[{String}]¦{[Int]}.map { "\($0)" }¦{[Int]}.map { String($0) }¦{[Int]}.map(String.init)¦{[String]} + [{String}]¦{[String]}.filter { !$0.isEmpty }¦{[String]}.sorted()¦Array(dd.keys)''',
+    '[C]': '[{C}]¦ac¦{[C]} + [{C}]¦{[C]}.filter { $0.p > {Int} }¦{[C]}.sorted { $0.p < $1.p }¦{[Int]}.map { _ in {C} }¦[{C?}, {C}].compactMap { $0 }¦[]',
+    'C': 'c¦C()¦.init()¦{C?}!¦{C?} ?? {C}¦{Bool} ? {C} : {C}¦q({C}, {C})¦{[C]}[{Int}]¦{?} as! C¦{C}.id({C})¦hk { {C} }¦({Int}, {C}).1¦{(Int, C)}.1¦{ {C} }()¦unsafeDowncast({C}, to: C.self)',
+    'C?': 'oc¦nil¦{C}¦{C}.up¦{C?}?.up¦{?} as? C¦{Bool} ? {C} : nil¦{[C]}.first¦{[C]}.first { $0 === {C} }¦{C?} ?? {C?}¦try? tg({C})¦dc[{String}]¦.none¦{Int?}.map { _ in {C} }',
+    '(Int, C)': '({Int}, {C})¦lt¦(x: {Int}, y: {C})¦{Bool} ? ({Int}, {C}) : ({Int}, {C})¦hk { ({Int}, {C}) }¦q(({Int}, {C}), ({Int}, {C}))',
+    'any P': 'ap¦aq¦{C}¦st¦gi¦{any P}¦{Bool} ? {any P} : {any P}¦({?} as? any P) ?? {any P}¦{?} as! any P¦hp({any P}, k: {Int})¦[{C}, st][{Int}]¦[{any P}, {C}][0]¦gs¦hk { {any P} }',
+    'F': r'''fi¦{ $0 }¦{ $0 + {Int} }¦{ z in z * {Int} }¦{ _ in {Int} }¦{ (z: Int) in z }¦ho¦{Bool} ? {F} : {F}¦{ [i] z in i + z }¦abs¦{ z -> Int in if z > {Int} { return z }; return {Int} }¦{ z in switch z { case 1: {Int}; default: z } }''',
+}.items()}
+# Where one of them is put. `Any` and the like: what it converts to.
+MIXED_PLACES = [('let r = %s; _ = r', None), ('_ = %s', None), ('let r: Any = %s; _ = r', None), ('let r: Int = %s; _ = r', 'Int'), ('let r: Int? = %s; _ = r', 'Int?'), ('let r: Int?? = %s; _ = r', 'Int?'),
+                ('let r: Double = %s; _ = r', 'Double'), ('let r: [Int] = %s; _ = r', '[Int]'), ('let r: [Int?] = %s; _ = r', '[Int]'), ('let r: [Any] = %s; _ = r', '[C]'), ('let r: any P = %s; _ = r', 'any P'),
+                ('let r: B = %s; _ = r', 'C'), ('let r: B? = %s; _ = r', 'C?'), ('let r: [any P] = %s; _ = r', '[C]'), ('if %s { }', 'Bool'), ('if let r = %s { _ = r }', 'Int?'), ('guard let r = %s else { return }; _ = r', 'C?'),
+                ('for r in %s { _ = r }', '[Int]'), ('switch %s { case let r: _ = r }', '(Int, C)'), ('let r: (Int) -> Int = %s; _ = r', 'F'), ('let r = { %s }; _ = r', 'Int'), ('let r = { () -> Int? in %s }; _ = r', 'Int?'),
+                ('let (r, t): (Int, B) = %s; _ = (r, t)', '(Int, C)'), ('var r = %s; r += 1; _ = r', 'Int'), ('let r: String = %s; _ = r', 'String'), ('while %s { }', 'Bool')]
+
+
+def mixed(seed, count=700):
+    r = random.Random(seed)
+
+    def make(kind, depth):
+        # Now and then something else than what fits: where the type is wrong, or converts.
+        if kind == '?' or r.random() < 0.03:
+            kind = r.choice(list(MIXED))
+        list_ = MIXED[kind]
+        if depth <= 0:
+            list_ = [t for t in list_ if '{' not in re.sub(r'\{ \$0 \}', '', t)] or list_
+        return re.sub(r'\{((?:T |any )?[\[(]?[A-Z]\w*(?:, C\))?\]?\??|\?)\}', lambda m: make(m[1], depth - 1), r.choice(list_))
+    out = []
+    while len(out) < count:
+        place, kind = r.choice(MIXED_PLACES)
+        line = place % make(kind or r.choice([k for k in MIXED if k != 'T Int']), r.choice((1, 2, 2, 3)))
+        if len(line) < 160:
+            out.append(f'func u{len(out)}({PARAMETERS}) throws {{ {line} }}')
+    return out
+
+
 def program(form):
+    if form[0] == 'r':
+        return PRELUDE + MIXED_PRELUDE + '\n'.join(mixed(int(form[1:]))) + '\n'
     prelude, number = PRELUDE, int(form.lstrip('ctvp'))
     if form[0] in 'vp':
         prelude += USE_PRELUDE
@@ -276,6 +345,14 @@ def compare(form, folder):
         print('swiftc crashes on:', statement(lines[int(crash[1]) - 1]))
         lines[int(crash[1]) - 1] = ''
         write()
+    slow = [n for n, e in errors(text).items() if 'in reasonable time' in e]
+    if slow:
+        # Then swiftc has no answer to compare with.
+        print(len(slow), 'statements take swiftc too long')
+        text = '\n'.join(t for t in text.split('\n') if not any('.swift:%d:' % n in t for n in slow))
+        for n in slow:
+            lines[n - 1] = ''
+        write()
     said = run(facts + ['--quiet'], 300)[1]
     if said.count(': error: ') >= 10000:
         sys.exit('10,000 errors: Swallow reports no more, so this form has to be two')
@@ -317,6 +394,7 @@ def main():
     a.add_argument('--list', action='store_true')
     o = a.parse_args()
     if o.list:
+        print('rN a statement with an expression of up to three levels')
         for n, f in {**WANTED, **{'c%d' % n: f for n, f in WANTED.items()}, **PAIRS, **{'t%d' % n: f for n, f in BETWEEN.items()}, **{'p%d' % n: f for n, f in MATCHED.items()},
                      **{'v%d' % n: lambda t, u, n=n: used(n, t, u) for n in USES}}.items():
             print(n, f('TYPE', 'VALUE') if n not in PAIRS and str(n)[0] not in 'tpv' else f('VALUE', 'OTHER') if n in PAIRS else f('TYPE', 'OTHER'))
