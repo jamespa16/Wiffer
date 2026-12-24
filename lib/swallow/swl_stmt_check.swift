@@ -711,7 +711,15 @@ extension SwlExprChecker {
             if isNested, failed { return }
             var type = explicit
             if type.isNone { type = children.count == 1 || isNested ? types.anyError : thrown(in: children[0]) }
-            if type.isNone { type = types.never }
+            if type.isNone {
+                // Nothing throws. A clause that takes everything has its `error` all the same.
+                let takesAll = children.dropFirst().contains { clause in
+                    body.children(clause).prefix(Int(body[clause].value)).contains { item in
+                        body[body.child(item, 1)].kind == .none && body[body[item].first].kind != .isPattern && isIrrefutable(body[item].first)
+                    }
+                }
+                type = takesAll ? types.anyError : types.never
+            }
             if !isNested { body[id].type = type }
             for clause in children.dropFirst() {
                 for item in body.children(clause).prefix(Int(body[clause].value)) { match(body.child(item, 0), type) }

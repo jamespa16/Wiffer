@@ -45,3 +45,20 @@ struct Box<T: ~Copyable>: ~Copyable { var value: T }
 extension Box: Copyable where T: Copyable {}
 struct Cell { var a: Int, b: Double, c: (UInt8, UInt8)?, d: Colour }
 struct Holds { var a: Int, b: [Int] }
+
+// Classes that override something and conform by themselves.
+protocol OverAn { var name: String { get }; func eat(_ f: Int) -> Bool; init(n: Int); static var kind: Int { get }; subscript(i: Int) -> Int { get } }
+class OverBa { var name: String { "" }; func eat(_ f: Int) -> Bool { true }; required init(n: Int) { }; class var kind: Int { 1 }; subscript(i: Int) -> Int { i } }
+class OverDo: OverBa, OverAn { override var name: String { "d" }; override func eat(_ f: Int) -> Bool { false }; required init(n: Int) { super.init(n: n) }; override class var kind: Int { 2 }; override subscript(i: Int) -> Int { 2 } }
+class OverDu: OverBa, OverAn { }
+class OverDv: OverDo { override var name: String { "e" } }
+protocol OverHo { associatedtype R; func give() -> R; associatedtype E; var e: E { get }; func t(_ e: E) }
+class OverCa { func give() -> OverBa { OverBa(n: 1) }; var e: Int { 1 }; func t(_ e: Int) { } }
+class OverCb: OverCa { override func give() -> OverDo { OverDo(n: 1) }; override func t(_ e: Int) { } }
+class OverCc: OverCb, OverHo { override func give() -> OverDv { OverDv(n: 1) }; override var e: Int { 2 } }
+class OverEq: Equatable { static func == (a: OverEq, b: OverEq) -> Bool { true } }
+class OverEr: OverEq, Comparable { static func == (a: OverEr, b: OverEr) -> Bool { true }; static func < (a: OverEr, b: OverEr) -> Bool { true } }
+class OverGo<T> { func take(_ t: T) -> T { t }; var v: T { fatalError() } }
+protocol OverTa { associatedtype T; func take(_ t: T) -> T; var v: T { get } }
+class OverGi: OverGo<Int>, OverTa { override func take(_ t: Int) -> Int { t + 1 } }
+class OverGj<U>: OverGo<[U]>, OverTa { override var v: [U] { [] } }

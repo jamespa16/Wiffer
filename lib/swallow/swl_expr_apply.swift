@@ -1032,7 +1032,9 @@ extension SwlExprChecker {
             set(list)
             body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
         case .inoutRef: set(list)
-        case .consume, .copy, .borrow, .dynamicType: set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })
+        case .consume, .copy, .borrow, .dynamicType:
+            set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })
+            if node.kind == .dynamicType, types.kind(rvalues(type(body[id].first))) == .existentialMetatype { fail(id, "'type(of:)' of a metatype of what is in an existential is not supported") }
         case .ifExpr, .switchExpr: break
         default: set(list)
         }
