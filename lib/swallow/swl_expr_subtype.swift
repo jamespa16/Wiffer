@@ -74,7 +74,10 @@ extension SwlExprChecker {
 
     func superclass(_ t: SwlType) -> SwlType {
         switch types.kind(t) {
-        case .nominal: return decl(t).kind == .class ? sema.superclassType(of: t) : .none
+        case .nominal:
+            guard decl(t).kind == .class else { return .none }
+            let up = sema.superclassType(of: t)
+            return types.flags(up).contains(.hasParam) ? reduce(up) : up
         case .dynamicSelf: return types.typeOperand(t, 0)
         case .param, .member, .opaque:
             if types.isTypeParameter(t) { return signature?.superclass(of: t) ?? .none }

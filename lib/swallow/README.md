@@ -173,6 +173,7 @@ Each is an error with a place, never ignored:
 - methods and static members in key paths;
 - members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
   attributes are known, the member or call isn't found;
+- `S() { ... }` where the initializer takes no closure and `S` has a `callAsFunction` that does;
 - `x as AnyObject` for what isn't a class, since there is no Objective-C;
 - a tuple converted to one with its labels in another order, also by a pattern
   (`for (b: x, a: y) in s` over `(a: Int, b: Int)`); `P.Type.Type`, and so `type(of:)`
