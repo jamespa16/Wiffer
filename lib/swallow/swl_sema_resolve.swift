@@ -40,7 +40,7 @@ struct SwlTypeScope {
 }
 
 /// Where a type is written, as far as it matters for what may stand there. (TypeResolverContext)
-enum SwlTypePlace { case parameter, variadic, subscriptParameter, payload, result, variable, inoutParameter, other }
+enum SwlTypePlace { case argument, parameter, variadic, subscriptParameter, payload, result, variable, inoutParameter, other }
 
 extension SwlSema {
     // MARK: Generic parameters
@@ -378,7 +378,19 @@ extension SwlSema {
             types.overflowed = false
             fail("type is nested too deeply", syntax, scope)
         }
+        if scope.place != .argument, types.isValue(type), scope.stage == .interface {
+            fail("the value '\(shown(type))' cannot be used as a type here", syntax, scope)
+            return .error
+        }
+        // `Copyable` alone says nothing: as a type of values it is `Any`. (What `T: Copyable`
+        // names comes through here, too.)
+        if ![.argument, .other].contains(scope.place), types.kind(type) == .existential, type != types.existential([]) { return withoutInvertible(type) }
         return scope.isBody && !types.flags(type).isDisjoint(with: .hasParam) ? signature(of: scope.decl)?.reduce(type) ?? type : type
+    }
+
+    private func withoutInvertible(_ type: SwlType) -> SwlType {
+        let protocols = types.existentialProtocols(type)
+        return !protocols.isEmpty && types.operand(type, 0) < 0 && protocols.allSatisfy { isInvertible(decls[Int($0)]) } ? types.existential([], SwlExistentialFlags(rawValue: types.payload(type))) : type
     }
 
     private func fail(_ message: String, _ node: some SyntaxProtocol, _ scope: SwlTypeScope, id: String = "type") {
@@ -503,7 +515,10 @@ extension SwlSema {
     /// A generic argument: a type, or an integer for a `let n: Int` parameter.
     private func resolve(argument: GenericArgumentSyntax, _ scope: SwlTypeScope) -> SwlType {
         switch argument.argument {
-        case .type(let type): return resolve(type, scope)
+        case .type(let type):
+            var scope = scope
+            scope.place = .argument
+            return resolve(type, scope)
         case .expr(let expr):
             var expr = expr
             var negative = false
@@ -871,7 +886,7 @@ extension SwlSema {
         if t.someOrAnySpecifier.tokenKind == .keyword(.any) {
             let type = resolve(t.constraint, scope)
             if !type.isError, types.kind(type) != .existential, types.kind(type) != .existentialMetatype { fail("'any' has no effect on \(types.isTypeParameter(type) ? "type parameter" : "concrete type") '\(shown(type))'", t, scope) }
-            return type
+            return types.kind(type) == .existential ? withoutInvertible(type) : type
         }
         if scope.isFunctionInput { fail("'some' cannot appear in parameter position in a function type", t, scope); return .error }
         if let param = opaqueParams[t.id] { return type(of: param) }

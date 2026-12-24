@@ -12,10 +12,10 @@ extension SwlExprChecker {
         let first = calling(loc.node)
         return first >= 0 && calling(first) >= 0
     }
-    /// The call of this expression, also in parentheses; -1 if it isn't called.
+    /// The call of this expression, also as `(f)(x)`, `f.self(x)` or `f!(x)`; -1 if it isn't called.
     private func calling(_ id: Int32) -> Int32 {
         var at = id, up = parent(id)
-        while up >= 0, body[up].kind == .paren { at = up; up = parent(up) }
+        while up >= 0, [.paren, .dotSelf, .forceValue].contains(body[up].kind) { at = up; up = parent(up) }
         return up >= 0 && body[up].kind == .call && body[up].first == at ? up : -1
     }
 
@@ -520,7 +520,7 @@ extension SwlExprChecker {
         if choice.isUnavailable { score.add(.unavailable) }
         if choice.isDisfavored { score.add(.disfavored) }
         if choice.isFallback { score.add(.viaOptional) }
-        if !d.kind.isStorage, d.kind != .enumElement, body[loc.node].flags.isDisjoint(with: [.applied, .compound]), loc.part != .constructor { score.add(.unapplied) }
+        if !d.kind.isStorage, d.kind != .enumElement, body[loc.node].flags.isDisjoint(with: [.applied, .compound]), loc.part != .constructor, calling(loc.node) < 0 { score.add(.unapplied) }
         add(overload)
         // `T!`: a `T?`, or the value in it. What a function gives is that only where it is called.
         if isUnwrapped, d.kind != .function && d.kind != .initializer || loc.part == .constructor || body[loc.node].flags.contains(.applied) || calling(loc.node) >= 0 {
@@ -567,11 +567,22 @@ extension SwlSema {
             switch self.types.kind(v) {
             case .metatype:
                 let inner = self.types.typeOperand(v, 0)
-                return self.types.kind(inner) == .member && self.types.hasOpened(inner) ? self.types.make(.existentialMetatype, 0, [self.bound(inner).id]) : nil
-            case .member, .opaque: return self.types.hasOpened(v) ? self.bound(v) : nil
+                guard self.types.kind(inner) == .member, self.types.hasOpened(inner) else { return nil }
+                let known = self.asKnown(inner)
+                return self.types.hasOpened(known) ? self.types.make(.existentialMetatype, 0, [self.bound(known).id]) : self.types.metatype(known)
+            case .member, .opaque:
+                if !self.types.hasOpened(v) { return nil }
+                let known = self.asKnown(v)
+                return self.types.hasOpened(known) ? self.bound(known) : known
             default: return nil
             }
         })
+    }
+    /// `T.E` for what was in an `any P<Int>`: Int, if E is what P's `<...>` names.
+    private func asKnown(_ t: SwlType) -> SwlType {
+        guard types.kind(t) == .member else { return t }
+        let out = memberType(decls[Int(types.payload(t))], of: asKnown(types.typeOperand(t, 0)))
+        return out.isError ? t : out
     }
     private func bound(_ t: SwlType) -> SwlType {
         guard let (signature, type) = opaqueSignature(t) else { return .error }

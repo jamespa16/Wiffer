@@ -328,8 +328,8 @@ struct Ed3B4<T> { }
 extension Ed3B4: Ed3P { }
 extension Ed3B4: Ed3Q where T == Int { }
 extension Ed3B4 { func ed3_f() -> E { fatalError() } }
-struct Ed3B5: Ed3P, Ed3Q { var e: E }
-struct Ed3B6: Ed3Q, Ed3P { var e: E }
+struct Ed3B5: Ed3P, Ed3Q { typealias E = Int; var e: E }
+struct Ed3B6: Ed3Q, Ed3P { typealias E = String; var e: E }
 func ed3_f<T: Ed3Q>(_ x: T) -> T.E { fatalError() }
 func ed3_g() { let x = ed3_f(Ed3A1()); _ = x }
 struct Ed3B7: Ed3P, Ed3Q { }

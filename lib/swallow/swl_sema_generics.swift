@@ -292,6 +292,8 @@ extension SwlSema {
 
     private func addWhere(_ clause: GenericWhereClauseSyntax, _ scope: SwlTypeScope, _ out: inout [SwlRequirement],
                           _ inverses: inout [(subject: SwlType, proto: SwlDecl)]) {
+        var scope = scope
+        scope.place = .argument
         for requirement in clause.requirements {
             switch requirement.requirement {
             case .sameTypeRequirement(let r):
@@ -312,6 +314,10 @@ extension SwlSema {
                 scope.aliases = SwlAliasUses()
                 let left = resolve(leftSyntax, scope), right = resolve(rightSyntax, scope)
                 if left.isError || right.isError { continue }
+                if types.isValue(left) != types.isValue(right) {
+                    report("cannot constrain value parameter '\(shown(types.isValue(left) ? left : right))' to be type '\(shown(types.isValue(left) ? right : left))'", r, in: scope.decl, id: "generic")
+                    continue
+                }
                 // `T == X<T>` has no end.
                 func holds(_ whole: SwlType, _ part: SwlType) -> Bool { types.isTypeParameter(part) && !types.isTypeParameter(whole) && types.contains(whole) { $0 == part } }
                 if holds(left, right) || holds(right, left) {
@@ -336,6 +342,10 @@ extension SwlSema {
                 scope.aliases = SwlAliasUses()
                 let left = resolve(r.leftType, scope)
                 if left.isError { continue }
+                if types.isValue(left) {
+                    report("cannot use type constraint with generic value parameter '\(shown(left))'", r, in: scope.decl, id: "generic")
+                    continue
+                }
                 if infers(scope.decl) {
                     inferRequirements(from: scope.aliases!, &out)
                     inferRequirements(from: left, &out)

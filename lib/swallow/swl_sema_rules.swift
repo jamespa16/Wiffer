@@ -73,8 +73,8 @@ extension SwlSema {
             guard let wanted = signature(of: use.decl) else { continue }
             let params = contextParams(of: use.decl), mine = signature(of: use.owner)
             guard params.count == use.args.count, !use.args.contains(where: isUnfinished) else { continue }
-            for (param, arg) in zip(params, use.args) where !param.modifiers.contains(.pack) && (types.kind(arg) == .integer) != param.modifiers.contains(.value) {
-                if types.isTypeParameter(arg) || arg.isError { continue }
+            for (param, arg) in zip(params, use.args) where !param.modifiers.contains(.pack) && types.isValue(arg) != param.modifiers.contains(.value) {
+                if arg.isError { continue }
                 report("cannot pass type '\(shown(arg))' as a \(param.modifiers.contains(.value) ? "value for generic value" : "type for generic parameter") '\(types.text(param.name))'", use.syntax, in: use.owner, id: "arguments")
             }
             for r in wanted.requirements {
@@ -542,7 +542,11 @@ extension SwlSema {
         let owned: SwlModifiers = [.weak, .unowned, .unmanaged]
         if !decl.modifiers.isDisjoint(with: owned), decl.modifiers.intersection(owned) != base.modifiers.intersection(owned) { return say("cannot override '\(name)' with a property that holds its value in another way ('weak', 'unowned')") }
         // Whoever may set it.
-        if theirs.write != .immutable, !base.modifiers.contains(.let), type != wanted, genericParams(of: decl).isEmpty, types.kind(wanted) != .dynamicSelf { say("cannot override mutable \(decl.kind == .subscript ? "subscript" : "property") '\(name)' of type '\(shown(wanted))' with covariant type '\(shown(type))'") }
+        let takesOther = decl.kind == .subscript && zip(self.params(of: decl), self.params(of: base)).contains { mine, theirs in
+            let theirs = substitute(theirs.type, params, args)
+            return !mine.type.isError && !theirs.isError && mine.type != theirs
+        }
+        if theirs.write != .immutable, !base.modifiers.contains(.let), type != wanted || takesOther, genericParams(of: decl).isEmpty, types.kind(wanted) != .dynamicSelf { say("cannot override mutable \(decl.kind == .subscript ? "subscript" : "property") '\(name)' of type '\(shown(wanted))' with covariant type '\(shown(type))'") }
     }
 
     private func checkOverriddenEffects(_ decl: SwlDecl, _ base: SwlDecl) {

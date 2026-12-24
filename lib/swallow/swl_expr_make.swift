@@ -674,6 +674,10 @@ extension SwlExprChecker {
         case .superExpr(let e):
             guard let selfDecl else { return error(e, "'super' cannot be used outside of class members") }
             if let seen = scopes.last(where: { $0.name == types.name("self") }), seen.decl !== selfDecl { fail(span(e), "using 'super' in a closure where 'self' is explicitly captured is not yet supported") }
+            let member = e.parent?.as(MemberAccessExprSyntax.self)
+            if member == nil || member?.declName.baseName.tokenKind == .keyword(.self), e.parent?.is(SubscriptCallExprSyntax.self) != true {
+                fail(span(e), "'super' may be used only to access a superclass member, subscript, or initializer")
+            }
             capture(selfDecl)
             return body.add(.superRef, span(e))
         case .discardAssignmentExpr(let e): return make(discard: e)

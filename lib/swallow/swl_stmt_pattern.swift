@@ -137,7 +137,8 @@ extension SwlExprChecker {
                 }
             } else if isOpen, body[value].kind == .nilLiteral && object(type) != nil || body[value].kind == .booleanLiteral && withoutOptionals(type) == boolType { return }
             let subject = body.child(match, 2)
-            body[subject].type = type
+            // `case nil` for what isn't optional was converted when it was solved.
+            if body[subject].kind == .matchVariable { body[subject].type = type }
             let target = SwlGoal(node: match, wanted: boolType, purpose: .condition)
             if isOpen { solveNested(target) }
             else if !isNestedTarget(match) { pendingMatches.append(target) }

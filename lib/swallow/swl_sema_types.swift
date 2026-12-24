@@ -408,6 +408,8 @@ public final class SwlTypes {
             }
         }
     }
+    /// An integer, or a parameter that stands for one.
+    func isValue(_ t: SwlType) -> Bool { kind(t) == .integer || kind(t) == .param && payload(t) & 3 == 2 }
     func isTypeParameter(_ t: SwlType) -> Bool {
         var t = t
         while true {
