@@ -207,7 +207,7 @@ extension SwlExprChecker {
         return true
     }
     /// The root of a path from the type that is wanted of the path.
-    func inferRoot(_ s: inout SwlBindingSet, _ sets: [SwlBindingSet], _ place: [Int: Int]) {
+    func inferRoot(_ s: inout SwlBindingSet, _ sets: [SwlBindingSet], _ place: SwlPlaces) {
         let id = vars[s.variable].loc.node
         guard let c = constraints.last(where: { $0.kind == .keyPath && $0.loc.node == id }) else { return }
         let path = resolved(c.a)

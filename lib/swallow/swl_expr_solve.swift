@@ -394,7 +394,7 @@ extension SwlExprChecker {
             return types.transform(t, only: .hasVariable) { self.types.kind($0) == .variable && self.index($0) >= base.vars ? .error : nil }
         }
         for v in scopeVars {
-            let type = settled(types.make(.variable, v))
+            let type = settled(types.variable(Int(v)))
             let isConstructor = vars[Int(v)].loc.part == .constructor
             if vars[Int(v)].options.contains(.subtype) || isConstructor { out.preferred.append((vars[Int(v)].serial, isConstructor, type)) }
             if Int(v) < base.vars { out.fixed.append((v, type)) }
@@ -475,7 +475,7 @@ extension SwlExprChecker {
         let type = b.literal >= 0 || isUnbound(b.type) ? openUnbounds(in: b.type, vars[v].loc) : b.type
         if failed { return }
         if b.source >= 0, constraints[Int(b.source)].kind == .defaultable { defaulted.append(constraints[Int(b.source)].loc.node) }
-        require(.bind, types.make(.variable, Int32(v)), type, vars[v].loc)
+        require(.bind, types.variable(v), type, vars[v].loc)
     }
 
     /// The closure or string to look into next: the first in the source.

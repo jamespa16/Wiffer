@@ -226,7 +226,7 @@ extension SwlExprChecker {
         vars.append(SwlVar(loc: loc, options: options, parent: id, serial: serials))
         varLists.append([])
         scopeVars.append(id)
-        return types.make(.variable, id)
+        return types.variable(Int(id))
     }
     func index(_ t: SwlType) -> Int { Int(types.payload(t)) }
     func find(_ id: Int) -> Int {
@@ -246,7 +246,7 @@ extension SwlExprChecker {
                 if index(t) >= vars.count { return lost() }
                 let root = find(index(t))
                 let fixed = vars[root].fixed
-                if fixed.isNone { return root == index(t) ? t : types.make(.variable, Int32(root)) }
+                if fixed.isNone { return root == index(t) ? t : types.variable(root) }
                 t = fixed
             case .member:
                 let new = simplify(t)
@@ -277,9 +277,10 @@ extension SwlExprChecker {
             let i = index(t)
             if i >= vars.count { return lost() }
             let root = find(i), fixed = vars[root].fixed
-            if fixed.isNone { return root == i ? t : types.make(.variable, Int32(root)) }
+            if fixed.isNone { return root == i ? t : types.variable(root) }
             return simplify(fixed)
         }
+        if !types.flags(t).contains(.hasMember), openVariables(of: t) != nil { return t }
         return types.transform(t, only: .hasVariable) { v in
             switch self.types.kind(v) {
             case .variable: return self.simplify(v)
@@ -301,6 +302,16 @@ extension SwlExprChecker {
         return types.kind(t) == .dynamicSelf ? types.typeOperand(t, 0) : t
     }
 
+    /// The variables that a type is written with, if there is no type for any of them yet.
+    private func openVariables(of t: SwlType) -> Range<Int>? {
+        guard let list = types.variables(of: t) else { return nil }
+        for i in list {
+            let v = Int(types.variableLists[i])
+            guard v < vars.count, Int(vars[v].parent) == v, vars[v].fixed.isNone else { return nil }
+        }
+        return list
+    }
+
     /// Every unbound variable in a type.
     func variables(in t: SwlType, _ f: (Int) -> Void) {
         guard hasVariables(t) else { return }
@@ -311,6 +322,11 @@ extension SwlExprChecker {
             if fixed.isNone { f(root); return }
             if !hasVariables(fixed) { return }
             t = fixed
+        }
+        // Mostly none of them has a type, and then they are what the type is written with.
+        if let list = openVariables(of: t) {
+            for i in list { f(Int(types.variableLists[i])) }
+            return
         }
         var seen: [Int32] = []
         var stack = [t]
@@ -323,7 +339,7 @@ extension SwlExprChecker {
                 let fixed = vars[root].fixed
                 if !fixed.isNone { stack.append(fixed) }
                 else {
-                    let type = types.make(.variable, Int32(root))
+                    let type = types.variable(root)
                     if type != next { if seen.contains(type.id) { continue }; seen.append(type.id) }
                     f(root)
                 }
@@ -459,8 +475,13 @@ extension SwlExprChecker {
         return id
     }
     func varsOfConstraint(_ c: SwlConstraint, _ f: (Int) -> Void) {
-        var seen: [Int] = []
-        func one(_ v: Int) { if !seen.contains(v) { seen.append(v); f(v) } }
+        // Mostly one or two.
+        var first = -1, second = -1, more: [Int] = []
+        func one(_ v: Int) {
+            if v == first || v == second || more.contains(v) { return }
+            if first < 0 { first = v } else if second < 0 { second = v } else { more.append(v) }
+            f(v)
+        }
         variables(in: c.a, one)
         if !c.b.isNone { variables(in: c.b, one) }
         // What the overloads are members of.

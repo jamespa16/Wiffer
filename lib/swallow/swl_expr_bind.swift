@@ -47,6 +47,16 @@ struct SwlBindingSet {
     var isViable: Bool { !bindings.isEmpty || literals.contains(where: \.isViable) || !defaults.isEmpty }
 }
 
+/// Where each variable's set is in a list of them.
+struct SwlPlaces {
+    private var at: [Int32]
+    init(_ count: Int) { at = [Int32](repeating: -1, count: count) }
+    subscript(_ variable: Int) -> Int? {
+        get { variable < at.count && at[variable] >= 0 ? Int(at[variable]) : nil }
+        set { at[variable] = Int32(newValue ?? -1) }
+    }
+}
+
 extension SwlExprChecker {
     func proto(_ name: String) -> SwlDecl? { sema.known(name) }
     /// The protocol for a kind of literal, with what a literal is without context.
@@ -78,7 +88,7 @@ extension SwlExprChecker {
 
     func bindings(of v: Int) -> SwlBindingSet {
         var out = SwlBindingSet(variable: v)
-        let me = types.make(.variable, Int32(v))
+        let me = types.variable(v)
         let options = vars[v].options
         var potential: [SwlBinding] = []
         lookedAt.append(contentsOf: repeatElement(0, count: max(0, constraints.count - lookedAt.count)))
@@ -143,7 +153,7 @@ extension SwlExprChecker {
     /// What constraints say of a closure's parameter by themselves.
     func parameterBindings(of v: Int) -> [SwlType] {
         var unused = SwlBindingSet(variable: v), potential: [SwlBinding] = []
-        let me = types.make(.variable, Int32(v))
+        let me = types.variable(v)
         for id in varLists[v] where id >= floor && states[Int(id)] != .retired {
             let c = constraints[Int(id)]
             switch c.kind {
@@ -158,7 +168,7 @@ extension SwlExprChecker {
     /// The types that a variable has to convert to by itself, without what others say of it.
     func upperTypes(of v: Int) -> [SwlType] {
         var unused = SwlBindingSet(variable: v), potential: [SwlBinding] = []
-        let me = types.make(.variable, Int32(v))
+        let me = types.variable(v)
         for id in varLists[v] where id >= floor && states[Int(id)] != .retired {
             let c = constraints[Int(id)]
             switch c.kind {
@@ -520,7 +530,7 @@ extension SwlExprChecker {
     /// The variable to try next, and what it can be.
     func bestBindings() -> SwlBindingSet? {
         var sets: [SwlBindingSet] = []
-        var place: [Int: Int] = [:]
+        var place = SwlPlaces(vars.count)
         for v in scopeVars {
             let v = Int(v)
             if Int(vars[v].parent) != v || !vars[v].fixed.isNone { continue }
@@ -573,7 +583,7 @@ extension SwlExprChecker {
         return out
     }
     /// `.member` where only protocols are known of the result.
-    private func inferBase(_ s: inout SwlBindingSet, _ sets: [SwlBindingSet], _ place: [Int: Int]) {
+    private func inferBase(_ s: inout SwlBindingSet, _ sets: [SwlBindingSet], _ place: SwlPlaces) {
         var protocols: [SwlDecl] = [], seen: Set<Int> = [s.variable], stack = [s.variable]
         while let v = stack.popLast() {
             guard let i = place[v] else { continue }
