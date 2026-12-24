@@ -119,7 +119,7 @@ for what in "$@"; do
       python3 $T/oracle.py fixture "$O/$n.oracle" "$O/$n.facts" "$F/$n.facts" | tail -1
     done
     F=lib/swallow/tests/expr
-    for n in calls statements existentials values classes keypaths members casts opaque names programs gaps everyday everyday2 everyday3 everyday4 everyday5 everyday6 everyday7 everyday8 superclasses opened lowlevel generics moveonly borrowing; do
+    for n in calls statements existentials values classes keypaths members casts opaque names programs gaps everyday everyday2 everyday3 everyday4 everyday5 everyday6 everyday7 everyday8 everyday9 everyday10 everyday11 superclasses opened lowlevel generics moveonly borrowing; do
       SHOW=0 bodies "$F/$n.swift"
       python3 $T/expressions.py fixture "$O/$n.x" "$O/$n.y" "$F/$n.facts" --allow $T/allow-expressions.txt || status=1
     done ;;
