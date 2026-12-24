@@ -405,7 +405,8 @@ extension SwlSema {
     /// The types in a `where` clause, once it is known what they are; and `T == [U]` with
     /// `U == T`, which has no end.
     private func checkClause(_ decl: SwlDecl) {
-        let scope = SwlTypeScope(decl: decl)
+        var scope = SwlTypeScope(decl: decl)
+        scope.place = .argument
         for p in genericParams(of: decl) {
             if let written = p.syntax?.as(GenericParameterSyntax.self)?.inheritedType, written.is(CompositionTypeSyntax.self) { _ = resolve(written, scope) }
         }

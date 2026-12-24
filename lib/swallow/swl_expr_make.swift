@@ -914,6 +914,7 @@ extension SwlExprChecker {
             if found.isEmpty { return error(e, "module '\(types.text(module.name))' has no member named '\(types.text(name))'") }
             return named(name, found, span(token), nil)
         }
+        if token.tokenKind == .keyword(.deinit) { return error(token, "deinitializers cannot be accessed") }
         let inner = make(base)
         let name: SwlName
         switch token.tokenKind {

@@ -834,7 +834,12 @@ extension SwlExprChecker {
                 body[new].type = p.type
                 body[new].decl = chosen?.choice.decl ?? -1
                 body[new].value = Int32(i)
-                if let chosen, let d = overloadDecl(chosen.choice) { body[new].subs = substitutions(chosen, d) }
+                if let chosen, var d = overloadDecl(chosen.choice) {
+                    // An inherited initializer has the values of the one that is written.
+                    while d.kind == .initializer, d.modifiers.contains(.implicit), let base = d.overridden { d = base }
+                    body[new].decl = d.id
+                    body[new].subs = substitutions(chosen, d)
+                }
             } else {
                 var given = args[Int(match.arguments[i][0])]
                 if let o = openings.first(where: { $0.loc.node == call && $0.loc.part == .argument && $0.loc.index == match.arguments[i][0] }) {

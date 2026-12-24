@@ -6,11 +6,11 @@ open class Ce1K1b { required init(i10: Bool) { fatalError() } }  // ! 'required'
 public class Ce1K1c { required init(i10: Bool) { fatalError() } }
 open class Ce1K1d<T> { required init(i10: Bool) { fatalError() } }  // ! 'required' initializer must be accessible wherever class 'Ce1K1d' can be subclassed
 class Ce1K2a { static var v2: () -> Int { fatalError() } }
-extension Ce1K2a { final static var v3: () -> Int { fatalError() } }  // ! static declarations are already final
+extension Ce1K2a { final static var v3: () -> Int { fatalError() } }
 extension Ce1K2a { final static func v4() { } }
 class Ce1K3a { final static var v3: () -> Int { fatalError() } }  // ! static declarations are already final
 class Ce1K3b: Ce1K3a { }
-extension Ce1K3b { final static var v5: () -> Int { fatalError() } }  // ! static declarations are already final
+extension Ce1K3b { final static var v5: () -> Int { fatalError() } }
 class Ce1K4a { func x() { } }
 class Ce1K4b: Ce1K4a { final static var v5: () -> Int { fatalError() } }  // ! static declarations are already final
 

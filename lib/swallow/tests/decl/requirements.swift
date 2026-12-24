@@ -19,7 +19,7 @@ func dg3_f8<T: Dg3X>(_: T) where T.A == Dg3C, T.A: AnyObject { }
 func dg3_f9<T: Dg3X>(_: T) where T.A: AnyObject, T.A == () -> Int { }  // ! no type for 'A.A' can satisfy both 'A.A == () -> Swift.Int' and 'A.A : AnyObject'
 func dg3_g1<T: Dg3X>(_: T) where T.A: AnyObject, T.A == any Dg3Y { }  // ! no type for 'A.A' can satisfy both 'A.A == requirements.Dg3Y' and 'A.A : AnyObject'
 func dg3_g2<T: Dg3X>(_: T) where T.A: AnyObject, T.A == [T.B] { }  // ! no type for 'A.A' can satisfy both 'A.A == [A.B]' and 'A.A : AnyObject'
-func dg3_g3<T: AnyObject>(_: T) where T == Int { }  // ! type 'Swift.Int' is not a class
+func dg3_g3<T: AnyObject>(_: T) where T == Int { }  // ! no type for 'A' can satisfy both 'A == Swift.Int' and 'A : AnyObject'
 protocol Dg3PA: AnyObject { }
 func dg3_g4<T: Dg3X>(_: T) where T.A == any Dg3PA, T.A: AnyObject { }  // ! no type for 'A.A' can satisfy both 'A.A == requirements.Dg3PA' and 'A.A : AnyObject'
 func dg3_g5<T: Dg3X>(_: T) where T.A == any Dg3PA, T.A: Dg3PA { }  // ! no type for 'A.A' can satisfy both 'A.A == requirements.Dg3PA' and 'A.A : Dg3PA'
@@ -102,16 +102,16 @@ func dg8_r8<T: Dg8X, U: Dg8X>(_: T, _: U) where T: Dg8D<U.E>, U: Dg8D<T.E> { }
 func dg8_r9<T: Dg8X, U: Dg8X>(_: T, _: U) where T == U, T: Dg8D<U.E> { }  // ! superclass constraint 'A' : 'requirements.Dg8D<B.E>' is recursive
 func dg8_q1<T: Dg8X>(_: T) where T == [T.E] { }  // ! self-referential generic requirement
 func dg8_q2<T: Dg8X, U: Dg8X>(_: T, _: U) where T == [U.E], U == [T.E] { }  // ! 'E' is not a member type of type 'A' | 'E' is not a member type of type 'B' | no type for 'A' can meet the requirements: it would contain itself
-func dg8_q3<T, U: Dg8X>(_: T, _: U) where T == [U.A], T: Dg8X { }  // ! type '[B.A]' does not conform to protocol 'Dg8X'
+func dg8_q3<T, U: Dg8X>(_: T, _: U) where T == [U.A], T: Dg8X { }  // ! no type for 'A' can satisfy both 'A == [B.A]' and 'A : Dg8X'
 func dg8_q4<T, U: Dg8X>(_: T, _: U) where T == [U.A], T: Hashable { }
-func dg8_q5<T, U: Dg8X>(_: T, _: U) where T == (U.A, Int), T: Dg8X { }  // ! type '(B.A, Swift.Int)' does not conform to protocol 'Dg8X'
-func dg8_q6<T, U>(_: T, _: U) where T: Dg8D<U>, T == (Int, Int) { }  // ! type '(Swift.Int, Swift.Int)' does not inherit from 'requirements.Dg8D<B>'
+func dg8_q5<T, U: Dg8X>(_: T, _: U) where T == (U.A, Int), T: Dg8X { }  // ! no type for 'A' can satisfy both 'A == (B.A, Swift.Int)' and 'A : Dg8X'
+func dg8_q6<T, U>(_: T, _: U) where T: Dg8D<U>, T == (Int, Int) { }  // ! no type for 'A' can satisfy both 'A == (Swift.Int, Swift.Int)' and 'A : requirements.Dg8D<B>'
 func dg8_q7<T, U>(_: T, _: U) where T: Dg8D<U>, T == Dg8D<Int> { }
-func dg8_q8<T, U>(_: T, _: U) where T == Int, T: AnyObject { }  // ! type 'Swift.Int' is not a class
-struct Dg8G6<T: Dg8X> { func g() where T == [Int] { }; func h<W>(_: W) where T.E == [W], W == Int { } }  // ! no type for 'A.E' can satisfy both 'A.E == [Swift.Int]' and 'A.E : Dg8X' | type '[Swift.Int]' does not conform to protocol 'Dg8X'
+func dg8_q8<T, U>(_: T, _: U) where T == Int, T: AnyObject { }  // ! no type for 'A' can satisfy both 'A == Swift.Int' and 'A : AnyObject'
+struct Dg8G6<T: Dg8X> { func g() where T == [Int] { }; func h<W>(_: W) where T.E == [W], W == Int { } }  // ! no type for 'A' can satisfy both 'A == [Swift.Int]' and 'A : Dg8X' | no type for 'A.E' can satisfy both 'A.E == [Swift.Int]' and 'A.E : Dg8X'
 struct Dg8G7<T: Dg8Y> where T.B: Dg8Y { struct N<W> where T.B: Hashable { } }
-extension Dg8X where Self == Int { }  // ! type 'Swift.Int' does not conform to protocol 'Dg8X'
-extension Dg8X where Self == [Int] { func f() { } }  // ! type '[Swift.Int]' does not conform to protocol 'Dg8X'
+extension Dg8X where Self == Int { }  // ! no type for 'A' can satisfy both 'A == Swift.Int' and 'A : Dg8X'
+extension Dg8X where Self == [Int] { func f() { } }  // ! no type for 'A' can satisfy both 'A == [Swift.Int]' and 'A : Dg8X'
 extension Dg8X where A == [Self] { }  // ! no type for 'A.A' can satisfy both 'A.A == [A]' and 'A.A : Dg8X'
 
 // MARK: dg9

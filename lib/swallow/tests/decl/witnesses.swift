@@ -35,7 +35,7 @@ struct U7: Un { typealias T = U7 }  // ! type 'witnesses.U7' does not conform to
 protocol Q1 { associatedtype A }
 protocol Q2: Q1 { associatedtype A }
 struct S1<T> {}
-extension S1: Q1 where T == Never { typealias A = Int }  // ? type 'S1<T>' does not conform to protocol 'Q1'
+extension S1: Q1 where T == Never { typealias A = Int }  // ! type 'witnesses.S1<A>' does not conform to protocol 'Q1': 'A' could be more than one type
 extension S1: Q2 { typealias A = Bool }  // ! type 'witnesses.S1<A>' does not conform to protocol 'Q2': 'witnesses.S1<A>' does not conform to 'Q1'
 struct S2<T> {}
 extension S2: Q1 where T == Never { typealias A = Int }
@@ -45,7 +45,7 @@ extension S3: Q1 where T == Never {}
 extension S3: Q2 { typealias A = Int }  // ! type 'witnesses.S3<A>' does not conform to protocol 'Q2': 'witnesses.S3<A>' does not conform to 'Q1'
 struct S4<T> {}
 extension S4: Q1 { typealias A = Int }
-extension S4: Q2 where T == Never { typealias A = Bool }  // ? type 'S4<T>' does not conform to protocol 'Q2'
+extension S4: Q2 where T == Never { typealias A = Bool }  // ! type 'witnesses.S4<A>' does not conform to protocol 'Q2': 'A' could be more than one type
 struct S5<T> {}
 extension S5: Q1 { typealias A = Int }
 extension S5: Q2 where T == Never {}

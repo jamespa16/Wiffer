@@ -30,10 +30,10 @@ func el1_b3<T: El1P1>(_: T) where T.A: El1C1<T.A> { }
 class Sg4D<A> { }
 class Sg4E1<A>: Sg4D<[A]> { }
 protocol Sg4P { associatedtype B }
-func sg4_f1<T>(_: T) where T == Sg4D<Int>, T: Sg4D<String> { }  // ! same-type requirement makes 'Swift.Int' and 'Swift.String' equal, which they are not
-func sg4_f2<T, U>(_: T, _: U) where T == Sg4E1<Int>, T: Sg4D<U>, U == String { }  // ! same-type requirement makes '[Swift.Int]' and 'Swift.String' equal, which they are not
+func sg4_f1<T>(_: T) where T == Sg4D<Int>, T: Sg4D<String> { }  // ! no type for a generic parameter can be both 'Swift.Int' and 'Swift.String'
+func sg4_f2<T, U>(_: T, _: U) where T == Sg4E1<Int>, T: Sg4D<U>, U == String { }  // ! no type for a generic parameter can be both 'Swift.String' and '[Swift.Int]'
 func sg4_f3<T: Sg4P>(_: T) where T.B == Sg4E1<String>, T.B: Sg4D<[Int]> { }  // ! no type for a generic parameter can be both 'Swift.String' and 'Swift.Int'
-func sg4_f4<T, U>(_: T, _: U) where T: Sg4E1<Int>, T: Sg4D<U>, U == Int { }  // ! no type for a generic parameter can be both '[Swift.Int]' and 'Swift.Int'
+func sg4_f4<T, U>(_: T, _: U) where T: Sg4E1<Int>, T: Sg4D<U>, U == Int { }  // ! no type for a generic parameter can be both 'Swift.Int' and '[Swift.Int]'
 func sg4_f5<T, U>(_: T, _: U) where T == Sg4E1<Int>, T: Sg4D<U>, U: Sequence { }
 func sg4_f6<T, U>(_: T, _: U) where T == Sg4E1<Int>, T: Sg4D<U>, U: FixedWidthInteger { }  // ! no type for 'B' can satisfy both 'B == [Swift.Int]' and 'B : FixedWidthInteger'
 
@@ -49,7 +49,7 @@ protocol Sg6A5: Sequence where Iterator.Element == [Int], Element: Equatable { }
 struct Sg6N { }
 protocol Sg6X { associatedtype A: Equatable }
 func sg6_f1<T: Sg6X>(_: T) where T.A == [Sg6N] { }
-func sg6_f2<T: Sg6X, U>(_: T, _: U) where T.A == [U], U == Sg6N { }  // ? no type for 'U' can satisfy both 'U == Sg6N' and 'U : Equatable'
+func sg6_f2<T: Sg6X, U>(_: T, _: U) where T.A == [U], U == Sg6N { }  // ! no type for 'B' can satisfy both 'B == endless.Sg6N' and 'B : Equatable'
 func sg6_f3<T: Sg6X, U: AnyObject>(_: T, _ u: U) where T.A == [U] { _ = u == u }
 func sg6_f4<U>(_ u: U) { _ = u == u }  // ! operator '==' cannot be applied to operands of type 'A' and 'A'
 class Sg6D94<Y> { }

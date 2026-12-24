@@ -109,7 +109,8 @@ collection.
 **Functions as values.** An enum case or `P.method` that isn't called is two
 autoclosures. `covariantFunctionConversion` and `covariantReturnConversion` turn the
 `Self` of a class's method into the type it was asked of. `functionConversion` changes
-a function's type, also only whether it escapes. As an argument, a closure can also have
+a function's type, also only whether it escapes or that a parameter is `borrowing`
+(`SwlParamFlags.noImplicitCopy` alone, in a type). As an argument, a closure can also have
 several parameters where the function type has one tuple, or none where it has one `Void`:
 the conversion is around it. Function types below `inout` escape.
 
@@ -199,8 +200,6 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
 - An `@inlinable` body, a default argument or a `@frozen` type that names something
   internal.
 - What `@_specialize` and `@_typeEraser` are given.
-- A noncopyable value converted to an optional or an existential for a function *value*
-  whose parameter is `borrowing`: the type doesn't say so. Of a named function it is an error.
 - Definite initialisation, exclusivity and moves are SH9's.
 - Two array literals for one `T` of which one is what a closure gives, and whose elements
   have only `Any` in common: `f([1, 2]) { strings }`.
@@ -241,4 +240,5 @@ An expression as a pattern is checked after the value, not with it: `if case 1 =
 is less optional, which is only a warning in `swiftc`, and `.A.A()` for a nested type.
 
 Also refused though right: a closure whose returns are `[i, 1]` for an
-`Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`.
+`Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`; and
+`f(a, b)` with one `T` for two functions of which only one's type says `borrowing`.

@@ -8,7 +8,7 @@ func a4(_ n: consuming N, _ b: Bool) -> N? { b ? n : nil }  // ! implicit conver
 func a5(_ n: consuming N, _ b: Bool) -> N? { if b { n } else { nil } }
 func a6(_ n: consuming N, _ b: Bool) { let o: N? = if b { n } else { nil }; _ = o }
 func a7(_ n: consuming N) -> () -> N? { { N() } }
-func a8(_ n: consuming N) { let f: (borrowing N?) -> Void = { _ in }; f(n) }  // ? implicit conversion to 'N?' is consuming
+func a8(_ n: consuming N) { let f: (borrowing N?) -> Void = { _ in }; f(n) }  // ! implicit conversion to 'moves.N?' is consuming
 func a9(_ n: consuming N) { v((n)); v(n as N?) }
 func b1(_ n: consuming N, _ w: inout W) { w.o = n }  // ! implicit conversion to 'moves.N?' is consuming
 func b2(_ n: consuming N) { let o: N?? = n; _ = o }

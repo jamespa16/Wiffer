@@ -83,10 +83,11 @@ extension SwlExprChecker {
             let node = body[at]
             var decl: SwlDecl?
             switch node.kind {
-            case .paren, .dotSelf: at = node.first; continue
+            case .paren, .dotSelf, .forceValue, .bindOptional, .optionalEvaluation: at = node.first; continue
             case .declRef: decl = sema.decls[Int(node.decl)]
             case .unresolvedDot, .memberRef:
                 guard let base = known[node.first].map({ rvalue($0) }), !base.isNone, !base.isError else { return nil }
+                if types.kind(base) == .tuple { at = node.first; continue }
                 let instance = types.kind(base) == .metatype ? types.typeOperand(base, 0) : base
                 decl = node.kind == .memberRef ? sema.decls[Int(node.decl)] : members(SwlName(id: node.value), of: instance).first { $0.kind.isStorage }
                 if decl == nil { return nil }

@@ -7,7 +7,7 @@ extension SwlExprChecker {
     /// calls it with its `self`, and what that gives has labels only if it is called too.
     private func needsLabels(_ d: SwlDecl, _ isMeta: Bool, _ loc: SwlLoc) -> Bool {
         if loc.part == .constructor { return true }
-        guard body[loc.node].flags.contains(.applied), !body[loc.node].flags.contains(.compound) else { return false }
+        guard body[loc.node].flags.contains(.applied) || calling(loc.node) >= 0, !body[loc.node].flags.contains(.compound) else { return false }
         guard isMeta, d.kind == .function, !d.isStatic else { return true }
         let first = calling(loc.node)
         return first >= 0 && calling(first) >= 0
@@ -596,8 +596,9 @@ extension SwlSema {
         var members: [(member: SwlType, type: SwlType)] = []
         for p in list {
             for assoc in primaryAssociatedTypes(of: p) {
-                let known = signature.reduce(member(type, assoc))
-                if !known.isError, !types.flags(known).contains(.hasParam) { members.append((member(types.param(0, 0), assoc), known)) }
+                // Known by what the existential says (`any P<Int>`), or by the protocols.
+                let known = asKnown(member(t, assoc))
+                if !known.isError, !types.hasOpened(known) { members.append((member(types.param(0, 0), assoc), known)) }
             }
         }
         return types.existential(list, superclass: up, flags, members: canonical(members))

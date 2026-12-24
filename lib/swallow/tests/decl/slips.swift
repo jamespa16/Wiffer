@@ -1,13 +1,13 @@
 // MARK: an
 protocol AnP { }
-protocol AnQ1: any AnP { }  // ? inheritance from non-protocol, non-class type 'any AnP'
+protocol AnQ1: any AnP { }  // ! inheritance from non-protocol, non-class type 'slips.AnP'
 struct AnS: any AnP { }  // ! inheritance from non-protocol type 'slips.AnP'
 class AnC: any AnP { }  // ! inheritance from non-protocol, non-class type 'slips.AnP'
 enum AnE: any AnP { }  // ! raw type 'slips.AnP' is not expressible by a string, integer, or floating-point literal
 class AnD: AnC, any AnP { }  // ! inheritance from non-protocol, non-class type 'slips.AnP'
 func an_f<T: any AnP>(_: T) { }  // ! type 'A' constrained to non-protocol, non-class type 'slips.AnP'
 func an_g<T>(_: T) where T: any AnP { }  // ! type 'A' constrained to non-protocol, non-class type 'slips.AnP'
-protocol AnR { associatedtype A: any AnP }  // ? type 'Self.A' constrained to non-protocol, non-class type 'any AnP'
+protocol AnR { associatedtype A: any AnP }  // ! inheritance from non-protocol, non-class type 'slips.AnP'
 extension AnS: any AnP { }  // ! inheritance from non-protocol type 'slips.AnP' | redundant conformance of 'AnS' to protocol 'AnP'
 extension Int: any AnP { }  // ! inheritance from non-protocol type 'slips.AnP'
 struct AnS2: some AnP { }  // ! 'some' types are only permitted in parameters, results and variables
@@ -41,7 +41,7 @@ func ap_p6(_ e: ApE) -> Int { if case .d(let k, z: _) = e { k } else { 0 } }  //
 func ap_p7(_ e: ApE) -> Int { if case .e(b: let k) = e { k.0 } else { 0 } }
 func ap_p8(_ e: ApE) -> Int { if case let .a(b: k) = e { k } else { 0 } }
 func ap_p9(_ e: Int?) -> Int { if case .some(b: let k) = e { k } else { 0 } }
-func ap_q1(_ e: Int) -> Int { if case (b: let k) = e { k } else { 0 } }  // ? cannot convert value of type 'Int' to specified type '(b: _)'
+func ap_q1(_ e: Int) -> Int { if case (b: let k) = e { k } else { 0 } }  // ! tuple pattern cannot match values of the non-tuple type 'Swift.Int'
 func ap_q2(_ e: ApE) -> Int { if case .f(z: let k) = e { k.0 } else { 0 } }  // ! tuple pattern element label 'z' must be 'x'
 func ap_q3(_ e: ApE) -> Int { if case .f(x: (let k, _)) = e { k } else { 0 } }
 func ap_q4(_ e: ApE) -> Int { if case .e(b: (let k, _)) = e { k } else { 0 } }
@@ -83,7 +83,7 @@ func as_c1() -> Int { (b: [1, 2]).count }  // ! cannot create a single-element t
 func as_c2(_ a: [Int]) -> Int { a[(b: 1)] }  // ! cannot create a single-element tuple with an element label
 func as_c3() { switch (b: 1) { case 1: break; default: break } }  // ! cannot create a single-element tuple with an element label
 func as_c4() { for _ in (b: [1]) { } }  // ! cannot create a single-element tuple with an element label
-func as_c5() { let (b: x) = 1; _ = x }  // ? cannot convert value of type 'Int' to specified type '(b: _)'
+func as_c5() { let (b: x) = 1; _ = x }  // ! tuple pattern cannot match values of the non-tuple type 'Swift.Int'
 func as_c6() { let _: (b: Int) = 1 }  // ! cannot create a single-element tuple with an element label
 func as_c7() -> (b: Int) { 1 }  // ! cannot create a single-element tuple with an element label
 // MARK: at

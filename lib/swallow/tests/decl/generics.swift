@@ -23,8 +23,8 @@ struct B6 { var x: B5<B6> }  // ! value type 'B6' cannot have a stored property 
 struct B7 { var x: [B7]; var y: (B7, Int)? }  // ! value type 'B7' cannot have a stored property that recursively contains it
 func c1<T: Int>(_ t: T) {}  // ! type 'A' constrained to non-protocol, non-class type 'Swift.Int'
 func c2<T: C & D>(_ t: T) {}  // ! only protocols and a class can be composed with '&'
-func c3<T>(_ t: T) where T: C, T: P, T == D {}  // ! type 'generics.D' does not conform to protocol 'P'
-func c4<T>(_ t: T) where T == Int, T == String {}  // ! same-type requirement makes 'Swift.Int' and 'Swift.String' equal, which they are not
+func c3<T>(_ t: T) where T: C, T: P, T == D {}  // ! no type for 'A' can satisfy both 'A == generics.D' and 'A : P'
+func c4<T>(_ t: T) where T == Int, T == String {}  // ! no type for a generic parameter can be both 'Swift.Int' and 'Swift.String'
 func c5<T>(_ t: T) where T.A == Int {}  // ! 'A' is not a member type of type 'A'
 func c6<T: P>(_ t: T) where T.B == Int {}  // ! 'B' is not a member type of type 'A'
 func c7<T: P>(_ t: T) where T.A: Int {}  // ! type 'A.A' constrained to non-protocol, non-class type 'Swift.Int'

@@ -152,7 +152,7 @@ extension SwlExprChecker {
     func callee(_ call: Int32) -> Int32 {
         if body[call].kind == .subscriptRef || body[call].kind == .keyPathSubscript { return call }
         var at = body[call].first
-        while body[at].kind == .paren || body[at].kind == .unresolvedSpecialize { at = body[at].first }
+        while [.paren, .dotSelf, .unresolvedSpecialize].contains(body[at].kind) { at = body[at].first }
         return body[at].kind == .typeRef ? call : at
     }
 
@@ -519,7 +519,7 @@ extension SwlExprChecker {
         var flags = functionFlags(inferred)
         if types.kind(wanted) == .function {
             let list = types.functionParams(wanted)
-            if list.count == 1, params.count != 1, types.kind(resolved(list[0].type)) == .tuple, list[0].flags.rawValue == 0 {
+            if list.count == 1, params.count != 1, types.kind(resolved(list[0].type)) == .tuple, list[0].flags.isDisjoint(with: [.inout, .variadic]) {
                 let elements = types.tupleElements(resolved(list[0].type))
                 if elements.count == params.count { given = elements.map { SwlParam(type: $0.type) } }
             } else if list.count == params.count { given = list }

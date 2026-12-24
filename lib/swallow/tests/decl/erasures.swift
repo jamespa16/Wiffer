@@ -10,7 +10,7 @@ func w6(_ p: any PE & ~Escapable) { }
 func a1(_ p: consuming any P & ~Copyable) { w1(p) }  // ! no way to call this with arguments of type (any erasures.P<Self: ~Swift.Copyable>)
 func a2(_ p: consuming any P & ~Copyable) { w2(p) }  // ! no way to call this with arguments of type (any erasures.P<Self: ~Swift.Copyable>)
 func a3(_ p: consuming any P & ~Copyable) { w3(p) }
-func a4(_ p: consuming any P & ~Copyable) { w4(p) }  // ? implicit conversion to 'any ~Copyable' is consuming
+func a4(_ p: consuming any P & ~Copyable) { w4(p) }  // ! implicit conversion to 'any Any<Self: ~Swift.Copyable>' is consuming
 func a5(_ p: consuming any P & ~Copyable) { w5(p) }  // ! no way to call this with arguments of type (any erasures.P<Self: ~Swift.Copyable>)
 func a6(_ p: any P) { w3(p); w4(p); w2(p); w5(p) }
 func a7(_ p: consuming any P & ~Copyable) { let q: any P = p; _ = q }  // ! cannot convert value of type 'any erasures.P<Self: ~Swift.Copyable>' to specified type 'erasures.P'

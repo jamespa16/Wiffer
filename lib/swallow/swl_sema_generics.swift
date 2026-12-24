@@ -903,7 +903,7 @@ extension SwlSema {
                 let subject = reduce(r.subject, in: system, keepParameter: true)
                 guard types.isTypeParameter(subject) else { continue }
                 // `T.Indices: P` where P says that Element is Self makes T.Indices and T.Index equal.
-                if r.kind == .conformance, types.kind(r.subject) == .member, r.subject != subject {
+                if r.kind == .conformance, types.kind(r.subject) != .param, r.subject != subject {
                     let member = reducePrefix(r.subject, in: system)
                     if types.isTypeParameter(member), member != subject { join(member, subject) }
                 }

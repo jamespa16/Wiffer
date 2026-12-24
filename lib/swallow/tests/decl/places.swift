@@ -23,7 +23,7 @@ func e1() -> [AnyHashable: Any] { ["x": "y"] }  // ! 'AnyHashable' is unavailabl
 func e2() -> Set<AnyHashable> { ["x"] }  // ! 'AnyHashable' is unavailable
 func e3() -> AnyHashable { "x" }  // ! 'AnyHashable' is unavailable
 class D0 { func foo() {}; var v = 1 }
-class D1: D0 { func g() { let _ = super } ; func g2() { super }; func g3() { _ = (0, super) }; func g4() { super() } }  // ! no way to call this with arguments of type ()
+class D1: D0 { func g() { let _ = super } ; func g2() { super }; func g3() { _ = (0, super) }; func g4() { super() } }  // ! 'super' may be used only to access a superclass member, subscript, or initializer | 'super' may be used only to access a superclass member, subscript, or initializer | 'super' may be used only to access a superclass member, subscript, or initializer | 'super' may be used only to access a superclass member, subscript, or initializer | no way to call this with arguments of type ()
 class D2: D0 { func g() { h { [self] in super.foo() } } }  // ! using 'super' in a closure where 'self' is explicitly captured is not yet supported
 class D3: D0 { func g() { h { [self] in _ = 1; super.foo() } } }  // ! using 'super' in a closure where 'self' is explicitly captured is not yet supported
 class D4: D0 { func g() { h { super.foo() } ; h { _ = 1; super.foo() } } }

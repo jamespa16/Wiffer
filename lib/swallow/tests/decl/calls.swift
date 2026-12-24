@@ -1,5 +1,5 @@
 class C { var n = 1; func m() -> Int { 1 }; static func s() {}; class var k: Int { 1 } }
-class D: C { override func m() -> Int { super.n + super.x }; func z() { super.zz(); super = self; _ = super } }  // ! cannot assign value of type 'calls.D' to type '_' | value of type '_' has no member 'x' | value of type '_' has no member 'zz'
+class D: C { override func m() -> Int { super.n + super.x }; func z() { super.zz(); super = self; _ = super } }  // ! 'super' may be used only to access a superclass member, subscript, or initializer | 'super' may be used only to access a superclass member, subscript, or initializer | cannot assign value of type 'calls.D' to type '_' | value of type '_' has no member 'x' | value of type '_' has no member 'zz'
 struct S { var a: Int { 1 }; let b = 2; private(set) var c = 3; static var d = 4; func f(_ x: Int, y: Int = 1) {}; func g<T>(_ t: T) -> T { t } }
 protocol P { func p(); static func q(); init(); associatedtype A }
 extension P { func e() {} }

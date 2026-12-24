@@ -133,7 +133,7 @@ extension SwlSema {
             conformanceFacts(decl)
             synthesizeInitializers(of: decl)
             for made in decl.synthesized where made.kind == .initializer && made.derivedFor == nil {
-                emit(start + "init" + "\t(" + swlJoined(made.params.map { ($0.label.isEmpty ? "_" : types.text($0.label)) + ": " + text($0.type) + ($0.hasDefault ? " = " : "") }, ", ") + ") " + access(of: made).text)
+                emit(start + "init" + "\t(" + swlJoined(made.params.map { ($0.label.isEmpty ? "_" : types.text($0.label)) + ": " + ($0.flags.contains(.variadic) ? "[" + text($0.type) + "]" : text($0.type)) + ($0.hasDefault ? " = " : "") }, ", ") + ") " + access(of: made).text)
             }
         case .protocol:
             fact("name", fullName(decl))
@@ -152,7 +152,14 @@ extension SwlSema {
         case .function, .initializer, .deinitializer, .accessor:
             fact("name", decl.kind == .accessor ? decl.storage.map { fullName($0) } ?? "" : fullName(decl))
             signatureFact()
-            if ![.read, .modify, .yieldingBorrow, .yieldingMutate].contains(decl.accessorKind) { paramsFact(params(of: decl)) }
+            if ![.read, .modify, .yieldingBorrow, .yieldingMutate].contains(decl.accessorKind) { 
+                // An accessor takes what the subscript's caller made of `T...`.
+                paramsFact(params(of: decl).map { p in
+                    var p = p
+                    if p.flags.contains(.variadic), let array = known("Array") { p.flags.remove(.variadic); p.type = types.nominal(array, [p.type]) }
+                    return p
+                })
+            }
             if decl.kind == .function { fact("result", text(resultType(of: decl))) }
             fact("throws", decl.modifiers.contains(.`rethrows`) ? "rethrows" : decl.modifiers.contains(.throwing) ? decl.thrownType.isNone ? "Swift.Error" : text(decl.thrownType) : "")
             fact("flags", flagsText(decl))

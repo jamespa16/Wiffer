@@ -201,7 +201,7 @@ extension SwlExprChecker {
             // `{ (a, b) in }` for a function of one pair, `{ }` for one of a `Void`: only as
             // an argument itself.
             guard kind.strength >= 3 else { return .failed }
-            if y.count == 1, y[0].flags.rawValue == 0, x.count != 1 {
+            if y.count == 1, y[0].flags.isDisjoint(with: [.inout, .variadic]), x.count != 1 {
                 let whole = resolved(y[0].type)
                 if isVariableOrMember(whole) {
                     // Whatever it will be, the parameters are its elements.
