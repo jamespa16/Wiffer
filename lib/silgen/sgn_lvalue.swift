@@ -96,6 +96,7 @@ extension SgnFunction {
         while true {
             switch body[at].kind {
             case .paren, .unsafeExpr, .tryExpr: at = body.child(at, 0)
+            case .dotSelf where types.kind(type(at)) == .lvalue: at = body.child(at, 0)
             case .coerce where body[body.child(at, 0)].type == body[at].type: at = body.child(at, 0)
             default: return at
             }
@@ -215,6 +216,7 @@ extension SgnFunction {
         let node = body[id]
         switch node.kind {
         case .paren, .inoutRef, .load, .unsafeExpr, .tryExpr, .borrow: return try lvalue(body.child(id, 0), kind)
+        case .dotSelf where types.kind(type(id)) == .lvalue: return try lvalue(body.child(id, 0), kind)
         case .declRef: return try variable(sema.decls[Int(node.decl)], arguments(id), kind, objectType(type(id)), isDirect: node.flags.contains(.direct))
         case .memberRef: return try member(id, kind)
         case .subscriptRef: return try member(id, kind)

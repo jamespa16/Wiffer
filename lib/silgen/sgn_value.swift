@@ -272,7 +272,7 @@ extension SgnFunction {
             guard let only = v.values.first else { throw error("internal error: an rvalue without a value") }
             return only
         }
-        if v.values.isEmpty { return SgnValue(try emptyTuple()) }
+        if v.values.isEmpty, types.tupleElements(v.type).isEmpty { return SgnValue(try emptyTuple()) }
         let t = lowered(v.type)
         // One that has never been taken apart.
         if v.values.count == 1, v.values[0].type.getObjectType() == t || v.values[0].type.sgnIsTuple { return v.values[0] }

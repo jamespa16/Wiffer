@@ -221,6 +221,12 @@ extension SwlExprChecker {
         let hasJoin = upper.count > 1, hasMeet = lower.count > 1
         if hasJoin {
             let last = upper.last!.source
+            // Elements as they are written: of two function types the join has the first one's
+            // convention. Of two arguments a closure's type comes later, once its body is known.
+            let places = upper.map { $0.source >= 0 ? constraints[Int($0.source)].loc : SwlLoc(node: -1) }
+            if places.allSatisfy({ $0.node >= 0 && $0.node == places[0].node && $0.part == places[0].part && [.element, .dictionaryKey, .dictionaryValue].contains($0.part) }) {
+                upper = upper.indices.sorted { (places[$0].index, $0) < (places[$1].index, $1) }.map { upper[$0] }
+            }
             func isExistential(_ t: SwlType) -> Bool { let kind = types.kind(withoutOptionals(t)); return kind == .existential || kind == .existentialMetatype }
             upper = upper.filter { isExistential($0.type) } + upper.filter { !isExistential($0.type) }
             var type = upper[0].type, source = last, unused = false

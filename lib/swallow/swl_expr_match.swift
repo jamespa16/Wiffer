@@ -169,6 +169,8 @@ extension SwlExprChecker {
         } else {
             if fa.contains(.async) != fb.contains(.async) || fa.contains(.conventionC) != fb.contains(.conventionC) { return .failed }
         }
+        // Where a type is written the same representation is better.
+        if fa.contains(.conventionC) != fb.contains(.conventionC), [.contextual, .branch, .optionalPayload].contains(loc.part) { score.add(.functionConversion) }
         // What they throw: nothing is `Never`.
         var ta = throwsType(a), tb = throwsType(b)
         if ta.isNone { ta = types.never }
@@ -230,7 +232,7 @@ extension SwlExprChecker {
         let ka = types.kind(a), kb = types.kind(b)
         // What a closure without `return` gives where nothing is wanted.
         // The one of a function or a branch only if it never returns.
-        if loc.part == .contextual || loc.part == .branch, kind.strength >= 1, a == types.never && !body[loc.node].flags.isDisjoint(with: [.impliedResult, .onlyResult]) || b == .void && isImplied(loc) {
+        if loc.part == .contextual || loc.part == .branch, !loc.inFunction, kind.strength >= 1, a == types.never && !body[loc.node].flags.isDisjoint(with: [.impliedResult, .onlyResult]) || b == .void && isImplied(loc) {
             score.add(.functionConversion)
             return .solved
         }
@@ -249,6 +251,9 @@ extension SwlExprChecker {
         let ba = behavior(a), bb = behavior(b)
         if ba == .class || types.isTypeParameter(a) || ka == .existential || ka == .opaque || ka == .opened || ka == .member, bb == .class, !superclass(a).isNone || ka == .dynamicSelf { if types.payload(a) != types.payload(b) || ka != kb { list.append(.superclass) } }
         if kb == .existential { list = ka == .existential && a == b ? [.deepEquality] : [.existential] }
+        // `(any P).Type` is the type of one type, which doesn't conform to `P`.
+        if kb == .existentialMetatype, ka == .metatype, types.kind(argument(a, 0)) == .existential,
+           !types.existentialProtocols(argument(b, 0)).allSatisfy({ conforms(argument(a, 0), sema.decls[Int($0)]) }) { return .failed }
         if kb == .existentialMetatype, ka == .metatype || ka == .existentialMetatype { return later(.subtype, argument(a, 0), argument(b, 0), loc) }
         if kind.strength >= 1, ba == bb {
             if ba == .array { list.append(.arrayUpcast) }
@@ -355,6 +360,17 @@ extension SwlExprChecker {
                     require(.bind, found, m.type, loc)
                 }
             }
+            // `any Collection<Int>` as an `any Sequence<Int>`: what it says of the associated
+            // type of that name. If it says nothing, it isn't one.
+            if types.kind(a) == .existential {
+                let given = types.existentialMembers(a)
+                func name(_ member: SwlType) -> SwlName { sema.decls[Int(types.payload(member))].name }
+                for m in types.existentialMembers(b) {
+                    guard let own = given.first(where: { name($0.member) == name(m.member) }) else { return .failed }
+                    require(.bind, own.type, m.type, loc)
+                    if failed { return .failed }
+                }
+            }
             // `[1, $T]: Equatable`, `($T, $U): P`: what `fits` can't tell yet.
             if hasVariables(a), types.kind(a) != .existential {
                 for id in types.existentialProtocols(b) where !sema.isSendable(sema.decls[Int(id)]) { requireConformance(a, sema.decls[Int(id)], loc) }
@@ -413,7 +429,12 @@ extension SwlExprChecker {
         }
     }
     /// What a pointer to `from` can point to: the same, or anything if it's raw.
-    private func payload(_ loc: SwlLoc) -> SwlLoc { loc.part == .contextual || loc.part == .branch ? loc.with(.optionalPayload) : loc }
+    private func payload(_ loc: SwlLoc) -> SwlLoc {
+        if loc.part == .contextual || loc.part == .branch { return loc.with(.optionalPayload) }
+        var loc = loc
+        if loc.part == .argument { loc.inOptional = true }
+        return loc
+    }
     private func pointees(_ from: SwlType, _ pointer: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
         if types.operandCount(pointer) == 0 || resolved(pointee(pointer)) == .void {
             // Any will do: `[]` has elements of type `()` then.

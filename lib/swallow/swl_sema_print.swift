@@ -61,7 +61,8 @@ extension SwlSema {
             // Of what is in an existential: what the type is known to be.
             if types.kind(base) == .member, types.hasOpened(base) { base = closed(base) }
             return wrapped(base) + ([.existential, .existentialMetatype, .opened].contains(types.kind(base)) ? ".Protocol" : ".Type")
-        case .existentialMetatype: return wrapped(types.typeOperand(type, 0)) + ".Type"
+        // `any A & P.Type`, as the compiler's own dump has it.
+        case .existentialMetatype: return text(types.typeOperand(type, 0)) + ".Type"
         case .reference:
             let word: String
             switch SwlReferenceKind(rawValue: types.payload(type))! {

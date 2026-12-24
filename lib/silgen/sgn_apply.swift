@@ -542,10 +542,9 @@ extension SgnFunction {
     /// The bare call, with arguments as the function takes them and memory for its results.
     func apply(_ c: SgnCallee, _ values: [SgnValue], _ indirect: [Value], function given: Value? = nil) throws(SgnError) -> [Value] {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
-        let f: Value
-        if let given { f = given } else { f = try function(c, values.last) }
         var rooms = indirect
         if let r = info.errorResult, r.convention == .Indirect { rooms.append(try errorAddress(nsilArgumentTypes(t, module.hasLoweredAddresses)[indirect.count])) }
+        let f = if let given { given } else { try function(c, values.last) }
         return try raw(f, c, t, rooms, values)
     }
     func beginApply(_ c: SgnCallee, _ values: [SgnValue]) throws(SgnError) -> ([SgnValue], SgnCleanupHandle) {
@@ -638,7 +637,11 @@ extension SgnFunction {
         if let to = throwAddress {
             if to === v { return try branchThroughCleanups(d, [], isUnwind: true) }
             var value = v
-            if t.getObjectType() != to.bridged.getType().getObjectType() { value = try erased(t.isAddress() ? try load(v, take: true) : v, to.bridged.getType().getObjectType()) }
+            if t.getObjectType() != to.bridged.getType().getObjectType() {
+                let isThunk = f.nsilThunkKind != .IsNotThunk
+                value = try erased(v, to.bridged.getType().getObjectType(), into: isThunk ? to : nil)
+                if isThunk { return try branchThroughCleanups(d, [], isUnwind: true) }
+            }
             if value.bridged.getType().isAddress() {
                 // A thunk loads it first, which for this one means another copy (emitApplyWithRethrow).
                 if f.nsilThunkKind != .IsNotThunk {
@@ -666,13 +669,12 @@ extension SgnFunction {
             return try branchThroughCleanups(d, [], isUnwind: true)
         }
         // A temporary's room is freed on the way.
-        var value = t.isAddress() ? try load(v, take: true) : v
         let want = d.block.arguments.first?.bridged.getType()
-        if let want, want != value.bridged.getType() { value = try erased(value, want) }
+        let value = if let want, want != t.getObjectType() { try erased(v, want) } else if t.isAddress() { try load(v, take: true) } else { v }
         try branchThroughCleanups(d, d.block.arguments.isEmpty ? [] : [value], isUnwind: true)
     }
-    /// An error as an `any Error`.
-    func erased(_ v: Value, _ to: BridgedType) throws(SgnError) -> Value {
+    /// An error as an `any Error`; one in memory is taken from there. `place`: where it is stored.
+    func erased(_ v: Value, _ to: BridgedType, into place: Value? = nil) throws(SgnError) -> Value {
         guard to.ast.isExistential(), !v.bridged.getType().ast.isExistential() else { throw error("internal error: an error of another type") }
         var s = NsilInstSpec(.allocExistentialBoxInst)
         let concrete = v.bridged.getType().ast
@@ -680,11 +682,21 @@ extension SgnFunction {
         s.conformances = concrete.canonical.collectExistentialConformances(to.getCanType()).conformances
         return try scope { () throws(SgnError) in
             let a = try self.temporary(to)
+            var v = v
+            if v.bridged.getType().isAddress() {
+                if !self.isLoadable(v.bridged.getType()) {
+                    let own = try self.temporary(v.bridged.getType().getObjectType())
+                    try self.copyAddr(v, own, take: true, initialize: true)
+                    v = own
+                } else { v = try self.load(v, take: true) }
+            }
             let box = try self.value(s)
             let p = try self.simple(.projectExistentialBoxInst, [box], v.bridged.getType().getAddressType())
             try self.store(box, a)
-            try self.store(v, p)
-            return try self.load(a, take: true)
+            if v.bridged.getType().isAddress() { try self.copyAddr(v, p, take: true, initialize: true) } else { try self.store(v, p) }
+            let made = try self.load(a, take: true)
+            if let place { try self.store(made, place) }
+            return made
         }
     }
 
