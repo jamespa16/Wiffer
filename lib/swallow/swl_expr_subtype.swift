@@ -183,8 +183,6 @@ extension SwlExprChecker {
                 let x = types.functionParams(a), y = types.functionParams(b)
                 if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && (isVariableOrMember(y[0].type) || pattern?.isSource == false && types.isTypeParameter(y[0].type)) }
                 for (p, q) in zip(x, y) {
-                    // `$0` in `{ $0 += 1 }` turns out to be `inout`.
-                    if !p.flags.contains(.inout), q.flags.contains(.inout), isVariableOrMember(p.type) { continue }
                     if p.flags.contains(.inout) != q.flags.contains(.inout) || p.flags.contains(.variadic) != q.flags.contains(.variadic) { return false }
                     if p.flags.contains(.inout) { if isLikelyExact(p.type, q.type, pattern) == false { return false } }
                     else if !canConvert(q.type, p.type, pattern?.flipped) { return false }

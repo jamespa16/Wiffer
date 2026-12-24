@@ -122,6 +122,9 @@ for what in "$@"; do
     for n in calls statements existentials values classes keypaths members casts opaque names programs gaps everyday everyday2 everyday3 everyday4 everyday5 everyday6 everyday7 everyday8 everyday9 everyday10 everyday11 everyday12 everyday13 everyday14 everyday15 everyday16 dependent contexts imported superclasses opened lowlevel generics moveonly borrowing; do
       SHOW=0 bodies "$F/$n.swift"
       python3 $T/expressions.py fixture "$O/$n.x" "$O/$n.y" "$F/$n.facts" --allow $T/allow-expressions.txt || status=1
+    done
+    for f in lib/swallow/tests/decl/*.swift; do
+      grep -q "\"$(basename "$f" .swift)\"" lib/swallow/tests/sema_tests.swift || { echo "$f isn't in the list of sema_tests.swift"; status=1; }
     done ;;
   x:*) bodies "${what#x:}" ;;
   *) program "$what" ;;

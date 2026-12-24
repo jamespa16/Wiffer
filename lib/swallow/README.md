@@ -119,7 +119,10 @@ superclass C, takes a `D`, which `derivedToBase` (`archetypeToSuper` for a `T`) 
 a function's type, also only whether it escapes or that a parameter is `borrowing`
 (`SwlParamFlags.noImplicitCopy` alone, in a type). As an argument, a closure can also have
 several parameters where the function type has one tuple, or none where it has one `Void`:
-the conversion is around it. Function types below `inout` escape.
+the conversion is around it. Function types below `inout` escape. What a default
+argument's function gives is made as an escaping one with a `functionConversion` around it,
+and so is every `autoclosure` in a default argument, its closures included; only their names
+in SIL depend on it.
 
 **Places.** The type of an expression that names a place is an `lvalue` type; a `load`
 around it reads it. `paren`, `forceValue`, `tupleElement` and `dotSelf` of a place are
@@ -191,7 +194,8 @@ with `swiftc`'s typed tree. They don't occur in js, browse, the kernel or the st
 whose trees are equal. What was in this list and works now is in `tests/expr/gaps.swift`.
 `tools/swallow/oracle/pairs.py` finds more of them: every value where every type is
 wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bodies
-(`s1`, ...), with `swiftc`'s answer for each. `declare.py` does the same for
+(`s1`, ...), calls of generic functions whose parameters depend on each other (`a0` to
+`a35`), with `swiftc`'s answer for each. `declare.py` does the same for
 declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
 generic signatures (`g1`), also with the library's types and typealiases (`h1`).
 `mutate.py` takes a valid file and changes a token in copies of its functions and types.
@@ -219,6 +223,7 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
 - Definite initialisation, exclusivity and moves are SH9's.
 - Two array literals for one `T` of which one is what a closure gives, and whose elements
   have only `Any` in common: `f([1, 2]) { strings }`.
+- An internal typealias as a written type inside an `@inlinable` function.
 - `swiftc`'s warnings.
 
 Refused though right: naming an associated type inside or before a type that conforms to two
@@ -257,4 +262,4 @@ is less optional, which is only a warning in `swiftc`, and `.A.A()` for a nested
 
 Also refused though right: `() throws(_) -> Void` as a type; a closure whose returns are `[i, 1]` for an
 `Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`; and
-`f(a, b)` with one `T` for two functions of which only one's type says `borrowing`.
+`Array([1])` in a module that has its own `func Array`; `f(a, b)` with one `T` for two functions of which only one's type says `borrowing`.

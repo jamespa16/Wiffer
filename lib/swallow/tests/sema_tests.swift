@@ -88,8 +88,15 @@ private func swlTestFacts(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
 /// decl/ has declarations that swiftc refuses, each on a line of its own, and valid ones close to
 /// the same rules. `// ? message` is swiftc's where we have none yet: those lines are only counted.
 private func swlTestRules(_ t: Tests, _ stdlib: [SwlSource]) {
-    let wrong = ["access", "unavailabletypes", "composed", "conversions", "rethrows", "classes", "mutability", "existentials", "conforming", "types", "captures", "attributes", "values", "selfs", "functions", "immutable", "redeclarations", "witnesses", "mixed", "names", "copies", "uses", "suppressed", "statements", "calls", "generics", "foreign", "declarations", "initialisers", "storage", "expressions", "clauses", "places", "thrown", "modifiers", "accessors", "overrides", "parameters", "operators", "subclasses", "requirements", "catches", "misuses", "selfassign", "inference", "endless", "slips", "mistakes", "confusions", "scopes"]
-    let valid = ["valid_rules", "valid_access", "valid_overrides", "valid_types", "valid_rethrows", "valid_names", "valid_metatypes", "valid_existentials", "valid_copies", "valid_params", "valid_members", "valid_initialisers", "valid_weak"]
+    let wrong = ["access", "unavailabletypes", "composed", "conversions", "rethrows", "classes", "mutability", "existentials", "conforming", "types", "captures", "attributes", "values", "selfs", "functions", "immutable", "redeclarations", "witnesses", "mixed", "names", "copies", "uses", "suppressed", "statements", "calls", "generics", "foreign", "declarations", "initialisers", "storage", "expressions", "clauses", "places", "thrown", "modifiers", "accessors", "overrides", "parameters", "operators", "subclasses", "requirements", "catches", "misuses", "selfassign", "inference", "endless", "slips", "mistakes", "confusions", "scopes",
+                 "bindings", "callables", "cases", "chores", "compounds", "concrete", "concrete2", "consumes", "contextuals", "defaulting", "deinits", "delegations",
+                 "discards", "erasures", "escapes", "expressionjumps", "foreignopaques", "generics2", "hidden", "hiding", "holders", "ignored", "immutables",
+                 "impliedjumps", "inheriting", "inheriting2", "inheriting3", "initowners", "inlined", "instances", "jumps", "labels", "leftovers", "leftovers2",
+                 "localattributes", "minimals", "misplaced", "mixtures", "moveonly2", "moves", "nested", "noncopyable", "noncopyables", "oddities", "opaqueclasses",
+                 "opaques", "overlays", "ownership", "placeholderneeds", "placeholders", "recursive", "reoverride", "repeats", "rethrowing", "selves", "slots",
+                 "somewhere", "throwers", "throwing2", "trailing", "unavailables", "unbounds", "underscores", "upstream", "valuejumps", "voids", "usable", "usable2",
+                 "sections", "weaklocals", "everydaymistakes", "everydaymistakes2"]
+    let valid = ["valid_rules", "valid_access", "valid_overrides", "valid_types", "valid_rethrows", "valid_names", "valid_metatypes", "valid_existentials", "valid_copies", "valid_params", "valid_members", "valid_initialisers", "valid_weak", "valid_oddities"]
     let sources = (wrong + valid).map { SwlSource(path: $0 + ".swift", bytes: t.readFile("lib/swallow/tests/decl/" + $0 + ".swift") ?? []) }
     // Only `main.swift` has statements, where there are more files than one.
     let together = [SwlSource(path: "main.swift", bytes: Array("let a = f(1)\n_ = a\n".utf8)),
