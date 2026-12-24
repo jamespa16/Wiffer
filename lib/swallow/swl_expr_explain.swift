@@ -5,7 +5,7 @@
 extension SwlExprChecker {
     /// A type in a message, with `_` for what isn't known of it.
     func shown(_ t: SwlType) -> String {
-        let text = Array(sema.text(t).utf8), unknown = Array("<<error type>>".utf8)
+        let text = Array(sema.shown(t).utf8), unknown = Array("<<error type>>".utf8)
         var out: [UInt8] = [], i = 0
         while i < text.count {
             if text[i...].starts(with: unknown) { out.append(UInt8(ascii: "_")); i += unknown.count } else { out.append(text[i]); i += 1 }
@@ -38,6 +38,7 @@ extension SwlExprChecker {
                     return
                 }
             }
+            if types.text(name) == "deinit" { fail(id, "deinitializers cannot be accessed"); return }
             fail(id, isType ? "type '\(shown(instance))' has no member '\(types.text(name))'" : "value of type '\(text(0))' has no member '\(types.text(name))'")
         case .binary, .prefixUnary, .postfixUnary:
             let function = body[node.first]

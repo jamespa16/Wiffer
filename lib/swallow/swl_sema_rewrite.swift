@@ -647,7 +647,7 @@ extension SwlSema {
             for proto in group { proto.isTooComplicated = true }
         }
         if let conflict = system.conflict {
-            report("no type can satisfy the requirements of protocol '\(types.text(group[0].name))': '\(text(conflict.0))' and '\(text(conflict.1))' can't be the same type", group[0])
+            report("no type can satisfy the requirements of protocol '\(types.text(group[0].name))': '\(shown(conflict.0))' and '\(shown(conflict.1))' can't be the same type", group[0])
         }
         // Making it can have added other protocols.
         let before = protocolRules!

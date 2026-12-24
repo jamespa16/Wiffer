@@ -228,7 +228,7 @@ extension SwlSema {
             }
             if n.flags.contains(.direct) { out.append("direct") }
             if n.flags.contains(.viaSuper), n.kind != .declRef { out.append("super") }
-            if !n.thrown.isNone, n.kind == .call || n.kind == .binary || n.kind == .prefixUnary || n.kind == .postfixUnary || n.kind == .memberRef || n.kind == .subscriptRef { out.append("throws " + text(n.thrown)) }
+            if !n.thrown.isNone, n.kind == .call || n.kind == .declRef || n.kind == .binary || n.kind == .prefixUnary || n.kind == .postfixUnary || n.kind == .memberRef || n.kind == .subscriptRef { out.append("throws " + text(n.thrown)) }
             return out.isEmpty ? "" : " | " + swlJoined(out, " | ")
         }
         /// Where an expression ends: `a || x is T` with `x`, if that asks an optional. swiftc's

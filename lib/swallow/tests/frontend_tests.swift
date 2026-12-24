@@ -289,11 +289,18 @@ private func swlTestTreeFiles(_ t: Tests) {
     add(front, "Swift", stdlib)
     let stdlibTime = milliseconds
     // One module at a time of the others, as a program would be, but in small ones:
-    // both trees of all of it at once would take over a gigabyte.
+    // both trees of all of it at once would take over a gigabyte. The operators are the
+    // stdlib's: swift-syntax's own copy (`standardOperators`) lacks SIMD's.
+    let declaring = ["Policy", "SIMDVector"].compactMap { name -> SwlSource? in
+        let path = "vendor/swift-stdlib/core/" + name + ".swift"
+        return t.readFile(path).map { SwlSource(path: path, bytes: $0) }
+    }
+    t.check(declaring.count == 2, "the stdlib's operators")
     var next = 0
     while next < others.count {
         let end = min(next + 40, others.count)
-        let program = SwlFrontEnd(standardOperators: true)
+        let program = SwlFrontEnd()
+        program.addModule("Swift", declaring)
         add(program, "main", Array(others[next..<end]))
         next = end
     }

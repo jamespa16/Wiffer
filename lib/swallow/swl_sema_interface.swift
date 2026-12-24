@@ -215,7 +215,7 @@ extension SwlSema {
             type = settingEscaping(type, true)
             for i in decl.patternPath {
                 guard types.kind(type) == .tuple, i < types.operandCount(type) / 2 else {
-                    if !type.isError { report("tuple pattern doesn't match type '\(text(type))'", decl) }
+                    if !type.isError { report("tuple pattern doesn't match type '\(shown(type))'", decl) }
                     return .error
                 }
                 type = types.typeOperand(type, i * 2)
