@@ -1653,7 +1653,7 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   keys in Wiffer and on the host.
 - **Jobs** start in order as soon as their needs are done, within `-j`
   (default 4) and `-m` (a guess at each compile's peak memory, from its
-  source size). After a failure nothing new starts and running jobs finish.
+  source size; for our compiler's programs measured, `buildOwnMemoryMB`). After a failure nothing new starts and running jobs finish.
   Each job's output is printed in one piece, in job order.
 - **`rootfs.tar`** (`buildTar`): entries in byte order, all times 0, owner
   root, mode 0755 for directories and `bin/`, else 0644. Same files, same

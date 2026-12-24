@@ -171,7 +171,7 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
             outputs: ["build/user/" + name],
             steps: old ? up.program(p, own: isOwn) : swallow.program(p),
             needs: toolJobs + (isOwn ? [ownTool ?? start] : []) + [start], keyTools: isOwn ? plan.keyTools.count : tools,
-            memoryMB: isOwn ? 1300 : buildCompileMemoryMB(p.sources, host)))
+            memoryMB: isOwn ? buildOwnMemoryMB(name) : buildCompileMemoryMB(p.sources, host)))
     }
     for n in own where !names.contains(n) { throw BuildError(message: "\(buildOwnPrograms): no such program: \(n)") }
 

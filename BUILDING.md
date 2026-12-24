@@ -48,8 +48,10 @@ in `tools/swallow/compile/PROGRAMS`; the build prints their names, and each is c
 missing functions as above. The kernel, the other programs and the linker are the default
 build's, with the same cache keys. The host tool, `build/tools/swallowc/swallow`, is built
 first (`tools/swallow/compile/build.sh`): 6.3 GB of memory for the parser library, which is
-only made again when the parser changes, then 8 minutes and 3.7 GB. Each listed program takes
-about 1.2 GB, so with little memory lower `WIFFER_JOBS`. SELF_HOST_ROADMAP.md SH9.
+only made again when the parser changes, then 8 minutes and 3.7 GB. Most listed programs take
+about 1.2 GB, `wbuild` 2.3 GB and `fetch` 3 GB, so `WIFFER_JOBS` is 2 here unless it is set; `wbuild`
+has a figure for each (`buildOwnMemoryMB`). A program is listed only if a check of
+`./run.sh --test` starts it. SELF_HOST_ROADMAP.md SH9.
 
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two
