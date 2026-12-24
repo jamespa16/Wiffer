@@ -31,7 +31,7 @@ for p in "${PROGRAMS[@]}"; do
   mkdir -p "$W/$n"; cp "$p" "$W/$n/main.swift"
   for o in ${OPTS:-Osize Onone}; do
     b="$W/$n/$o"; H=(${HEAVY:-}); c=-Os; [[ $o == Onone || $o == Silgen ]] && H=() c=-O0
-    level="-$o" early=() ours=() from="$b.sil" s="$b.sil"
+    level="-$o" early=() ours=() plain=() from="$b.sil" s="$b.sil"
     if [[ $o == Silgen ]]; then
       level=-Onone from="$b.raw.sil" s="$b.outline" ours=(--silgen "${STDLIB_SIL:?}" --outline "$b.outline")
       # The text of a call of `BinaryInteger.init` leaves open which: positions tell.
@@ -45,7 +45,8 @@ for p in "${PROGRAMS[@]}"; do
        ! clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.up.ll" -o "$b.up.o" 2>> "$b.log"; then
       echo "BAD  $n -$o: swiftc failed"; grep -m3 'error:' "$b.log"; bad=$((bad + 1)); continue
     fi
-    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$from" "$b.our.o" --verify ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
+    [[ $o == Onone || $o == Silgen ]] && plain=(--onone)
+    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$from" "$b.our.o" --verify ${plain[@]+"${plain[@]}"} ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
     ok=1
@@ -88,8 +89,9 @@ EOF
 # And `check` must see what is wrong: the last program's SIL against a program in which one
 # function has another name, and one whose body became a trap.
 if [[ $bad == 0 ]]; then
-  # Not in a function that `main` inlines: one it refers to.
-  called() { sed -n '/^sil .*@main /,/^}/s/.*function_ref @\([^ ]*\) .*/\1/p' "$1" | head -1; }
+  # Not in a function that `main` inlines: one it refers to, and that the program has.
+  called() { sed -n '/^sil .*@main /,/^}/s/.*function_ref @\([^ ]*\) .*/\1/p' "$1" |
+    while IFS= read -r f; do llvm-nm --defined-only "$b.our.elf" | awk '{print $NF}' | grep -qxF "$f" && echo "$f" && break; done; }
   g="$(called "$s")" f="$(called "$b.sil")"
   F="$g" perl -pe 's/\@\Q$ENV{F}\E(?![\w\$])/\@$ENV{F}renamed/g' "$s" > "$b.bad1.sil"
   F="$f" perl -ne 'if ($in) { if (/^}/) { $in = 0; print "  unreachable\n}\n" } elsif (/^bb0/) { print } next } print; $in = 1 if /^sil .*\@\Q$ENV{F}\E :.*\{/' "$b.sil" > "$b.bad2.sil"
@@ -97,7 +99,8 @@ if [[ $bad == 0 ]]; then
     # The passes would move or inline the trap: ud2 goes into the finished program.
     f="$g"; trap_in "$b.our.elf" "$f" "$b.bad2.elf"
   else
-    "$W/silroute" object "$DECLS" "$b.bad2.sil" "$b.bad2.o" > "$b.bad2.log" 2>&1 &&
+    # (With --onone, or the trap is inlined.)
+    "$W/silroute" object "$DECLS" "$b.bad2.sil" "$b.bad2.o" --onone > "$b.bad2.log" 2>&1 &&
       "$W/wld" "${LINK[@]}" "$b.bad2.o" "$W/start.o" "$W/font.o" "$W/extra.o" "$TABLES" -o "$b.bad2.elf" 2>&1
   fi
   for k in "$g $b.bad1.sil $b.our.elf and isn't there" "$f $s $b.bad2.elf no more than a trap"; do
@@ -125,7 +128,7 @@ c="$W/classes/$o" s="$W/classes/$o.sil" ours=()
 if [[ $bad == 0 && -f "$c.our.elf" ]]; then
   # The functions that went away, with the lists of them.
   if "$W/silroute" check "$s" "$c.our.elf" | grep -q '; [1-9][0-9]* uses in code that is never reached;'; then
-    cp "$c.our.elf" "$c.lost.elf"; : > "$c.lost.o.unreached"
+    cp "$c.our.elf" "$c.lost.elf"; cp "$c.our.o.inlined" "$c.lost.o.inlined"; : > "$c.lost.o.unreached"
     gone="$(comm -23 <(cut -f2 "$c.our.o.unreached" | sort -u) <(llvm-nm --defined-only "$c.our.elf" | awk '{print $NF}' | sort -u) |
       while IFS= read -r f; do grep -qF "@$f : " "$s" && echo "$f" && break; done)"
     lost "-$o: no list of what is unreachable" "$s" "$c.lost.elf" "$gone"

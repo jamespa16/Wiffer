@@ -255,7 +255,8 @@ class Test:
             raise Other('swiftc -emit-sil: ' + first_error(err))
         libs = [f for n, f in self.tools['modules'].items() if 'import ' + n in self.text]
         code, log, err = run([self.tools['silroute'], 'object', DECLS, name + '.sil', name + '.our.o', '--verify'] + [x for m in libs + self.modules for x in ('--decls', m)] +
-                           (['--separate'] if self.modules or emits_module else []))
+                           (['--separate'] if self.modules or emits_module else []) +
+                           ([] if any(x in ('-O', '-Osize', '-Ounchecked') for x in args) else ['--onone']))
         if emits_module:
             self.modules.append(name + '.sil')
         if code:
