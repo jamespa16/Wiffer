@@ -166,6 +166,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     o.enableStackProtection = false
     o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string }
     o.disabledPasses = a.disabled
+    // Not everybody wants it: SWALLOW_LIBRARY=0.
+    if getenv("SWALLOW_LIBRARY") == nil { o.isLibrary = { !own.contains(SwiftObject($0)) } }
     o.verifyEach = getenv("SWALLOW_VERIFY") != nil
     if let s = getenv("SWALLOW_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
     o.typeLayout = { t in

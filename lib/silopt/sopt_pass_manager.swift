@@ -63,6 +63,11 @@ public final class SoptPassManager {
   private var subpassesRun = 0
   private var shouldRestart = false
   var dependsOnCalleeBodies = false
+  /// sopt_library.swift
+  var library: SoptLibrary? = nil
+  var isOptimizingLibrary = false
+  private var nesting = 0
+  private var droppedCallees: [SoptCallees] = []
   private var effectsGeneration = 0
   private var droppedAliasCaches: [SoptAliasCache] = []
   private var calleeCache: SoptCallees? = nil
@@ -147,13 +152,19 @@ public final class SoptPassManager {
     return c
   }
 
+  /// A pass outside of a nested run can still hold it.
+  private func dropCallees() {
+    if nesting > 0, let c = calleeCache { droppedCallees.append(c) }
+    calleeCache = nil
+  }
+
   /// Drops what a change makes stale. `f` nil: a module pass, which may only change tables.
   func invalidate(_ f: Function?, _ changes: UInt8) {
     typealias Kind = BridgedContext.NotificationKind
     currentPassChanged = true
     if changes & Kind.Effects.rawValue != 0 { effectsGeneration += 1 }
     if changes & Kind.FunctionTables.rawValue != 0 {
-      calleeCache = nil
+      dropCallees()
       for f in module.functionList { existingInfo(f.getAs(Function.self))?.completedPasses = [] }
     }
     // What a function does to memory is news for its callers, not for its own passes. (Upstream
@@ -326,7 +337,10 @@ public final class SoptPassManager {
 
   private func runFunctionPasses(_ passes: [SoptPass]) {
     for f in module.functionList { existingInfo(f.getAs(Function.self))?.derivationLevel = 0 }
-    worklist = bottomUpOrder().reversed().map { (SwiftObject($0), 0, 0) }
+    runFunctionPasses(passes, on: bottomUpOrder())
+  }
+  func runFunctionPasses(_ passes: [SoptPass], on functions: [Function]) {
+    worklist = functions.reversed().map { (SwiftObject($0), 0, 0) }
     isRunningFunctionPasses = true
     while let entry = worklist.last, passesRun < options.maxPasses {
       if entry.index >= passes.count { worklist.removeLast(); continue }
@@ -359,6 +373,21 @@ public final class SoptPassManager {
     subpassesRun += 1
     if options.isMandatory || passesRun != options.maxPasses - 1 { return true }
     return subpassesRun <= options.maxSubpasses
+  }
+
+  /// Runs passes on a function that the current pass doesn't work on and holds nothing of.
+  func nested(_ body: () -> ()) {
+    let pass = currentPass, changed = currentPassChanged, depends = dependsOnCalleeBodies, subpasses = subpassesRun, restarts = shouldRestart
+    let list = worklist, isRunning = isRunningFunctionPasses, isMandatory = isMandatoryPipeline
+    let log = module.callLog
+    if log != nil { module.callLog = NsilCallLog() }
+    isMandatoryPipeline = true
+    nesting += 1
+    body()
+    nesting -= 1
+    module.callLog = log
+    currentPass = pass; currentPassChanged = changed; dependsOnCalleeBodies = depends; subpassesRun = subpasses; shouldRestart = restarts
+    worklist = list; isRunningFunctionPasses = isRunning; isMandatoryPipeline = isMandatory
   }
 
   private func start(_ name: String) {
@@ -424,6 +453,9 @@ public final class SoptPassManager {
   /// Frees what the pass erased. Analyses are full of addresses: none may be left that knows
   /// something that goes, even if the pass forgot to say so.
   private func flushDeleted() {
+    // The pass outside of this one may hold some of it.
+    if nesting > 0 { return }
+    droppedCallees.removeAll()
     for p in module.functionsWithDeleted {
       let f = p.getAs(Function.self), n = f.bridged.node
       guard let i = existingInfo(f) else { continue }
