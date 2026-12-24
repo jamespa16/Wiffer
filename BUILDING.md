@@ -42,6 +42,17 @@ in their place, for the programs in `/bin`; `WIFFER_SILOPT=all` includes the ker
 that one of them erases without a reason fails the build. The check for missing functions
 then compares with what those passes leave (`build/user/<name>.outline`). `wbuild` has the switch as `--silopt 0|1|all`.
 
+`WIFFER_COMPILER=swallow ./build.sh` makes some programs in `/bin` without `swiftc`: our own
+compiler takes them from source to object, and an error of it fails the build. They are listed
+in `tools/swallow/compile/PROGRAMS`; the build prints their names, and each is checked for
+missing functions as above. The kernel, the other programs and the linker are the default
+build's, with the same cache keys. The host tool, `build/tools/swallowc/swallow`, is built
+first (`tools/swallow/compile/build.sh`): 6.3 GB of memory for the parser library, which is
+only made again when the parser changes, then 8 minutes and 3.7 GB. Most listed programs take
+about 1.2 GB, `wbuild` 2.3 GB and `fetch` 3 GB, so `WIFFER_JOBS` is 2 here unless it is set; `wbuild`
+has a figure for each (`buildOwnMemoryMB`). A program is listed only if a check of
+`./run.sh --test` starts it. SELF_HOST_ROADMAP.md SH9.
+
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two
 whole-module compiles, about 10 minutes and 8 GB in all. So does `--hosttest silgen` (SILGen on

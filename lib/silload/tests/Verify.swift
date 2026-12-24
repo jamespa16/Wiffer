@@ -23,7 +23,21 @@ func invalidFunctions(_ t: Tests, _ library: StxTypeTable) {
             t.equal(sldVerify(f, context, limit: 1).count, 1, "@\(name): the limit")
         }
     }
-    t.check(count >= 68, "functions", "\(count)")
+    // Text like this doesn't load, but a pass could make it.
+    load(library, """
+    struct Two { var a: Int; var b: Int }
+    sil @few : $@convention(thin) (Int) -> Two {
+    bb0(%0 : $Int):
+      %1 = struct $Two (%0, %0)
+      return %1
+    }
+    """) { l, errors in
+        guard errors.isEmpty, let f = l.module.function(named: "few"), let s = f.entryBlock.instructions.first else { t.check(false, "@few loads"); return }
+        l.module.setOperands(s.bridged.obj, [f.arguments[0].bridged.obj], typeDependent: [])
+        t.equal(sldVerify(f, NsilContext(l.module)).first?.text ?? "no error", "bb0 #0 struct: 1 values for the 2 fields of $Two", "a struct with too few fields")
+        count += 1
+    }
+    t.check(count >= 70, "functions", "\(count)")
     print("  \(count) functions")
 }
 
