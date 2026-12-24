@@ -155,6 +155,7 @@ func libTests(_ t: Tests) {
         objectTests(t)
         verifierTests(t)
         optimizerTests(t)
+        rangeTests(t)
         reviewTests(t)
         inlineTests(t)
         noSSETests(t)
@@ -165,7 +166,7 @@ func libTests(_ t: Tests) {
         scaleTests(t)
         if getenv("CG_NOQEMU") == nil { qemuTests(t) }
     }
-    randomTests(t)
+    if getenv("CG_SEED") != nil && getenv("CG_RANGES") != nil { rangeTests(t) } else { randomTests(t) }
 }
 
 func envInt(_ name: String) -> Int? {

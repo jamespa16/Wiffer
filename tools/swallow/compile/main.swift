@@ -254,7 +254,9 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     if write("optimized") || a.out.isEmpty { return true }
 
     // The object.
-    let m = SlwModule(module, layouts, a.isKernel ? .kernel : SlwOptions())
+    var options = a.isKernel ? SlwOptions.kernel : SlwOptions()
+    options.codegen.inline = a.isOptimized
+    let m = SlwModule(module, layouts, options)
     m.lower(roots: module.functions.filter { $0.isDefinition && m.isRoot($0) })
     for x in m.problems.prefix(400) { print("not lowered: \(x.message) [\(x.item)]") }
     do throws(SlwError) {

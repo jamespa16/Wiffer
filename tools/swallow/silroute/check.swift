@@ -10,6 +10,8 @@ private struct Text {
     var uses: [[Int32]?] = []
     /// It can return or throw, or calls something: then its code is more than a trap.
     var does: [Bool] = []
+    /// It has more than one block.
+    var branches: Set<Int32> = []
     /// `[clang f]`: a C function's name.
     var shims: Set<Int32> = []
     /// The symbol of a name in SIL (`[asmname]`).
@@ -75,6 +77,7 @@ private func scan(_ path: String) -> Text? {
         guard let c = l.first else { return }
         if current >= 0 {
             if c == 0x7d { t.uses[Int(current)] = uses; t.does[Int(current)] = does; current = -1; return }     // }
+            if has(l, "bb", at: 0) && !has(l, "bb0", at: 0) { t.branches.insert(current); return }
             // The expression of a debug_value has a body of its own, which nobody runs.
             if inDebug { inDebug = !has(l, "  }", at: 0); return }
             if has(l, "debug_value ", at: 2) { inDebug = l[l.count - 1] == 0x7b; return }
@@ -179,13 +182,25 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
     // A function can be declared under one name in SIL and defined under another, for one symbol.
     var bodies: [String: Int32] = [:]
     for k in t.names.indices where t.uses[k] != nil { bodies[symbol(Int32(k))] = Int32(k) }
+    // A trap is all there has to be of a function that does nothing but use functions that are
+    // no more than one, and that were inlined into it. With a branch or any other use it isn't.
+    // Not seen: a store, or another instruction that names no function, that was lost in front
+    // of such a trap. The outline doesn't have those.
+    func isTrap(_ k: Int32, _ seen: Set<Int32> = []) -> Bool {
+        if !t.does[Int(k)] { return true }
+        guard let uses = t.uses[Int(k)], !uses.isEmpty, !t.branches.contains(k), !seen.contains(k) else { return false }
+        return uses.allSatisfy { u in
+            guard inlined.contains(symbol(u)), let body = bodies[symbol(u)] else { return false }
+            return isTrap(body, seen.union([k]))
+        }
+    }
     var known: Set<String> = []
     for k in t.names.indices {
         let s = symbol(Int32(k))
         known.insert(s)
         guard let works = inside[s], let uses = t.uses[k] else { continue }
         present += 1
-        if t.does[k] && !works { problems.add("no more than a trap", "@" + s) }
+        if !works && !isTrap(Int32(k)) { problems.add("no more than a trap", "@" + s) }
         // Each use with whose code it was, before that was inlined here.
         var todo = uses.map { ($0, s) }, seen: Set<Int32> = []
         while let (u, of) = todo.popLast() {

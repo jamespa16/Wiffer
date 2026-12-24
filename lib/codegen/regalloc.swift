@@ -15,6 +15,13 @@
 //   operands take are known in advance per register, as sorted lists.
 //
 // The result: `loc` in every operand, and `moves`, parallel within each gap.
+//
+// Open: nothing here knows about loops. A loop's parameter is defined every time round, so if
+// it loses its register anywhere, also after the loop, its store runs every time; and the next
+// use that is furthest away says nothing of how often it comes. Example: VFSFile.tryWrite
+// (fileobject.swift), `append(contentsOf: repeatElement(0, ...))`: 14 instructions a byte, two
+// of them stores of the counter and the pointer to the frame and one the pointer's load, with
+// registers to spare. Wanted: the store on the way out of the loop, and a choice by depth.
 
 struct CgMove {
     /// The gap: 2 * instruction, + 1 for the one after it.
