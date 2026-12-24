@@ -887,6 +887,10 @@ extension SwlSema {
         if let up, up.kind == .extension { out.formUnion(writtenUnavailability(up)) }
         if has(isUnavailableInEmbedded) { out.insert(.unavailableInEmbedded) }
         if decl.attributes.contains(where: { types.text($0.name) == "_disfavoredOverload" }) { out.insert(.disfavored) }
+        if decl.attributes.contains(where: { a in
+            guard a.name == names.available, case .availability(let list)? = a.syntax.arguments else { return false }
+            return list.contains { if case .availabilityLabeledArgument(let a) = $0.argument { a.label.text == "deprecated" } else { false } }
+        }) { out.insert(.deprecated) }
         usabilities[decl.id] = out
         return out
     }
@@ -900,7 +904,7 @@ extension SwlSema {
     /// The same for a type's name, which what is unavailable for the same reason may use.
     /// (shouldAllowReferenceToUnavailableInSwiftDeclaration, TypeCheckAvailability.cpp)
     func isUnavailable(type decl: SwlDecl, from context: SwlDecl) -> Bool {
-        let how = usability(of: decl).subtracting(.disfavored)
+        let how = usability(of: decl).subtracting([.disfavored, .deprecated])
         return !how.isEmpty && how.isDisjoint(with: unavailability(at: context)) && !unavailability(at: context).contains(.unavailable)
     }
     /// Whether a type conforms only by an extension that can't be used.

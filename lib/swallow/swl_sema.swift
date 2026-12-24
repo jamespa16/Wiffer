@@ -91,7 +91,7 @@ struct SwlNames {
 /// Whether and how willingly a declaration is used.
 struct SwlUsability: OptionSet {
     let rawValue: UInt8
-    static let unavailable = SwlUsability(rawValue: 1), unavailableInEmbedded = SwlUsability(rawValue: 2), disfavored = SwlUsability(rawValue: 4), unavailableInSwift = SwlUsability(rawValue: 8)
+    static let unavailable = SwlUsability(rawValue: 1), unavailableInEmbedded = SwlUsability(rawValue: 2), disfavored = SwlUsability(rawValue: 4), unavailableInSwift = SwlUsability(rawValue: 8), deprecated = SwlUsability(rawValue: 16)
 }
 
 public final class SwlSema {

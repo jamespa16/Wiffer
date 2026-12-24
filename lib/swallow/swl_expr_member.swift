@@ -278,6 +278,12 @@ extension SwlExprChecker {
         if types.isTypeParameter(instance) { instance = reduce(instance) }
         let node = c.loc.node
         var list = viableMembers(c.name, of: simplify(base), node: node, isImplicit: c.kind == .implicitMember)
+        // A deprecated one last: once there is a better solution it takes no work.
+        if list.count > 1 {
+            func isOld(_ c: SwlChoice) -> Bool { c.kind == .decl && sema.usability(of: sema.decls[Int(c.decl)]).contains(.deprecated) }
+            let old = list.filter(isOld)
+            if !old.isEmpty { list = list.filter { !isOld($0) } + old }
+        }
         // Functions of the module that a member of the same name would otherwise hide.
         if c.extra >= 0, list.allSatisfy({ isConditional($0, instance) }) { for d in body.alternatives[Int(c.extra)] { list.append(choice(d)) } }
         if list.isEmpty {
