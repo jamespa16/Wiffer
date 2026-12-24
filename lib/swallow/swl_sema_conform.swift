@@ -267,13 +267,16 @@ extension SwlSema {
         var root = type
         while types.kind(root) == .member { root = types.typeOperand(root, 0) }
         let me = types.param(0, 0)
-        let constraint: SwlType
+        var constraint: SwlType
         if types.kind(root) == .opened { constraint = types.typeOperand(root, 0) } else {
             guard types.kind(root) == .opaque else { return nil }
             let owner = decls[Int(types.payload(root))]
             let index = Int(types.operand(root, 0))
             guard index < owner.opaqueConstraints.count else { return nil }
             constraint = owner.opaqueConstraints[index]
+            // `some C<T>` is written in the declaration's own parameters, which the type has arguments for.
+            let args = (1..<types.operandCount(root)).map { types.typeOperand(root, $0) }
+            if !args.isEmpty, types.kind(constraint) != .existential || types.operand(constraint, 0) != SwlType.none.id { constraint = substitute(constraint, contextParams(of: owner), args) }
         }
         var requirements: [SwlRequirement] = []
         if types.kind(constraint) == .existential {

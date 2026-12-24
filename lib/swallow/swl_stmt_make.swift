@@ -99,8 +99,19 @@ extension SwlExprChecker {
         inScope { body.add(.brace, span(block), make(statements: block.statements)) }
     }
 
-    private func make(variables d: VariableDeclSyntax) -> [Int32] {
-        let bindings = Array(d.bindings)
+    /// `let _ = f()`, `let (_, _) = p`: nothing to declare, only something to do.
+    private func bindsNothing(_ binding: PatternBindingSyntax) -> Bool {
+        var stack = [binding.pattern]
+        while let pattern = stack.popLast() {
+            if let tuple = pattern.as(TuplePatternSyntax.self) { stack += tuple.elements.map(\.pattern) }
+            else if !pattern.is(WildcardPatternSyntax.self) { return false }
+        }
+        return true
+    }
+    /// The bindings outside of any function that aren't a global variable's.
+    func make(topLevel d: VariableDeclSyntax) -> [Int32] { make(variables: d, d.bindings.filter { bindsNothing($0) }) }
+    private func make(variables d: VariableDeclSyntax) -> [Int32] { make(variables: d, Array(d.bindings)) }
+    private func make(variables d: VariableDeclSyntax, _ bindings: [PatternBindingSyntax]) -> [Int32] {
         if bindings.contains(where: { $0.accessorBlock != nil }) || d.modifiers.contains(where: { $0.name.tokenKind == .keyword(.lazy) }) {
             // Computed, observed or lazy: like one that isn't local.
             let made = sema.makeDecls(DeclSyntax(d), in: context, file)
@@ -124,7 +135,7 @@ extension SwlExprChecker {
                     fail(span(type), "property declares an opaque return type, but has no initializer expression from which to infer an underlying type")
                 }
             }
-            if binding.id == bindings[0].id, let first = patternDecls.first { sema.checkLocalModifiers(d.modifiers, isLet: isLet, first) }
+            if binding.id == d.bindings.first?.id, let first = patternDecls.first { sema.checkLocalModifiers(d.modifiers, isLet: isLet, first) }
             checkNames()
             for decl in patternDecls {
                 sema.addModifiers(d.modifiers, to: decl)

@@ -1298,6 +1298,8 @@ extension SwlExprChecker {
         public var builtin: SwlDecl?
         public var builtinType = SwlType.none
         public var initializer: SwlDecl?
+        /// Whose conformance they are from: a superclass, for `T: C`.
+        public var type = SwlType.none
     }
     func literalInitializers(_ id: Int32) -> LiteralInitializers {
         let node = body[id]
@@ -1310,6 +1312,17 @@ extension SwlExprChecker {
             case 4: return ("ExpressibleByExtendedGraphemeClusterLiteral", "ExtendedGraphemeClusterLiteralType", "extendedGraphemeClusterLiteral", "_ExpressibleByBuiltinExtendedGraphemeClusterLiteral", ["_builtinExtendedGraphemeClusterLiteral", "utf8CodeUnitCount", "isASCII"])
             default: return ("ExpressibleByUnicodeScalarLiteral", "UnicodeScalarLiteralType", "unicodeScalarLiteral", "_ExpressibleByBuiltinUnicodeScalarLiteral", ["_builtinUnicodeScalarLiteral"])
             }
+        }
+        // What a superclass conforms to is known, whoever is behind `T: C` or `some C`.
+        func conforming(_ type: SwlType, _ proto: SwlDecl) -> SwlType {
+            guard [.param, .member, .opaque, .opened].contains(types.kind(type)) else { return type }
+            let up = superclass(type)
+            return up.isNone || sema.conformance(of: up, to: proto) == nil ? type : up
+        }
+        func made(_ name: String, _ label: String) -> LiteralInitializers {
+            guard let proto = proto(name) else { return LiteralInitializers() }
+            let type = conforming(node.type, proto)
+            return LiteralInitializers(initializer: witness(type, proto, [label]), type: type)
         }
         func witness(_ type: SwlType, _ proto: SwlDecl, _ labels: [String]) -> SwlDecl? {
             guard let ref = sema.conformance(of: type, to: proto) else { return types.isTypeParameter(type) ? requirement(proto, labels) : nil }
@@ -1331,17 +1344,20 @@ extension SwlExprChecker {
             else if let p = proto("ExpressibleByExtendedGraphemeClusterLiteral"), conforms(node.type, p) { which = 4 } else { which = 5 }
         case .nilLiteral:
             if object(node.type) != nil { return LiteralInitializers() }
-            return LiteralInitializers(initializer: proto("ExpressibleByNilLiteral").flatMap { witness(node.type, $0, ["nilLiteral"]) })
-        case .array: return LiteralInitializers(initializer: proto("ExpressibleByArrayLiteral").flatMap { witness(node.type, $0, ["arrayLiteral"]) })
-        case .dictionary: return LiteralInitializers(initializer: proto("ExpressibleByDictionaryLiteral").flatMap { witness(node.type, $0, ["dictionaryLiteral"]) })
-        case .interpolatedString: return LiteralInitializers(initializer: proto("ExpressibleByStringInterpolation").flatMap { witness(node.type, $0, ["stringInterpolation"]) })
+            return made("ExpressibleByNilLiteral", "nilLiteral")
+        case .array: return made("ExpressibleByArrayLiteral", "arrayLiteral")
+        case .dictionary: return made("ExpressibleByDictionaryLiteral", "dictionaryLiteral")
+        case .interpolatedString: return made("ExpressibleByStringInterpolation", "stringInterpolation")
         default: return LiteralInitializers()
         }
         let n = names(which)
         guard let builtin = proto(n.builtin) else { return LiteralInitializers() }
-        if conforms(node.type, builtin) { return LiteralInitializers(builtin: witness(node.type, builtin, n.builtinLabels), builtinType: node.type) }
+        if conforms(node.type, builtin) {
+            let type = conforming(node.type, builtin)
+            return LiteralInitializers(builtin: witness(type, builtin, n.builtinLabels), builtinType: type, type: type)
+        }
         guard let p = proto(n.proto), let a = sema.associatedType(types.name(n.assoc), in: p) else { return LiteralInitializers() }
-        let inner = reduce(sema.memberType(a, of: node.type))
-        return LiteralInitializers(builtin: witness(inner, builtin, n.builtinLabels), builtinType: inner, initializer: witness(node.type, p, [n.label]))
+        let type = conforming(node.type, p), inner = reduce(sema.memberType(a, of: type)), from = conforming(inner, builtin)
+        return LiteralInitializers(builtin: witness(from, builtin, n.builtinLabels), builtinType: from, initializer: witness(type, p, [n.label]), type: type)
     }
 }

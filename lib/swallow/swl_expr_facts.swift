@@ -209,7 +209,7 @@ extension SwlSema {
             case .integerLiteral, .floatLiteral, .booleanLiteral, .nilLiteral, .stringLiteral, .magicLiteral, .array, .dictionary:
                 let list = c.literalInitializers(id)
                 if let d = list.builtin { out.append(refText(d, packed(d, list.builtinType))) }
-                if let d = list.initializer { out.append(refText(d, packed(d, n.type))) }
+                if let d = list.initializer { out.append(refText(d, packed(d, list.type.isNone ? n.type : list.type))) }
             case .defaultArgument: out = [refText(decls[Int(n.decl)], n.subs), "#\(n.value)"]
             case .tupleElement: out = [".\(n.value)"]
             case .keyPath:

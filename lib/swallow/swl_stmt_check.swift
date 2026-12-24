@@ -569,7 +569,10 @@ extension SwlExprChecker {
 
     func makeTopLevel(_ top: SwlTopLevel) {
         for item in file.resolved.statements {
-            if case .decl = item.item { continue }
+            if case .decl(let d) = item.item {
+                if let d = d.as(VariableDeclSyntax.self), sema.isMain(file) { top.list += make(topLevel: d) }
+                continue
+            }
             let count = scopes.count
             top.list += make(item: item)
             for entry in scopes[count...] { top.variables.append((entry.name, entry.decl, top.list.isEmpty ? 0 : Int(body[top.list.last!].end), top.list.count - 1)) }
