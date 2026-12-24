@@ -413,7 +413,7 @@ extension SldLoader {
              .unchecked_trivial_bit_cast, .unchecked_bitwise_cast, .unchecked_value_cast, .ref_to_raw_pointer, .raw_pointer_to_ref,
              .convert_function, .convert_escape_to_noescape, .thin_to_thick_function, .thick_to_objc_metatype, .objc_to_thick_metatype,
              .objc_metatype_to_object, .objc_existential_metatype_to_object, .bridge_object_to_ref, .bridge_object_to_word,
-             .ref_to_unowned, .unowned_to_ref, .ref_to_unmanaged, .unmanaged_to_ref, .struct, .ref_tail_addr,
+             .ref_to_unowned, .unowned_to_ref, .ref_to_unmanaged, .unmanaged_to_ref, .ref_tail_addr,
              .tuple_pack_element_addr, .tuple_pack_extract, .pack_element_get:
             var t = try stated(0, &b)
             if op == .ref_tail_addr { t = t.getAddressType() }
@@ -503,6 +503,14 @@ extension SldLoader {
             one(BridgedType(try type(ctx.internType(.name, name: words.optional, [actor]), root, lowered: true)))
 
         // Aggregates.
+        case .struct:
+            let t = try stated(0, &b), n = t.getNumNominalFields()
+            // A type that is declared in a function has no fields here unless somebody gave its
+            // declaration (README.md). Its values would have no size.
+            if n != x.values.count {
+                throw SldError("\(x.values.count) values for the \(n) fields of " + nsilDescribe(t) + (n == 0 ? ": the layout of the type is not known" : ""))
+            }
+            one(t)
         case .struct_extract, .struct_element_addr, .ref_element_addr:
             let t = try operand(0)
             s.small = try fieldIndex(x.decls[0], t)

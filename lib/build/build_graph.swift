@@ -87,6 +87,9 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
     let libraries = old ? [upstream.unicodeTables] : []
 
     var toolJobs: [Int] = []
+    /// Our compiler: only the programs that it makes wait for it and have its key in theirs.
+    var ownTool: Int? = nil
+    let own = old && modes.ownPrograms ? try tree.words(buildOwnPrograms) ?? [] : []
     if old {
         plan.salt = upstream.versions + "\nnolto=\(modes.plainObjects ? 1 : 0) linker=\(modes.wld ? "wld" : "lld")"
         if modes.wld {
@@ -122,11 +125,23 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
                 outputs: ["build/tools/silroute", buildStdlibDecls], steps: up.silRouteTool(),
                 keyTools: plan.keyTools.count - 1, memoryMB: 3000))
         }
+        if modes.ownPrograms {
+            var inputs = scripts
+            for l in buildOwnLibraries { inputs += try tree.files("lib/" + l + "/*.swift") }
+            inputs += ["lib/nativesil/SRCS", "lib/silopt/SRCS", "lib/swallow/SRCS", "lib/swallow/shims"]
+                + (try tree.files("tools/swallow/compile/*.swift")) + buildOwnInputs
+            ownTool = plan.jobs.count
+            plan.keyTools.append((plan.jobs.count, "compiler=swallow "))
+            plan.jobs.append(BuildJob(
+                label: "build/tools/swallowc", target: "swallowc", stamp: "swallowc", inputs: inputs,
+                outputs: [buildOwnTool, buildOwnStdlib], steps: up.ownTool(),
+                keyTools: plan.keyTools.count - 1, memoryMB: 6500))
+        }
     } else {
         // The tools are ordinary files here, so their contents stand for their versions.
         plan.salt = "swallow 1"
     }
-    let tools = plan.keyTools.count
+    let tools = plan.keyTools.count - (ownTool == nil ? 0 : 1)
 
     let kernelSources = try tree.files("*.swift") + tree.files("abi/*.swift") + buildKernelLibSources
     let kernel = plan.jobs.count
@@ -146,17 +161,19 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
     let manifests = try manifestPaths(tree, "DEPS") + manifestPaths(tree, "SRCS") + manifestPaths(tree, "USERSRCS")
     var names: [String] = [], programs: [Int] = []
     for name in try tree.programNames() {
-        let p = try tree.program(name)
+        let p = try tree.program(name), isOwn = own.contains(name)
         programs.append(plan.jobs.count)
         names.append(name)
         plan.jobs.append(BuildJob(
-            label: "user/" + name, target: name, stamp: "user-" + name,
+            label: "user/" + name + (isOwn ? " (swallow)" : ""), target: name, stamp: "user-" + name,
             inputs: scripts + p.sources + manifests + [p.directory + "/LIBS", p.directory + "/SRCS",
                 "user/libwiffer/start.S", "user/libwiffer/font.S", "fonts", "user/user.ld"] + libraries + p.flagFiles,
             outputs: ["build/user/" + name],
-            steps: old ? up.program(p) : swallow.program(p),
-            needs: toolJobs + [start], keyTools: tools, memoryMB: buildCompileMemoryMB(p.sources, host)))
+            steps: old ? up.program(p, own: isOwn) : swallow.program(p),
+            needs: toolJobs + (isOwn ? [ownTool ?? start] : []) + [start], keyTools: isOwn ? plan.keyTools.count : tools,
+            memoryMB: isOwn ? 1300 : buildCompileMemoryMB(p.sources, host)))
     }
+    for n in own where !names.contains(n) { throw BuildError(message: "\(buildOwnPrograms): no such program: \(n)") }
 
     var packaged = scripts + ["rootfs", "lib/js/fixtures/bench"]
     if old { packaged.append("build/kernel.elf") }

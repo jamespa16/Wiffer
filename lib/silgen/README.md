@@ -39,6 +39,12 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
 
 - `fixtures.sh [name...]`: the programs in `tests/cases`, each function against
   `swiftc -emit-silgen`; every difference is counted by cause and named.
+- Whole programs (the kernel, 19 /bin programs, the browser, the standard library) were last
+  compared at 602945e, one type annotation before 6c146d9, the first commit after it that
+  builds as Embedded Swift. 6c146d9 itself had the fixtures and the host test.
+- `WIFFER_COMPILER=swallow ./build.sh` puts programs on the ISO that came from source to
+  object without swiftc: those in `tools/swallow/compile/PROGRAMS`. The rest, the kernel and
+  the linker are the default build's.
 - `casts.sh`: casts of arrays (`[(A, B)]` given as `[(x: A, y: B)]` is one), which Embedded Swift
   refuses at the end of a build of several minutes and without a place. Seconds.
 - `generated.sh accesses [part...]`: reads, writes, calls and `inout` arguments through every
@@ -70,7 +76,10 @@ when its fix comes in.
 
 ### Wrong without a message
 
-- None known here. Trees that the checker gets wrong come out wrong: `lib/swallow/README.md`.
+- An error thrown in the capture list of a closure in an autoclosure, `try ac({ [n = try th(i)]
+  in n }())` with `func ac(_ x: @autoclosure () throws -> Int) rethrows -> Int`: the caller
+  takes `ac` for a call that can't throw, so the error leads to `unreachable`. From the checker,
+  as are the other trees that it gets wrong: `lib/swallow/README.md`.
 
 ### Invalid SIL that the verifier reports
 
@@ -81,8 +90,8 @@ when its fix comes in.
 - Collection casts with `as?`; parameterised existentials (`any Q<Int>`); key paths with
   subscripts, AnyKeyPath, PartialKeyPath; tuples nested deeper than 50; weak in a value without
   an address; some conversions of function types; C parameter forms; tuples yielded; derived
-  CodingKey.
-- From the checker: property wrappers, parameter packs, dynamicMemberLookup, dynamicCallable.
+  CodingKey; parameter packs.
+- From the checker: property wrappers, dynamicMemberLookup, dynamicCallable.
 - stdlib: 17 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).
 
@@ -91,8 +100,6 @@ when its fix comes in.
 - No swift_willThrowTyped for generic errors (a debugger hook) and no temporary for them; no
   destroy_addr of an enum in memory in the branch where it has no payload (nothing is alive
   there); order in thunks.
-- A `throw` that is never reached where swiftc has `unreachable`: a call that can't throw, in
-  the value of a capture list inside of an autoclosure that may. From the checker.
 - `borrowing`/`consuming` copyable parameters without @moveOnly wrapping; opaque results printed
   as the underlying type; [weak_imported], [_specialize], [export_implementation] of
   declarations.
@@ -105,6 +112,10 @@ when its fix comes in.
   place.
 - A closure that is the value of a variable or a result of type `(...) throws(F) -> ...` and
   doesn't throw has no `throws(F)` in its own type, so another symbol name. From the checker.
+- Another type inferred by the checker, so other SIL: a closure with a capture list in
+  `K({ [n = i] y in n + y }).o?(1)` gives `K<(Int) -> Int?>` (swiftc: `K<(Int) -> Int>`), and
+  `f({ p in s }, { (g: @escaping (Int) throws(F) -> S) in 1 })` with `f<U>(_: U, _: (U) -> Int)`
+  takes the throwing type for U.
 - The substitution in the type of an override's thunk
   (`Optional<A> for B` as `A for Optional<B>`).
 - Notes of messages aren't compared.
