@@ -30,6 +30,7 @@ extension SldLoader {
                 }
             }
             r.nsilClangName = string(g.clangName)
+            if module.stage == .Raw, let n = ctx.demangled[g.name] { r.nsilDemangledName = string(n) }
             if let b = g.initializer { try initializer(b, r) }
         } catch {
             var e = error

@@ -107,6 +107,8 @@ extension SldLoader {
         r.nsilIsolation = string(f.isolation)
         if f.line != 0 { r.nsilLocation.source = UInt64(f.line) }
         r.nsilClangName = string(f.clangName)
+        // For the errors: what the calls in the code return is named after the functions.
+        if module.stage == .Raw, let n = ctx.demangled[f.name] { r.nsilDemangledName = string(n) }
         r.nsilEntryCount = f.entryCount
         // `[%0: noescape **, read v**]`
         if !f.effects.isEmpty { try effects(f, r) }

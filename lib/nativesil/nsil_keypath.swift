@@ -45,3 +45,61 @@ public struct NsilKeyPathPattern {
   public var components: [NsilKeyPathComponent] = []
   public init(root: BridgedASTType) { self.root = root }
 }
+
+extension NsilKeyPathComponent {
+  /// KeyPathPatternComponent::isComputedSettablePropertyMutating: the setter gets the base `inout`.
+  public var hasMutatingSetter: Bool {
+    guard let p = setter?.nsilType.node.function?.parameters, p.count > 1 else { return false }
+    return p[1].convention == .Indirect_Inout
+  }
+
+  /// Whether a computed component can be written down as a constant: nothing about it is
+  /// generic, and what identifies it is known now. A requirement of a protocol would be an
+  /// offset in a witness table.
+  fileprivate var isConstantComputed: Bool {
+    if external != nil || getter == nil || getter!.isGeneric { return false }
+    if kind == .settableProperty && (setter == nil || setter!.isGeneric) { return false }
+    switch id {
+    case .function: return true
+    case .method(let m): return !m.isForeign && m.decl.nsilParent?.getAs(Decl.self) is ClassDecl
+    case .none, .property: return false
+    }
+  }
+}
+
+extension NsilInstNode {
+  /// The class `KeyPath<…>` or a subclass; `any KeyPath<…> & Sendable` names it, too.
+  private var keyPathType: BridgedASTType? {
+    let t = nsilValueType.ast, n = t.node
+    if n.kind != .existential { return n.kind == .nominal ? t : nil }
+    return n.children.first { $0.node.kind == .nominal && $0.node.decl.decl is ClassDecl }
+  }
+
+  /// KeyPathInst::getStaticInstanceClassType: the class of the constant object that this
+  /// instruction stands for in Embedded Swift; nil if there can be none. Then
+  /// embedded-swift-diagnostics refuses the key path.
+  final var staticKeyPathClass: BridgedType? {
+    guard nsilKind == .keyPathInst, let d = detail, let pattern = d.keyPath, let type = keyPathType, type.node.children.count == 2,
+          !type.hasArchetype(), !d.substitutions.replacements.contains(where: { $0.hasArchetype() }) else { return nil }
+    let ast = type.node.context, root = type.node.children[0], value = type.node.children[1]
+    var name: StaticString = "WritableKeyPath", base = root
+    for (i, c) in pattern.components.enumerated() {
+      switch c.kind {
+      case .storedProperty:
+        guard let v = c.property as? VarDecl else { return nil }
+        // A variable of a class can be written to whatever came before.
+        if v.isLet { name = "KeyPath" } else if base.getClassOrBoundClass() != nil { name = "ReferenceWritableKeyPath" }
+      case .tupleElement, .optionalForce: break
+      case .gettableProperty, .settableProperty:
+        if !c.isConstantComputed { return nil }
+        // Alone, the functions that compare and hash the captured values count, too.
+        if i == 0 && pattern.components.count == 1 && !c.indices.isEmpty && (c.equals?.isGeneric ?? true || c.hash?.isGeneric ?? true) { return nil }
+        if c.kind == .gettableProperty { name = "KeyPath" } else if !c.hasMutatingSetter { name = "ReferenceWritableKeyPath" }
+      case .optionalChain, .optionalWrap: name = "KeyPath"
+      }
+      base = c.type.subst(d.substitutions)
+    }
+    guard let decl = ast.stdlibDecl(name) else { return nil }
+    return BridgedType(ast.nominalType(decl, [root, value]))
+  }
+}

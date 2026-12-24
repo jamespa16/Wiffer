@@ -413,7 +413,8 @@ public struct BridgedBuilder {
     make(.storeBorrowInst, [v.obj, dest.obj], dest.getType())
   }
   public func createCopyAddr(_ from: BridgedValue, _ to: BridgedValue, _ take: Bool, _ initialize: Bool) -> Inst {
-    make(.copyAddrInst, [from.obj, to.obj]) { $0.flags[NsilBit.take] = take; $0.flags[NsilBit.initialize] = initialize }
+    module.callLog?.copiesMade.append((regularLocation, from.obj, to.obj))
+    return make(.copyAddrInst, [from.obj, to.obj]) { $0.flags[NsilBit.take] = take; $0.flags[NsilBit.initialize] = initialize }
   }
   public func createExplicitCopyAddr(_ from: BridgedValue, _ to: BridgedValue, _ take: Bool, _ initialize: Bool) -> Inst {
     make(.explicitCopyAddrInst, [from.obj, to.obj]) { $0.flags[NsilBit.take] = take; $0.flags[NsilBit.initialize] = initialize }

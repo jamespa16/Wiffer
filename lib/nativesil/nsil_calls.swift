@@ -9,6 +9,9 @@ public final class NsilCallLog {
     /// Of the call's result.
     var type: UnsafeMutableRawPointer?
     var location: NsilLocation
+    /// The arguments of a call that goes through a key path.
+    var arguments: [SwiftObject] = []
+    var asksForOffset = false
   }
   public var erased: [Erased] = []
   /// Where calls were made: a call takes the place of another at the same position.
@@ -17,6 +20,8 @@ public final class NsilCallLog {
   var tagsRead: [NsilLocation] = []
   /// Where enums were made, and their types.
   var enumsMade: [(place: NsilLocation, type: UnsafeMutableRawPointer?)] = []
+  /// Where memory was copied, from and to what.
+  var copiesMade: [(place: NsilLocation, from: SwiftObject, to: SwiftObject)] = []
   var blocksInErasure = 0
   /// The call that the inliner is putting the body in place of.
   public var inlined: SwiftObject? = nil
@@ -24,8 +29,12 @@ public final class NsilCallLog {
   func erase(_ p: SwiftObject, _ n: NsilInstNode) {
     if blocksInErasure > 0 || p == inlined { return }
     let callee = n.nsilOperands?.pointee.value
-    let r = callee.flatMap { $0.getAs(NsilValueNode.self).nodeKind == .singleValueInstruction ? $0.getAs(Instruction.self) as? FunctionRefInst : nil }
-    erased.append(Erased(callee: r.map { SwiftObject($0.referencedFunction) }, caller: nsilBlock(n.parent!).parent!, type: n.nsilValueType.opaqueValue, location: n.nsilLocation))
+    let i = callee.flatMap { $0.getAs(NsilValueNode.self).nodeKind == .singleValueInstruction ? $0.getAs(Instruction.self) : nil }
+    let r = i as? FunctionRefInst
+    var e = Erased(callee: r.map { SwiftObject($0.referencedFunction) }, caller: nsilBlock(n.parent!).parent!, type: n.nsilValueType.opaqueValue, location: n.nsilLocation)
+    if let r, NsilCallLog.setsThroughKeyPath(r.referencedFunction) != nil { e.arguments = (1 ..< Int(n.numOperands)).compactMap { (n.nsilOperands! + $0).pointee.value } }
+    if let m = i as? ClassMethodInst { e.asksForOffset = NsilCallLog.isInlineOffset(m) }
+    erased.append(e)
   }
 
   /// Both cases that a comparison reads instead of the call. They count for one call only.
@@ -41,6 +50,29 @@ public final class NsilCallLog {
     guard let k = enumsMade.firstIndex(where: { $0.type == e.type && $0.place.isSamePlace(as: e.location) }) else { return false }
     enumsMade.remove(at: k)
     return true
+  }
+  /// The copy of the value that a call would have got or set through a key path: from or to the
+  /// same memory. It counts for one call only.
+  public func takesCopy(of e: Erased) -> Bool {
+    guard let f = e.callee?.getAs(Function.self), let sets = NsilCallLog.setsThroughKeyPath(f), e.arguments.count == 3,
+          let k = copiesMade.firstIndex(where: { (sets ? $0.from == e.arguments[2] : $0.to == e.arguments[0]) && $0.place.isSamePlace(as: e.location) })
+    else { return false }
+    copiesMade.remove(at: k)
+    return true
+  }
+
+  /// The functions of the runtime that take a key path. Nil: it's another function.
+  static func setsThroughKeyPath(_ f: Function) -> Bool? {
+    switch f.name {
+    case "swift_getAtKeyPath": return false
+    case "swift_setAtWritableKeyPath", "swift_setAtReferenceWritableKeyPath": return true
+    default: return nil
+    }
+  }
+  /// `AnyKeyPath._storedInlineOffset`, whose result is known for a key path that is written down.
+  static func isInlineOffset(_ m: ClassMethodInst) -> Bool {
+    let d = m.member.bridged.decl
+    return d is AccessorDecl && StringRef(bridged: d.nsilName) == "_storedInlineOffset" && StringRef(bridged: d.nsilAccessorKind) == "getter"
   }
 }
 
