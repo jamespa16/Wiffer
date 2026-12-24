@@ -365,3 +365,71 @@ func sames2(_ o: Int?) { if let p = o.self { _ = p }; guard let q = (o.self) els
 func sames3() { let f = sameok(_:).self; _ = f(1); let k = SameK.self.self; _ = k; _ = SameK.self.init(); _ = Int.self.self; _ = 1.self; _ = "a".self; let e: SameX = .a.self; _ = e; _ = [1].self; _ = [1: 2].self; _ = { 1 }.self() }
 func sames4<T>(_ t: T, _ u: T.Type) -> T.Type { _ = t.self; _ = u.self; return T.self.self }
 func sames5(_ i: Int) -> Int { var v = i; v.self += 1; let w = v.self &+ v.self; return -w.self }
+struct Maybe { init?(_ b: Bool) { nil }; init!(_ a: Int) { nil }; init?(c: Int) { if c > 1 { return nil } } }
+
+extension String.StringInterpolation { mutating func appendInterpolation(gap x: UInt32, _ w: Int) { let s = String(x); appendLiteral(String(repeating: "0", count: Swift.max(0, w - s.count)) + s) } }
+func padded(_ u: UInt32) -> String { "\(gap: u, 2)-\(u)" }
+
+// MARK: Existentials with arguments
+
+protocol Conv<From, To> { associatedtype From; associatedtype To; func go(_ f: From) -> To }
+protocol ConvMore<From>: Conv { }
+protocol ConvTo<To>: AnyObject { associatedtype To; var out: To { get } }
+class ConvK<T> { }
+final class ConvL<T>: ConvK<T>, Conv, ConvTo { let v: T; init(_ v: T) { self.v = v }; var out: T { v }; func go(_ x: Int) -> T { v } }
+struct ConvFn<A, B>: Conv { let f: (A) -> B; func go(_ x: A) -> B { f(x) } }
+extension Conv { func erase() -> any Conv<From, To> { self } }
+func conva1<T>(_ c: any Conv<Int, T>) { }
+func conva2() { conva1(ConvFn { -$0 }.erase()); let c: any Conv<Int, Int> = ConvFn { -$0 }.erase(); _ = c; let d: any Conv<Int, Int> = ConvFn { $0 }.erase(); _ = d }
+func conva3() { let c: [any Conv<Int, Int>] = [ConvFn { $0 * 2 }, ConvFn { -$0 }.erase()]; _ = c; let d: any Conv<Int, Int> = ConvFn { -$0 }; _ = d }
+func conva4(_ x: any Collection<Int>) { let c: any Sequence<Int> = x; _ = c; let d: any Sequence = x; _ = d; let e: (any Collection)? = x; _ = e }
+func conva5(_ x: any Conv<Int, Int>) { let c: any Conv = x; _ = c; let d: Any = x; _ = d; let e: (any Conv)? = x; _ = e; let f: (any Conv<Int, Int>)? = x; _ = f }
+func conva6(_ x: [any Conv<Int, Int>], _ y: [String: any Conv<Int, Int>]) { let c: [any Conv] = x; _ = c; let d: [String: any Conv] = y; _ = d }
+func conva7(_ x: any Conv<Int, Int>.Type, _ y: ConvL<Int>.Type) { let c: any Conv.Type = x; _ = c; let d: any Conv<Int, Int>.Type = y; _ = d; let e: any (Conv<Int, Int> & ConvTo<Int>).Type = y; _ = e }
+func conva8(_ b: Bool, _ x: any Conv<Int, Int>, _ y: any Conv<Int, String>) { let c: any Conv = b ? x : y; _ = c; let a: [any Conv] = [x, y]; _ = a }
+func conva9(_ x: any ConvK<Int> & Conv<Int, Int>) { let c: any Conv<Int, Int> = x; _ = c; let e: ConvK<Int> = x; _ = e }
+func convb1(_ f: @escaping (any Conv) -> Void) { let c: (any Conv<Int, Int>) -> Void = f; _ = c }
+func convb2(_ x: any ConvTo<Int> & Conv<Int, Int>, _ y: ConvL<Int>) { let a: any Conv<Int, Int> & ConvTo<Int> = x; _ = a; let c: any ConvTo<Int> = x; _ = c; let d: any ConvTo<Int> & Conv<Int, Int> = y; _ = (d, a); _ = [x, a, d] }
+func convb3(_ x: Any) { _ = x as? (any Conv).Type; _ = x is (any Conv<Int, Int>).Type }
+// What `error` is in a `catch`.
+enum CtaE2: Error { case a }
+enum CtaE3: Error { case a }
+func ctah(_ x: CtaE2) { do { throw x } catch { let a = error; _ = a } }
+func ctah2(_ x: CtaE2) { do { throw CtaE2.a } catch { let a = error; _ = a } }
+func ctah3(_ x: CtaE2) { do { throw x as any Error } catch { let a = error; _ = a } }
+func ctah4() throws(CtaE2) { do { throw CtaE2.a } catch { throw CtaE2.a } }
+func ctah6() throws(CtaE2) { do throws(CtaE2) { throw .a } catch { throw error } }
+func ctag1(_ f: () throws(CtaE2) -> Void) throws(CtaE2) { do { try f() } catch { throw error } }
+func ctac1() { let c = { do { throw CtaE2.a } catch { let a = error; _ = a } }; _ = c }
+func ctac2() { let c = { throw CtaE2.a }; _ = c }
+func ctac3() throws { let c = { () throws(CtaE2) in throw .a }; do { try c() } catch { let a = error; _ = a } }
+func ctbd(_ f: () -> Int) { do { try f() } catch { let a = error; _ = a } }
+func ctbe(_ f: () -> Int) { do { _ = f() } catch { let a = error; _ = a } }
+enum CtbE2: Error { case a }
+func ctbh(_ x: CtbE2) { do { throw x } catch { let a = error; _ = a } }
+func ctbi(_ x: CtbE2) { do { throw x } catch CtbE2.a { } catch { let a = error; _ = a } }
+func ctbj(_ x: CtbE2) { do { throw x } catch is CtbE2 { } catch { let a = error; _ = a } }
+func ctbl(_ x: CtbE2) { do { do { throw x } catch { let a = error; _ = a } } }
+func ctbm(_ x: CtbE2) throws { do { throw x } catch let e as CtbE2 where e.a { _ = e } }
+extension CtbE2 { var a: Bool { true } }
+func ctbn(_ x: CtbE2, _ f: () throws -> Int) { do { _ = try f(); throw x } catch { let a = error; _ = a } }
+func ctbo(_ x: CtbE2) { do { throw CtbE2.a } catch { let a = error; _ = a } }
+func ctbp(_ x: CtbE2, _ f: () throws(CtbE2) -> Int) { do { _ = try f() } catch { let a = error; _ = a } }
+func ctbq(_ x: CtbE2, _ f: () throws(CtbE2) -> Int) { do { _ = try f(); throw x } catch { let a = error; _ = a } }
+func ctbr(_ x: CtbE2) { do { } catch { let a = error; _ = a } }
+func ctbs(_ x: CtbE2, _ f: () throws(CtbE2) -> Int) { do { _ = try f() } catch let a { _ = a } }
+func ctbt(_ x: CtbE2, _ f: () throws(CtbE2) -> Int) { do { _ = try f() } catch let a as CtbE2 { _ = a } }
+func ctbu(_ x: Never, _ f: () throws(CtbE2) -> Int) { do { throw x } catch { let a = error; _ = a } }
+func ctbv(_ x: Never, _ f: () throws(Never) -> Int) { do { try f() } catch { let a = error; _ = a } }
+func lbv1(_ xs: [(a: Int, b: Int)]) { for case let (a: p, q) in xs { _ = (p, q) } }
+func lbv2(_ xs: [(Int, String)]) { for case let (b: p, a: q) in xs { _ = (p, q) } }
+func lbv3(_ xs: [(Int, Int)]) { for (b: p, a: q) in xs { _ = (p, q) } }
+func lbv4(_ x: (Int, Int)) { let (x: p, y: q) = x; _ = (p, q) }
+func lbv5(_ x: (Int, Int)) { if case let (x: p, y: q) = x { _ = (p, q) } }
+func lbv6(_ x: (a: Int, b: Int)) { switch x { case let (a: p, q): _ = (p, q) } }
+func lbv7(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (c: q, d: r)) in x { _ = (p, q, r) } }
+func lbv8(_ x: (a: Int, (c: Int, d: Int))) { if case let (p, (c: q, r)) = x { _ = (p, q, r) } }
+func lbv9(_ xs: [(a: Int, b: Int)?]) { for case let (a: p, b: q)? in xs { _ = (p, q) } }
+func tv1<T>(_ f: () -> ((), T)) { f(); _ = f }
+func tv2<T>(_ f: () -> (T, T)) { f(); _ = f }
+func tv3() { tv1({ ((), ()) }); tv2({ ((), ()) }); tv2 { (1, 2) }; tv1 { ((), 1) }; let a = (); let b = ((), 1); let c: () -> () = { () }; _ = (a, b, c); _ = [()]; _ = (() -> ()).self }

@@ -438,3 +438,29 @@ func hidc3(_ u: Int) { func h(_ i: Int) -> Int { 1 }; if u == 1 { func h() -> In
 func hidc4(_ u: Int) { func h(_ i: Int) -> Int { 1 }; func g() { func h() -> Int { 2 }; _ = h(1) } }  // ! no way to call this with arguments of type (Swift.Int)
 struct OwnV { let b: Int; init() { self.self.b = 1 } }  // ! cannot assign to property: 'b' is a 'let' constant
 class OwnK { let l: Int; init() { self.self.l = 1 } }  // ! cannot assign to property: 'l' is a 'let' constant
+// Existentials with arguments: what the source doesn't say, or says otherwise.
+protocol Conv<From, To> { associatedtype From; associatedtype To; func go(_ f: From) -> To }
+protocol ConvMore<From>: Conv { }
+class ConvK<T> { }
+func convs1(_ x: any Conv<String, Int>) { let c: any Conv<Int, Int> = x; _ = c }
+func convs2(_ x: any Conv) { let c: any Conv<Int, Int> = x; _ = c }
+func convs3(_ x: any Collection<Int>) { let c: any Sequence<String> = x; _ = c }
+func convs4(_ x: any ConvMore<Int>) { let c: any Conv<Int, Int> = x; _ = c }
+func convs5(_ x: [any Conv<Int, Int>]) { let d: [any Conv<Int, String>] = x; _ = d }
+func convs6(_ x: any Conv<Int, Int>.Type) { let d: any Conv<Int, String>.Type = x; _ = d }
+func convs7(_ x: any ConvK<Int> & Conv<Int, Int>) { let d: any ConvK<Int> & Conv<Int, String> = x; _ = d }
+func convs8(_ x: any Conv<Int, Int>) -> any Conv<String, Int> { x }
+func convs9(_ g: @escaping (any Conv<Int, Int>) -> Void) { let d: (any Conv) -> Void = g; _ = d }
+func convt1(_ x: any Conv<Int, Int>, _ y: any Conv<Int, String>) { _ = [x, y] }
+func convt2(_ x: (any Conv).Type) { let d: any Conv.Type = x; _ = d }
+func convt3(_ x: (any Conv<Int, Int>)?) { let d: (any Conv<Int, String>)? = x; _ = d }
+func convt4(_ b: Bool, _ f: @escaping (any Conv<Int, Int>) -> Void, _ g: @escaping (any Conv) -> Void) { _ = b ? f : g }
+enum CtcE2: Error { case a }
+func ctch5() throws(CtcE2) { do { throw CtcE2.a } catch { throw error } }
+func ctcg2(_ f: () throws(CtcE2) -> Void) throws(CtcE2) { do { try f(); throw CtcE2.a } catch { throw error } }
+func lbw1(_ xs: [(a: Int, b: Int)]) { for case let (x: p, y: q) in xs { _ = (p, q) } }
+func lbw2(_ xs: [(a: Int, b: Int)]) { for case (x: _, y: let q) in xs { _ = q } }
+func lbw3(_ xs: [(a: Int, b: Int)]) { for (x: p, y: q) in xs { _ = (p, q) } }
+func lbw4(_ xs: [(a: Int, b: Int)?]) { for case let (x: p, y: q)? in xs { _ = (p, q) } }
+func lbw5(_ x: (a: Int, b: Int)?) { if case let (x: p, y: q)? = x { _ = (p, q) } }
+func lbw6(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (y: q, z: r)) in x { _ = (p, q, r) } }

@@ -131,7 +131,9 @@ converted one by one. If a closure's branches have no type in common and nothing
 which is wanted, the closure returns nothing: the node is still there, with the type `()`.
 
 **`catch`.** Each has `caseItem` children: a pattern, or `none` for a `catch` without
-one, and its `where` condition, or `none`.
+one, and its `where` condition, or `none`. `error` is what the `do` throws: `any Error`
+as soon as there is a `throw` in it, or nothing at all that throws; the type of
+`throws(E)` if only calls throw, and all of them that; or what `do throws(E)` says.
 
 **Literals.** `[]` that nothing gives a type is an array of `Any`. Only as the
 outermost expression of a statement or an initial value is that an error, as in
@@ -155,7 +157,10 @@ Each is an error with a place, never ignored:
 - parameter packs in expressions; `await`; regular expression literals;
 - methods and static members in key paths;
 - members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
-  attributes are known, the member or call isn't found.
+  attributes are known, the member or call isn't found;
+- a tuple converted to one with its labels in another order, also by a pattern
+  (`for (b: x, a: y) in s` over `(a: Int, b: Int)`); `P.Type.Type`, and so `type(of:)`
+  of an `any P.Type`.
 
 ## Known gaps: a wrong tree without an error
 

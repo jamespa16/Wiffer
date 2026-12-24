@@ -433,6 +433,8 @@ extension SwlExprChecker {
             return key.isError || value.isError ? .error : types.nominal(decl, [key, value])
         case .optionalChainingExpr(let e): return type(of: e.expression).map { $0.isError ? .error : optional($0) }
         case .tupleExpr(let e):
+            // `()` is a value here.
+            if e.elements.isEmpty { return nil }
             var out: [(type: SwlType, label: SwlName)] = []
             for element in e.elements {
                 guard let type = type(of: element.expression) else { return nil }
@@ -448,11 +450,11 @@ extension SwlExprChecker {
             for element in list.elements {
                 var flags: SwlParamFlags = [], type: SwlType
                 if let written = element.expression.as(TypeExprSyntax.self) { (type, flags) = sema.resolveParameter(written.type, typeScope) }
-                else if let named = self.type(of: element.expression) { type = sema.settingEscaping(named, false) } else { return nil }
+                else if let named = typeOrVoid(element.expression) { type = sema.settingEscaping(named, false) } else { return nil }
                 if type.isError { return .error }
                 params.append(SwlParam(type: type, flags: flags))
             }
-            guard let result = type(of: e.rightOperand) else { return nil }
+            guard let result = typeOrVoid(e.rightOperand) else { return nil }
             var flags = SwlFunctionFlags.escaping
             if let clause = arrow.effectSpecifiers?.throwsClause {
                 flags.insert(.throwing)
@@ -528,6 +530,11 @@ extension SwlExprChecker {
         while let inner = insideDelegation(at) { at = inner }
         if at.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self)?.base?.is(SuperExprSyntax.self) != true { delegates = true }
         return body.add(.rebindSelf, span(expr), [id])
+    }
+    /// Beside an arrow `()` is a type.
+    private func typeOrVoid(_ expr: ExprSyntax) -> SwlType? {
+        if let tuple = expr.as(TupleExprSyntax.self), tuple.elements.isEmpty { return .void }
+        return type(of: expr)
     }
     /// `T.self` gives the type; `T` alone is only what is called or has members.
     private func mayNameType(_ expr: ExprSyntax) -> Bool {

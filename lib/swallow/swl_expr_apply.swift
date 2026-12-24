@@ -95,6 +95,7 @@ extension SwlExprChecker {
         if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); return }
         var id = apply(t.node)
         if t.purpose == .initialization, t.wanted.isNone {
+            if t.pattern >= 0 { checkLabels(t.pattern, rvalues(type(id))) }
             id = coerce(id, t.pattern < 0 ? rvalues(type(id)) : shape(t.pattern, rvalues(type(id))))
         } else if !t.wanted.isNone, !(simplify(t.wanted) == .void && (t.purpose == .closureResult || t.purpose == .branch)) {
             id = coerce(id, simplify(t.wanted))
@@ -106,6 +107,7 @@ extension SwlExprChecker {
         put(id, for: t.node)
         if t.loop >= 0 { finish(loop: t.loop, type(t.node)) }
         if t.pattern >= 0 {
+            if t.purpose == .sequence { checkLabels(t.pattern, elementType(type(t.node))) }
             finish(pattern: t.pattern, patternType(t, type(t.node)))
         }
     }

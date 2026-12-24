@@ -954,7 +954,31 @@ extension SwlExprChecker {
         guard parts.count == elements.count else { return type }
         return types.tuple(zip(parts, elements).map { (shape($0, $1.type), body[$0].label) })
     }
-    private func elementType(_ sequence: SwlType) -> SwlType {
+    /// `for (b: x, a: y) in s` over `(a: Int, b: Int)`, or `if case (b: let x, a: let y)? = v`,
+    /// binds by the labels, in another order, which the tree has no node for.
+    func checkLabels(_ pattern: Int32, _ type: SwlType) {
+        var list = [(pattern, type)]
+        while let (at, type) = list.popLast() {
+            switch body[at].kind {
+            case .typedPattern: list.append((body[at].first, type))
+            case .somePattern: if let inner = object(type) { list.append((body[at].first, inner)) }
+            case .tuplePattern:
+                guard types.kind(type) == .tuple else { continue }
+                let parts = body.children(at), elements = types.tupleElements(type)
+                guard parts.count == elements.count else { continue }
+                for (p, e) in zip(parts, elements) {
+                    if !body[p].label.isEmpty, !e.label.isEmpty, body[p].label != e.label {
+                        let isOther = elements.contains { $0.label == body[p].label }
+                        fail(at, isOther ? "a tuple pattern with its labels in another order is not supported" : "pattern cannot match values of type '\(sema.shown(type))'")
+                        return
+                    }
+                    list.append((p, e.type))
+                }
+            default: break
+            }
+        }
+    }
+    func elementType(_ sequence: SwlType) -> SwlType {
         guard let proto = proto("Sequence"), let element = sema.associatedType(types.name("Element"), in: proto) else { return .error }
         let t = rvalues(sequence)
         return reduce(sema.memberType(element, of: types.kind(t) == .dynamicSelf ? types.typeOperand(t, 0) : t))
