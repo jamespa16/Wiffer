@@ -129,6 +129,9 @@ extension SwlSema {
                     if i > 0 { report("superclass '\(what)' must appear first in the inheritance clause", entry.syntax, in: decl, id: "inheritance") }
                     else if decl.writtenAccess == .open, access(of: base) < .open { report("superclass '\(what)' of open class must be open", entry.syntax, in: decl, id: "inheritance") }
                     else if base.modifiers.contains(.final) { report("inheritance from a final class '\(what)'", entry.syntax, in: decl, id: "inheritance") }
+                    else if decl.module !== swift, (0..<types.operandCount(entry.type)).contains(where: { let t = types.typeOperand(entry.type, $0); return types.kind(t) == .nominal && types.payload(t) == decl.id }) {
+                        report("class '\(types.text(decl.name))' cannot inherit from '\(what)' in Embedded Swift because a generic argument of the superclass refers to the subclass itself", entry.syntax, in: decl, id: "inheritance")
+                    }
                     continue
                 }
             }
@@ -221,7 +224,9 @@ extension SwlSema {
         for p in params(of: d) {
             if p.type.isError { return nil }
             out.params.append(plain(p.type))
-            out.flags.append(p.flags.inType.subtracting(.isolated).rawValue)
+            // A memberwise initialiser owns what it is given, but doesn't say so.
+            let isMemberwise = d.kind == .initializer && d.modifiers.contains(.implicit)
+            out.flags.append(p.flags.inType.subtracting(isMemberwise ? [.isolated, .owned] : .isolated).rawValue)
         }
         switch d.kind {
         case .function, .subscript:
@@ -429,6 +434,10 @@ extension SwlSema {
         }
         if decl.accessors.contains(where: { $0.accessorKind == .get && $0.modifiers.contains(.throwing) }), let copyable = known(names.Copyable), !satisfies(type, copyable, signature(of: decl)) {
             report("getter of noncopyable type cannot be 'throws'", decl, id: "ownership")
+        }
+        func has(_ kind: SwlAccessorKind) -> Bool { decl.accessors.contains { $0.accessorKind == kind && !$0.modifiers.contains(.implicit) } }
+        if has(.read), has(.set), let copyable = known(names.Copyable), !satisfies(type, copyable, signature(of: decl)) {
+            report("noncopyable \(decl.kind == .subscript ? "subscript" : "variable") cannot provide a read and set accessor", decl, id: "ownership")
         }
     }
 

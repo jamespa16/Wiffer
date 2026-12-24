@@ -1008,6 +1008,11 @@ extension SwlSema {
         }
         var type = resolve(t.baseType, scope)
         if scope.stage == .interface, !scope.isSilent, !type.isError { check(attributesOf: t, type, place, scope) }
+        if flags.isSuperset(of: [.owned, .noImplicitCopy]), types.kind(type) == .function, let word = owned.first,
+           !t.attributes.contains(where: { if case .attribute(let a) = $0 { a.attributeName.trimmedDescription == "escaping" } else { false } }) {
+            fail("'consuming' cannot be applied to nonescaping closure", word, scope)
+            return (.error, [])
+        }
         if !function.isEmpty, types.kind(type) == .function {
             type = types.make(.function, types.payload(type) | function.rawValue, types.allOperands(type))
         }

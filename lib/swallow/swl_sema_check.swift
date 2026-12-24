@@ -85,9 +85,19 @@ extension SwlSema {
         for c in conformances(of: nominal).list where c.source != .inherited && !isInvertible(c.proto) && (context == nil || c.context === context) {
             for assoc in c.proto.members where assoc.kind == .associatedType { _ = typeWitness(assoc.name, c) }
             checkImplied(c)
+            checkInterpolation(c)
             checkRequirements(c)
             checkWitnesses(c)
         }
+    }
+    /// (diagnoseMissingAppendInterpolationMethod)
+    private func checkInterpolation(_ c: SwlConformance) {
+        guard c.proto === known("StringInterpolationProtocol"), c.context.file >= 0, c.nominal.kind != .protocol else { return }
+        let places = [c.nominal] + conformances(of: c.nominal).list.flatMap { $0.source == .inherited ? [$0.nominal, $0.proto] : [$0.proto] }
+        let isThere = places.flatMap { members(named: types.name("appendInterpolation"), of: $0) }.contains { d in
+            d.kind == .function && !d.isStatic && d.parent?.kind != .protocol && (resultType(of: d) == .void || has(d, types.name("discardableResult"))) && access(of: d) >= access(of: c.nominal)
+        }
+        if !isThere { report("type conforming to 'StringInterpolationProtocol' does not implement a valid 'appendInterpolation' method", c.nominal, id: "conformance") }
     }
     /// `extension S: Hashable where T: Hashable` doesn't make S Equatable, which could need less.
     private func checkImplied(_ c: SwlConformance) {
