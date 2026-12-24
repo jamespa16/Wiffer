@@ -69,7 +69,7 @@ private func swlTestShownTypes(_ t: Tests, _ stdlib: [SwlSource]) {
         let sema = swlSema(stdlib, SwlSource(path: "/shown.swift", bytes: Array("func f(_ i: Int) { \(body) }".utf8)))
         sema.checkAll(sema.modules[2])
         sema.expressionFacts(of: sema.modules[2], { _ in })
-        t.equal(sema.partsLeft, Int.max, "nothing is left out after a message")
+        t.check(sema.partsLeft == nil, "nothing is left out after a message")
         return sema.diagnostics.first?.message ?? "no error"
     }
     func list(_ count: Int) -> String { swlJoined(Array(repeating: "Swift.Int", count: count), ", ") }

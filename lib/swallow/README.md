@@ -194,8 +194,8 @@ put together by the solver (`SwlTypes.maxDepth`, `maxSize`), elements of tuples 
 body converts (`maxTupleParts`), rules looked at for
 a generic signature (`maxRuleWork`, `maxMinimizing`), protocols inherited
 (`maxInherited`). What names a protocol whose requirements were given up isn't worked
-out again. A body needs at most 431 KB of stack in the tests; they fail at
-512 KB. An error that starts with "internal error" is a bug here, whatever the source
+out again. The tests of nested and chained bodies need at most 431 KB of
+stack and fail at 512 KB; 200 global variables that need each other take 543 KB. An error that starts with "internal error" is a bug here, whatever the source
 is.
 
 These limits refuse some programs that `swiftc` takes: `let b = (a, a)`,

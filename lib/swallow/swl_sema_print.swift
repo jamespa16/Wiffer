@@ -19,7 +19,7 @@ extension SwlSema {
     private func listed(_ count: Int, _ one: (Int) -> String) -> String {
         var out: [String] = []
         for i in 0..<count {
-            if partsLeft <= 0 { out.append("..."); break }
+            if partsLeft == 0 { out.append("..."); break }
             out.append(one(i))
         }
         return swlJoined(out, ", ")
@@ -38,8 +38,10 @@ extension SwlSema {
     /// All of a type, for facts and keys. Messages take `shown`.
     public func text(_ type: SwlType) -> String {
         if type.isNone { return "<none>" }
-        if partsLeft <= 0 { return "..." }
-        partsLeft -= 1
+        if let left = partsLeft {
+            if left == 0 { return "..." }
+            partsLeft = left - 1
+        }
         switch types.kind(type) {
         case .error: return "<<error type>>"
         case .tuple:
