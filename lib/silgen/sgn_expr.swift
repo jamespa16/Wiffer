@@ -221,8 +221,32 @@ extension SgnFunction {
             m.definingInstruction?.flags[NsilBit.allowDiagnostics] = true
             return try rvalue(t, managed(v.type.isMoveOnly() ? try markUnresolved(m, 1) : m))
         case .copy:
-            let v = try single(try emit(child(), .guaranteed))
-            return try rvalue(t, try plusOne(SgnValue(v.value!)))
+            var from = stripped(child())
+            while body[from].kind == .load || body[from].kind == .paren { from = stripped(body.child(from, 0)) }
+            var isNew = false
+            if body[from].decl >= 0, let at = variables[body[from].decl] { isNew = isWrapped(at.value) }
+            guard isNew, body[from].kind == .declRef else { return try rvalue(t, try plusOne(SgnValue(try single(try emit(child(), .guaranteed)).value!))) }
+            // `copy x` is how one that isn't copied implicitly is.
+            if let at = variables[body[from].decl], !at.value.bridged.getType().isAddress(), !isTrivial(at.value) {
+                let v = try unwrapped(try readLet(at.value, .guaranteed).value!)
+                return try rvalue(t, isTrivial(v) ? SgnValue(v) : managed(try single(builder().createExplicitCopyValue(v.bridged))))
+            }
+            return try evaluation { () throws(SgnError) in
+                var v = try self.borrowedValue(try self.lvalue(from, .borrowedAddress)).value!
+                let own = BridgedType(v.bridged.getType().ast.node.children[0])
+                if v.bridged.getType().isAddress() {
+                    if !self.isLoadable(own) {
+                        let to = try self.temporary(own)
+                        _ = try self.builder().createExplicitCopyAddr(try self.unwrapped(v).bridged, to.bridged, false, true)
+                        return try self.rvalue(t, SgnValue(to, self.push(.destroy(to))))
+                    }
+                    if self.isTrivial(own) { return try self.rvalue(t, SgnValue(try self.load(v))) }
+                    v = try self.loadBorrow(v)
+                    self.access(.endBorrow(v))
+                }
+                v = try self.unwrapped(v)
+                return try self.rvalue(t, self.managed(self.isTrivial(v) ? v : try self.single(self.builder().createExplicitCopyValue(v.bridged))))
+            }
         case .borrow:
             return try rvalue(t, try borrowedValue(try lvalue(child(), isLoadable(lowered(t)) ? .borrowedObject : .borrowedAddress)))
         case .unreachable:
@@ -482,7 +506,12 @@ extension SgnFunction {
             x = try beginBorrow(v)
             push(.endBorrow(x))
         }
-        if want.zero != .none || v.bridged.getType().isMoveOnly() { return SgnValue(x) }
+        if want.zero == .none, isWrapped(x) {
+            if isTrivial(x) { return SgnValue(try unwrapped(try single(builder().createCopyValue(x.bridged)))) }
+            // A copy of all of it is a move or an error for the move checker.
+            return managed(try unwrapped(try single(builder().createCopyValue(x.bridged))))
+        }
+        if want.zero != .none || x.bridged.getType().isMoveOnly() { return SgnValue(x) }
         return managed(try copy(x))
     }
 
@@ -576,7 +605,10 @@ extension SgnFunction {
     /// What `consume` of something in memory gives: the checker for noncopyable values makes a move of the copy.
     private func moved(_ a: Value, _ given: SgnAddressInit? = nil) throws(SgnError) -> SgnValue {
         let to: SgnAddressInit
-        if let given { to = given } else { to = try temporaryInit(a.bridged.getType().getObjectType()) }
+        if let given { to = given } else {
+            let t = a.bridged.getType()
+            to = try temporaryInit(isWrapped(a) ? BridgedType(t.ast.node.children[0]) : t.getObjectType())
+        }
         if a.bridged.getType().isMoveOnly() { try copyAddr(a, to.to, take: false, initialize: true) } else { try ends(.markUnresolvedMoveAddrInst, [a, to.to]) }
         try to.finish(self)
         return to.managed

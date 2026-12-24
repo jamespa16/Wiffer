@@ -82,12 +82,21 @@ when its fix comes in.
 
 - stdlib: Cell and ConstCell (`@_rawLayout`).
 
+### Accepted, but an error in Swift
+
+- A stored field, except the first, of a `consuming` copyable parameter that is read after the
+  parameter was given away (`use(s); return s.i`): the SIL is swiftc's, but the move checker of
+  `lib/silopt` says nothing (`getCanType` in `lib/nativesil` keeps the wrapper). A field that
+  holds a reference may be read after its release. Noncopyable types give the error.
+
 ### Refused with an error and a location
 
 - Collection casts with `as?`; parameterised existentials (`any Q<Int>`); key paths with
   subscripts, AnyKeyPath, PartialKeyPath; tuples nested deeper than 50; weak in a value without
   an address; some conversions of function types; C parameter forms; tuples yielded; derived
   CodingKey; parameter packs.
+- `copy x` of a `consuming` or `borrowing` parameter of a generic type: the SIL is swiftc's, but
+  the move checker of `lib/silopt` doesn't know `explicit_copy_addr` ("can't verify").
 - From the checker: property wrappers, dynamicMemberLookup, dynamicCallable.
 - stdlib: 15 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).
@@ -97,7 +106,10 @@ when its fix comes in.
 - No swift_willThrowTyped for generic errors (a debugger hook) and no temporary for them; no
   destroy_addr of an enum in memory in the branch where it has no payload (nothing is alive
   there); order in thunks.
-- `borrowing`/`consuming` copyable parameters without @moveOnly wrapping; opaque results printed
+- A `borrowing` copyable parameter that is consumed as a whole (an error in Swift) is taken out of
+  its wrapper earlier; a `consuming` tuple before its element's address is taken (the passes
+  trap on `tuple_element_addr` of a wrapped tuple); a closure that returns a captured one (an error in Swift) loads it first.
+- Opaque results printed
   as the underlying type; [weak_imported], [_specialize], [export_implementation] of
   declarations.
 - Where a borrow ends in the getter of a key path to a stored function; `ignored_use` of a
