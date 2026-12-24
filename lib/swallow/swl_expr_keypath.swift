@@ -357,10 +357,10 @@ extension SwlExprChecker {
         var path = rvalue(node: parts[1]), base = parts[0]
         var type = types.functionParams(o.type).first?.type ?? .error
         if types.isTypeParameter(type) || types.kind(type) == .existential { type = superclass(type) }
-        guard let kind = keyPathKind(type) else { return fail(internal: id, "'\(sema.text(type))' is no key path") }
+        guard let kind = keyPathKind(type) else { return fail(internal: id, "'\(sema.shown(type))' is no key path") }
         // That any path is an AnyKeyPath doesn't make every path one for this value.
         let written = self.type(path)
-        if kind == 0, written != type, !written.isError { fail(base, "key path of type '\(sema.text(written))' cannot be applied to a base of type '\(sema.text(rvalue(self.type(base))))'") }
+        if kind == 0, written != type, !written.isError { fail(base, "key path of type '\(sema.shown(written))' cannot be applied to a base of type '\(sema.shown(rvalue(self.type(base))))'") }
         path = coerce(path, type)
         var out = types.existential([])
         if kind == 0 { out = optional(out); base = rvalue(node: base) } else {

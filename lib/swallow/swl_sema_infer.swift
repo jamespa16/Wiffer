@@ -178,7 +178,7 @@ extension SwlSema {
         c.nominal.tentativeWitnesses = saved
         guard var best = search.solutions.first else {
             for name in unknown { c.typeWitnesses[name] = .error }
-            report("type '\(text(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': can't infer '\(types.text(unknown[0]))'", c.context, id: "associatedType")
+            report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': can't infer '\(types.text(unknown[0]))'", c.context, id: "associatedType")
             return
         }
         for next in search.solutions.dropFirst() where isBetter(next, best, c) { best = next }
@@ -186,7 +186,7 @@ extension SwlSema {
         // more ways to prefer one.
         func isOwn(_ s: Solution) -> Bool { s.witnesses.allSatisfy { $0 != nil && $0!.nominalParent?.kind != .protocol } }
         if let name = unknown.first(where: { name in search.solutions.contains { isOwn($0) && isOwn(best) && !isBetter(best, $0, c) && $0.types[name] != best.types[name] } }) {
-            report("type '\(text(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(types.text(name))' could be more than one type", c.context, id: "associatedType")
+            report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(types.text(name))' could be more than one type", c.context, id: "associatedType")
         }
         for name in unknown { record(name, best.types[name] ?? .error, c) }
     }

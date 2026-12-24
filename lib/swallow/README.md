@@ -194,13 +194,14 @@ put together by the solver (`SwlTypes.maxDepth`, `maxSize`), elements of tuples 
 body converts (`maxTupleParts`), rules looked at for
 a generic signature (`maxRuleWork`, `maxMinimizing`), protocols inherited
 (`maxInherited`). What names a protocol whose requirements were given up isn't worked
-out again. A body needs at most 501 KB of stack in the tests; they fail at
+out again. A body needs at most 431 KB of stack in the tests; they fail at
 512 KB. An error that starts with "internal error" is a bug here, whatever the source
 is.
 
 These limits refuse some programs that `swiftc` takes: `let b = (a, a)`,
 `let c = (b, b)` and so on, 14 times, where the tuple is converted or passed, is "this
-expression's type is too large".
+expression's type is too large". A message writes the first 100 parts of a type and `...` for
+the rest (`sema.shown`); facts and keys have all of it (`sema.text`).
 
 Also refused though right: `let r: any W = b ? x : x` for an `x` of type `any W<Int>`, the
 same with `Any.Type` and an `any P.Type`; a closure whose returns are `[i, 1]` for an

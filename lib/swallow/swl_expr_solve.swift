@@ -257,7 +257,7 @@ extension SwlExprChecker {
 
     #if SWL_TRACE
     // For tools/swallow/oracle: SWL_TRACE is never defined for Wiffer.
-    func trace(_ line: String) { if swlTraces { print(String(repeating: " ", count: min(depth, 40)) + line) } }
+    func trace(_ line: @autoclosure () -> String) { if swlTraces { print(String(repeating: " ", count: min(depth, 40)) + line()) } }
     func text(_ c: SwlConstraint) -> String {
         var out = "\(c.kind) " + sema.text(simplify(c.a))
         if !c.b.isNone { out += " -> " + sema.text(simplify(c.b)) }

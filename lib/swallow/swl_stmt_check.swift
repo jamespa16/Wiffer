@@ -803,7 +803,7 @@ extension SwlExprChecker {
         for f in fallsInto where f.node == id {
             let from = localTypes[f.from.id] ?? f.from.type, to = localTypes[f.to.id] ?? f.to.type
             if from != to, !from.isError, !to.isError {
-                fail(SwlRange(Int(f.from.offset), Int(f.from.offset)), "pattern variable bound to type '\(sema.text(from))', fallthrough case bound to type '\(sema.text(to))'")
+                fail(SwlRange(Int(f.from.offset), Int(f.from.offset)), "pattern variable bound to type '\(sema.shown(from))', fallthrough case bound to type '\(sema.shown(to))'")
             }
         }
         checkExhaustive(id)
@@ -1130,14 +1130,14 @@ extension SwlExprChecker {
         if !written.isNone, types.kind(written) == .opaque, let type = known[t.node].map({ rvalue($0) }), !type.isError {
             let owner = sema.decls[Int(types.payload(written))], index = Int(types.operand(written, 0))
             if index < owner.opaqueConstraints.count, types.kind(owner.opaqueConstraints[index]) == .existential {
-                fail(t.node, "return type of '\(sema.fullName(owner))' requires that '\(sema.text(type))' conform to '\(sema.text(owner.opaqueConstraints[index]))'")
+                fail(t.node, "return type of '\(sema.fullName(owner))' requires that '\(sema.shown(type))' conform to '\(sema.shown(owner.opaqueConstraints[index]))'")
                 return
             }
         }
         if !t.wanted.isNone, let type = known[t.node] {
-            fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.text(type))'"
-                 : "cannot convert value of type '\(sema.text(rvalue(type)))' to \(what(t.purpose)) type '\(sema.text(written))'")
-        } else if t.purpose == .sequence, let type = known[t.node] { fail(t.node, "for-in loop requires '\(sema.text(rvalue(type)))' to conform to 'Sequence'") }
+            fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.shown(type))'"
+                 : "cannot convert value of type '\(sema.shown(rvalue(type)))' to \(what(t.purpose)) type '\(sema.shown(written))'")
+        } else if t.purpose == .sequence, let type = known[t.node] { fail(t.node, "for-in loop requires '\(sema.shown(rvalue(type)))' to conform to 'Sequence'") }
         else { fail(t.node, "failed to produce a type for this expression") }
     }
     func what(_ p: SwlGoal.Purpose) -> String {

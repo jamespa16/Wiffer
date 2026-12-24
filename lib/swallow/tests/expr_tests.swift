@@ -31,6 +31,7 @@ func swlExprTests(_ t: Tests) {
     swlTestHostileBodies(t, stdlib)
     t.section("checker: types that are too large")
     swlTestSmallTypes(t, stdlib)
+    swlTestShownTypes(t, stdlib)
     t.section("checker: stack of bodies")
     swlTestBodyStack(t, stdlib)
     t.section("checker: fuzz of bodies")
@@ -54,6 +55,35 @@ private func swlTestSmallTypes(_ t: Tests, _ stdlib: [SwlSource]) {
         }
     }
     print("checker: types that are too large: \(errors) errors")
+}
+
+/// A type in a message ends with `...` after a fixed number of parts, however large it is;
+/// facts and keys have all of it.
+private func swlTestShownTypes(_ t: Tests, _ stdlib: [SwlSource]) {
+    func doubled(_ start: String, _ count: Int, _ next: (String) -> String) -> String {
+        var out = "let a0 = \(start)"
+        for i in 1...count { out += "; let a\(i) = " + next("a\(i - 1)") }
+        return out
+    }
+    func message(_ body: String) -> String {
+        let sema = swlSema(stdlib, SwlSource(path: "/shown.swift", bytes: Array("func f(_ i: Int) { \(body) }".utf8)))
+        sema.checkAll(sema.modules[2])
+        sema.expressionFacts(of: sema.modules[2], { _ in })
+        t.equal(sema.partsLeft, Int.max, "nothing is left out after a message")
+        return sema.diagnostics.first?.message ?? "no error"
+    }
+    func list(_ count: Int) -> String { swlJoined(Array(repeating: "Swift.Int", count: count), ", ") }
+    let start = "cannot convert value of type '", end = "' to specified type 'Swift.Bool'"
+    // The tuple is a part, too.
+    func tuple(_ count: Int) -> String { "let a = (" + swlJoined(Array(repeating: "i", count: count), ", ") + "); let b: Bool = a" }
+    t.equal(message(tuple(3)), start + "(" + list(3) + ")" + end, "a small type in a message")
+    t.equal(message(tuple(99)), start + "(" + list(99) + ")" + end, "a type of 100 parts in a message")
+    t.equal(message(tuple(100)), start + "(" + list(99) + ", ...)" + end, "a type of 101 parts in a message")
+    // 32,767 parts, and arrays 110 deep.
+    let large = message(doubled("i", 14) { "(\($0), \($0))" } + "; let b: Bool = a14")
+    t.check(large.hasPrefix(start) && large.hasSuffix("...)" + end) && large.utf8.count < 2_000, "a type of 32,767 parts in a message", large)
+    let deep = message(doubled("i", 110) { "[\($0)]" } + "; let b: Bool = a110")
+    t.equal(deep, start + String(repeating: "[", count: 100) + "..." + String(repeating: "]", count: 100) + end, "a deep type in a message")
 }
 
 /// Where a body mentions the type of what is in an existential without a value that has it:

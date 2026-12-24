@@ -13,14 +13,38 @@ extension SwlSema {
         return depth == 0 ? out : out + "\(depth)"
     }
 
-    func text(_ list: [SwlType], _ separator: String = ", ") -> String { swlJoined(list.map { text($0) }, separator) }
+    func text(_ list: [SwlType]) -> String { listed(list.count) { text(list[$0]) } }
 
+    /// As many as `shown` has parts left for.
+    private func listed(_ count: Int, _ one: (Int) -> String) -> String {
+        var out: [String] = []
+        for i in 0..<count {
+            if partsLeft <= 0 { out.append("..."); break }
+            out.append(one(i))
+        }
+        return swlJoined(out, ", ")
+    }
+
+    /// A type in a message: `...` for what comes after its first `maxShown` parts. A type can
+    /// have 65,536 of them, and what a message costs doesn't depend on it.
+    public func shown(_ type: SwlType) -> String {
+        let outer = partsLeft
+        partsLeft = SwlSema.maxShown
+        defer { partsLeft = outer }
+        return text(type)
+    }
+    static let maxShown = 100
+
+    /// All of a type, for facts and keys. Messages take `shown`.
     public func text(_ type: SwlType) -> String {
         if type.isNone { return "<none>" }
+        if partsLeft <= 0 { return "..." }
+        partsLeft -= 1
         switch types.kind(type) {
         case .error: return "<<error type>>"
         case .tuple:
-            return "(" + swlJoined(types.tupleElements(type).map { ($0.label.isEmpty ? "" : types.text($0.label) + ": ") + text($0.type) }, ", ") + ")"
+            let elements = types.tupleElements(type)
+            return "(" + listed(elements.count) { (elements[$0].label.isEmpty ? "" : types.text(elements[$0].label) + ": ") + text(elements[$0].type) } + ")"
         case .nominal: return nominalText(type)
         case .builtin: return "Builtin." + builtinText(type)
         case .param: return paramText(types.payload(type))
@@ -132,7 +156,8 @@ extension SwlSema {
         if flags.contains(.conventionC) { out += "@convention(c) " }
         if flags.contains(.thin) { out += "@convention(thin) " }
         if flags.contains(.sendable) { out += "@Sendable " }
-        out += "(" + swlJoined(types.functionParams(type).map { paramText($0) }, ", ") + ")"
+        let params = types.functionParams(type)
+        out += "(" + listed(params.count) { paramText(params[$0]) } + ")"
         if flags.contains(.async) { out += " async" }
         out += throwsText(flags.contains(.throwing), SwlType(id: types.operand(type, 1)))
         return out + " -> " + (flags.contains(.sendingResult) ? "sending " : "") + text(types.typeOperand(type, 0))

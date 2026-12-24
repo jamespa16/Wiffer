@@ -441,13 +441,13 @@ extension SwlSema {
         if found.isEmpty, let derived = derive(requirement, c) { return SwlWitness(requirement: requirement, decl: derived) }
         guard var best = found.first else {
             if types.text(requirement.name) != "" {
-                report("type '\(text(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': nothing witnesses '\(fullName(requirement))'", c.context, id: "conformance")
+                report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': nothing witnesses '\(fullName(requirement))'", c.context, id: "conformance")
             }
             return SwlWitness(requirement: requirement, decl: nil)
         }
         for next in found.dropFirst() where isBetter(next.decl, best.decl, requirement) { best = next }
         for other in found where other.decl !== best.decl && !isBetter(best.decl, other.decl, requirement) {
-            report("type '\(text(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(fullName(requirement))' has more than one possible witness", c.context, id: "ambiguousWitness")
+            report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(fullName(requirement))' has more than one possible witness", c.context, id: "ambiguousWitness")
             break
         }
         return SwlWitness(requirement: requirement, decl: best.decl, substitutions: best.substitutions)

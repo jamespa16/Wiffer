@@ -151,6 +151,7 @@ struct SwlTypeFlags: OptionSet {
     static let hasMember = SwlTypeFlags(rawValue: 16)
     static let hasDynamicSelf = SwlTypeFlags(rawValue: 32)
     static let hasPack = SwlTypeFlags(rawValue: 64)
+    static let hasLValue = SwlTypeFlags(rawValue: 128)
 }
 
 /// Every name and type of a program.
@@ -265,6 +266,7 @@ public final class SwlTypes {
         case .variable: flags.insert(.hasVariable)
         case .dynamicSelf: flags.insert(.hasDynamicSelf)
         case .pack, .packExpansion: flags.insert(.hasPack)
+        case .lvalue where a == 0: flags.insert(.hasLValue)
         default: break
         }
         if depth >= SwlTypes.maxDepth || size > sizeLimit || nodes.count >= 1 << 30 { overflowed = true; return .error }

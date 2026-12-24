@@ -229,7 +229,7 @@ extension SwlExprChecker {
             at = next
         }
         fail(at, allowed.isNone || allowed == types.never ? "errors thrown from here are not handled" + (isCaught ? " because the enclosing catch is not exhaustive" : "")
-             : "thrown expression type '\(sema.text(thrown(at, isTried: true)))' cannot be converted to error type '\(sema.text(allowed))'")
+             : "thrown expression type '\(sema.shown(thrown(at, isTried: true)))' cannot be converted to error type '\(sema.shown(allowed))'")
     }
 
     /// The closure that decides whether `self` can be left out: the innermost that can

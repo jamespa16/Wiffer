@@ -56,7 +56,7 @@ extension SwlExprChecker {
             if d.kind != .variable { params += sema.genericParams(of: d) }
             guard params.count == args.count else { return }
             let subject = reduce(sema.substitute(r.subject, params, args))
-            if isUnavailable(subject, r.proto!) { fail(o.loc.node, "conformance of '\(sema.text(subject))' to '\(types.text(r.proto!.name))' is unavailable") }
+            if isUnavailable(subject, r.proto!) { fail(o.loc.node, "conformance of '\(sema.shown(subject))' to '\(types.text(r.proto!.name))' is unavailable") }
         }
     }
 
@@ -85,7 +85,7 @@ extension SwlExprChecker {
         while [.paren, .unsafeExpr, .tryExpr].contains(body[at].kind) { at = body[at].first }
         guard body[at].kind == .array || body[at].kind == .dictionary, defaulted.contains(at) else { return }
         fail(at, body.children(at).isEmpty ? "empty collection literal requires an explicit type"
-             : "heterogeneous collection literal could only be inferred to '\(sema.text(type(at)))'; add explicit type annotation if this is intentional")
+             : "heterogeneous collection literal could only be inferred to '\(sema.shown(type(at)))'; add explicit type annotation if this is intentional")
     }
 
     private func apply(_ t: SwlGoal) {
@@ -139,6 +139,7 @@ extension SwlExprChecker {
         body.add(kind, at: at, children, type: type)
     }
     func hasLValue(_ t: SwlType) -> Bool {
+        guard types.flags(t).contains(.hasLValue) else { return false }
         switch types.kind(t) {
         case .lvalue: return types.payload(t) == 0
         case .tuple: return types.tupleElements(t).contains { hasLValue($0.type) }
@@ -268,7 +269,7 @@ extension SwlExprChecker {
         }
         if behavior(to) == .class { return toSuperclass(id, to) }
         if types.kind(from) == .nominal, types.kind(to) == .nominal, types.payload(from) == types.payload(to), types.operandCount(from) > 0 { return upcast(id, to) }
-        return fail(internal: id, "no conversion from '\(sema.text(from))' to '\(sema.text(to))'")
+        return fail(internal: id, "no conversion from '\(sema.shown(from))' to '\(sema.shown(to))'")
     }
     /// Where swiftc says that an expression is: at a call's function, an operator, a
     /// member's name.
@@ -800,7 +801,7 @@ extension SwlExprChecker {
         var outside = SwlType.none
         if body[function].kind == .covariantFunctionConversion { outside = result(type(function)); function = body[function].first }
         let t = type(function)
-        guard types.kind(t) == .function else { return fail(internal: id, "'\(sema.text(t))' is not a function") }
+        guard types.kind(t) == .function else { return fail(internal: id, "'\(sema.shown(t))' is not a function") }
         let list = arguments(id, args, t, overload(at: node))
         body.setChildren(id, [function] + list)
         body[id].type = result(t)
@@ -822,7 +823,7 @@ extension SwlExprChecker {
         let whole = which == .openExistential ? rvalue(node: args[0]) : rvalue(node: args[0])
         var f = rvalue(node: args[1])
         let t = type(f)
-        guard types.kind(t) == .function, let param = types.functionParams(t).first else { return fail(internal: id, "'\(sema.text(t))' is not a function") }
+        guard types.kind(t) == .function, let param = types.functionParams(t).first else { return fail(internal: id, "'\(sema.shown(t))' is not a function") }
         // It is called at once, so it doesn't escape.
         f = coerce(f, types.function(types.functionParams(t), result(t), throwing: throwsOperand(t), functionFlags(t).subtracting(.escaping)))
         body[whole].label = .empty
@@ -960,7 +961,7 @@ extension SwlExprChecker {
             let key = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Key"), value = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Value")
             // `[:]` with nothing around it that says more: keys are `AnyHashable`.
             if defaulted.contains(id), let hashable = proto("Hashable"), isUnavailable(key, hashable) {
-                fail(id, "conformance of '\(sema.text(key))' to 'Hashable' is unavailable")
+                fail(id, "conformance of '\(sema.shown(key))' to 'Hashable' is unavailable")
             }
             set(list.enumerated().map { i, c in coerce(c, i % 2 == 0 ? key : value) })
         case .ternary:
