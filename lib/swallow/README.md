@@ -173,6 +173,7 @@ wanted, and every pair of values, with `swiftc`'s answer for each.
 | Example | What goes wrong |
 |---|---|
 | `f([], p)` for `func f<T>(_ x: T?, _ y: T)` and a `p` of type `UnsafeRawPointer` | The array is an `[Any]` instead of `[()]`. |
+| `[nil, .init()].compactMap { $0 } + [c]` for a class instance `c` | The first array is a `[C?]` instead of `[C??]`; the result's type is right. |
 
 ## Accepted though wrong
 

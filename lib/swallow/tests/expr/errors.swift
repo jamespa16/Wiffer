@@ -464,3 +464,6 @@ func lbw3(_ xs: [(a: Int, b: Int)]) { for (x: p, y: q) in xs { _ = (p, q) } }
 func lbw4(_ xs: [(a: Int, b: Int)?]) { for case let (x: p, y: q)? in xs { _ = (p, q) } }
 func lbw5(_ x: (a: Int, b: Int)?) { if case let (x: p, y: q)? = x { _ = (p, q) } }
 func lbw6(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (y: q, z: r)) in x { _ = (p, q, r) } }
+func nilw1() { let a: Int? = .some(nil!); _ = a }
+func nilw2(_ o: Int?) { let e: Int = o ?? nil!; _ = e }
+func nilw3() { let g: Int = [(nil)!][0]; _ = g }

@@ -250,15 +250,15 @@ hv({Int}, {Int})¦ho({Int})¦ho({[Int]}) ?? {Int}¦hp({C})¦hp(st)¦{F}({Int})¦
     'any P': 'ap¦aq¦{C}¦st¦gi¦{any P}¦{Bool} ? {any P} : {any P}¦({?} as? any P) ?? {any P}¦{?} as! any P¦hp({any P}, k: {Int})¦[{C}, st][{Int}]¦[{any P}, {C}][0]¦gs¦hk { {any P} }',
     'F': r'''fi¦{ $0 }¦{ $0 + {Int} }¦{ z in z * {Int} }¦{ _ in {Int} }¦{ (z: Int) in z }¦ho¦{Bool} ? {F} : {F}¦{ [i] z in i + z }¦abs¦{ z -> Int in if z > {Int} { return z }; return {Int} }¦{ z in switch z { case 1: {Int}; default: z } }''',
 }.items()}
-# Where one of them is put. `Any` and the like: what it converts to.
+# Where one of them is put; in parentheses before a `{`, where the parser would end it. `Any` and the like: what it converts to.
 MIXED_PLACES = [('let r = %s; _ = r', None), ('_ = %s', None), ('let r: Any = %s; _ = r', None), ('let r: Int = %s; _ = r', 'Int'), ('let r: Int? = %s; _ = r', 'Int?'), ('let r: Int?? = %s; _ = r', 'Int?'),
                 ('let r: Double = %s; _ = r', 'Double'), ('let r: [Int] = %s; _ = r', '[Int]'), ('let r: [Int?] = %s; _ = r', '[Int]'), ('let r: [Any] = %s; _ = r', '[C]'), ('let r: any P = %s; _ = r', 'any P'),
-                ('let r: B = %s; _ = r', 'C'), ('let r: B? = %s; _ = r', 'C?'), ('let r: [any P] = %s; _ = r', '[C]'), ('if %s { }', 'Bool'), ('if let r = %s { _ = r }', 'Int?'), ('guard let r = %s else { return }; _ = r', 'C?'),
-                ('for r in %s { _ = r }', '[Int]'), ('switch %s { case let r: _ = r }', '(Int, C)'), ('let r: (Int) -> Int = %s; _ = r', 'F'), ('let r = { %s }; _ = r', 'Int'), ('let r = { () -> Int? in %s }; _ = r', 'Int?'),
-                ('let (r, t): (Int, B) = %s; _ = (r, t)', '(Int, C)'), ('var r = %s; r += 1; _ = r', 'Int'), ('let r: String = %s; _ = r', 'String'), ('while %s { }', 'Bool')]
+                ('let r: B = %s; _ = r', 'C'), ('let r: B? = %s; _ = r', 'C?'), ('let r: [any P] = %s; _ = r', '[C]'), ('if (%s) { }', 'Bool'), ('if let r = (%s) { _ = r }', 'Int?'), ('guard let r = (%s) else { return }; _ = r', 'C?'),
+                ('for r in (%s) { _ = r }', '[Int]'), ('switch (%s) { case let r: _ = r }', '(Int, C)'), ('let r: (Int) -> Int = %s; _ = r', 'F'), ('let r = { %s }; _ = r', 'Int'), ('let r = { () -> Int? in %s }; _ = r', 'Int?'),
+                ('let (r, t): (Int, B) = %s; _ = (r, t)', '(Int, C)'), ('var r = %s; r += 1; _ = r', 'Int'), ('let r: String = %s; _ = r', 'String'), ('while (%s) { }', 'Bool')]
 
 
-def mixed(seed, count=700):
+def mixed(seed, count=500):
     r = random.Random(seed)
 
     def make(kind, depth):

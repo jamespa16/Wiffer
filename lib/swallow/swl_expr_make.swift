@@ -640,7 +640,12 @@ extension SwlExprChecker {
             body[id].value = Int32(offset(e.questionMark.positionAfterSkippingLeadingTrivia))
             return id
         case .inOutExpr(let e): return make(address: e)
-        case .forceUnwrapExpr(let e): return chain(body.add(.forceValue, span(e), [make(e.expression)]), e)
+        case .forceUnwrapExpr(let e):
+            let value = make(e.expression)
+            var at = value
+            while [.paren, .tryExpr, .unsafeExpr].contains(body[at].kind) { at = body[at].first }
+            if body[at].kind == .nilLiteral { fail(at, "'nil' literal cannot be force unwrapped") }
+            return chain(body.add(.forceValue, span(e), [value]), e)
         case .optionalChainingExpr(let e): return chain(body.add(.bindOptional, span(e), [make(e.expression)]), e)
         case .tryExpr(let e):
             let kind: SwlNodeKind = e.questionOrExclamationMark == nil ? .tryExpr : e.questionOrExclamationMark!.tokenKind == .exclamationMark ? .forceTry : .optionalTry
