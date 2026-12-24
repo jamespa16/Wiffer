@@ -306,6 +306,11 @@ extension SwlExprChecker {
                 else { value = error(c, "unwrap condition requires a valid identifier") }
                 patternDecls = []
                 var pattern = inPattern(c.bindingSpecifier.tokenKind == .keyword(.let)) { make(pattern: c.pattern) }
+                var stack = [pattern]
+                while let at = stack.popLast() {
+                    if [.isPattern, .enumPattern, .somePattern, .boolPattern, .exprPattern].contains(body[at].kind) { fail(range, "pattern matching in a condition requires the 'case' keyword"); break }
+                    stack += body.children(at)
+                }
                 if let type = c.typeAnnotation?.type { pattern = typed(pattern, type) }
                 for decl in patternDecls { declare(decl) }
                 if let me = selfDecl, patternDecls.count == 1, patternDecls[0].name == me.name, body[value].kind == .declRef || body[value].kind == .paren {
@@ -358,6 +363,17 @@ extension SwlExprChecker {
         return last
     }
 
+    /// `@unknown case _` (checkUnknownAttrRestrictions)
+    private func check(unknown label: SwitchCaseLabelSyntax, isLast: Bool) {
+        if label.caseItems.count != 1 { fail(span(label), "'@unknown' cannot be applied to multiple patterns") }
+        if !isLast { fail(span(label), "'@unknown' can only be applied to the last case in a switch") }
+        guard let item = label.caseItems.first else { return }
+        if item.whereClause != nil { fail(span(item), "'where' cannot be used with '@unknown'") }
+        var pattern = item.pattern.as(ExpressionPatternSyntax.self)?.expression
+        while let list = pattern?.as(TupleExprSyntax.self)?.elements, list.count == 1 { pattern = list.first?.expression }
+        if !item.pattern.is(WildcardPatternSyntax.self), pattern?.is(DiscardAssignmentExprSyntax.self) != true { fail(span(item), "'@unknown' is only supported for catch-all cases (\"case _\")") }
+    }
+
     private func make(switchStatement e: SwitchExprSyntax, _ label: SwlName) -> Int32 {
         let id = body.add(.switchStmt, span(e))
         let subject = make(e.subject)
@@ -368,8 +384,9 @@ extension SwlExprChecker {
             // The variables of the case before.
             var before: [SwlDecl] = []
             var hasDefault = false, isLate = false
-            for element in e.cases {
+            for (i, element) in e.cases.enumerated() {
                 guard case .switchCase(let c) = element else { continue }
+                if c.attribute?.attributeName.trimmedDescription == "unknown", case .case(let label) = c.label { check(unknown: label, isLast: i == e.cases.count - 1) }
                 if hasDefault, !isLate { fail(span(c), "additional 'case' blocks cannot appear after the 'default' block of a 'switch'"); isLate = true }
                 if case .default = c.label { hasDefault = true }
                 cases.append(inScope {

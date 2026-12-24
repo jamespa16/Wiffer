@@ -440,6 +440,7 @@ extension SwlExprChecker {
                     default: break drill
                     }
                 }
+                if body[at].kind == .keyPath { fail(c, "result of key path is unused"); continue }
                 guard types.kind(rvalues(body[at].type)) == .function else { continue }
                 if body[at].kind == .call, let d = called(at), sema.has(d, types.name("discardableResult")) { continue }
                 fail(c, "function is unused")
