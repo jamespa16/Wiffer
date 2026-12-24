@@ -647,7 +647,6 @@ extension SgnEmitter {
     /// Whether an override has another type than the method (NeedsNewVTableEntryRequest).
     /// Classes are pointers either way.
     private func needsNewEntry(_ d: SwlDecl, over b: SwlDecl) -> Bool {
-        if d.kind == .initializer || d.kind == .accessor { return false }
         guard let owner = d.parent?.selfNominal, let up = b.parent?.selfNominal else { return false }
         var over = sema.selfType(of: owner), steps = 0
         while types.kind(over) == .nominal, types.payload(over) != up.id, steps < 1000 {
@@ -656,12 +655,17 @@ extension SgnEmitter {
             steps += 1
         }
         let (names, args) = sema.contextSubstitution(of: up, for: over)
+        // `throws(Never)` is no error.
+        func thrown(_ t: SwlType) -> SwlType { t == types.never ? .none : t }
+        if thrown(sema.thrownType(of: d)) != thrown(sema.substitute(sema.thrownType(of: b), names, args)) { return true }
+        // Those of other classes are pointers like these.
+        if d.kind == .initializer || d.kind == .accessor { return false }
         func isReference(_ t: SwlType) -> Bool { type(sema.object(t, types) ?? t).sgnIsReference }
         func same(_ x: SwlType, _ y: SwlType) -> Bool { x == y || isReference(x) && isReference(y) }
         let mine = sema.params(of: d), theirs = sema.params(of: b)
-        guard mine.count == theirs.count, d.modifiers.contains(.throwing) == b.modifiers.contains(.throwing) else { return true }
+        guard mine.count == theirs.count else { return true }
         for (x, y) in zip(mine, theirs) where !same(x.type, sema.substitute(y.type, names, args)) { return true }
-        return !same(sema.resultType(of: d), sema.substitute(sema.resultType(of: b), names, args)) || sema.thrownType(of: d) != sema.substitute(sema.thrownType(of: b), names, args)
+        return !same(sema.resultType(of: d), sema.substitute(sema.resultType(of: b), names, args))
     }
     func vtable(_ d: SwlDecl) throws(SgnError) {
         guard let cl = nominal(d) as? ClassDecl else { return }
@@ -690,6 +694,7 @@ extension SgnEmitter {
         func isReference(_ t: BridgedASTType) -> Bool { t.sgnIsReference || t.isOptional() && t.node.children[0].sgnIsReference }
         func same(_ x: BridgedCanType, _ y: BridgedCanType) -> Bool { x.getRawType().type == y.getRawType().type || isReference(x.getRawType()) && isReference(y.getRawType()) }
         func full(_ x: BridgedCanType, _ i: NsilFunctionInfo) -> BridgedCanType { x.getRawType().substLowered(i.patternSubstitutions).canonical }
+        if let x = f.errorResult, let y = g.errorResult, !same(full(x.type, f), full(y.type, g)) { return false }
         for (x, y) in zip(f.parameters.dropLast(), g.parameters.dropLast()) where x.convention != y.convention || !same(full(x.type, f), full(y.type, g)) { return false }
         guard f.yields.count == g.yields.count else { return false }
         for (x, y) in zip(f.yields, abstract.yields) where x.convention != y.convention || !same(x.type, y.type) { return false }
@@ -717,7 +722,11 @@ extension SgnEmitter {
                 abstractPattern(t, others, map, me: me)
             }
         }
-        if derived.kind == .allocator, let r = own.results.last, !t.results.isEmpty { t.results[t.results.count - 1] = r }
+        if derived.kind == .allocator, let r = own.results.last, let there = t.results.last {
+            // `init` for an `init?`: callers expect an optional.
+            let isWrapped = there.type.getRawType().isOptional() && !r.type.getRawType().isOptional()
+            t.results[t.results.count - 1] = isWrapped ? BridgedResultInfo(type(sema.optional(sema.selfType(of: owner))).canonical, r.convention, r.options) : r
+        }
         return ast.silFunctionType(t)
     }
     /// The type for a call through the class's table (getConstantOverrideType): what shares
@@ -739,11 +748,12 @@ extension SgnEmitter {
         guard s.parent?.selfNominal?.kind == .class, let over = sema.overridden(by: s) else { return nil }
         if s.kind == .initializer {
             if over.modifiers.contains(.convenience), !over.modifiers.contains(.required), sema.overridden(by: over) == nil { return nil }
-            return constant(c.kind, over)
+            return needsNewEntry(s, over: over) ? nil : constant(c.kind, over)
         }
         if d.kind == .accessor {
             guard let k = d.accessorKind, opaqueAccessors(over).contains(k) else { return nil }
-            return constant(c.kind, accessor(over, k))
+            let b = accessor(over, k)
+            return needsNewEntry(d, over: b) ? nil : constant(c.kind, b)
         }
         return needsNewEntry(s, over: over) ? nil : constant(c.kind, over)
     }

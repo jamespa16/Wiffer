@@ -72,7 +72,10 @@ extension SwlSema {
                 return follow((module.memberTable[name] ?? []).filter { $0.kind.isType })
             }
             guard let base = nominal(namedBy: type.baseType, from: context, depth + 1) else { return nil }
-            return follow((base.memberTable[name] ?? []).filter { $0.kind.isType })
+            if let found = follow((base.memberTable[name] ?? []).filter { $0.kind.isType }) { return found }
+            guard base.module !== context.module, let found = witness(named: name, of: base, depth + 1) else { return nil }
+            boundByWitness.insert(context.id)
+            return found
         case .arrayType: return known("Array")
         case .dictionaryType: return known("Dictionary")
         case .optionalType: return known("Optional")
@@ -82,6 +85,37 @@ extension SwlSema {
             return nominal(namedBy: only.type, from: context, depth + 1)
         default: return nil
         }
+    }
+
+    /// `String.StringInterpolation`: an associated type of a type in another module, which
+    /// upstream sees as if it were written there. Conformances can't be asked for before all
+    /// extensions are bound, so this goes by names: the requirement that has the type, and the
+    /// member that is called the same. `check` compares it with the real one.
+    private func witness(named name: SwlName, of nominal: SwlDecl, _ depth: Int) -> SwlDecl? {
+        guard nominal.kind != .protocol, nominal.genericClause == nil, nominal.parent?.kind == .module else { return nil }
+        var protocols: [SwlDecl] = [], waiting = [nominal] + nominal.extensions
+        while let next = waiting.popLast(), protocols.count < 200 {
+            for entry in next.inheritance?.inheritedTypes ?? [] {
+                guard let proto = self.nominal(namedBy: entry.type, from: next, depth), proto.kind == .protocol, !protocols.contains(where: { $0 === proto }) else { continue }
+                protocols.append(proto); waiting.append(proto)
+            }
+        }
+        for proto in protocols where proto.memberTable[name]?.contains(where: { $0.kind == .associatedType }) == true {
+            for requirement in proto.members {
+                guard let at = writtenTypes(of: requirement).firstIndex(where: { $0.as(IdentifierTypeSyntax.self).map { self.name($0.name) == name } ?? false }) else { continue }
+                for member in nominal.memberTable[requirement.name] ?? [] where member.kind == requirement.kind && member.labels == requirement.labels {
+                    let types = writtenTypes(of: member)
+                    if at < types.count, let found = self.nominal(namedBy: types[at], from: member, depth) { return found }
+                }
+            }
+        }
+        return nil
+    }
+    private func writtenTypes(of decl: SwlDecl) -> [TypeSyntax] {
+        if let f = decl.syntax?.as(FunctionDeclSyntax.self) { return f.signature.parameterClause.parameters.map(\.type) + [f.signature.returnClause?.type].compactMap { $0 } }
+        if let f = decl.syntax?.as(InitializerDeclSyntax.self) { return f.signature.parameterClause.parameters.map(\.type) }
+        if let f = decl.syntax?.as(SubscriptDeclSyntax.self) { return f.parameterClause.parameters.map(\.type) + [f.returnClause.type] }
+        return decl.kind == .variable ? [decl.typeSyntax].compactMap { $0 } : []
     }
 
     // MARK: Modules

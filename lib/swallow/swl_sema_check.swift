@@ -50,6 +50,12 @@ extension SwlSema {
         case .protocol:
             _ = allInheritedProtocols(of: decl)
         case .extension:
+            if boundByWitness.contains(decl.id), let syntax = decl.typeSyntax, let module = decl.module {
+                let type = resolve(syntax, SwlTypeScope(decl: module, allowsUnbound: true))
+                if !type.isError, types.kind(type) != .nominal || decls[Int(types.payload(type))] !== decl.extended {
+                    report("cannot find type '\(syntax.trimmedDescription)' in scope", syntax, in: decl, id: "unknownType")
+                }
+            }
             _ = inherited(by: decl)
             // Those that it adds to another module's type.
             if let nominal = decl.extended, nominal.module !== decl.module { checkConformances(of: nominal, in: decl) }

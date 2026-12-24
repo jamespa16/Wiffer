@@ -95,6 +95,7 @@ extension SwlExprChecker {
         if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); return }
         var id = apply(t.node)
         if t.purpose == .initialization, t.wanted.isNone {
+            if t.pattern >= 0 { checkLabels(t.pattern, rvalues(type(id))) }
             id = coerce(id, t.pattern < 0 ? rvalues(type(id)) : shape(t.pattern, rvalues(type(id))))
         } else if !t.wanted.isNone, !(simplify(t.wanted) == .void && (t.purpose == .closureResult || t.purpose == .branch)) {
             id = coerce(id, simplify(t.wanted))
@@ -106,6 +107,7 @@ extension SwlExprChecker {
         put(id, for: t.node)
         if t.loop >= 0 { finish(loop: t.loop, type(t.node)) }
         if t.pattern >= 0 {
+            if t.purpose == .sequence { checkLabels(t.pattern, elementType(type(t.node))) }
             finish(pattern: t.pattern, patternType(t, type(t.node)))
         }
     }
@@ -237,10 +239,14 @@ extension SwlExprChecker {
             return coerce(load(id), to)
         case .tuple:
             guard types.kind(to) == .tuple else { break }
-            if hasLValue(from) { return coerce(rvalue(node: id), to) }
+            if hasLValue(from) {
+                let value = rvalue(node: id)
+                return hasLValue(type(value)) ? fail(internal: id, "'\(sema.shown(from))' can't be read") : coerce(value, to)
+            }
             return betweenTuples(id, to)
         case .function:
             guard types.kind(to) == .function else { break }
+            if functionFlags(to).contains(.conventionC), !functionFlags(from).contains(.conventionC) { checkCFunction(id) }
             var from = from
             if functionFlags(from).contains(.escaping), !functionFlags(to).contains(.escaping) || functionFlags(to).contains(.sendable) != functionFlags(from).contains(.sendable) {
                 // A closure simply is of the type that is wanted.
@@ -286,6 +292,30 @@ extension SwlExprChecker {
             case .optionalEvaluation, .injectIntoOptional, .forceValue: return body[at].end
             default: return body[at].start
             }
+        }
+    }
+    /// A C function has no context, so only a function's name or a closure can become one.
+    /// (Upstream's maybeDiagnoseUnsupportedFunctionConversion; whether something is captured
+    /// is for SILGen.)
+    private func checkCFunction(_ id: Int32) {
+        var at = id
+        while true {
+            switch body[at].kind {
+            case .paren, .load, .unsafeExpr: at = body[at].first; continue
+            case .dotSyntaxBaseIgnored: at = body.child(at, 1); continue
+            case .functionConversion where functionFlags(type(at)).union(.sendable) == functionFlags(type(body[at].first)).union(.sendable): at = body[at].first; continue
+            case .closure: return
+            case .declRef:
+                guard body[at].decl >= 0 else { break }
+                let d = sema.decls[Int(body[at].decl)]
+                guard d.kind == .function else { break }
+                if d.isInTypeContext { fail(id, "a C function pointer cannot be formed from a method") }
+                else if !sema.genericParams(of: d).isEmpty { fail(id, "a C function pointer cannot be formed from a reference to a generic function") }
+                return
+            default: break
+            }
+            fail(id, "a C function pointer can only be formed from a reference to a 'func' or a literal closure")
+            return
         }
     }
     private func upcast(_ id: Int32, _ to: SwlType) -> Int32 {
@@ -691,12 +721,12 @@ extension SwlExprChecker {
     /// Also where it is `Self` and used as the class.
     private func isSelf(_ base: Int32) -> Bool {
         var at = base
-        while [.load, .paren, .inoutRef, .derivedToBase].contains(body[at].kind) { at = body[at].first }
+        while [.load, .paren, .dotSelf, .inoutRef, .derivedToBase].contains(body[at].kind) { at = body[at].first }
         return body[at].kind == .declRef && body[at].decl == selfDecl?.id || body[at].kind == .superRef
     }
     private func isNested(_ base: Int32) -> Bool {
         var at = base
-        while [.load, .paren, .inoutRef, .derivedToBase].contains(body[at].kind) { at = body[at].first }
+        while [.load, .paren, .dotSelf, .inoutRef, .derivedToBase].contains(body[at].kind) { at = body[at].first }
         return nested.contains(at)
     }
     private func functionHere() -> SwlDecl? {
@@ -974,7 +1004,14 @@ extension SwlExprChecker {
             set(list)
         case .assign:
             set([list[0], coerce(list[1], rvalues(type(list[0])))])
-        case .optionalEvaluation: set([coerce(list[0], node.type)])
+        case .optionalEvaluation:
+            var inner = list[0]
+            while [.paren, .dotSelf, .tryExpr].contains(body[inner].kind) { inner = body[inner].first }
+            if body[inner].kind == .bindOptional {
+                if rvalue(type(body[inner].first)) == node.type { fail(id, "optional chain has no effect, expression already produces '\(sema.shown(node.type))'") }
+                else { fail(id, "'?' must be followed by a call, member lookup, or subscript") }
+            }
+            set([coerce(list[0], node.type)])
         case .coerce:
             let value = rvalue(node: list[0])
             set([isBridged(type(value), node.type) ? make(.bridgeToObjC, [value], node.type, at: value) : coerce(value, node.type)])
@@ -988,16 +1025,18 @@ extension SwlExprChecker {
         case .optionalTry:
             // Of a value that is an optional already there is only one.
             set([coerce(list[0], node.type)])
-        case .bindOptional, .forceValue, .paren, .unsafeExpr:
+        case .bindOptional, .forceValue, .paren, .unsafeExpr, .dotSelf:
             set(list)
             let t = type(list[0])
-            if node.kind == .paren || node.kind == .unsafeExpr { body[id].type = t }
+            if [.paren, .unsafeExpr, .dotSelf].contains(node.kind) { body[id].type = t }
             else if let inner = object(rvalue(t)) { body[id].type = isLValue(t) ? lvalue(inner) : inner }
         case .tuple:
             set(list)
             body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
         case .inoutRef: set(list)
-        case .dotSelf, .consume, .copy, .borrow, .dynamicType: set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })
+        case .consume, .copy, .borrow, .dynamicType:
+            set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })
+            if node.kind == .dynamicType, types.kind(rvalues(type(body[id].first))) == .existentialMetatype { fail(id, "'type(of:)' of a metatype of what is in an existential is not supported") }
         case .ifExpr, .switchExpr: break
         default: set(list)
         }
@@ -1016,7 +1055,11 @@ extension SwlExprChecker {
         // Nothing checks what can't be called.
         if sema.isUnavailableThere(context) { return }
         var type = withoutOptionals(to)
-        while types.kind(type) == .metatype || types.kind(type) == .existentialMetatype { type = types.typeOperand(type, 0) }
+        while types.kind(type) == .metatype || types.kind(type) == .existentialMetatype {
+            // `(any P).Type` is one type.
+            if types.kind(type) == .metatype, types.kind(types.typeOperand(type, 0)) == .existential { return }
+            type = types.typeOperand(type, 0)
+        }
         guard types.kind(type) == .existential else { return }
         let protocols = types.existentialProtocols(type).map { sema.decls[Int($0)] }
         if let p = protocols.first(where: { !sema.isSendable($0) && !sema.isInvertible($0) }) {
@@ -1028,8 +1071,10 @@ extension SwlExprChecker {
     }
     /// How a checked cast is done.
     func castKind(_ from: SwlType, _ to: SwlType) -> SwlCastKind {
-        if from == to || canConvert(from, to) { return .coercion }
         let a = withoutOptionals(from), b = withoutOptionals(to)
+        // A string or an array becomes a pointer only as an argument.
+        let isPassed = behavior(b) == .pointer && [.string, .array].contains(behavior(a))
+        if from == to || !isPassed && canConvert(from, to) { return .coercion }
         if behavior(a) == .array, behavior(b) == .array { return .array }
         if behavior(a) == .dictionary, behavior(b) == .dictionary { return .dictionary }
         if behavior(a) == .set, behavior(b) == .set { return .set }
@@ -1040,6 +1085,27 @@ extension SwlExprChecker {
         guard let inner = object(from), object(inner) == nil, object(to) == nil, let copyable = sema.known(sema.names.Copyable) else { return false }
         return !conforms(inner, copyable)
     }
+    /// Anything can be boxed as an `AnyObject`, also an optional, so such a cast is of the
+    /// whole value. (Upstream's bridging conversions, without Objective-C.)
+    func isBoxed(_ from: SwlType, _ to: SwlType) -> Bool {
+        guard let copyable = sema.known(sema.names.Copyable) else { return false }
+        var left = [(from, to)]
+        while let (whole, wanted) = left.popLast() {
+            if !conforms(whole, copyable) { return false }
+            var a = whole, b = wanted, given = 0, asked = 0
+            while let next = object(a) { a = next; given += 1 }
+            while let next = object(b) { b = next; asked += 1 }
+            if types.kind(b) == .existential, b == types.existential([], .anyObject) { continue }
+            if given > asked { return false }
+            switch (behavior(a), behavior(b)) {
+            case (.array, .array), (.set, .set): left.append((argument(a, 0), argument(b, 0)))
+            case (.dictionary, .dictionary):
+                for i in 0..<2 where argument(a, i) != argument(b, i) && !canConvert(argument(a, i), argument(b, i)) { left.append((argument(a, i), argument(b, i))) }
+            default: return false
+            }
+        }
+        return true
+    }
     private func cast(_ id: Int32, _ value: Int32) -> Int32 {
         let kind = body[id].kind
         let from = type(value)
@@ -1049,9 +1115,11 @@ extension SwlExprChecker {
         body[id].value = how.rawValue
         // Taking an optional apart would consume what can't be copied.
         let isWhole = how == .value && castsWhole(from, to)
+        let isBoxed = how != .coercion && self.isBoxed(from, to)
+        if isBoxed { body[id].value = SwlCastKind.value.rawValue }
         if kind == .isCast {
             func count(_ t: SwlType) -> Int { var n = 0, at = t; while let next = object(at) { at = next; n += 1 }; return n }
-            if isWhole || count(from) == count(to) && [.coercion, .value].contains(how) { return id }
+            if isWhole || count(from) == count(to) && (isBoxed || [.coercion, .value].contains(how)) { return id }
             let asked = make(.conditionalCast, [value], optional(to), at: value)
             let found = cast(asked, value)
             body[id].kind = .enumIsCase
@@ -1061,7 +1129,7 @@ extension SwlExprChecker {
             body.setChildren(id, [found])
             return id
         }
-        if how == .coercion || isWhole && kind == .conditionalCast { return id }
+        if how == .coercion || isBoxed || isWhole && kind == .conditionalCast { return id }
         // Optionals around the value are taken off first.
         var levels: [SwlType] = [], inner = from
         while let next = object(inner) { levels.append(inner); inner = next }

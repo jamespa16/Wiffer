@@ -540,7 +540,10 @@ extension SgnFunction {
         let f = a.node.function!, g = b.node.function!
         guard f.parameters.count == g.parameters.count, f.results.count == g.results.count, f.coroutineKind == g.coroutineKind else { return false }
         if f.errorResult != nil, g.errorResult == nil { return false }
-        if let x = f.errorResult, let y = g.errorResult, x.convention != y.convention { return false }
+        // An error of its own type isn't the box that an `any Error` is.
+        if let x = f.errorResult, let y = g.errorResult {
+            guard x.convention == y.convention, BridgedType(x.type.getRawType().substLowered(f.patternSubstitutions)) == BridgedType(y.type.getRawType().substLowered(g.patternSubstitutions)) else { return false }
+        }
         if f.errorResult == nil, g.errorResult?.convention == .Indirect { return false }
         for (x, y) in zip(f.parameters, g.parameters) where x.convention != y.convention { return false }
         for (x, y) in zip(f.results, g.results) where x.convention != y.convention { return false }

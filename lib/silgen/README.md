@@ -40,7 +40,7 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
 - `fixtures.sh [name...]`: the programs in `tests/cases`, each function against
   `swiftc -emit-silgen`; every difference is counted by cause and named.
 - Whole programs (the kernel, 19 /bin programs, the browser, the standard library) were last
-  compared at 131fb69, with the fixtures and all generated programs named below.
+  compared at the merge of SH8's ca6fb45, with the fixtures and all generated programs named below.
 - `WIFFER_COMPILER=swallow ./build.sh` puts programs on the ISO that came from source to
   object without swiftc: those in `tools/swallow/compile/PROGRAMS`. The rest, the kernel and
   the linker are the default build's.
@@ -104,12 +104,6 @@ when its fix comes in.
   tuple's elements in some autoclosures.
 - The type printed after `class_method`'s constant (`Optional<C>` for `C?`; `Int...`,
   `@autoclosure`, `consuming` in functions' types).
-- A member of an element of a tuple that holds a variable, `(s, q).0.s` with `var s`: what it
-  is taken from is destroyed in another order. From the checker, which types the element as a
-  place.
-- A closure that is the result of another closure, of type `(...) throws(F) -> ...`, and doesn't
-  throw has `throws(F)` in its own type, so another symbol name and no conversion (swiftc: the
-  type without it, converted). From the checker.
 - Another type inferred by the checker, so other SIL: `f({ p in s }, { (g: @escaping (Int)
   throws(F) -> S) in 1 })` with `f<U>(_: U, _: (U) -> Int)`; swiftc takes the throwing type for U.
 - The substitution in the type of an override's thunk
@@ -118,6 +112,8 @@ when its fix comes in.
 
 ### On purpose
 
+- `q ? (try a(), try b()).0 : c` into memory, for a generic type: if `b` throws, what `a` gave is
+  destroyed. swiftc leaks it; its own memory verifier stops on a function that returns it.
 - swiftc gives several closures as initial values in one declaration (`var a = 1, f: (Int) ->
   Int = { $0 }, g: (Int) -> Int = { $0 + 100 }`) the same name, so g runs f: the program prints
   1 1, right is 1 101 (snapshot 2026-11-01). Swallow names each after its own variable.

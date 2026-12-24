@@ -170,9 +170,9 @@ extension SwlExprChecker {
             while body[at].kind == .paren { at = body[at].first }
             add(SwlConstraint(kind: .arguments, a: t, b: openUnbounds(in: node.subs, loc), loc: SwlLoc(node: at)), active: true)
             return t
-        case .paren, .unsafeExpr, .consume, .copy, .borrow:
-            let t = part(id, 0)
-            return node.kind == .paren || node.kind == .unsafeExpr ? t : rvalue(resolved(t))
+        // `a.self` is the same place as `a`.
+        case .paren, .unsafeExpr, .dotSelf: return part(id, 0)
+        case .consume, .copy, .borrow: return rvalue(resolved(part(id, 0)))
         case .tryExpr: return part(id, 0)
         case .rebindSelf: _ = part(id, 0); return .void
         // Their own variable comes after their operand's, as upstream makes them: of two that
@@ -205,8 +205,6 @@ extension SwlExprChecker {
             add(SwlConstraint(kind: .dynamicType, a: v, b: t, loc: loc), active: true)
             simplifyAll()
             return v
-        case .dotSelf:
-            return rvalue(part(id, 0))
         case .ternary:
             let a = part(id, 1), b = part(id, 2)
             return join([(a, loc.with(.ternary, 0)), (b, loc.with(.ternary, 1))], loc)
@@ -493,8 +491,9 @@ extension SwlExprChecker {
         var thrown = SwlType.none
         let known = types.kind(wanted.isNone ? .void : wanted) == .function ? wanted : .none
         if closure.hasExplicitThrows { flags.insert(.throwing); if closure.throwsClause != types.anyError { thrown = closure.throwsClause } }
-        else if !known.isNone, functionFlags(known).contains(.throwing), types.operand(known, 1) >= 0 {
-            // `let f: () throws(E) -> () = { }`: also if nothing in it throws.
+        else if !known.isNone, functionFlags(known).contains(.throwing), types.operand(known, 1) >= 0, closure.parent < 0, !isInBranch {
+            // `let f: () throws(E) -> () = { }`: also if nothing in it throws. Inside of a
+            // closure and in a branch the closure is what it is by itself, and converted.
             flags.insert(.throwing)
             thrown = throwsOperand(known)
         } else if canThrow(id) { flags.insert(.throwing) }

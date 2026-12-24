@@ -400,3 +400,70 @@ final class E310 { var on: ((Int) -> Void)?; var k = 3; func m(_ n: Int) {}; var
  func q() { on = { [self = o!] n in m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
  func r() { on = { [weak o] n in m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
 }
+// What becomes a C function, chains that end in `?`, and what has nothing in common.
+protocol CfP { }
+class CfC { var up: CfC? }
+struct CfS { func m(_ i: Int) -> Int { i }; static func s(_ i: Int) -> Int { i } }
+func cfG<T>(_ t: T) -> T { t }
+func cfQ<T>(_ x: T?, _ y: T) { }
+func cf1(_ f: @escaping (Int) -> Int) { let g: @convention(c) (Int) -> Int = f; _ = g }  // ! a C function pointer can only be formed from a reference to a 'func' or a literal closure
+func cf2(_ f: @escaping (Int) -> Int, _ c: @escaping @convention(c) (Int) -> Int) { _ = [c, f] }  // ! a C function pointer can only be formed from a reference to a 'func' or a literal closure
+func cf3() { func l(_ i: Int) -> Int { i }; let g: @convention(c) (Int) -> Int = l; let h: @convention(c) (Int) -> Int = (l); let k: @convention(c) (Int) -> Int = { $0 }; _ = g; _ = h; _ = k }
+func cf4(_ b: Bool) { let g: @convention(c) (Int) -> Int = b ? { $0 } : { $0 + 1 }; _ = g }
+func cf5(_ s: CfS) { let g: @convention(c) (Int) -> Int = s.m; _ = g }  // ! a C function pointer can only be formed from a reference to a 'func' or a literal closure
+func cf6() { let g: @convention(c) (Int) -> Int = CfS.s; _ = g }  // ! a C function pointer can only be formed from a reference to a 'func' or a literal closure
+func cf7() { let g: @convention(c) (Int) -> Int = cfG; _ = g }  // ! a C function pointer cannot be formed from a reference to a generic function
+func cf8(_ b: Bool, _ c: @escaping @convention(c) (Int) -> Int, _ f: (Int) -> Int) { _ = b ? c : f }  // ! a C function pointer can only be formed from a reference to a 'func' or a literal closure
+func cf9() { let r: () -> (() -> Void) = { CfS.init }; _ = r }  // ! cannot convert value of type '() -> () -> main.CfS' to specified type '() -> () -> ()'
+func cf10(_ c: CfC?) { let r: Any? = c?.self; _ = r }  // ! '?' must be followed by a call, member lookup, or subscript
+func cf11(_ c: CfC?) { let r = c?.self; _ = r }  // ! optional chain has no effect, expression already produces 'main.CfC?'
+func cf12(_ c: inout CfC?) { _ = c?; c? = CfC() }  // ! optional chain has no effect, expression already produces 'main.CfC?'
+func cf13(_ c: CfC?) { _ = c?.self.up; _ = c?.up.self }
+func cf14(_ a: [Int], _ c: CfC) { cfQ(a, [c]) }  // ! no way to call this with arguments of type ([Swift.Int], [main.CfC])
+func cf15(_ b: any CfP) { _ = [b, .init()] }  // ! this expression has no valid type
+// `.self` of a place, thrown types of closures in closures, local functions that hide others.
+struct OwnP { var a = 1; let c = 1; mutating func t() { } }
+func ownc1(_ p: OwnP) { p.a.self = 1 }  // ! cannot assign to property: 'p' is a 'let' constant
+func ownc2(_ p: OwnP) { p.self.a = 1 }  // ! cannot assign to property: 'p' is a 'let' constant
+func ownc3(_ p: OwnP) { var q = p; q.c.self = 1; q.self.c = 1; q.self.t(); p.self.t() }  // ! cannot assign to property: 'c' is a 'let' constant | cannot assign to property: 'c' is a 'let' constant | cannot use mutating member on immutable value: 'p' is a 'let' constant
+func ownc4(_ i: Int) { i.self = 2; i.self += 1; Int.self = Int.self }  // ! cannot assign to property: 'i' is a 'let' constant | cannot assign value of type 'Swift.Int.Type' to type 'Swift.Int.Type' | left side of mutating operator isn't mutable: 'i' is a 'let' constant
+enum ThrF: Error { case a }
+func thrth(_ i: Int) throws(ThrF) -> Int { i }
+func thra1(_ u: Int) { let g = { (p1: Int) -> (Int) throws(ThrF) -> Int in { p2 in try thrth(u) } }; _ = g }  // ! this expression has no valid type
+func thra2(_ u: Int) { let g = { (p1: Int) -> (Int) throws(ThrF) -> Int in { p2 throws(ThrF) in try thrth(u) } }; _ = g }
+func thra3(_ u: Int) { let g = { (p1: Int) -> (Int) throws(ThrF) -> Int in return { p2 in try thrth(u) } }; _ = g }  // ! this expression has no valid type
+func thra4(_ u: Int) -> (Int) throws(ThrF) -> (Int) throws(ThrF) -> Int { return { p1 in { p2 in try thrth(u) } } }  // ! cannot convert value of type '(<<error type>>) -> (<<error type>>) throws -> Swift.Int' to return type '(Swift.Int) throws(main.ThrF) -> (Swift.Int) throws(main.ThrF) -> Swift.Int'
+func hidc1(_ u: Int) { func h() -> Int { 1 }; func h(_ i: Int) -> Int { i }; _ = h(); _ = h(1); do { _ = h(1); func h(_ s: String) -> Int { 2 }; _ = h("a") } }  // ! no way to call this with arguments of type (Swift.Int)
+func hidc3(_ u: Int) { func h(_ i: Int) -> Int { 1 }; if u == 1 { func h() -> Int { 2 }; _ = h(1) } }  // ! no way to call this with arguments of type (Swift.Int)
+func hidc4(_ u: Int) { func h(_ i: Int) -> Int { 1 }; func g() { func h() -> Int { 2 }; _ = h(1) } }  // ! no way to call this with arguments of type (Swift.Int)
+struct OwnV { let b: Int; init() { self.self.b = 1 } }  // ! cannot assign to property: 'b' is a 'let' constant
+class OwnK { let l: Int; init() { self.self.l = 1 } }  // ! cannot assign to property: 'l' is a 'let' constant
+// Existentials with arguments: what the source doesn't say, or says otherwise.
+protocol Conv<From, To> { associatedtype From; associatedtype To; func go(_ f: From) -> To }
+protocol ConvMore<From>: Conv { }
+class ConvK<T> { }
+func convs1(_ x: any Conv<String, Int>) { let c: any Conv<Int, Int> = x; _ = c }  // ! cannot convert value of type 'any main.Conv<Self.From == Swift.String, Self.To == Swift.Int>' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>'
+func convs2(_ x: any Conv) { let c: any Conv<Int, Int> = x; _ = c }  // ! cannot convert value of type 'main.Conv' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>'
+func convs3(_ x: any Collection<Int>) { let c: any Sequence<String> = x; _ = c }  // ! cannot convert value of type 'any Swift.Collection<Self.Element == Swift.Int>' to specified type 'any Swift.Sequence<Self.Element == Swift.String>'
+func convs4(_ x: any ConvMore<Int>) { let c: any Conv<Int, Int> = x; _ = c }  // ! cannot convert value of type 'any main.ConvMore<Self.From == Swift.Int>' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>'
+func convs5(_ x: [any Conv<Int, Int>]) { let d: [any Conv<Int, String>] = x; _ = d }  // ! cannot convert value of type '[any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>]' to specified type '[any main.Conv<Self.From == Swift.Int, Self.To == Swift.String>]'
+func convs6(_ x: any Conv<Int, Int>.Type) { let d: any Conv<Int, String>.Type = x; _ = d }  // ! cannot convert value of type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>.Type' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.String>.Type'
+func convs7(_ x: any ConvK<Int> & Conv<Int, Int>) { let d: any ConvK<Int> & Conv<Int, String> = x; _ = d }  // ! cannot convert value of type 'any main.ConvK<Swift.Int> & main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>' to specified type 'any main.ConvK<Swift.Int> & main.Conv<Self.From == Swift.Int, Self.To == Swift.String>'
+func convs8(_ x: any Conv<Int, Int>) -> any Conv<String, Int> { x }  // ! cannot convert value of type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>' to return type 'any main.Conv<Self.From == Swift.String, Self.To == Swift.Int>'
+func convs9(_ g: @escaping (any Conv<Int, Int>) -> Void) { let d: (any Conv) -> Void = g; _ = d }  // ! cannot convert value of type '(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> ()' to specified type '(main.Conv) -> ()'
+func convt1(_ x: any Conv<Int, Int>, _ y: any Conv<Int, String>) { _ = [x, y] }
+func convt2(_ x: (any Conv).Type) { let d: any Conv.Type = x; _ = d }  // ! cannot convert value of type 'main.Conv.Protocol' to specified type 'main.Conv.Type'
+func convt3(_ x: (any Conv<Int, Int>)?) { let d: (any Conv<Int, String>)? = x; _ = d }  // ! cannot convert value of type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>?' to specified type 'any main.Conv<Self.From == Swift.Int, Self.To == Swift.String>?'
+func convt4(_ b: Bool, _ f: @escaping (any Conv<Int, Int>) -> Void, _ g: @escaping (any Conv) -> Void) { _ = b ? f : g }  // ! result values in '? :' expression have mismatching types '(any main.Conv<Self.From == Swift.Int, Self.To == Swift.Int>) -> ()' and '(main.Conv) -> ()'
+enum CtcE2: Error { case a }
+func ctch5() throws(CtcE2) { do { throw CtcE2.a } catch { throw error } }  // ! cannot convert value of type 'Swift.Error' to thrown error type 'main.CtcE2'
+func ctcg2(_ f: () throws(CtcE2) -> Void) throws(CtcE2) { do { try f(); throw CtcE2.a } catch { throw error } }  // ! cannot convert value of type 'Swift.Error' to thrown error type 'main.CtcE2'
+func lbw1(_ xs: [(a: Int, b: Int)]) { for case let (x: p, y: q) in xs { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw2(_ xs: [(a: Int, b: Int)]) { for case (x: _, y: let q) in xs { _ = q } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw3(_ xs: [(a: Int, b: Int)]) { for (x: p, y: q) in xs { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw4(_ xs: [(a: Int, b: Int)?]) { for case let (x: p, y: q)? in xs { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw5(_ x: (a: Int, b: Int)?) { if case let (x: p, y: q)? = x { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw6(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (y: q, z: r)) in x { _ = (p, q, r) } }  // ! pattern cannot match values of type '(c: Swift.Int, d: Swift.Int)'
+func nilw1() { let a: Int? = .some(nil!); _ = a }  // ! 'nil' literal cannot be force unwrapped
+func nilw2(_ o: Int?) { let e: Int = o ?? nil!; _ = e }  // ! 'nil' literal cannot be force unwrapped
+func nilw3() { let g: Int = [(nil)!][0]; _ = g }  // ! 'nil' literal cannot be force unwrapped

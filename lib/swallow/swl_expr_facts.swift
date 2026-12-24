@@ -9,12 +9,21 @@ extension SwlSema {
     /// The facts of every body of a module: functions, initial values, default
     /// arguments, and the statements of its files.
     public func expressionFacts(of module: SwlDecl, _ emit: (String) -> Void, body done: (SwlDecl, SwlBody) -> Void = { _, _ in }) {
+        checkBodies(of: module, emit, isDumped: true, done)
+    }
+
+    /// Checks every body of a module. What is wrong is in `diagnostics`.
+    public func checkBodies(of module: SwlDecl, body done: (SwlDecl, SwlBody) -> Void = { _, _ in }) {
+        checkBodies(of: module, { _ in }, isDumped: false, done)
+    }
+
+    private func checkBodies(of module: SwlDecl, _ emit: (String) -> Void, isDumped: Bool, _ done: (SwlDecl, SwlBody) -> Void) {
         var count = SwlBodyCount()
         func one(_ d: SwlDecl, _ body: SwlBody?) {
             guard let body else { return }
             count.add(body, self)
             // A dump doesn't have a subscript's.
-            if d.kind != .subscript { facts(of: body, emit) }
+            if isDumped, d.kind != .subscript { facts(of: body, emit) }
             done(d, body)
         }
         var stack = Array(module.members.reversed())
@@ -24,7 +33,7 @@ extension SwlSema {
             case .function, .initializer, .deinitializer: one(d, checkBody(of: d))
             case .variable:
                 if siblings(of: d).first === d {
-                    if hasInitialValue(d) { one(d, checkInitializer(of: d)) } else { patternFacts(of: d, emit) }
+                    if hasInitialValue(d) { one(d, checkInitializer(of: d)) } else if isDumped { patternFacts(of: d, emit) }
                 }
             case .enum: one(d, checkRawValues(of: d))
             default: break

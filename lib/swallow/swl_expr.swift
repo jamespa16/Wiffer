@@ -59,6 +59,8 @@ public struct SwlLoc: Hashable {
     var inFunction = false
     /// What an autoclosure gives: nothing that is only a pointer during the call.
     var inAutoclosure = false
+    /// What is in the optional that a parameter takes.
+    var inOptional = false
     func with(_ part: Part, _ index: Int = 0) -> SwlLoc { SwlLoc(node: node, part: part, index: Int32(index), inFunction: inFunction, inAutoclosure: inAutoclosure) }
     func function() -> SwlLoc { SwlLoc(node: node, part: part, index: index, inFunction: true, inAutoclosure: inAutoclosure) }
 }
@@ -102,6 +104,8 @@ final class SwlExprChecker {
     // MARK: Names (swl_expr_make.swift)
     var scopes: [(name: SwlName, decl: SwlDecl, closure: Int32)] = []
     var selfDecl: SwlDecl?
+    /// Constraints are being made for the value of a branch of an `if` or `switch`.
+    var isInBranch = false
     /// The closure being made or checked, or -1.
     var closure: Int32 = -1
     /// Which closure a local variable was declared in.
