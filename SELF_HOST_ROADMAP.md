@@ -905,6 +905,14 @@ upstream and our own verifier:
   browse 0.36%, fetch 0.25% bigger. Files are bigger for longer symbol names.
   function-signature-opts isn't worth writing: upstream leaves it out at `-Osize`. The
   generic specialiser and the mandatory passes that are C++ are under SH9.
+- **Speed of js with our passes (2026-12-24):** executed instructions in `slwrun` against
+  `swiftc`'s passes, same back end: json +1.5 %, regex -1.6 %, richards -0.9 %, strings
+  -0.5 %, 119 tests of test262 +1.8 %. loop-rotate and bcopts save up to 4.8 % and stay.
+- **Open:** `destroy-addr-hoisting`. Without it variables at the end of a scope are destroyed
+  in another order than `swiftc`'s, each once.
+- **Open: memory from source.** wc peaks at 1,075 MB: mandatory-inlining makes 2.4 million
+  instructions of 141,681, most in library functions that nothing needs (6,820 made, 289 in
+  the object). Library functions should go through the mandatory passes only when needed.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 
@@ -1185,8 +1193,19 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   `lib/silgen/README.md`; none of it is known to be wrong code, apart from what the checker
   hands on.
 - **First programs by our compiler alone:** 18 small programs, from source to a linked file
-  without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments. In
-  Wiffer none has run yet; js's passes needed more than 3.9 GB.
+  without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments.
+- **22 programs in Wiffer by our compiler alone (2026-12-23):** `WIFFER_COMPILER=swallow`
+  builds those in `tools/swallow/compile/PROGRAMS` (fetch, sysmon, wbuild and most of the small
+  ones), and `./run.sh --test` passes with them: 628 PASS, 0 FAIL. `wbuild --compiler swallow` makes
+  the same files byte for byte. The kernel and the other programs are still `swiftc`'s. js's
+  passes need more than 3.9 GB, browse hasn't been tried through the whole tool, and the
+  Vulkan programs have no test without `--venus`.
+- **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
+  an override that throws another type than its method, get thunks. Before, the caller would
+  have misread the error, and the verifier in `lib/silload` accepted it.
+- **Still open in the checker:** associated type inference can accept a type that doesn't
+  conform, a parenthesised `if` expression is accepted, and `lib/swallow/README.md` lists the
+  known wrong trees.
 - **It recurses on input depth**, the one exception in `lib/`, with a limit in bytes of stack:
   about 70 nested levels for each MB.
 - **`tools/swallow/compile`** is source to object without `swiftc`'s front end, for development.
