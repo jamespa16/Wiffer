@@ -139,6 +139,16 @@ extension SgnEmitter {
         return nil
     }
 
+    /// The symbol of a variable that is defined elsewhere, `@_extern(c) var x: Int`.
+    func externName(_ d: SwlDecl) -> String? {
+        guard d.kind == .variable, !d.attributes.isEmpty,
+              let a = d.attributes.first(where: { types.text($0.name) == "_extern" && argument($0).hasPrefix("c") }) else { return nil }
+        return quoted(a) ?? types.text(d.name)
+    }
+    /// The name that a variable with `@_silgen_name` has instead of its own. Its value has to be
+    /// a constant (the passes check that), so nobody asks its accessor.
+    func givenName(_ d: SwlDecl) -> String? { d.kind == .variable ? attribute(d, "_silgen_name").flatMap { quoted($0) } : nil }
+
     func isTransparent(_ d: SwlDecl) -> Bool {
         has(d, "_transparent") || (d.kind == .accessor && d.storage.map { has($0, "_transparent") } == true)
             || (d.kind == .accessor && d.modifiers.contains(.implicit) && isTransparentAccessor(d))
