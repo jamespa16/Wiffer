@@ -292,6 +292,8 @@ final class SwlExprChecker {
     /// two solutions have been compared: 0 for what isn't in it.
     var outermost: Int32 = -1
     var levels: [Int32] = []
+    /// The node that the first of them is for.
+    var firstLevel = 0
     /// Whatever failed has been reported.
     var isReported = false
     /// Variables may be left over: only whether there is a contradiction matters.

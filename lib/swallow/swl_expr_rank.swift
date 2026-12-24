@@ -46,18 +46,19 @@ extension SwlExprChecker {
         // What the checker has made since then is as deep as what it is in.
         var at = node, n = 0
         while at >= 0 {
-            if Int(at) < levels.count, levels[Int(at)] > 0 { return n + Int(levels[Int(at)]) }
+            let i = Int(at) - firstLevel
+            if i >= 0, i < levels.count, levels[i] > 0 { return n + Int(levels[i]) }
             at = parent(at)
             n += 1
         }
         return max(n, 1)
     }
     private func measureLevels() {
-        levels = [Int32](repeating: 0, count: body.nodes.count)
-        levels[Int(outermost)] = 1
-        var open = [outermost]
-        while let id = open.popLast() {
-            let kind = body[id].kind, level = levels[Int(id)]
+        // Only from its first node to its last: a body can have many expressions.
+        var open: [(id: Int32, level: Int32)] = [(outermost, 1)], found = open
+        var low = outermost, high = outermost
+        while let (id, level) = open.popLast() {
+            let kind = body[id].kind
             var at = body[id].first, isFirst = true
             while at >= 0 {
                 let step: Int32
@@ -69,12 +70,17 @@ extension SwlExprChecker {
                 case .dictionary: step = 2
                 default: step = 1
                 }
-                levels[Int(at)] = level + step
-                open.append(at)
+                open.append((at, level + step))
+                found.append((at, level + step))
+                low = min(low, at)
+                high = max(high, at)
                 at = body[at].next
                 isFirst = false
             }
         }
+        firstLevel = Int(low)
+        levels = [Int32](repeating: 0, count: Int(high - low) + 1)
+        for (id, level) in found { levels[Int(id - low)] = level }
     }
 
     private func compare(_ list: [SwlSolution], _ i: Int, _ j: Int, _ common: [SwlLoc: Int]) -> Order {
