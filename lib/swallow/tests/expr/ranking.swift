@@ -308,3 +308,11 @@ func defaultClosure2(_ a: @autoclosure () -> () -> Int = ({ 1 })) { _ = a() }
 // A set of overloads that waits for its base comes after those made since.
 func mappedCounts(_ v: [Int]) -> Int { v.map { $0 + 1 }.count + v.map { $0 + 2 }.count + v.map { $0 + 3 }.count }
 func mappedArrays(_ s: [UInt8]) -> [UInt8] { Array(s[1...]) + Array(s[2...]) + Array(s[3...]) }
+// The parts of a key path count as much as the key path itself.
+class RkPaths { var p: Int = 0 }
+func rkPath<S: Sequence>(_ s: S, _ k: KeyPath<S, S.Element>) -> (Int, S.Element) { fatalError() }
+func rkPath<S: Sequence>(path k: KeyPath<S, S.Element>, _ s: S) -> (Int, S.Element) { fatalError() }
+func rkLazy(_ a: [RkPaths]) {
+    _ = rkPath(a.lazy.map { $0.p }, \.[0])
+    _ = rkPath(path: \.[0], a.lazy.map { $0.p })
+}

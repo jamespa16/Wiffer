@@ -66,8 +66,11 @@ extension SwlExprChecker {
                 case _ where kind.isStatement: step = 0
                 // What a pattern compares with is an expression of its own.
                 case .exprPattern: step = 1 - level
-                case .call, .binary, .prefixUnary, .postfixUnary, .subscriptRef: step = isFirst ? 1 : 2
+                case .call, .binary, .prefixUnary, .postfixUnary, .subscriptRef, .keyPathApplication: step = isFirst ? 1 : 2
                 case .dictionary: step = 2
+                // What a key path goes through is the key path itself; with subscripts' arguments.
+                case .keyPath: step = 0
+                case .keyPathMember, .keyPathSubscript, .keyPathChain, .keyPathForce, .keyPathTuple, .keyPathWrap, .keyPathSelf: step = 2
                 default: step = 1
                 }
                 open.append((at, level + step))
