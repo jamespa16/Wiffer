@@ -164,6 +164,7 @@ extension SgnEmitter {
     }
 
     func visit(_ d: SwlDecl) {
+        if has(d, "_unavailableInEmbedded") { return }
         guard visited.insert(d.id).inserted else { return }
         switch d.kind {
         case .function:

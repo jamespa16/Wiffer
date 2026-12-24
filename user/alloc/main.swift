@@ -90,8 +90,22 @@ func memoryErrors() -> UInt64 {
     return bad
 }
 
+/// "é" as one character and as "e" with a combining accent: they are equal, and one key. The
+/// library decomposes them for that, with tables that are linked in (libswiftUnicodeDataTables.a).
+/// Made of bytes here, so that no compiler compares them.
+func textLine() -> String {
+    var one: [UInt8] = [0xc3], two: [UInt8] = [0x65, 0xcc]
+    one.append(0xa9); two.append(0x81)
+    let a = String(decoding: one, as: UTF8.self), b = String(decoding: two, as: UTF8.self)
+    var counts: [String: Int] = [:]
+    for (i, x) in [a, b, "e", b, a].enumerated() { counts[x, default: 0] += 1 << i }
+    let set: Set<String> = [b, a, "e"]
+    return "\(a == b) \(a == "e") \(counts.count) \(counts[a] ?? -1) \(counts[b] ?? -1) \(set.count) \(set.contains(a))"
+}
+
 var checksum: UInt64 = 0
 for _ in 0..<3 { checksum &+= round() }
 let wrong = memoryErrors() // (makes the checksum a wrong one, too)
 if wrong != 0 { print("alloc: \(wrong) errors of memmove, memcpy, memset or memcmp"); checksum &+= wrong }
+print("alloc: text \(textLine())")
 print("alloc: checksum \(checksum)")

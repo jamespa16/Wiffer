@@ -44,6 +44,10 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
 - `WIFFER_COMPILER=swallow ./build.sh` puts programs on the ISO that came from source to
   object without swiftc: those in `tools/swallow/compile/PROGRAMS`. The rest, the kernel and
   the linker are the default build's.
+- `stdlib.sh`: the standard library against swiftc's SIL of it (`tools/swallow/silcorpus/stdlib.sh`
+  writes that). It fails on a global or table that differs and isn't in `stdlib.explained` with
+  exactly that difference and a reason, and on other numbers of functions than that file has.
+  Run it after every change here: a wrong global of the library is in every program.
 - `casts.sh`: casts of arrays (`[(A, B)]` given as `[(x: A, y: B)]` is one), which Embedded Swift
   refuses at the end of a build of several minutes and without a place. Seconds.
 - `generated.sh accesses [part...]`: reads, writes, calls and `inout` arguments through every
@@ -89,7 +93,7 @@ when its fix comes in.
   an address; some conversions of function types; C parameter forms; tuples yielded; derived
   CodingKey; parameter packs.
 - From the checker: property wrappers, dynamicMemberLookup, dynamicCallable.
-- stdlib: 15 functions (casts of an existential to a native object, makeBorrow,
+- stdlib: 10 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).
 
 ### Another text than swiftc's, the same meaning
@@ -111,6 +115,9 @@ when its fix comes in.
   throws(F) -> S) in 1 })` with `f<U>(_: U, _: (U) -> Int)`; swiftc takes the throwing type for U.
 - The substitution in the type of an override's thunk
   (`Optional<A> for B` as `A for Optional<B>`).
+- The standard library's globals and tables: `tools/swallow/silgen/stdlib.explained`.
+- The table of a subclass whose conformance is inherited names one of the subclass itself for the
+  protocols above (`S: CustomStringConvertible` for `inherit (C: CustomStringConvertible)`).
 - Notes of messages aren't compared.
 
 ### On purpose
