@@ -420,9 +420,14 @@ extension SwlExprChecker {
             }
             guard body[id].kind == .brace || body[id].kind == .closure else { continue }
             // `{ f }` where what it gives isn't wanted.
-            if body[id].kind == .closure, let value = children.last, !body[value].kind.isStatement, types.kind(body[id].type) == .function, types.typeOperand(body[id].type, 0) == .void, types.kind(rvalues(body[value].type)) == .function {
-                fail(value, "function is unused")
-                continue
+            if body[id].kind == .closure, let value = children.last, !body[value].kind.isStatement, types.kind(body[id].type) == .function, types.typeOperand(body[id].type, 0) == .void {
+                var at = value
+                while [.paren, .functionConversion].contains(body[at].kind) { at = body[at].first }
+                let isPath = body[at].kind == .keyPath
+                if isPath || types.kind(rvalues(body[value].type)) == .function {
+                    fail(value, isPath ? "result of key path is unused" : "function is unused")
+                    continue
+                }
             }
             for c in children where !body[c].kind.isStatement && !body[c].flags.contains(.impliedResult) {
                 // On a closure, `single` is about what is in it.
