@@ -3,13 +3,13 @@
 
 private func usage() -> Int32 {
     print("usage: silroute layouts <stdlib.decls> <file.sil> <out>    writes out.query.sil and out.expect (layout_oracle.py)")
-    print("       silroute object <stdlib.decls> <file.sil> <out.o> [kernel] [--verify] [--optimize | --silgen <Swift.sil>] [--outline <out>] [--separate] [--onone] [--decls <module.sil>]...")
+    print("       silroute object <stdlib.decls> <file.sil> <out.o> [kernel] [--verify] [--optimize | --silgen <Swift.sil>] [--outline <out>] [--separate] [--no-inline] [--decls <module.sil>]...")
     print("           kernel: SlwOptions.kernel; --verify: every body goes through sldVerify first;")
     print("           --separate: other objects of the program have Swift code too (SlwOptions.separate);")
     print("           --optimize: lib/silopt first, for what swiftc prints with -disable-sil-perf-optzns;")
     print("           --silgen: lib/silopt's -Onone passes first, for what swiftc prints with -emit-silgen; Swift.sil: the library's functions;")
     print("           --outline: writes what is left after either, for `check`;")
-    print("           --decls: a module that this one imports; --onone: nothing is inlined, for a program that isn't optimized;")
+    print("           --decls: a module that this one imports; --no-inline: CgOptions.inline off, for a program that isn't optimized;")
     print("           out.o.inlined: the functions that aren't there because all their calls were inlined")
     print("       silroute missing <stdlib.decls> <file.sil>         what can't be lowered yet, over all functions")
     print("       silroute ops <stdlib.decls> <file.sil>             how often each instruction and builtin occurs")
@@ -32,7 +32,7 @@ func slrMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CC
         var modules: [String] = [], k = 5
         while k < args.count {
             if args[k] == "kernel" { options = .kernel } else if args[k] == "--verify" { verify = true } else if args[k] == "--separate" { separate = true }
-            else if args[k] == "--optimize" { optimize = true } else if args[k] == "--onone" { inlines = false }
+            else if args[k] == "--optimize" { optimize = true } else if args[k] == "--no-inline" { inlines = false }
             else if args[k] == "--silgen", k + 1 < args.count { k += 1; silgen = args[k] }
             else if args[k] == "--outline", k + 1 < args.count { k += 1; outline = args[k] }
             else if args[k] == "--decls", k + 1 < args.count { k += 1; modules.append(args[k]) } else { return usage() }

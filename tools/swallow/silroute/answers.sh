@@ -45,8 +45,8 @@ for p in "${PROGRAMS[@]}"; do
        ! clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.up.ll" -o "$b.up.o" 2>> "$b.log"; then
       echo "BAD  $n -$o: swiftc failed"; grep -m3 'error:' "$b.log"; bad=$((bad + 1)); continue
     fi
-    [[ $o == Onone || $o == Silgen ]] && plain=(--onone)
-    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$from" "$b.our.o" --verify ${plain[@]+"${plain[@]}"} ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
+    [[ $o == Onone || $o == Silgen ]] && plain=(--no-inline)
+    if ! "$W/silroute" object "$DECLS" "$from" "$b.our.o" --verify ${plain[@]+"${plain[@]}"} ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
     ok=1
@@ -59,7 +59,10 @@ for p in "${PROGRAMS[@]}"; do
     if ! "$W/silroute" check "$s" "$b.our.elf" > "$b.check" 2>&1; then
       echo "BAD  $n -$o: check failed"; head -5 "$b.check"; ok=0
     fi
-    if ! tools/swallow/silroute/boxes.py "$b.boxes" "$b.our.o" > "$b.boxcheck" 2>&1; then
+    # What a destroyer frees, and how much, is only to be seen before the back end inlines
+    # swift_deallocClassInstance: the same program without that.
+    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$from" "$b.box.o" --no-inline ${ours[@]+"${ours[@]}"} > "$b.box.log" 2>&1 ||
+       ! tools/swallow/silroute/boxes.py "$b.boxes" "$b.box.o" > "$b.boxcheck" 2>&1; then
       echo "BAD  $n -$o: what closures and boxes release"; head -5 "$b.boxcheck" | cut -c1-400; ok=0
     fi
     if grep -q '^@keypath' "$b.up.ll" && ! tools/swallow/silroute/keypaths.py "$b.up.ll" "$b.our.o" > "$b.keypaths" 2>&1; then
@@ -99,8 +102,8 @@ if [[ $bad == 0 ]]; then
     # The passes would move or inline the trap: ud2 goes into the finished program.
     f="$g"; trap_in "$b.our.elf" "$f" "$b.bad2.elf"
   else
-    # (With --onone, or the trap is inlined.)
-    "$W/silroute" object "$DECLS" "$b.bad2.sil" "$b.bad2.o" --onone > "$b.bad2.log" 2>&1 &&
+    # (With --no-inline, or the trap is.)
+    "$W/silroute" object "$DECLS" "$b.bad2.sil" "$b.bad2.o" --no-inline > "$b.bad2.log" 2>&1 &&
       "$W/wld" "${LINK[@]}" "$b.bad2.o" "$W/start.o" "$W/font.o" "$W/extra.o" "$TABLES" -o "$b.bad2.elf" 2>&1
   fi
   for k in "$g $b.bad1.sil $b.our.elf and isn't there" "$f $s $b.bad2.elf no more than a trap"; do
@@ -155,7 +158,7 @@ for o in ${OPTS:-Osize Onone}; do
   c="$W/classes/$o"; [[ $bad == 0 && -s "$c.boxes" ]] || continue
   for k in size reference; do
     K="$k" perl -pe 'if (!$done && /swift_release/) { $done = 1; $ENV{K} eq "size" ? s/\t(\d+)\t/"\t" . ($1 + 8) . "\t"/e : s/(\d+):swift_release/($1 + 8) . ":swift_release"/e }' "$c.boxes" > "$c.bad.boxes"
-    if ! cmp -s "$c.boxes" "$c.bad.boxes" && ! tools/swallow/silroute/boxes.py "$c.bad.boxes" "$c.our.o" > "$c.bad.check" 2>&1 && grep -q ' 1 WRONG' "$c.bad.check"; then
+    if ! cmp -s "$c.boxes" "$c.bad.boxes" && ! tools/swallow/silroute/boxes.py "$c.bad.boxes" "$c.box.o" > "$c.bad.check" 2>&1 && grep -q ' 1 WRONG' "$c.bad.check"; then
       echo "same check: -$o: a box's destroyer with another $k: found"; same=$((same + 1))
     else echo "BAD  check: -$o: a box's destroyer with another $k: not found"; tail -2 "$c.bad.check" | cut -c1-300; bad=$((bad + 1)); fi
   done
