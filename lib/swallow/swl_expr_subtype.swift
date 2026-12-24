@@ -115,7 +115,9 @@ extension SwlExprChecker {
             }
             if !conforms(a, proto) { return false }
         }
-        if let copyable = sema.known(sema.names.Copyable), !flags.contains(.noncopyable), types.kind(a) != .existential, !conforms(a, copyable) { return false }
+        if types.kind(a) == .existential { return SwlExistentialFlags(rawValue: types.payload(a)).intersection([.noncopyable, .nonescapable]).isSubset(of: flags) }
+        if let copyable = sema.known(sema.names.Copyable), !flags.contains(.noncopyable), !conforms(a, copyable) { return false }
+        if let escapable = sema.known(sema.names.Escapable), !flags.contains(.nonescapable), !conforms(a, escapable) { return false }
         return true
     }
     func isClass(_ t: SwlType) -> Bool {

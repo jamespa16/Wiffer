@@ -214,7 +214,9 @@ extension SwlExprChecker {
             case .none, .deepEquality: break
             case .superclass: return toSuperclass(id, to)
             case .existential, .metatypeToExistential: return erase(id, to)
-            case .valueToOptional: return inject(coerce(id, object(to) ?? .error), to)
+            case .valueToOptional:
+                checkConsumption(id, to)
+                return inject(coerce(id, object(to) ?? .error), to)
             case .optionalToOptional: return betweenOptionals(id, to)
             case .arrayUpcast, .dictionaryUpcast, .setUpcast: return upcast(id, to)
             case .anyHashable:
@@ -274,6 +276,7 @@ extension SwlExprChecker {
         if types.kind(to) == .existential || types.kind(to) == .existentialMetatype { return erase(id, to) }
         if let inner = object(to) {
             if object(from) != nil { return betweenOptionals(id, to) }
+            checkConsumption(id, to)
             return inject(coerce(id, inner), to)
         }
         if behavior(to) == .class { return toSuperclass(id, to) }
@@ -321,6 +324,52 @@ extension SwlExprChecker {
             return
         }
     }
+    private func isCopyable(_ t: SwlType) -> Bool {
+        let t = rvalue(t)
+        guard types.isTypeParameter(t) || [.nominal, .existential, .opaque].contains(types.kind(t)), let copyable = sema.known(sema.names.Copyable) else { return true }
+        return sema.satisfies(t, copyable, signature)
+    }
+    /// What can't be consumed: a stored property only as a part of something noncopyable, and
+    /// what is calculated not at all. (findSyntacticErrorForConsume)
+    private func whyNotConsumable(_ id: Int32) -> String? {
+        let isMovable = !isCopyable(type(id))
+        let noStorage = "'consume' can only be used to partially consume storage"
+        let isPart = "'consume' can only be used to partially consume storage of a noncopyable type"
+        var at = id, partial = false
+        while true {
+            switch body[at].kind {
+            case .declRef: return partial && !isMovable ? isPart : nil
+            case .load: at = body[at].first
+            case .memberRef:
+                partial = true
+                let d = sema.decls[Int(body[at].decl)]
+                let isOpen = d.nominalParent?.kind == .class && !d.modifiers.contains(.final) && !d.nominalParent!.modifiers.contains(.final) && !d.isStatic && !body[at].flags.contains(.direct)
+                if d.kind != .variable || !sema.isStored(d) || isOpen { return isMovable ? noStorage : isPart }
+                at = body[at].first
+            case .call, .binary, .prefixUnary, .postfixUnary, .constructorRefCall, .dotSyntaxCall, .subscriptRef: return isMovable ? noStorage : isPart
+            default: return "'consume' can only be applied to a local binding ('let', 'var', or parameter)"
+            }
+        }
+    }
+    /// A value that can't be copied is used up when it is put into an optional or an
+    /// existential. Where that isn't to be expected, `consume` has to say so. (willHaveConfusingConsumption)
+    private func checkConsumption(_ id: Int32, _ to: SwlType) {
+        guard isVisible, !isCopyable(type(id)) else { return }
+        var at = id
+        while body[at].kind == .paren || body[at].kind == .load { at = body[at].first }
+        if body[at].kind != .consume, whyNotConsumable(at) == nil { fail(id, "implicit conversion to '\(sema.shown(to))' is consuming") }
+    }
+    /// As `coerce`, where nobody would think that the value is gone afterwards.
+    private func coerceVisibly(_ id: Int32, _ to: SwlType) -> Int32 {
+        let saved = isVisible
+        isVisible = true
+        defer { isVisible = saved }
+        return coerce(id, to)
+    }
+    /// An argument.
+    private func coerce(_ id: Int32, _ p: SwlParam) -> Int32 {
+        p.flags.isSuperset(of: [.shared, .noImplicitCopy]) ? coerceVisibly(id, p.type) : coerce(id, p.type)
+    }
     private func upcast(_ id: Int32, _ to: SwlType) -> Int32 {
         let from = type(id)
         var literal = id
@@ -344,6 +393,7 @@ extension SwlExprChecker {
         return make(.collectionUpcast, [id] + parts, to, at: id)
     }
     private func erase(_ id: Int32, _ to: SwlType) -> Int32 {
+        checkConsumption(id, to)
         if types.kind(type(id)) == .existential || types.kind(type(id)) == .existentialMetatype { return opening(id) { make(.erasure, [$0], to, at: id) } }
         return make(.erasure, [id], to, at: id)
     }
@@ -783,7 +833,7 @@ extension SwlExprChecker {
         for (i, p) in params.enumerated() {
             var new: Int32
             if p.flags.contains(.variadic) {
-                let list = match.arguments[i].map { coerce(args[Int($0)], p.type) }
+                let list = match.arguments[i].map { coerce(args[Int($0)], p) }
                 let range = list.isEmpty ? SwlRange(Int(body[call].start), Int(body[call].end)) : SwlRange(Int(body[list[0]].start), Int(body[list.last!].end))
                 new = body.add(.varargs, range, list, .implicit)
                 body[new].type = arrayDecl.map { types.nominal($0, [p.type]) } ?? .error
@@ -811,7 +861,7 @@ extension SwlExprChecker {
                     }
                     new = make(.autoclosure, [value], p.type, at: value)
                     if functionFlags(p.type).contains(.escaping) { hasEscapingAutoclosure = true }
-                } else { new = coerce(given, wanted) }
+                } else { new = p.flags.contains(.inout) ? coerce(given, wanted) : coerce(given, p) }
             }
             body[new].label = p.label
             out.append(new)
@@ -1053,7 +1103,7 @@ extension SwlExprChecker {
             }
             set(list.enumerated().map { i, c in coerce(c, i % 2 == 0 ? key : value) })
         case .ternary:
-            list = [rvalue(node: list[0]), coerce(list[1], node.type), coerce(list[2], node.type)]
+            list = [rvalue(node: list[0]), coerceVisibly(list[1], node.type), coerceVisibly(list[2], node.type)]
             if body[list[1]].kind == .injectIntoOptional, body[list[2]].kind == .injectIntoOptional, let inner = object(node.type) {
                 set([list[0], body[list[1]].first, body[list[2]].first])
                 body[id].type = inner
@@ -1061,7 +1111,7 @@ extension SwlExprChecker {
             }
             set(list)
         case .assign:
-            set([list[0], coerce(list[1], rvalues(type(list[0])))])
+            set([list[0], coerceVisibly(list[1], rvalues(type(list[0])))])
         case .optionalEvaluation:
             var inner = list[0]
             while [.paren, .dotSelf, .tryExpr].contains(body[inner].kind) { inner = body[inner].first }
@@ -1100,6 +1150,13 @@ extension SwlExprChecker {
         case .inoutRef: set(list)
         case .consume, .copy, .borrow, .dynamicType:
             set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })
+            if node.kind == .consume, let message = whyNotConsumable(body[id].first) { fail(id, message) }
+            if node.kind == .copy {
+                if !isCopyable(type(id)) { fail(id, "'copy' cannot be applied to noncopyable types") }
+                var at = body[id].first
+                while body[at].kind == .load { at = body[at].first }
+                if body[at].kind != .declRef { fail(id, "'copy' can only be applied to a local binding ('let', 'var', or parameter)") }
+            }
             if node.kind == .dynamicType, types.kind(rvalues(type(body[id].first))) == .existentialMetatype { fail(id, "'type(of:)' of a metatype of what is in an existential is not supported") }
         case .ifExpr, .switchExpr: break
         default: set(list)

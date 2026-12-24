@@ -99,3 +99,33 @@ extension Bimap { subscript(a: L, default d: @autoclosure () -> R) -> R { get { 
 func v6(_ b: Span<UInt8>) -> UInt32 { var c: UInt32 = ~0; for i in b.indices { c ^= UInt32(b[i]); for _ in 0..<8 { c = c & 1 == 0 ? c >> 1 : c >> 1 ^ 0xedb8_8320 } }; return ~c }
 func v7() -> UInt32 { let a: [UInt8] = [1, 2]; var i: InlineArray<4, UInt16> = .init(repeating: 7); i[1] &+= 1; var o = MutableSpanSum(); for k in i.indices { o.add(i[k]) }; return v6(a.span) &+ o.sum }
 struct MutableSpanSum { private(set) var sum: UInt32 = 0; mutating func add(_ x: some FixedWidthInteger) { sum &+= UInt32(truncatingIfNeeded: x) } }
+struct FD: ~Copyable { private var fd: Int32; init(_ n: Int32) { fd = n }; deinit { if fd >= 0 { closeIt(fd) } }; consuming func take() -> Int32 { let f = fd; discard self; return f }; borrowing func peek() -> Int32 { fd }; mutating func bump() { fd += 1 } }
+nonisolated(unsafe) var closed: Int32 = 0
+func closeIt(_ f: Int32) { closed += f }
+enum Slot<T: ~Copyable>: ~Copyable { case empty, full(T)
+  mutating func take() -> T? { switch consume self { case .full(let v): self = .empty; return v; case .empty: self = .empty; return nil } }
+  mutating func put(_ v: consuming T) -> Bool { guard case .empty = self else { return false }; self = .full(v); return true }
+  var isEmpty: Bool { switch self { case .empty: true; case .full: false } } }
+extension Slot: Copyable where T: Copyable { }
+func ev7_n1() -> Int32 { var s = Slot<FD>.empty; _ = s.put(FD(3)); guard var f = s.take() else { return -1 }; f.bump(); return f.peek() + f.take() }
+struct OwnBox<T: ~Copyable>: ~Copyable { private let p: UnsafeMutablePointer<T>; init(_ v: consuming T) { p = .allocate(capacity: 1); p.initialize(to: v) }; deinit { p.deinitialize(count: 1); p.deallocate() }
+  var value: T { _read { yield p.pointee } _modify { yield &p.pointee } }
+  borrowing func with<R: ~Copyable, E: Error>(_ f: (borrowing T) throws(E) -> R) throws(E) -> R { try f(p.pointee) }
+  mutating func change<R, E>(_ f: (inout T) throws(E) -> R) throws(E) -> R { try f(&p.pointee) } }
+func ev7_n2() -> Int { var b = OwnBox([1, 2]); b.value.append(3); b.change { $0.append(4) }; let c = b.with { $0.count }; let d = OwnBox(FD(1)); return c + b.value[0] + Int(d.value.peek()) + Int(d.with { $0.peek() }) }
+enum Bad: Error { case low(Int), high }
+func ev7_n3<E: Error>(_ n: Int, _ f: (Int) throws(E) -> Int) throws(E) -> Int { n > 0 ? try f(n) : 0 }
+func ev7_n4(_ n: Int) throws(Bad) -> Int { try ev7_n3(n) { x throws(Bad) in if x < 3 { throw .low(x) }; return x } + ev7_n3(n) { $0 * 2 } }
+func ev7_n5() -> Int { do throws(Bad) { return try ev7_n4(2) } catch { switch error { case .low(let k) where k > 1: return k; case .low, .high: return -1 } } }
+func ev7_n6(_ n: Int) -> Result<Int, Bad> { Result { () throws(Bad) in try ev7_n4(n) }.map { $0 + 1 }.flatMap { $0 > 9 ? .failure(.high) : .success($0) } }
+func ev7_n7(_ r: Result<Int, Bad>) -> String { switch r { case .success(0...9): "small"; case .success(let n): "n\(n)"; case .failure(.low(let k)): "low\(k)"; case .failure(let e): "\(e == .high)" } }
+extension Bad: Equatable { }
+func ev7_n8(_ a: [UInt8]) -> Int { return a.withUnsafeBytes { $0.reduce(0) { $0 + Int($1) } } }
+func ev7_n9() -> UInt32 { var a: [UInt32] = [1, 2, 3]; a.withUnsafeMutableBufferPointer { b in b[0] = 9; b.swapAt(0, 2); for i in b.indices where i % 2 == 0 { b[i] &*= 2 } }; return withUnsafeMutablePointer(to: &a[1]) { $0.pointee += 1; return $0.pointee } + a.reduce(0, &+) }
+struct RawArena: ~Copyable { var cells: UnsafeMutableRawBufferPointer; var used = 0; init(_ n: Int) { cells = .allocate(byteCount: n, alignment: 16) }; deinit { cells.deallocate() }
+  mutating func make<T: BitwiseCopyable>(_ v: T) -> UnsafeMutablePointer<T>? { let at = (used + MemoryLayout<T>.alignment - 1) & ~(MemoryLayout<T>.alignment - 1); guard at + MemoryLayout<T>.size <= cells.count, let base = cells.baseAddress else { return nil }; used = at + MemoryLayout<T>.size; let p = (base + at).bindMemory(to: T.self, capacity: 1); p.initialize(to: v); return p } }
+func ev7_m1() -> Int { var a = RawArena(64); guard let p = a.make(7 as Int32), let q = a.make((1.5, UInt8(2))) else { return 0 }; p.pointee += Int32(q.pointee.1); return Int(p.pointee) + Int(q.pointee.0) + a.used }
+struct Lst<T: ~Copyable>: ~Copyable { struct Node: ~Copyable { var v: T; var next: OwnBox<Node>? }; var head: OwnBox<Node>?; var n = 0
+  mutating func push(_ v: consuming T) { let old = head.take(); head = OwnBox(Node(v: v, next: old)); n += 1 }
+  borrowing func each(_ f: (borrowing T) -> Void) { if head != nil { head!.with { f($0.v) } } } }
+func ev7_m2() -> Int { var l = Lst<FD>(); l.push(FD(1)); l.push(FD(2)); var t = 0; l.each { t += Int($0.peek()) }; return t + l.n }

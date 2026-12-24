@@ -151,6 +151,8 @@ final class SwlExprChecker {
     var pendingMatches: [SwlGoal] = []
     /// Where each `_` is that an assignment throws a value away with.
     var discards: Set<Int> = []
+    /// A conversion is made where it isn't to be expected that it uses the value up.
+    var isVisible = false
     /// The first thing found wrong inside a closure.
     var failure: (node: Int32, message: String)?
 
