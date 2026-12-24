@@ -3,12 +3,16 @@
 // that can be reached, and the runtime's functions.
 
 /// SILModule::linkFunction in the mode LinkNormal.
-private struct SoptLinker {
+struct SoptLinker {
   let manager: SoptPassManager
-  var seen: Set<SwiftObject> = [], classesSeen: Set<SwiftObject> = [], tablesSeen: Set<UnsafeMutableRawPointer> = [], work: [SwiftObject] = []
+  /// Doesn't go into functions that are set aside, but collects them: without the generic ones,
+  /// of which only specialised copies are needed. And looks at what later passes bring in.
+  let findsNeeded: Bool
+  private(set) var needed: [Function] = []
+  private var seen: Set<SwiftObject> = [], classesSeen: Set<SwiftObject> = [], tablesSeen: Set<UnsafeMutableRawPointer> = [], work: [SwiftObject] = []
   var isEmbedded: Bool { manager.options.isEmbedded }
 
-  init(_ m: SoptPassManager) { manager = m }
+  init(_ m: SoptPassManager, findsNeeded: Bool = false) { manager = m; self.findsNeeded = findsNeeded }
 
   mutating func link(_ f: Function) {
     add(f)
@@ -19,6 +23,10 @@ private struct SoptLinker {
 
   private mutating func add(_ f: Function) {
     if !seen.insert(SwiftObject(f)).inserted { return }
+    if findsNeeded {
+      if f.isGeneric && !f.isEmittedGenericThunk { return }
+      if f.isSetAside || manager.onDemand!.isUnvisited(f) { needed.append(f); return }
+    }
     if !f.isDefinition {
       let l = f.bridged.getLinkage()
       if !isEmbedded && l != .Shared && l != .HiddenExternal { return }
@@ -47,6 +55,13 @@ private struct SoptLinker {
       n.nsilLinkage = n.nsilLinkage.withoutExternal
       // With its initial value comes what that refers to.
       for x in g.global.staticInitializerInstructions ?? InstructionList(first: nil) { if let r = x as? FunctionRefBaseInst { add(r.referencedFunction) } }
+    case let k as KeyPathInst where findsNeeded:
+      var functions: [Function] = []
+      k.visitReferencedFunctions { functions.append($0) }
+      for f in functions { add(f) }
+    case is DestroyValueInst where findsNeeded, is DestroyAddrInst where findsNeeded:
+      let t = i.operands[0].value.type
+      if t.isMoveOnly, let d = t.nominal { for x in manager.module.deinits where x.decl === d { add(x.function.getAs(Function.self)) } }
     default: break
     }
   }
