@@ -111,6 +111,16 @@ let buildOwnInputs = [
     "tools/swallow/silroute/check.swift", "tools/swallow/silroute/silopt/outline.swift", "tools/swallow/silroute/hostfiles",
     "vendor/swift-syntax/Sources", "vendor/swift-compiler-sources", "vendor/swift-stdlib", "hosttest/host.h",
 ]
+/// Peak memory of our compiler for one of them, measured: it follows what a program uses more
+/// than the size of its sources. One that wasn't measured counts like the largest, fetch.
+func buildOwnMemoryMB(_ program: String) -> Int {
+    switch program {
+    case "alloc", "args", "cat", "clock", "crash", "echo", "gputest", "hello", "hexdump", "host", "iotest", "ls", "nc", "nettest",
+         "ping", "sleep", "spin", "sysmon", "wc", "wintest": return 1450
+    case "wbuild": return 2350
+    default: return 3000
+    }
+}
 let buildOwnTool = "build/tools/swallowc/swallow", buildOwnStdlib = "build/tools/swallowc/stdlib.list"
 
 struct BuildUpstreamTools {

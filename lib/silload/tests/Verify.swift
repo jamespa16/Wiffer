@@ -37,7 +37,7 @@ func invalidFunctions(_ t: Tests, _ library: StxTypeTable) {
         t.equal(sldVerify(f, NsilContext(l.module)).first?.text ?? "no error", "bb0 #0 struct: 1 values for the 2 fields of $Two", "a struct with too few fields")
         count += 1
     }
-    t.check(count >= 69, "functions", "\(count)")
+    t.check(count >= 70, "functions", "\(count)")
     print("  \(count) functions")
 }
 
