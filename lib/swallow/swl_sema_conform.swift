@@ -487,6 +487,11 @@ extension SwlSema {
             }
         }
         if isOperatorName(name) { for decl in lookupInModules(name, from: c.context, all: true) { consider(decl) } }
+        // What a class overrides isn't there any more.
+        if c.nominal.kind == .class, out.count > 1 {
+            let hidden = Set(out.compactMap { overridden(by: $0)?.id })
+            if !hidden.isEmpty { out.removeAll { hidden.contains($0.id) } }
+        }
         return out
     }
     func isOperatorName(_ name: SwlName) -> Bool {

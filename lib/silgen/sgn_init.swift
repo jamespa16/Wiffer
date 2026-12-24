@@ -474,7 +474,9 @@ extension SgnFunction {
                     args.append(.node(n))
                 }
             }
-            let r = try self.single(try self.call(self.callee(.constant(k), k, self.e.contextArguments(of: to, for: up)), .value(SgnRValue(up, SgnValue(v, self.push(.destroy(v))))), args, self.mapped(up), .none))
+            let t = self.object(sema.resultType(of: to)) != nil ? sema.optional(up) : up
+            var r = try self.single(try self.call(self.callee(.constant(k), k, self.e.contextArguments(of: to, for: up)), .value(SgnRValue(up, SgnValue(v, self.push(.destroy(v))))), args, self.mapped(t), .none))
+            if t != up { r = try self.orFail(r) }
             try self.store(try self.simple(.uncheckedRefCastInst, [try self.forward(r)], a.bridged.getType().getObjectType()), a)
         }
     }

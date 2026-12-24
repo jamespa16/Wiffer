@@ -543,6 +543,9 @@ private struct SoptBoundsChecks {
 
   private func hoist(_ check: SoptArrayCall, _ isAlwaysDone: Bool, _ counters: [Counter], _ preheader: BasicBlock, _ changed: Changed) {
     let v = check.selfValue, array = place(v), end = preheader.terminator, bridged = BridgedPassContext(context._bridged)
+    // A value that is there in front of the loop stays the same array, whatever the loop does to the
+    // place that it came from. What an address points to doesn't.
+    if v.type.isAddress { return }
     if !isAvailable(array, preheader) || !isAvailable(v, preheader) && changed.contains(array) { return }
     if isAlwaysDone && makeAvailable(check.index, preheader) {
       if bridged.canHoistArraySemanticsCall(check.apply.bridged, end.bridged) { bridged.hoistArraySemanticsCall(check.apply.bridged, end.bridged) }

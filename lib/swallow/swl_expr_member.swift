@@ -323,7 +323,8 @@ extension SwlExprChecker {
             let elements = types.tupleElements(resolved(rvalue(choice.base)))
             // The base can have become too large since.
             guard Int(choice.decl) < elements.count else { failed = true; return }
-            var t = elements[Int(choice.decl)].type
+            // Of a tuple made in place the element is its value, even where it is a place.
+            var t = rvalues(elements[Int(choice.decl)].type)
             if isLValue(choice.base) { t = lvalue(t) }
             overload.type = t
             add(overload)
@@ -554,6 +555,6 @@ extension SwlSema {
                 if !known.isError, !types.flags(known).contains(.hasParam) { members.append((member(types.param(0, 0), assoc), known)) }
             }
         }
-        return types.existential(list, superclass: up, flags, members: members)
+        return types.existential(list, superclass: up, flags, members: canonical(members))
     }
 }

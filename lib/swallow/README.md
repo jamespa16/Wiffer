@@ -37,7 +37,8 @@ count.add(body, sema)                       // each body
 sema.reportUnchecked(in: module, count)     // an error for each function and closure that is missing
 ```
 
-`expressionFacts(of:_:body:)` does all of this, and prints the trees.
+`checkBodies(of:body:)` does all of this for a module; `expressionFacts(of:_:body:)` prints
+the trees, too, which takes much longer for large types.
 
 ### SwlBody
 
@@ -108,6 +109,15 @@ a function's type, also only whether it escapes. As an argument, a closure can a
 several parameters where the function type has one tuple, or none where it has one `Void`:
 the conversion is around it. Function types below `inout` escape.
 
+**Places.** The type of an expression that names a place is an `lvalue` type; a `load`
+around it reads it. `paren`, `forceValue`, `tupleElement` and `dotSelf` of a place are
+places too: `x.self.a = 1`.
+
+**Throwing closures.** A closure has the `throws(E)` of the type that is wanted, also if
+nothing in it throws, only as the whole value of a variable, parameter's default value or
+result outside of any closure. Everywhere else, also as a branch of an `if` or as the
+result of another closure, it has what its own body throws, and a `functionConversion`.
+
 **Initialisers.** `rebindSelf` assigns `self` from the `self.init` or `super.init`
 that it contains; it can be around `try` and `unsafe`. An InlineArray literal is an
 `array` without `decl`.
@@ -121,7 +131,9 @@ converted one by one. If a closure's branches have no type in common and nothing
 which is wanted, the closure returns nothing: the node is still there, with the type `()`.
 
 **`catch`.** Each has `caseItem` children: a pattern, or `none` for a `catch` without
-one, and its `where` condition, or `none`.
+one, and its `where` condition, or `none`. `error` is what the `do` throws: `any Error`
+as soon as there is a `throw` in it, or nothing at all that throws; the type of
+`throws(E)` if only calls throw, and all of them that; or what `do throws(E)` says.
 
 **Literals.** `[]` that nothing gives a type is an array of `Any`. Only as the
 outermost expression of a statement or an initial value is that an error, as in
@@ -145,7 +157,10 @@ Each is an error with a place, never ignored:
 - parameter packs in expressions; `await`; regular expression literals;
 - methods and static members in key paths;
 - members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
-  attributes are known, the member or call isn't found.
+  attributes are known, the member or call isn't found;
+- a tuple converted to one with its labels in another order, also by a pattern
+  (`for (b: x, a: y) in s` over `(a: Int, b: Int)`); `P.Type.Type`, and so `type(of:)`
+  of an `any P.Type`.
 
 ## Known gaps: a wrong tree without an error
 
@@ -157,11 +172,8 @@ wanted, and every pair of values, with `swiftc`'s answer for each.
 
 | Example | What goes wrong |
 |---|---|
-| `[c, { (x: Int) -> Int in x }]` for a `c` of type `@convention(c) (Int) -> Int`, and `["a": c, "b": { ... }]` | The elements are `(Int) -> Int` instead of `@convention(c) (Int) -> Int`, and the other way round if the closure comes first. |
-| `s as? AnyObject` for an optional `s` | Casts what is in the optional, `swiftc` the optional itself. |
-| `let r: (Int) -> Int = b ? c : c` for a `c` of type `@convention(c) (Int) -> Int` | The whole is converted, `swiftc` converts each branch. |
 | `f([], p)` for `func f<T>(_ x: T?, _ y: T)` and a `p` of type `UnsafeRawPointer` | The array is an `[Any]` instead of `[()]`. |
-| `c?.self.m()`, `c?.self` | The chain ends nowhere: `m()` is an `Int` instead of an `Int?`. `swiftc` refuses `c?.self` alone, it is accepted here. |
+| `[nil, .init()].compactMap { $0 } + [c]` for a class instance `c` | The first array is a `[C?]` instead of `[C??]`; the result's type is right. |
 
 ## Accepted though wrong
 
@@ -173,7 +185,6 @@ a correct program means.
   `let`, `weak` and `unowned` on what isn't a class, `open`, `indirect`, `infix`.
 - A type that Embedded Swift doesn't have, in a type written in a body:
   `let r: AnyHashable? = s`.
-- `x?` without a member after it, as in `x?.self`.
 - Two parameters, or two generic parameters, of the same name; two local types too.
 - Accessors that don't go together; `let` with accessors; a setter without a getter.
 - Members of protocols with bodies, or without `{ get }`; stored properties in
@@ -182,9 +193,9 @@ a correct program means.
   variadic one; generic parameters that the signature doesn't use; operator functions
   with the wrong number of parameters or without an operator declaration.
 - Definite initialisation, exclusivity and moves are SH9's.
-- `.init()` where the type is an `any P`; two array literals or an array and a literal
-  for one `T` whose elements have only `Any` in common, `f(ints, [c])`; a function that
-  must not escape in one branch of `b ? c : f`.
+- Two array literals for one `T` of which one is what a closure gives, and whose elements
+  have only `Any` in common: `f([1, 2]) { strings }`.
+- `k.init()` for a `k` of type `K.Type` whose initialiser isn't `required`.
 - `swiftc`'s warnings.
 
 ## Limits
@@ -204,6 +215,5 @@ These limits refuse some programs that `swiftc` takes: `let b = (a, a)`,
 expression's type is too large". A message writes the first 100 parts of a type and `...` for
 the rest (`sema.shown`); facts and keys have all of it (`sema.text`).
 
-Also refused though right: `let r: any W = b ? x : x` for an `x` of type `any W<Int>`, the
-same with `Any.Type` and an `any P.Type`; a closure whose returns are `[i, 1]` for an
+Also refused though right: a closure whose returns are `[i, 1]` for an
 `Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`.

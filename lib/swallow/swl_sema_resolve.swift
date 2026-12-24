@@ -612,7 +612,7 @@ extension SwlSema {
         }
         var members: [(member: SwlType, type: SwlType)] = []
         for (assoc, arg) in zip(primary, args) { members.append((member(types.param(0, 0), assoc), arg)) }
-        return types.existential([proto], members: members)
+        return types.existential([proto], members: canonical(members))
     }
 
     func primaryAssociatedTypes(of proto: SwlDecl) -> [SwlDecl] {
@@ -695,7 +695,7 @@ extension SwlSema {
             default: return nil
             }
         }
-        return types.existential(canonical(protocols), superclass: superclass, flags, members: members)
+        return types.existential(canonical(protocols), superclass: superclass, flags, members: canonical(members))
     }
 
     /// Protocols in the order types list them, without those that others inherit.
@@ -703,6 +703,14 @@ extension SwlSema {
         var out: [SwlDecl] = []
         for p in protocols where !protocols.contains(where: { $0 !== p && inherits($0, from: p) }) && !out.contains(where: { $0 === p }) { out.append(p) }
         return out.sorted { compareTypeDecls($0, $1) < 0 }
+    }
+    /// What an existential says of associated types, by their names and then their protocols:
+    /// `any A<Int> & B<Int>` is `any B<Int> & A<Int>`.
+    func canonical(_ members: [(member: SwlType, type: SwlType)]) -> [(member: SwlType, type: SwlType)] {
+        members.sorted { x, y in
+            let a = decls[Int(types.payload(x.member))], b = decls[Int(types.payload(y.member))]
+            return a.name == b.name ? compareTypeDecls(a, b) < 0 : types.text(a.name) < types.text(b.name)
+        }
     }
 
     private func resolve(_ t: SomeOrAnyTypeSyntax, _ scope: SwlTypeScope) -> SwlType {

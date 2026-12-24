@@ -243,3 +243,201 @@ func literals3(_ c: Link, _ b: LinkBase, _ i: Int?, _ s: TwoInts) {
     _ = [["a": c], ["a": 1]]; _ = [[[c]], [[1]]]; _ = [[1], [i]]; _ = [[1], [2.5]]; _ = [[c], []]; _ = [[], [c]]; _ = ["a": [c], "b": [1]]
 }
 func literals4(_ i: Int) { _ = passed({ }) { x in [x, { 1 }] }; _ = passed({ i }) { x in [x, { }] }; _ = passed([i]) { x in [x, ["a"]] } }
+
+// MARK: What becomes an `AnyObject` is cast as a whole
+
+class Boxed { }
+struct Unboxed { var a = 1 }
+func boxes1(_ s: String?, _ k: Boxed?, _ i: Int?, _ a: Any?) { _ = s as? AnyObject; _ = k as? AnyObject; _ = a as? AnyObject; _ = i as? Boxed; _ = a as? Boxed }
+func boxes2(_ a: Any?, _ kk: Boxed??) { _ = a as? AnyObject?; _ = kk as? AnyObject; _ = a is AnyObject; if case let x as AnyObject = a { _ = x } }
+func boxes3(_ a: Any?, _ kk: Boxed??) { _ = a as! AnyObject; _ = kk as! AnyObject? }
+func boxes4(_ t: [Unboxed]?, _ k: [Boxed]?, _ d: [Int: Unboxed]?, _ x: Any) { _ = t as? [AnyObject]; _ = t as? [AnyObject]?; _ = d as? [Int: AnyObject]; _ = d as? [Int: AnyObject]?; _ = x as? AnyObject; _ = x as! AnyObject; _ = k as? [AnyObject] }
+func boxes5(_ t: [Unboxed], _ d: [Int: Unboxed], _ o: [Unboxed?]) { _ = t as? [AnyObject]; _ = t as! [AnyObject]; _ = t is [AnyObject]; _ = d as? [Int: AnyObject]; _ = d is [Int: AnyObject]; _ = o as? [AnyObject]; _ = [t] as? [[AnyObject]] }
+func boxes6<T>(_ t: T, _ u: T?) { _ = t as? AnyObject; _ = u as? AnyObject; _ = u is AnyObject; _ = u is AnyObject? }
+func pointers(_ s: String?, _ t: String) { _ = s as? UnsafePointer<Int>?; _ = t as? UnsafePointer<UInt8>; _ = [t] as? UnsafePointer<String> }
+
+// MARK: C functions beside Swift's
+
+func conventions1(_ c: @escaping @convention(c) (Int) -> Int, _ b: Bool) {
+    _ = [c, { (x: Int) -> Int in x }]; _ = [{ (x: Int) -> Int in x }, c]; _ = ["a": c, "b": { (x: Int) -> Int in x }]; _ = ["a": { (x: Int) -> Int in x }, "b": c]
+    let r: (Int) -> Int = b ? c : c; let s: (Int) throws -> Int = b ? c : c; let t: ((Int) -> Int)? = b ? c : c; _ = r; _ = s; _ = t; _ = passed(c) { x in [x, { (x: Int) -> Int in x }] }
+}
+
+// MARK: The more special of two existentials
+
+protocol Emits<E> { associatedtype E; var e: E { get } }
+protocol Plain { }
+func special1(_ b: Bool, _ w: any Emits<Int>, _ p: any Plain.Type) { let r: any Emits = b ? w : w; _ = r; let s: Any.Type = b ? p : p; _ = s }
+func conventions2(_ c: @escaping @convention(c) (Int) -> Int) { _ = firstOrNot({ (x: Int) -> Int in x }, c); _ = firstOrNot(c, { (x: Int) -> Int in x }) }
+func firstOrNot<T>(_ x: T?, _ y: T) -> T { y }
+
+// MARK: What a capture list throws comes out of the call around the closure
+
+func gives(_ x: Int) throws -> Int { x }
+func again(_ x: @autoclosure () throws -> Int) rethrows -> Int { try x() }
+func calling(_ x: () throws -> Int) rethrows -> Int { try x() }
+func lists1(_ i: Int) throws -> Int { try again({ [n = try gives(i)] in n }()) }
+func lists2(_ i: Int) throws -> Int { try calling { [n = try gives(i)] in n } }
+func lists3(_ i: Int) -> Int { again({ [n = i] in n }()) + calling { [n = i] in n } }
+func lists4(_ i: Int) throws -> Int { try calling { let f = { [n = try gives(i)] in n }; return f() } }
+
+// MARK: `.self` in a chain
+
+func chains1(_ c: Linked?) { let r = c?.self.up; _ = r; let q = c?.up.self; _ = q; let p = (c?.up).self; _ = p }
+func chains3(_ c: Linked?) { c?.self.up = nil; c?.up?.self.up = c }
+func chains2(_ c: Linked?) { let r = c?.self.number(); _ = r; let q = c?.up?.self.number(); _ = q }
+final class Linked { var up: Linked?; func number() -> Int { 1 } }
+
+// MARK: `.self` of a place is the place
+
+final class PlaceK { var up: PlaceK?; var n = 0; func m() -> PlaceK { self } }
+struct PlaceP { var a = 1; mutating func placet() { } }
+func placet<T>(_ x: T) -> T { x }
+func placeb1(_ k: PlaceK) { var v = 1; _ = v.self; v.self = 2; v.self += 1; _ = v.self + 1; _ = placet(v.self); let r = v.self; _ = r }
+func placeb2(_ k: PlaceK) { _ = k.n.self; k.n.self = 3; _ = k.up.self; _ = k.up.self?.n; _ = k.up!.self.n; _ = (k.n.self) }
+func placeb3(_ k: PlaceK?) { _ = k?.up.self; _ = k?.n.self; _ = k?.m().self; _ = k!.up.self; k?.n.self = 2; _ = k?.up.self?.n }
+func placeb4(_ p: inout PlaceP, _ a: [PlaceP]) { _ = p.a.self; p.self.a = 2; p.self.placet(); _ = a[0].self; _ = a[0].self.a; var a = a; a[0].self.a = 3; a[0].a.self = 3; _ = a[0].self; _ = a[0].a.self + 1 }
+func placeb5(_ p: inout PlaceP, _ b: Bool) { _ = b ? p.a.self : 1; _ = [p.a.self]; _ = p.self; let q: Int? = p.a.self; _ = q; _ = p.a.self as Int?; _ = "\(p.a.self)"; placeb6(&p.a.self) }
+func placeb6(_ i: inout Int) { if i.self == 1 { }; switch i.self { case 1: break; default: break }; for _ in 0..<i.self { }; while i.self > 1 { }; return () }
+func placeb7(_ k: PlaceK) { var v = 1, w = 2; _ = (v, w).self; (v, w) = (w, v); _ = (v.self, w.self); let r: (Int, Int?) = (v, w).self; _ = r; v = w.self; w = v }
+struct PlaceQ { var p = PlaceP(); let c = 1; init() { self.p.self.a = 2; self.self.p = PlaceP() }; mutating func m() { self.self.p = PlaceP(); self.self = PlaceQ(); p.self = PlaceP() } }
+func placeb8() { var v = 1, w = 2; let r: (Int, Int?) = (v, w).self; _ = r; (v, w) = (w, v).self; _ = (v, w).self.0; _ = (((v, w).self, 1).self); _ = ((v, w)).self }
+
+// MARK: Which closures have the thrown type that is wanted
+
+enum ThrownF: Error { case a }
+func thrownth(_ i: Int) throws(ThrownF) -> Int { i }
+func throwna1(_ u: Int) -> (Int) throws(ThrownF) -> Int { return { p2 in u } }
+func throwna2(_ u: Int) { let g: (Int) throws(ThrownF) -> Int = { p2 in u }; _ = g }
+func throwna3(_ u: Int) -> (Int) -> (Int) throws(ThrownF) -> Int { return { (p1: Int) -> (Int) throws(ThrownF) -> Int in { p2 in u } } }
+func throwna4(_ u: Int) -> (Int) -> (Int) throws(ThrownF) -> Int { return { (p1: Int) -> (Int) throws(ThrownF) -> Int in return { p2 in u } } }
+func throwna5(_ u: Int) -> (Int) -> (Int) throws(ThrownF) -> Int { return { (p1: Int) -> (Int) throws(ThrownF) -> Int in { (p2: Int) -> Int in u } } }
+func throwna6(_ u: Int) -> (Int) -> (Int) throws(ThrownF) -> Int { return { p1 in { p2 in u } } }
+func throwna7(_ u: Int) { let g = { (p1: Int) -> (Int) throws(ThrownF) -> Int in { p2 in u } }; _ = g }
+func throwna8(_ u: Int) -> (Int) throws(ThrownF) -> (Int) throws(ThrownF) -> Int { return { p1 in { p2 in u } } }
+func throwna9(_ u: Int) { let g = { (p1: Int) -> Int in let h: (Int) throws(ThrownF) -> Int = { p2 in u }; _ = h; return 1 }; _ = g }
+func thrownb1(_ u: Int) { let g = { (p1: Int) -> (Int) throws(ThrownF) -> Int in _ = p1; return { p2 in u } }; _ = g }
+func thrownb2(_ u: Int) -> (Int) throws(ThrownF) -> Int { ({ p2 in u }) }
+func thrownb3(_ u: Int, _ b: Bool) -> (Int) throws(ThrownF) -> Int { return b ? { p2 in u } : { p2 in 2 } }
+func thrownb4(_ u: Int) { var g: (Int) throws(ThrownF) -> Int; g = { p2 in u }; _ = g }
+func thrownb5(_ u: Int) -> ((Int) throws(ThrownF) -> Int)? { return { p2 in u } }
+func thrownb6(_ u: Int) { let g = { p2 in u } as (Int) throws(ThrownF) -> Int; _ = g }
+func thrownb7(_ u: Int, _ b: Bool) -> (Int) throws(ThrownF) -> Int { if b { { p2 in u } } else { { p2 in 1 } } }
+func thrownb8(_ u: Int, _ b: Bool) { let g: (Int) throws(ThrownF) -> Int = if b { { p2 in u } } else { { p2 in 1 } }; _ = g }
+func thrownc1(_ u: Int) { func h() -> (Int) throws(ThrownF) -> Int { { p2 in u } }; _ = h; let k = { func h() -> (Int) throws(ThrownF) -> Int { { p2 in u } }; _ = h }; _ = k }
+func thrownc2(_ u: Int) -> (Int) throws(ThrownF) -> Int { return { p2 throws(ThrownF) in try thrownth(u) } }
+func thrownc3(_ u: Int) -> (Int) throws(ThrownF) -> Int { return { p2 in try thrownth(u) } }
+struct ThrownT { var g: (Int) throws(ThrownF) -> Int = { p2 in 1 }; var h: (Int) throws(ThrownF) -> Int { { p2 in 1 } }; lazy var l: (Int) throws(ThrownF) -> Int = { p2 in 1 } }
+func thrownc4(_ g: (Int) throws(ThrownF) -> Int = { p2 in 1 }) { }
+func thrownc5(_ u: Int) { let g = { (p1: Int) -> (Int) throws(ThrownF) -> Int in let q = 1; if p1 == q { return { p2 in u } }; return { p2 in q } }; _ = g }
+
+// MARK: Local functions hide those further out
+
+func hidingc4(_ u: Int) { func h() -> Int { 1 }; _ = h; let k = { func h() -> Int { 2 }; _ = h }; _ = k }
+func hidingc5(_ u: Int) { func h() -> Int { u }; _ = h; let k = { func h() -> Int { u }; _ = h }; _ = k }
+func hiding2c4(_ u: Int) { func h() -> Int { 1 }; let k = { func h() -> Int { 2 }; _ = h }; _ = k }
+func hiding2c5(_ u: Int) { func h() -> Int { 1 }; do { func h() -> Int { 2 }; _ = h }; _ = h }
+func hiding2c6(_ u: Int) { func h() -> Int { 1 }; let k = { func h() -> Int { 2 }; return h() }; _ = k }
+func hiding2c7(_ u: Int) { let h = 1; let k = { func h() -> Int { 2 }; _ = h }; _ = k }
+func hiding2c8(_ u: Int) { func h() -> Int { 1 }; func g() { func h() -> Int { 2 }; _ = h }; _ = h }
+func hiding2c9(_ u: Int) { func h() -> Int { 1 }; let k = { let h = 1; _ = h }; _ = k }
+
+// MARK: `.self` everywhere else
+
+enum SameX: Error { case a }
+func samet1() throws -> Int { 1 }
+func samet2(_ i: Int) throws -> Int { i }
+func sameok(_ i: Int) -> Int { i }
+func samerr(_ f: (Int) throws -> Int) rethrows -> Int { try f(1) }
+func samer2(_ f: (Int) throws -> Int) rethrows -> Int { try f.self(1) }
+func samer3(_ f: (Int) throws -> Int) rethrows -> Int { try samerr(f.self) }
+func sameu1() { _ = samerr(sameok.self); _ = samerr { $0 }; _ = samerr({ $0 }.self); _ = try? samet1.self(); _ = (sameok.self)(1); _ = sameok.self(1) }
+func sameu2() throws { _ = try samerr(samet2.self); _ = try samet2.self(1) }
+struct SameV { var a = 1; let b: Int; var c: Int { didSet { self.self.c = 3; a.self = 2 } }; init() { self.b = 1; self.self.c = 2; self.c.self = 3 }; init(x: Int) { self.self = SameV() }
+ mutating func m() { let g = { [self] in self.self.a }; _ = g; self.self.a += 1; withUnsafePointer(to: &self.a.self) { _ in }; withUnsafePointer(to: &self.self.a) { _ in } } }
+class SameK { var n = 1; let l: Int; lazy var z = 3; init() { self.l = 1; self.self.n = 2 }
+ convenience init(q: Int) { self.init(); self.self.n = 3 }
+ deinit { self.self.n = 2 }
+ func m() { self.self.n = 1; self.self.z = 2; let g = { self.self.n }; _ = g; let h = { [weak self] in self.self?.n }; _ = h; n.self += 1 } }
+class SameL: SameK { override init() { super.init(); self.self.n = 1 }; override func m() { super.m(); self.self.m(); super.n = 2 } }
+func sames1(_ k: SameK, _ a: inout [Int]) { a.self.append(1); a[0].self += 1; swap(&a.self[0], &a.self[1]); k.self.self.n = 2; let i = 0; a[i.self].self = 3; k.n.self.self = 4; a.self[0].self = 1 }
+func sames2(_ o: Int?) { if let p = o.self { _ = p }; guard let q = (o.self) else { return }; _ = q; switch o.self { case .some(let r): _ = r; case nil: break } }
+func sames3() { let f = sameok(_:).self; _ = f(1); let k = SameK.self.self; _ = k; _ = SameK.self.init(); _ = Int.self.self; _ = 1.self; _ = "a".self; let e: SameX = .a.self; _ = e; _ = [1].self; _ = [1: 2].self; _ = { 1 }.self() }
+func sames4<T>(_ t: T, _ u: T.Type) -> T.Type { _ = t.self; _ = u.self; return T.self.self }
+func sames5(_ i: Int) -> Int { var v = i; v.self += 1; let w = v.self &+ v.self; return -w.self }
+struct Maybe { init?(_ b: Bool) { nil }; init!(_ a: Int) { nil }; init?(c: Int) { if c > 1 { return nil } } }
+
+extension String.StringInterpolation { mutating func appendInterpolation(gap x: UInt32, _ w: Int) { let s = String(x); appendLiteral(String(repeating: "0", count: Swift.max(0, w - s.count)) + s) } }
+func padded(_ u: UInt32) -> String { "\(gap: u, 2)-\(u)" }
+
+// MARK: Existentials with arguments
+
+protocol Conv<From, To> { associatedtype From; associatedtype To; func go(_ f: From) -> To }
+protocol ConvMore<From>: Conv { }
+protocol ConvTo<To>: AnyObject { associatedtype To; var out: To { get } }
+class ConvK<T> { }
+final class ConvL<T>: ConvK<T>, Conv, ConvTo { let v: T; init(_ v: T) { self.v = v }; var out: T { v }; func go(_ x: Int) -> T { v } }
+struct ConvFn<A, B>: Conv { let f: (A) -> B; func go(_ x: A) -> B { f(x) } }
+extension Conv { func erase() -> any Conv<From, To> { self } }
+func conva1<T>(_ c: any Conv<Int, T>) { }
+func conva2() { conva1(ConvFn { -$0 }.erase()); let c: any Conv<Int, Int> = ConvFn { -$0 }.erase(); _ = c; let d: any Conv<Int, Int> = ConvFn { $0 }.erase(); _ = d }
+func conva3() { let c: [any Conv<Int, Int>] = [ConvFn { $0 * 2 }, ConvFn { -$0 }.erase()]; _ = c; let d: any Conv<Int, Int> = ConvFn { -$0 }; _ = d }
+func conva4(_ x: any Collection<Int>) { let c: any Sequence<Int> = x; _ = c; let d: any Sequence = x; _ = d; let e: (any Collection)? = x; _ = e }
+func conva5(_ x: any Conv<Int, Int>) { let c: any Conv = x; _ = c; let d: Any = x; _ = d; let e: (any Conv)? = x; _ = e; let f: (any Conv<Int, Int>)? = x; _ = f }
+func conva6(_ x: [any Conv<Int, Int>], _ y: [String: any Conv<Int, Int>]) { let c: [any Conv] = x; _ = c; let d: [String: any Conv] = y; _ = d }
+func conva7(_ x: any Conv<Int, Int>.Type, _ y: ConvL<Int>.Type) { let c: any Conv.Type = x; _ = c; let d: any Conv<Int, Int>.Type = y; _ = d; let e: any (Conv<Int, Int> & ConvTo<Int>).Type = y; _ = e }
+func conva8(_ b: Bool, _ x: any Conv<Int, Int>, _ y: any Conv<Int, String>) { let c: any Conv = b ? x : y; _ = c; let a: [any Conv] = [x, y]; _ = a }
+func conva9(_ x: any ConvK<Int> & Conv<Int, Int>) { let c: any Conv<Int, Int> = x; _ = c; let e: ConvK<Int> = x; _ = e }
+func convb1(_ f: @escaping (any Conv) -> Void) { let c: (any Conv<Int, Int>) -> Void = f; _ = c }
+func convb2(_ x: any ConvTo<Int> & Conv<Int, Int>, _ y: ConvL<Int>) { let a: any Conv<Int, Int> & ConvTo<Int> = x; _ = a; let c: any ConvTo<Int> = x; _ = c; let d: any ConvTo<Int> & Conv<Int, Int> = y; _ = (d, a); _ = [x, a, d] }
+func convb3(_ x: Any) { _ = x as? (any Conv).Type; _ = x is (any Conv<Int, Int>).Type }
+// What `error` is in a `catch`.
+enum CtaE2: Error { case a }
+enum CtaE3: Error { case a }
+func ctah(_ x: CtaE2) { do { throw x } catch { let a = error; _ = a } }
+func ctah2(_ x: CtaE2) { do { throw CtaE2.a } catch { let a = error; _ = a } }
+func ctah3(_ x: CtaE2) { do { throw x as any Error } catch { let a = error; _ = a } }
+func ctah4() throws(CtaE2) { do { throw CtaE2.a } catch { throw CtaE2.a } }
+func ctah6() throws(CtaE2) { do throws(CtaE2) { throw .a } catch { throw error } }
+func ctag1(_ f: () throws(CtaE2) -> Void) throws(CtaE2) { do { try f() } catch { throw error } }
+func ctac1() { let c = { do { throw CtaE2.a } catch { let a = error; _ = a } }; _ = c }
+func ctac2() { let c = { throw CtaE2.a }; _ = c }
+func ctac3() throws { let c = { () throws(CtaE2) in throw .a }; do { try c() } catch { let a = error; _ = a } }
+func ctbd(_ f: () -> Int) { do { try f() } catch { let a = error; _ = a } }
+func ctbe(_ f: () -> Int) { do { _ = f() } catch { let a = error; _ = a } }
+enum CtbE2: Error { case a }
+func ctbh(_ x: CtbE2) { do { throw x } catch { let a = error; _ = a } }
+func ctbi(_ x: CtbE2) { do { throw x } catch CtbE2.a { } catch { let a = error; _ = a } }
+func ctbj(_ x: CtbE2) { do { throw x } catch is CtbE2 { } catch { let a = error; _ = a } }
+func ctbl(_ x: CtbE2) { do { do { throw x } catch { let a = error; _ = a } } }
+func ctbm(_ x: CtbE2) throws { do { throw x } catch let e as CtbE2 where e.a { _ = e } }
+extension CtbE2 { var a: Bool { true } }
+func ctbn(_ x: CtbE2, _ f: () throws -> Int) { do { _ = try f(); throw x } catch { let a = error; _ = a } }
+func ctbo(_ x: CtbE2) { do { throw CtbE2.a } catch { let a = error; _ = a } }
+func ctbp(_ x: CtbE2, _ f: () throws(CtbE2) -> Int) { do { _ = try f() } catch { let a = error; _ = a } }
+func ctbq(_ x: CtbE2, _ f: () throws(CtbE2) -> Int) { do { _ = try f(); throw x } catch { let a = error; _ = a } }
+func ctbr(_ x: CtbE2) { do { } catch { let a = error; _ = a } }
+func ctbs(_ x: CtbE2, _ f: () throws(CtbE2) -> Int) { do { _ = try f() } catch let a { _ = a } }
+func ctbt(_ x: CtbE2, _ f: () throws(CtbE2) -> Int) { do { _ = try f() } catch let a as CtbE2 { _ = a } }
+func ctbu(_ x: Never, _ f: () throws(CtbE2) -> Int) { do { throw x } catch { let a = error; _ = a } }
+func ctbv(_ x: Never, _ f: () throws(Never) -> Int) { do { try f() } catch { let a = error; _ = a } }
+func lbv1(_ xs: [(a: Int, b: Int)]) { for case let (a: p, q) in xs { _ = (p, q) } }
+func lbv2(_ xs: [(Int, String)]) { for case let (b: p, a: q) in xs { _ = (p, q) } }
+func lbv3(_ xs: [(Int, Int)]) { for (b: p, a: q) in xs { _ = (p, q) } }
+func lbv4(_ x: (Int, Int)) { let (x: p, y: q) = x; _ = (p, q) }
+func lbv5(_ x: (Int, Int)) { if case let (x: p, y: q) = x { _ = (p, q) } }
+func lbv6(_ x: (a: Int, b: Int)) { switch x { case let (a: p, q): _ = (p, q) } }
+func lbv7(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (c: q, d: r)) in x { _ = (p, q, r) } }
+func lbv8(_ x: (a: Int, (c: Int, d: Int))) { if case let (p, (c: q, r)) = x { _ = (p, q, r) } }
+func lbv9(_ xs: [(a: Int, b: Int)?]) { for case let (a: p, b: q)? in xs { _ = (p, q) } }
+func tv1<T>(_ f: () -> ((), T)) { f(); _ = f }
+func tv2<T>(_ f: () -> (T, T)) { f(); _ = f }
+func tv3() { tv1({ ((), ()) }); tv2({ ((), ()) }); tv2 { (1, 2) }; tv1 { ((), 1) }; let a = (); let b = ((), 1); let c: () -> () = { () }; _ = (a, b, c); _ = [()]; _ = (() -> ()).self }
+// A member of a tuple made in place.
+struct TupS { var s = ""; var a = [1]; var i: Int { get { 1 } set { } } }
+final class TupC { var n = 1 }
+func tupb3(_ p: TupS, _ q: TupC) { var s = p; let x = (s, q).0.s; s = p; _ = x }
+func tupb4(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = (s, q).0.a[i]; let y = (s.a, q).0[i]; s = p; _ = (x, y) }
+func tupb5(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = ((s, q), 1).0.0.i; let y = (a: s, q).a.a.count; s = p; _ = (x, y); print((s, 1).0.a[0]); (s, q).1.n = 1 }
+func tupb6(_ p: TupS, _ q: TupC, _ i: Int) { var s = Optional(p); let x = (s, q).0?.a[i]; let y = (s!, q).0.s; let z = [s, s][0]?.s; s = p; _ = (x, y, z) }
+func tupb7(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = (s, q).0[keyPath: \.s]; let y = (s).s; let z = (s, q).0.self.s; s = p; _ = (x, y, z) }

@@ -83,7 +83,7 @@ extension SwlExprChecker {
             let node = body[at]
             var decl: SwlDecl?
             switch node.kind {
-            case .paren: at = node.first; continue
+            case .paren, .dotSelf: at = node.first; continue
             case .declRef: decl = sema.decls[Int(node.decl)]
             case .unresolvedDot, .memberRef:
                 guard let base = known[node.first].map({ rvalue($0) }), !base.isNone, !base.isError else { return nil }
