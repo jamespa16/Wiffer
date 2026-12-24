@@ -132,10 +132,12 @@ extension SgnFunction {
         argumentCount += 1
         let n = argumentCount, isInOut = p.flags.contains(.inout), t = e.full(p.type, p.flags)
         let isMutable = isInOut || p.flags.contains([.owned, .noImplicitCopy]) || isConsuming(d)
+        // `consuming` or `borrowing`, and not `__owned` or `__shared`.
+        let isNew = p.flags.contains(.noImplicitCopy) || flags(d).contains(.noImplicitCopy)
         // What a `borrow` accessor returns is a part of the parameter itself.
         let isLoaded = info.shape.place == .none
         let name = types.text(d.name), comesWhole = isWhole(t) || !isLoaded
-        let depth = cleanups.count, access = accesses.count
+        let depth = cleanups.count, access = accesses.count, first = parameterNext
         // Pieces that need memory are put together in the variable itself.
         let isMade = !comesWhole && !isInOut && isTuple(t) && !isLoadable(lowered(t)) && !isMutable && name != "_" && !name.isEmpty
         let v: SgnValue
@@ -152,6 +154,12 @@ extension SgnFunction {
         }
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let st = value.bridged.getType()
+        if isNew, !st.isMoveOnly(), let entry = f.blocks.first {
+            for a in Array(entry.arguments).suffix(parameterNext - first) {
+                a.bridged.nsilNoImplicitCopy = true
+                if isMutable { a.bridged.nsilSetLexical(false) }
+            }
+        }
         if isMade {
             variables[d.id] = SgnVarLoc(value: value, box: nil, enforcement: -1)
             push(.endFormalScope(value))
@@ -164,7 +172,7 @@ extension SgnFunction {
             return try popCleanups(to: depth)
         }
         if isMutable, !isInOut {
-            let i = try SgnBoxInit(self, d, nil, argument: st.isMoveOnly() ? 0 : n, isVar: true)
+            let i = try SgnBoxInit(self, d, nil, argument: st.isMoveOnly() || isNew ? 0 : n, isVar: true, isWrapped: isNew && !st.isMoveOnly())
             try i.store(self, try plusOne(v), isInit: true)
             return try i.finish(self)
         }
@@ -176,7 +184,18 @@ extension SgnFunction {
             return
         }
         var held = value, isCopy = false
-        if st.isMoveOnly() {
+        if isNew, !st.isMoveOnly() {
+            held = try wrapped(value)
+            if st.isAddress() {
+                try debugValue(held, name, isLet: true, argument: n)
+                held = try markUnresolved(held, 2)
+            } else {
+                held = try markUnresolved(try single(isTrivial(value) ? builder().createMoveValue(held.bridged, true, false, false) : builder().createCopyValue(held.bridged)), 2)
+                push(.destroy(held))
+                isCopy = true
+                try debugValue(held, name, isLet: true, argument: n)
+            }
+        } else if st.isMoveOnly() {
             if st.isAddress() {
                 try debugValue(value, name, isLet: true, argument: n)
                 held = try markUnresolved(value, p.flags.contains(.owned) ? 1 : 2)
@@ -208,8 +227,12 @@ extension SgnFunction {
     var staticEnforcement: Int { 0 }
     /// `consuming`: the function may change it.
     private func isConsuming(_ d: SwlDecl) -> Bool {
-        guard d.isParameter, let f = d.parent, let i = sema.params(of: f).firstIndex(where: { $0.name == d.name }) else { return false }
-        return sema.params(of: f)[i].flags.contains([.owned, .noImplicitCopy])
+        flags(d).contains([.owned, .noImplicitCopy])
+    }
+    /// As the function's declaration has them.
+    private func flags(_ d: SwlDecl) -> SwlParamFlags {
+        guard d.isParameter, let f = d.parent, let p = sema.params(of: f).first(where: { $0.name == d.name }) else { return [] }
+        return p.flags
     }
     func isInOut(_ d: SwlDecl) -> Bool {
         guard d.isParameter, let f = d.parent, let p = sema.params(of: f).first(where: { $0.name == d.name }) else { return false }

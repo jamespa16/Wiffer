@@ -495,6 +495,13 @@ extension SgnFunction {
         guard let value = v.value else { return v }
         let from = value.bridged.getType().getObjectType(), want = to.getObjectType()
         if from == want { return v }
+        // Memory of a wrapped type takes the value as it is.
+        if want.ast.node.kind == .moveOnlyWrapped { return try converted(v, BridgedType(want.ast.node.children[0], isAddress: to.isAddress())) }
+        if isWrapped(value) {
+            // As it is; whoever uses it takes it out.
+            if BridgedType(from.ast.node.children[0]) == want { return v }
+            return try converted(SgnValue(try unwrapped(value), v.cleanup, isLValue: v.isLValue), to)
+        }
         if from.ast.isLoweredFunction(), want.ast.isLoweredFunction() { return try function(v, want) }
         if from.ast.isMetatypeType(), want.ast.isMetatypeType() { return SgnValue(try metatype(want)) }
         if !v.isAddress, want.ast.isOptional() { return try optional(v, want) }

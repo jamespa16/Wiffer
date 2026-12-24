@@ -82,6 +82,12 @@ when its fix comes in.
 
 - stdlib: Cell and ConstCell (`@_rawLayout`).
 
+### Accepted, but an error in Swift
+
+- A trivial field of a `consuming` copyable parameter that is read after the parameter was given
+  away (`use(s); return s.i`): the SIL is swiftc's, but the move checker of `lib/silopt` says
+  nothing. The program reads the old value. Other uses, and noncopyable types, give the error.
+
 ### Refused with an error and a location
 
 - Collection casts with `as?`; parameterised existentials (`any Q<Int>`); key paths with
@@ -97,7 +103,10 @@ when its fix comes in.
 - No swift_willThrowTyped for generic errors (a debugger hook) and no temporary for them; no
   destroy_addr of an enum in memory in the branch where it has no payload (nothing is alive
   there); order in thunks.
-- `borrowing`/`consuming` copyable parameters without @moveOnly wrapping; opaque results printed
+- A `borrowing` copyable parameter that is consumed as a whole (an error in Swift) is taken out of
+  its wrapper earlier; a `consuming` tuple before its element's address is taken (the passes
+  trap on `tuple_element_addr` of a wrapped tuple).
+- Opaque results printed
   as the underlying type; [weak_imported], [_specialize], [export_implementation] of
   declarations.
 - Where a borrow ends in the getter of a key path to a stored function; `ignored_use` of a

@@ -381,15 +381,26 @@ final class SgnFunction {
     }
     func unreachable() throws(SgnError) { try ends(.unreachableInst, []); block = nil }
 
-    func copy(_ v: Value) throws(SgnError) -> Value { isTrivial(v) ? v : try single(builder().createCopyValue(v.bridged)) }
+    func copy(_ v: Value) throws(SgnError) -> Value {
+        let v = try unwrapped(v)
+        return isTrivial(v) ? v : try single(builder().createCopyValue(v.bridged))
+    }
     func load(_ a: Value, take: Bool = false) throws(SgnError) -> Value {
-        let t = a.bridged.getType()
+        let a = try unwrapped(a), t = a.bridged.getType()
         return try single(builder().createLoad(a.bridged, isTrivial(t) ? 3 : take ? 1 : 2))
+    }
+    /// The same, but what is wrapped stays so.
+    func loadAsIs(_ a: Value, take: Bool = false) throws(SgnError) -> Value {
+        isWrapped(a) && !isTrivial(a) ? try single(builder().createLoad(a.bridged, take ? 1 : 2)) : try load(a, take: take)
     }
     func loadBorrow(_ a: Value) throws(SgnError) -> Value { try single(builder().createLoadBorrow(a.bridged)) }
     /// Into memory that has no value yet.
-    func store(_ v: Value, _ a: Value) throws(SgnError) { _ = try builder().createStore(v.bridged, a.bridged, isTrivial(v) ? 3 : 1) }
+    func store(_ v: Value, _ a: Value) throws(SgnError) {
+        let v = try unwrapped(v), a = try unwrapped(a)
+        _ = try builder().createStore(v.bridged, a.bridged, isTrivial(v) ? 3 : 1)
+    }
     func copyAddr(_ from: Value, _ to: Value, take: Bool, initialize: Bool) throws(SgnError) {
+        let from = try unwrapped(from), to = try unwrapped(to)
         _ = try builder().createCopyAddr(from.bridged, to.bridged, take, initialize)
     }
     func destroy(_ v: Value) throws(SgnError) {
@@ -409,6 +420,26 @@ final class SgnFunction {
         if t.isMoveOnly() { s.flags |= 1 << UInt32(NsilBit.moveable) }
         if lexical { s.flags |= 1 << UInt32(NsilBit.lexical) }
         if v != nil, isFromVarDecl { s.flags |= 1 << UInt32(NsilBit.fromVarDecl) }
+        return try value(s)
+    }
+    /// Whether it is of a copyable type but not copied implicitly (`@moveOnly T`).
+    func isWrapped(_ v: Value) -> Bool { v.bridged.getType().ast.node.kind == .moveOnlyWrapped }
+    /// The same as a value or address of its own type.
+    func unwrapped(_ v: Value) throws(SgnError) -> Value {
+        guard isWrapped(v) else { return v }
+        let t = v.bridged.getType(), own = BridgedType(t.ast.node.children[0], isAddress: t.isAddress())
+        if t.isAddress() { return try simple(.moveOnlyWrapperToCopyableAddrInst, [v], own) }
+        var s = NsilInstSpec(.moveOnlyWrapperToCopyableValueInst)
+        s.operands = [v]; s.types = [own]
+        s.forwardingOwnership = v.bridged.getOwnership() == .Owned ? .owned : .guaranteed
+        return try value(s)
+    }
+    /// A copyable value or address as one that isn't copied implicitly; a value is lent, unless it is trivial.
+    func wrapped(_ v: Value) throws(SgnError) -> Value {
+        let t = v.bridged.getType(), own = BridgedType(ast.moveOnlyWrapped(t.ast), isAddress: t.isAddress())
+        if t.isAddress() { return try simple(.copyableToMoveOnlyWrapperAddrInst, [v], own) }
+        var s = NsilInstSpec(.copyableToMoveOnlyWrapperValueInst)
+        s.operands = [v]; s.types = [own]; s.forwardingOwnership = isTrivial(v) ? .owned : .guaranteed
         return try value(s)
     }
     func structExtract(_ v: Value, _ i: Int) throws(SgnError) -> Value { try single(builder().createStructExtract(v.bridged, i)) }
