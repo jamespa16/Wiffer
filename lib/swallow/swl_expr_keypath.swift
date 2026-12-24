@@ -17,8 +17,29 @@ extension SwlExprChecker {
 
     // MARK: Nodes
 
+    /// `\[()].x`: swiftc reads a key path's root as an expression first, and there `()` is a
+    /// value. As a function's parameters or result, or in `<...>`, it is a type.
+    private func hasEmptyTuple(_ root: TypeSyntax) -> Bool {
+        var stack = [root]
+        while let t = stack.popLast() {
+            if let array = t.as(ArrayTypeSyntax.self) { stack.append(array.element) }
+            else if let dictionary = t.as(DictionaryTypeSyntax.self) { stack.append(dictionary.key); stack.append(dictionary.value) }
+            else if let optional = t.as(OptionalTypeSyntax.self) { stack.append(optional.wrappedType) }
+            else if let tuple = t.as(TupleTypeSyntax.self) {
+                if tuple.elements.isEmpty { return true }
+                for element in tuple.elements { stack.append(element.type) }
+            } else if let function = t.as(FunctionTypeSyntax.self) {
+                for parameter in function.parameters { stack.append(parameter.type) }
+                let result = function.returnClause.type
+                if result.as(TupleTypeSyntax.self)?.elements.isEmpty != true { stack.append(result) }
+            }
+        }
+        return false
+    }
+
     func make(keyPath e: KeyPathExprSyntax) -> Int32 {
         let id = body.add(.keyPath, span(e))
+        if let root = e.root, hasEmptyTuple(root) { return error(e, "invalid component of Swift key path") }
         var written = e.root.map { sema.resolve($0, typeScope) }
         if written?.isError == true { hasErrors = true; return error(e, "the key path's root has no valid type") }
         var list: [Int32] = []
