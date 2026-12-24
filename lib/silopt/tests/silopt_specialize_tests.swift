@@ -2,7 +2,7 @@
 // call, is what sil-opt makes of the same text.
 
 private func stSpecialize(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [String], embedded: Bool = false, errors expected: [NsilDiagID] = [],
-                          _ body: ([String: String], SldLoader) -> ()) {
+                          libraryHas prefix: String? = nil, _ body: ([String: String], SldLoader) -> ()) {
     var items: [StxItem] = []
     let reader = StxReader(library.ctx, Array(sil.utf8), mode: .source)
     do { while let i = try reader.next() { items.append(i) } } catch { t.check(false, passes[0], "line \(error.line): \(error.message)"); return }
@@ -17,6 +17,7 @@ private func stSpecialize(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ 
         var diagnosed: [NsilDiagID] = []
         l.module.ast.diagnosticHandler = { diagnosed.append($0.id) }
         let m = SoptPassManager(l.module, run.options)
+        if let prefix { m.options.isLibrary = { $0.name.string.hasPrefix(prefix) } }
         t.equal(m.run(named: passes), [], "passes")
         m.verifyModule()
         for e in m.errors { t.check(false, e.pass, e.message) }
@@ -64,6 +65,7 @@ func stTestSpecialize(_ t: Tests) {
         t.check(f.values.contains { stContains($0, "apply %") && stContains($0, "<Box<Box<Int>>>(") }, "the last call stays generic")
     }
 
+    stTestLibraryPasses(t, library)
     t.section("classes, embedded")
     stSpecialize(t, library, """
     import Builtin
@@ -295,5 +297,118 @@ func stTestSpecialize(_ t: Tests) {
     }
     """, ["mandatory-performance-optimizations"], embedded: true) { f, _ in
         t.check(stContains(f["start"], "witness_method $S, #P.init!allocator"), "the call stays", f["start"] ?? "")
+    }
+}
+
+/// Generic functions of the library go through the library's own passes first (sopt_library.swift).
+private func stTestLibraryPasses(_ t: Tests, _ library: StxTypeTable) {
+    t.section("a global that a function of the library fills by a closure")
+    let fill = """
+    import Builtin
+    import Swift
+    struct Two<T> { var a: T; var b: T }
+    sil private [ossa] @lib_closure : $@convention(thin) <T> (Builtin.RawPointer, @in_guaranteed T) -> () {
+    bb0(%0 : $Builtin.RawPointer, %1 : $*T):
+      %2 = pointer_to_address %0 : $Builtin.RawPointer to [strict] $*Two<T>
+      %3 = struct_element_addr %2 : $*Two<T>, #Two.a
+      copy_addr %1 to [init] %3 : $*T
+      %5 = struct_element_addr %2 : $*Two<T>, #Two.b
+      copy_addr %1 to [init] %5 : $*T
+      %7 = tuple ()
+      return %7 : $()
+    }
+    sil [ossa] @lib_fill : $@convention(thin) <T> (@in_guaranteed T) -> @out Two<T> {
+    bb0(%0 : $*Two<T>, %1 : $*T):
+      %2 = address_to_pointer %0 : $*Two<T> to $Builtin.RawPointer
+      %3 = function_ref @lib_closure : $@convention(thin) <τ_0_0> (Builtin.RawPointer, @in_guaranteed τ_0_0) -> ()
+      %4 = apply %3<T>(%2, %1) : $@convention(thin) <τ_0_0> (Builtin.RawPointer, @in_guaranteed τ_0_0) -> ()
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil_global @two : $Two<Int>
+    sil [global_init_once_fn] [ossa] @start : $@convention(c) (Builtin.RawPointer) -> () {
+    bb0(%0 : $Builtin.RawPointer):
+      alloc_global @two
+      %2 = global_addr @two : $*Two<Int>
+      %3 = integer_literal $Builtin.Int64, 7
+      %4 = struct $Int (%3 : $Builtin.Int64)
+      %5 = alloc_stack $Int
+      store %4 to [trivial] %5 : $*Int
+      %7 = function_ref @lib_fill : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out Two<τ_0_0>
+      %8 = apply %7<Int>(%2, %5) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out Two<τ_0_0>
+      dealloc_stack %5 : $*Int
+      %10 = tuple ()
+      return %10 : $()
+    }
+    """
+    for prefix in ["lib_", nil] as [String?] {
+        stSpecialize(t, library, fill, ["mandatory-performance-optimizations", "initialize-static-globals"], embedded: true, libraryHas: prefix) { f, l in
+            let isStatic = l.module.globals.contains { $0.name.string == "two" && $0.staticInitValue != nil }
+            t.check(isStatic == (prefix != nil), prefix != nil ? "static data" : "a program's own closure stays a call, as with swiftc", f["start"] ?? "")
+            t.check(stContains(f["lib_fill"], "apply") == (prefix == nil), "the closure in the generic function", f["lib_fill"] ?? "")
+        }
+    }
+
+    t.section("the order in which the library's functions are asked for")
+    let circle = { (first: String, second: String) in """
+    import Builtin
+    import Swift
+    sil [ossa] @lib_a : $@convention(thin) <T> (@in_guaranteed T) -> () {
+    bb0(%0 : $*T):
+      %1 = function_ref @lib_b : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %2 = apply %1<T>(%0) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %3 = function_ref @lib_known : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %4 = apply %3<T>(%0) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil [ossa] @lib_b : $@convention(thin) <T> (@in_guaranteed T) -> () {
+    bb0(%0 : $*T):
+      %1 = function_ref @lib_c : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %2 = apply %1<T>(%0) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %3 = tuple ()
+      return %3 : $()
+    }
+    sil [ossa] @lib_c : $@convention(thin) <T> (@in_guaranteed T) -> () {
+    bb0(%0 : $*T):
+      %1 = function_ref @outside : $@convention(thin) () -> Builtin.Int1
+      %2 = apply %1() : $@convention(thin) () -> Builtin.Int1
+      cond_br %2, bb1, bb2
+    bb1:
+      %4 = function_ref @lib_a : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %5 = apply %4<T>(%0) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      br bb3
+    bb2:
+      br bb3
+    bb3:
+      %8 = tuple ()
+      return %8 : $()
+    }
+    sil [_semantics "array.check_subscript"] [ossa] @lib_known : $@convention(thin) <T> (@in_guaranteed T) -> () {
+    bb0(%0 : $*T):
+      %1 = tuple ()
+      return %1 : $()
+    }
+    sil @outside : $@convention(thin) () -> Builtin.Int1
+    sil [ossa] @use : $@convention(thin) (@in_guaranteed Int) -> () {
+    bb0(%0 : $*Int):
+      %1 = function_ref @\(first) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %2 = apply %1<Int>(%0) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %3 = function_ref @\(second) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %4 = apply %3<Int>(%0) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %5 = tuple ()
+      return %5 : $()
+    }
+    """ }
+    var before = ""
+    for (a, b) in [("lib_a", "lib_b"), ("lib_b", "lib_c"), ("lib_c", "lib_a")] {
+        stSpecialize(t, library, circle(a, b), ["mandatory-performance-optimizations"], embedded: true, libraryHas: "lib_") { f, _ in
+            let now = ["lib_a", "lib_b", "lib_c"].map { f[$0] ?? "?" }.joined(separator: "\n")
+            if before.isEmpty { before = now } else { t.equal(now, before, "the same functions") }
+            // a comes first, by its name, and goes into c; b's callee isn't through when it's b's turn.
+            t.check(stContains(f["lib_a"], "@lib_b"), "in a circle somebody is first", f["lib_a"] ?? "")
+            t.check(!stContains(f["lib_c"], "@lib_a"), "and goes into the others", f["lib_c"] ?? "")
+            t.check(stContains(f["lib_a"], "@lib_known"), "a call that programs are to see stays", f["lib_a"] ?? "")
+        }
     }
 }
