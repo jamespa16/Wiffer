@@ -37,8 +37,46 @@ func invalidFunctions(_ t: Tests, _ library: StxTypeTable) {
         t.equal(sldVerify(f, NsilContext(l.module)).first?.text ?? "no error", "bb0 #0 struct: 1 values for the 2 fields of $Two", "a struct with too few fields")
         count += 1
     }
-    t.check(count >= 70, "functions", "\(count)")
+    t.check(count >= 87, "functions", "\(count)")
     print("  \(count) functions")
+}
+
+/// Conversions between function types that change nothing for a caller: swiftc makes them too.
+func compatibleFunctions(_ t: Tests, _ library: StxTypeTable) {
+    t.section("compatible function types")
+    let g = "@callee_guaranteed "
+    let pairs: [(String, String, String)] = [
+        ("convert_function", g + "() -> Int", g + "() -> (Int, @error any Error)"),
+        ("convert_function", g + "() -> Int", g + "() -> (Int, @error Bad)"),
+        ("convert_function", g + "() -> (Int, @error any Error)", g + "() -> Int"),
+        ("convert_function", g + "(@guaranteed C) -> ()", g + "(@guaranteed D) -> ()"),
+        ("convert_function", g + "() -> @owned D", g + "() -> @owned Optional<C>"),
+        ("convert_function", g + "() -> @owned (D, Int)", g + "() -> @owned (C, Int)"),
+        ("convert_function", g + "() -> @thick D.Type", g + "() -> @thick C.Type"),
+        ("convert_function", g + "(@in_guaranteed Int) -> ()", g + "(@in_guaranteed C) -> ()"),
+        ("convert_function", g + "() -> @owned @callee_guaranteed () -> @owned D", g + "() -> @owned @callee_guaranteed () -> (@owned C, @error any Error)"),
+        ("convert_function", g + "@substituted <T> () -> (@out T, @error any Error) for <Int>", g + "() -> (@out Int, @error any Error)"),
+        ("convert_function", g + "@substituted <T> (@guaranteed T) -> () for <D>", g + "(@guaranteed D) -> ()"),
+        ("convert_escape_to_noescape", g + "() -> ()", "@noescape " + g + "() -> @error any Error"),
+        ("thin_to_thick_function", "@convention(thin) () -> @error Bad", g + "() -> @error Bad"),
+        ("convert_function", g + "(@guaranteed Optional<AnyObject>) -> ()", g + "(@guaranteed C) -> ()"),
+        ("convert_function", g + "(@guaranteed AnyObject) -> ()", g + "(@guaranteed D) -> ()"),
+        ("thin_to_thick_function", "@convention(thin) () -> @error any Error", g + "() -> ()"),
+        ("thin_to_thick_function", "@convention(thin) (Int) -> ()", "@noescape " + g + "(Int) -> ()"),
+    ]
+    var text = "class C { init() }\nclass D: C {}\nenum Bad: Error { case plain, text(String) }\n"
+    for (k, (inst, from, to)) in pairs.enumerated() {
+        text += "sil @c\(k) : $@convention(thin) (\(inst == "thin_to_thick_function" ? "" : "@guaranteed ")\(from)) -> () {\nbb0(%0 : $\(from)):\n"
+        text += "  %1 = \(inst) %0 to $\(to)\n  %r = tuple ()\n  return %r\n}\n"
+    }
+    load(library, text) { l, errors in
+        for e in errors + l.problems { t.check(false, "loads", "\(l.ctx.string(e.item)) %\(e.instruction): \(e.message)") }
+        let context = NsilContext(l.module)
+        for (k, (inst, from, to)) in pairs.enumerated() {
+            guard let f = l.module.function(named: "c\(k)") else { t.check(false, "@c\(k) is there"); continue }
+            t.equal(sldVerify(f, context).first?.text ?? "no error", "no error", "\(inst) \(from) to \(to)")
+        }
+    }
 }
 
 /// Upstream's own tests of its MemoryLifetimeVerifier: what one file's functions do is fine, and

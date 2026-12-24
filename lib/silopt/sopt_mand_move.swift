@@ -364,6 +364,8 @@ private struct SoptVariable {
       }
       return needsAtCalls(of: p, parts)
     }
+    // `copy x`. A take is a consume, above.
+    if i is ExplicitCopyAddrInst { needs.insert(i, parts); return true }
     if i.mayWriteToMemory && i.nsilAsFullApplySite == nil && !(i is YieldInst) && !(i is LoadBorrowInst) && !(i is EndFormalScopeInst) && !(i is FixLifetimeInst)
         && !(i is BeginAccessInst) && !(i is UnconditionalCheckedCastAddrInst) { return false }
     needs.insert(i, parts)

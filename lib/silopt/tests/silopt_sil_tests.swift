@@ -813,9 +813,9 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     }
     class Base {}
     class Derived : Base {}
-    struct Big { var a: Builtin.Int64; var b: Builtin.Int64 }
+    class Big {}
     sil @make : $@convention(thin) () -> @owned Derived
-    sil @makebig : $@convention(thin) () -> Big
+    sil @makebig : $@convention(thin) () -> @owned Big
     sil @cantthrow : $@convention(thin) () -> @owned Optional<Base> {
     bb0:
       %0 = function_ref @make : $@convention(thin) () -> @owned Derived
@@ -826,11 +826,11 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     bb2(%5 : $Error):
       unreachable
     }
-    sil @cantthrowbig : $@convention(thin) () -> Optional<Big> {
+    sil @cantthrowbig : $@convention(thin) () -> @owned Optional<Big> {
     bb0:
-      %0 = function_ref @makebig : $@convention(thin) () -> Big
-      %1 = convert_function %0 : $@convention(thin) () -> Big to $@convention(thin) () -> (Optional<Big>, @error Error)
-      try_apply %1() : $@convention(thin) () -> (Optional<Big>, @error Error), normal bb1, error bb2
+      %0 = function_ref @makebig : $@convention(thin) () -> @owned Big
+      %1 = convert_function %0 : $@convention(thin) () -> @owned Big to $@convention(thin) () -> (@owned Optional<Big>, @error Error)
+      try_apply %1() : $@convention(thin) () -> (@owned Optional<Big>, @error Error), normal bb1, error bb2
     bb1(%3 : $Optional<Big>):
       return %3 : $Optional<Big>
     bb2(%5 : $Error):

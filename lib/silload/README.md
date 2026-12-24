@@ -48,6 +48,8 @@ opened types, names of pack parameters) and what upstream prints in comments (`n
 - Whether the only, unnamed parameter of a function was written `some P`: upstream then has
   `$(τ_0_0).Iterator` and else `$τ_0_0.Iterator`, which is what we print. Next to a parameter with
   a name it is known. Once in the standard library.
+- The type of an `alloc_stack`'s variable where it is the memory's own, which swiftc prints for an
+  `InlineArray`. Upstream's reader drops it too.
 - `any AnyObject` prints as `AnyObject` (once in upstream's tests).
 - In the witnesses of Error's conformance to itself (`...TS`) upstream's own output has `$*Error`,
   a protocol as a type. We print `any Error`, which is also what sil-opt makes of it.
@@ -61,7 +63,8 @@ kind. The steps are in `sld_verify.swift`; the first one that finds errors is th
 
 1. **structure**: lists, use lists, edges, numbers of operands and targets, no critical edges, one
    return, throw and unwind at most; 2. **dominance**; 3. **types** of operands, results, arguments,
-   fields, payloads, calls and casts, and what is allowed only in raw SIL or only (or never) with
+   fields, payloads, calls and casts, that a conversion between function types changes nothing for a
+   caller (`incompatible`, upstream's `isABICompatibleWith`), and what is allowed only in raw SIL or only (or never) with
    ownership; 4. **flow**: stack discipline, accesses, coroutines, continuations; 5. **ownership**:
    what each operand accepts, and every value consumed once on every way; 6. **memory**: what is in an
    `alloc_stack`, an indirect argument or a yielded address is initialised before it is read,
@@ -75,7 +78,8 @@ fourth instruction of the third block) and the step.
 
 Not checked, though upstream does: the type of `class_method` against the method's, which classes
 `unchecked_ref_cast` can cast between, the class that `alloc_existential_box` puts its value in, that
-formal accesses are to known kinds of storage, debug variables, and the initial values of globals.
+formal accesses are to known kinds of storage, whether a function may be called more than once
+after a conversion, types behind an opaque type in one, debug variables, and the initial values of globals.
 Upstream doesn't check the value of a `return_borrow`; we do.
 
 ## What doesn't load
@@ -125,7 +129,7 @@ one that prints differently.
 `fixtures/not-loaded.txt` names every item of the test files that doesn't load, with the error, under
 the reason. The test compares it exactly, both ways.
 
-The verifier rejects 137 of upstream's 10,416 functions. sil-opt rejects 128 of these as well
+The verifier rejects 141 of upstream's 10,416 functions. sil-opt rejects 128 of these as well
 (`upstreamRejects`); `onlyOursRejects` has the others with their reasons. The other way round there
 is one, `devirtualize_coroutine_accessors.sil @utilize_begin_apply`, for its `class_method`.
 

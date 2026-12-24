@@ -4,6 +4,25 @@
 // functions that its instructions refer to, whether it returns or throws, and the tables.
 // It says what is in the instructions, not what the lowering believes to be used.
 
+/// Not a name in a debug_value, and not that of a closure on the stack that nobody calls or
+/// passes on, which is left at -Onone where a call of the closure became one of the function.
+private func slrIsUse(_ u: Operand) -> Bool {
+    if u.instruction is DebugValueInst { return false }
+    guard let p = u.instruction as? PartialApplyInst, p.isOnStack, u.index == 0 else { return true }
+    var closures: [Value] = [p]
+    while let c = closures.popLast() {
+        for u in c.uses {
+            switch u.instruction {
+            case is DeallocStackInst, is DebugValueInst: break
+            case let i as ConvertFunctionInst: closures.append(i)
+            case let i as MarkDependenceInst where u.index == 0: closures.append(i)
+            default: return true
+            }
+        }
+    }
+    return false
+}
+
 func slrWriteOutline(_ module: NsilModule, to path: String) -> Bool {
     var out: [UInt8] = []
     func put(_ s: StaticString) { out.append(contentsOf: UnsafeBufferPointer(start: s.utf8Start, count: s.utf8CodeUnitCount)) }
@@ -25,8 +44,7 @@ func slrWriteOutline(_ module: NsilModule, to path: String) -> Bool {
         for i in f.instructions {
             switch i {
             case let r as FunctionRefInst:
-                // A name in a debug_value alone is no use.
-                guard r.uses.contains(where: { !($0.instruction is DebugValueInst) }) else { continue }
+                guard r.uses.contains(where: slrIsUse) else { continue }
                 put("  %1 = function_ref "); name(r.referencedFunction); put(" // user\n")
             case is ReturnInst: put("  return \n")
             case is ThrowInst, is ThrowAddrInst: put("  throw\n")

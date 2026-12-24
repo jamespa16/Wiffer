@@ -908,6 +908,8 @@ upstream and our own verifier:
 - **Speed of js with our passes (2026-12-24):** executed instructions in `slwrun` against
   `swiftc`'s passes, same back end: json +1.5 %, regex -1.6 %, richards -0.9 %, strings
   -0.5 %, 119 tests of test262 +1.8 %. loop-rotate and bcopts save up to 4.8 % and stay.
+- **Open:** from source, the kernel's `heap` and `pmm` don't become static globals: the
+  specialised `InlineArray(repeating:)` is still a call when initialize-static-globals runs.
 - **Open:** `destroy-addr-hoisting`. Without it variables at the end of a scope are destroyed
   in another order than `swiftc`'s, each once.
 - **Open: memory from source.** wc peaks at 1,075 MB: mandatory-inlining makes 2.4 million
@@ -995,9 +997,9 @@ the optimiser; see "size and speed" below.
   and a console flush took 179M cycles. They are now instructions at the call site.
 - **Decided:** a non-throwing function can be converted to a throwing type, and a throw
   is the carry flag. So every non-throwing function returns with carry clear (one byte, `clc`); no thunks.
-- At -Onone upstream's code needs `_swift_typedAllocate`, `_swift_typedDeallocate`,
-  `__udivti3` and `__umodti3`, which libwiffer doesn't have. Ours needs none of them;
-  `_swift_reportErrorAt`, which both need, is there since SH9.
+- At -Onone upstream's code needs `__udivti3` and `__umodti3`, which libwiffer doesn't have.
+  Ours needs neither. `_swift_reportErrorAt`, `_swift_typedAllocate` and
+  `_swift_typedDeallocate` are there since SH9.
 - **`test/embedded`: 145 of the 160 programs that can be compared pass** (210 tests; the
   other 50 have nothing to compare, half of them because they are about concurrency).
   `tools/swallow/embedded/floor.txt` has every test with its cause. The 15 that fail: key
@@ -1200,9 +1202,6 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   sections. `wbuild --compiler swallow` makes the same files byte for byte, and the same
   compiler tool. The kernel is still `swiftc`'s. browse gets through the checker and SILGen
   (1.2 GB) and was stopped at 8 GB in the passes; js needed more than 3.9 GB there.
-- **Known to be wrong:** a stored field, except the first, of a `consuming` copyable parameter
-  can be read after the parameter was given away, which is an error in Swift. It may read a
-  released object. (The fix is in the move checker, not merged yet.)
 - **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
   an override that throws another type than its method, get thunks. Before, the caller would
   have misread the error, and the verifier in `lib/silload` accepted it.
@@ -1249,9 +1248,9 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   their messages, access enforcement, the checker of noncopyable types, `mandatory-arc-opts` and
   the missing `return` are there, too. From `swiftc -emit-silgen` through our passes and our
   back end, eight programs give `swiftc`'s answers (`answers.sh`, `OPTS=Silgen`), and fetch
-  passed its HTTP and HTTPS checks in QEMU. **Open:** `swallow` builds no program at -Onone
-  yet. It doesn't run the lowering passes there, and the back end stops at `switch_value`,
-  `COWBufferForReading` or `mark_dependence_addr`.
+  passed its HTTP and HTTPS checks in QEMU. At -Onone, which
+  isn't used by any build, `swallow` built 22 programs of `/bin` and 26 small ones; the small
+  ones print what `swiftc -Onone`'s do (2026-12-24).
 - **Key paths in the passes, done** (`sopt_specialize_keypaths.swift`): reads and writes through
   a key path written down in the same function become direct accesses. In 33 functions the
   instructions are `sil-opt`'s.
