@@ -297,7 +297,12 @@ def diff(argv):
     bare = lambda t: re.sub(r'\| implicit \S.*?\binit\(', '| implicit init(', t)
     # The demangler writes `(P & AnyObject).Type` without the parentheses, and `any P<T>?` with some.
     plain = lambda t: re.sub(r'\((any [^()?|]*>)\)\?', r'\1?', re.sub(r'\(([^()]* & Swift\.AnyObject)\)\.Type', r'\1.Type', t))
-    for v in theirs.values(): v[:] = [plain(bare(sugared(t))) for t in v]
+    # In an extension of a protocol it writes the `Self` of `any P<Self.T == Self.T>` as that of the extension.
+    own = re.compile(r'(\bany [\w.]+<(?:Self\.\w+ == [^<>]*, )*)A\.(\w+ == )')
+    def named(t):
+        while own.search(t): t = own.sub(r'\1Self.\2', t)
+        return t
+    for v in theirs.values(): v[:] = [named(plain(bare(sugared(t)))) for t in v]
     places = {p: shims(p) for p in (SHIMS, BRIDGE)}
     for v in mine.values():
         for i, t in enumerate(v):

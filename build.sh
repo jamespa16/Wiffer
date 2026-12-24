@@ -166,7 +166,7 @@ if [[ "$COMPILER" == swallow ]]; then
     tools/swallow/silroute/hostfiles vendor/swift-syntax/Sources vendor/swift-compiler-sources vendor/swift-stdlib hosttest/host.h)"
   if ! cache_hit build/cache/swallowc "$OURS_KEY" build/tools/swallowc/swallow build/tools/swallowc/stdlib.list; then
     unstamp build/cache/swallowc
-    run env OUT=build/tools/swallowc MIDDLE=-O BACK=-O LAST=-O tools/swallow/compile/build.sh
+    run env LC_ALL=C OUT=build/tools/swallowc MIDDLE=-O BACK=-O LAST=-O tools/swallow/compile/build.sh
     stamp build/cache/swallowc "$OURS_KEY"
   fi
 fi

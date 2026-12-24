@@ -142,7 +142,7 @@ struct BuildUpstreamTools {
     }
 
     func ownTool() -> [BuildStep] {
-        [.run(["env", "OUT=build/tools/swallowc", "MIDDLE=-O", "BACK=-O", "LAST=-O", "tools/swallow/compile/build.sh"])]
+        [.run(["env", "LC_ALL=C", "OUT=build/tools/swallowc", "MIDDLE=-O", "BACK=-O", "LAST=-O", "tools/swallow/compile/build.sh"])]
     }
 
     func asmTool(sources: [String]) -> [BuildStep] {

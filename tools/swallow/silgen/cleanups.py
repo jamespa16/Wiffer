@@ -22,6 +22,7 @@ func same<T: ~Copyable>(_ x: consuming T) -> T { x }
 func has<T: ~Copyable>(_ x: consuming T?) -> T { x! }
 func opt<T: ~Copyable>(_ x: consuming T) -> T? { x }
 func eat<T: ~Copyable>(_ x: consuming T) {}
+func note<T>(_ x: T) {}
 func see<T: ~Copyable>(_ x: borrowing T) throws -> Bool { true }
 func swp<T: ~Copyable>(_ x: inout T, _ y: consuming T) throws { x = y }
 func many(_ x: S..., y: C) throws -> S { S() }
@@ -119,8 +120,12 @@ class Gen:
                 l = self.new('o'); x = self.e('Bool'); self.loops.append(l); b = self.block(d - 1)
                 out.append(f'{l}: while {x} {{ {b} }}' if r.random() < .6 else f'{l}: repeat {{ {b} }} while {self.e("Bool")}'); self.loops.pop()
             elif k < 14:
-                old, self.how = self.how, r.choice(['throws', 'throws(F)']); a = self.block(d - 1); inner = self.how; self.how = old
-                if inner == 'throws': out.append(f'do {{ {a}; _ = try th(1) }} catch F.y(let z) {{ t = z; {self.block(d - 1)} }} catch let g as G {{ c = g.c }} catch {{ {self.block(d - 1)} }}' if r.random() < .6 else f'do {{ {a}; _ = try th(1) }} catch {{ {self.leave()} }}')
+                # `one`: a plain `do` with errors of F only, or no other error than the last line's; `error` is `any Error` unless only calls throw.
+                inner = r.choice(['throws', 'throws(F)', 'one']); old, self.how = self.how, inner if inner != 'one' else r.choice(['', 'throws(F)']); a = self.block(d - 1)
+                last = r.choice([lambda: 'throw F.x', lambda: f'throw F.y({self.e("String", 1)})', lambda: f'if {self.e("Bool", 1)} {{ throw F.z({self.e("C", 1)}) }}', lambda: 'throw G()', lambda: '_ = try tf(1)', lambda: '_ = 1'])() if inner == 'one' else ''
+                self.how = old
+                if inner == 'one': out.append(f'do {{ {a}; {last} }} catch ' + r.choice([lambda: f'{{ note(error); {self.block(d - 1)} }}', lambda: f'F.y(let z) {{ t = z }} catch {{ note(error); {self.leave()} }}', lambda: f'let z {{ note(z); {self.block(d - 1)} }}'])())
+                elif inner == 'throws': out.append(f'do {{ {a}; _ = try th(1) }} catch F.y(let z) {{ t = z; {self.block(d - 1)} }} catch let g as G {{ c = g.c }} catch {{ {self.block(d - 1)} }}' if r.random() < .6 else f'do {{ {a}; _ = try th(1) }} catch {{ {self.leave()} }}')
                 else: out.append(f'do throws(F) {{ {a}; _ = try tf(1) }} catch {{ {self.block(d - 1)} }}')
             elif k == 14:
                 old, self.how, loops, self.loops = self.how, '', self.loops, []; x = self.e(t, 1); self.how, self.loops = old, loops

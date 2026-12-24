@@ -1192,9 +1192,12 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   the same files byte for byte. The kernel and the other programs are still `swiftc`'s. js's
   passes need more than 3.9 GB, browse hasn't been tried through the whole tool, and the
   Vulkan programs have no test without `--venus`.
-- **Known to be wrong until SH8's next merge:** a `throws(SomeError)` function value used as
-  plain `throws` gets no thunk, so the caller misreads the error. The checker accepts
-  `any W<Int>` as `any W<String>`. None of the 22 programs has either.
+- **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
+  an override that throws another type than its method, get thunks. Before, the caller would
+  have misread the error, and the verifier in `lib/silload` accepted it.
+- **Still open in the checker:** associated type inference can accept a type that doesn't
+  conform, a parenthesised `if` expression is accepted, and `lib/swallow/README.md` lists the
+  known wrong trees.
 - **It recurses on input depth**, the one exception in `lib/`, with a limit in bytes of stack:
   about 70 nested levels for each MB.
 - **`tools/swallow/compile`** is source to object without `swiftc`'s front end, for development.
