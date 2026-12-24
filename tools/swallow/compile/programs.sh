@@ -18,7 +18,6 @@ SFLAGS=(-target x86_64-unknown-none-elf -enable-experimental-feature Embedded -e
   -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns)
 TABLES="$(swiftc -print-target-info -target x86_64-unknown-none-elf |
   sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a"
-git ls-files 'vendor/swift-stdlib/*.swift' > "$W/stdlib.list"
 for f in start font; do clang -target x86_64-unknown-none-elf -c user/libwiffer/$f.S -o "$W/$f.o" || exit 1; done
 seq 1 3000 | sed 's/$/ some words of text/' > "$W/text.txt"; printf 'no newline at the end' > "$W/short.txt"; : > "$W/empty.txt"
 # The arguments of each run; a line is a run. slwrun reads the host's files and knows no
@@ -55,7 +54,7 @@ for n; do
   rm -f "$D/our.o" "$D/our.elf"
   # shellcheck disable=SC2086
   if ! SWALLOW_TIMES=1 ${H[@]+"${H[@]}"} perl -e 'alarm shift; exec @ARGV' "${LIMIT:-600}" "$O/swallow" ${FLAGS:-} -o "$D/our.o" --outline "$D/our.outline" \
-    --stdlib "@$W/stdlib.list" --module "$n" "user/$n/main.swift" "${LIB[@]}" > "$D/our.log" 2>&1 || [[ ! -f "$D/our.o" ]]; then
+    --stdlib "@$O/stdlib.list" --module "$n" "user/$n/main.swift" "${LIB[@]}" > "$D/our.log" 2>&1 || [[ ! -f "$D/our.o" ]]; then
     echo "BAD  $n: no object"; grep -E '^after|^raw: |^canonical: .*[^s]$|^optimized: .*[^s]$|error|^not lowered|^no object|^can.t' "$D/our.log" | cut -c1-260 | head "-${N:-20}"; bad=$((bad + 1)); continue
   fi
   ok=1
@@ -63,6 +62,7 @@ for n; do
     "$B/wld" -T user/user.ld --gc-sections -z max-page-size=0x1000 "$D/$k.o" "$W/start.o" "$W/font.o" "$TABLES" -o "$D/$k.elf" > "$D/$k.link" 2>&1 || { echo "BAD  $n: link ($k)"; head -5 "$D/$k.link"; ok=0; }
   done
   [[ $ok == 1 ]] || { bad=$((bad + 1)); continue; }
+  "$O/swallow" check "$D/our.outline" "$D/our.elf" > "$D/our.check" 2>&1 || { echo "BAD  $n: check"; head -5 "$D/our.check"; ok=0; }
   count=0
   while IFS= read -r args; do
     count=$((count + 1))

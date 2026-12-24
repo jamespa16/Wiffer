@@ -410,6 +410,8 @@ private func soptInlineMandatory(_ what: SoptMandatoryInline, _ m: ModulePassCon
     if f.wasDeserializedCanonical { continue }
     run(f)
     if f.isDefinition { m.transform(function: f) { soptMergeStraightBlocks(in: f, $0) } }
+    // Most of the standard library goes through here: 600 MB for hello if it all waits.
+    c.context.manager.flushInModulePass()
   }
 }
 

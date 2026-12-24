@@ -905,6 +905,14 @@ upstream and our own verifier:
   browse 0.36%, fetch 0.25% bigger. Files are bigger for longer symbol names.
   function-signature-opts isn't worth writing: upstream leaves it out at `-Osize`. The
   generic specialiser and the mandatory passes that are C++ are under SH9.
+- **Speed of js with our passes (2026-12-24):** executed instructions in `slwrun` against
+  `swiftc`'s passes, same back end: json +1.5 %, regex -1.6 %, richards -0.9 %, strings
+  -0.5 %, 119 tests of test262 +1.8 %. loop-rotate and bcopts save up to 4.8 % and stay.
+- **Open:** `destroy-addr-hoisting`. Without it variables at the end of a scope are destroyed
+  in another order than `swiftc`'s, each once.
+- **Open: memory from source.** wc peaks at 1,075 MB: mandatory-inlining makes 2.4 million
+  instructions of 141,681, most in library functions that nothing needs (6,820 made, 289 in
+  the object). Library functions should go through the mandatory passes only when needed.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 

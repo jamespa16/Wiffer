@@ -412,6 +412,15 @@ public final class SoptPassManager {
     finish(nil)
   }
 
+  /// For a module pass that goes through many functions, between two of them: frees what it has
+  /// erased, which would otherwise wait for its end. It must hold no instruction, block or value,
+  /// and what the call log remembers by its address must not matter any more.
+  func flushInModulePass() {
+    module.callLog?.inlined = nil     // a new call may get the address
+    if !currentPassChanged && module.hasDeleted { invalidateAll() }
+    flushDeleted()
+  }
+
   /// Frees what the pass erased. Analyses are full of addresses: none may be left that knows
   /// something that goes, even if the pass forgot to say so.
   private func flushDeleted() {
