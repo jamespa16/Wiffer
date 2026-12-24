@@ -567,5 +567,26 @@ private func provedTests(_ t: Tests) {
         }
         check("a loop with two ways in, the sum after the test, \(w.name)", w, left: 0) { f, a, b in twoWays(f, a, b, inX: true) }
         check("a loop with two ways in, a way past the test, \(w.name)", w, left: 1, runs: true) { f, a, b in twoWays(f, a, b, inX: false) }
+        // The same, but the test and the sum are about one value, from before the loop.
+        for isSum in [true, false] { check("a loop with two ways in, a test beside the way, \(isSum ? "a + 1" : "b - a"), \(w.name)", w, left: 1, runs: true) { f, a, b in
+            let x = f.block(), y = f.block(), n = f.param(y, w), on = f.block(), out = f.block()
+            f.br(f.icmp(.slt, f.bin(.xor, a, b), k(f, 0)), x, [], y, [k(f, 0)])
+            f.start(x); f.br(f.icmp(isSum ? .slt : .ult, a, b), on, [], out, [])
+            f.start(on); f.jump(y, [k(f, 1)])
+            f.start(y)
+            let v = isSum ? sum(f, .saddo, a, k(f, 1)) : sum(f, .usubo, b, a)
+            f.br(f.icmp(.eq, f.bin(.xor, v, n), b), out, [], x, [])
+            f.start(out); f.ret([b])
+        } }
+        // a + 1 >= 1 is only true after the check that says so.
+        check("a sum is used before its check, \(w.name)", w, left: 2, runs: true) { f, a, b in
+            f.trapif(f.icmp(.slt, a, k(f, 0)))
+            let (x, o) = f.checked(.saddo, a, k(f, 1)), y = sum(f, .ssubo, x, k(f, 1))
+            f.trapif(o); f.ret([y])
+        }
+        check("a sum is used after its check, \(w.name)", w, left: 1, runs: true) { f, a, b in
+            f.trapif(f.icmp(.slt, a, k(f, 0)))
+            f.ret([f.bin(.xor, sum(f, .ssubo, sum(f, .saddo, a, k(f, 1)), k(f, 2)), b)])
+        }
     }
 }
