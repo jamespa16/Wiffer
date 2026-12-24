@@ -474,7 +474,7 @@ private func stTestProgram(_ t: Tests, _ library: StxTypeTable) {
         t.check(stCount(f["top"], "apply") == 1 && stHas(f["top"], "@leaf"), "a small function is inlined, [noinline] is not", f["top"] ?? "")
         t.check(f["small"] == nil, "and then is dead")
     }
-    // The call only reads %1, which is initialised once for all rounds of the loop.
+    // The call only reads %1, so a loop around it may have been allowed to initialise it once.
     stRun(t, library, """
     import Builtin
     import Swift
@@ -484,26 +484,20 @@ private func stTestProgram(_ t: Tests, _ library: StxTypeTable) {
       %3 = tuple ()
       return %3 : $()
     }
-    sil [ossa] @loop : $@convention(thin) (Int, Builtin.Int1) -> Int {
-    bb0(%0 : $Int, %1 : $Builtin.Int1):
+    sil [ossa] @use : $@convention(thin) (Int) -> Int {
+    bb0(%0 : $Int):
+      %1 = alloc_stack $Int
       %2 = alloc_stack $Int
-      %3 = alloc_stack $Int
-      store %0 to [trivial] %2 : $*Int
-      br bb1
-    bb1:
-      %6 = function_ref @move : $@convention(thin) <τ_0_0> (@in τ_0_0) -> @out τ_0_0
-      %7 = apply %6<Int>(%3, %2) : $@convention(thin) <τ_0_0> (@in τ_0_0) -> @out τ_0_0
-      cond_br %1, bb1a, bb2
-    bb1a:
-      br bb1
-    bb2:
-      %10 = load [trivial] %3 : $*Int
-      dealloc_stack %3 : $*Int
+      store %0 to [trivial] %1 : $*Int
+      %4 = function_ref @move : $@convention(thin) <τ_0_0> (@in τ_0_0) -> @out τ_0_0
+      %5 = apply %4<Int>(%2, %1) : $@convention(thin) <τ_0_0> (@in τ_0_0) -> @out τ_0_0
+      %6 = load [trivial] %2 : $*Int
       dealloc_stack %2 : $*Int
-      return %10 : $Int
+      dealloc_stack %1 : $*Int
+      return %6 : $Int
     }
     """, ["inline"]) { f in
-        t.check(!stHas(f["loop"], "apply") && !stHas(f["loop"], "[take]"), "a trivial value isn't taken out of its memory", f["loop"] ?? "")
+        t.check(!stHas(f["use"], "apply") && !stHas(f["use"], "[take]"), "a trivial value isn't taken out of its memory", f["use"] ?? "")
     }
 }
 

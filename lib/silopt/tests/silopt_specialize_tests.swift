@@ -17,6 +17,7 @@ private func stSpecialize(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ 
         var diagnosed: [NsilDiagID] = []
         l.module.ast.diagnosticHandler = { diagnosed.append($0.id) }
         let m = SoptPassManager(l.module, run.options)
+        m.options.isEmbedded = prefix != nil
         if let prefix { m.options.isLibrary = { $0.name.string.hasPrefix(prefix) } }
         t.equal(m.run(named: passes), [], "passes")
         m.verifyModule()
