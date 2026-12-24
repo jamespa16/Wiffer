@@ -439,11 +439,11 @@ extension SwlExprChecker {
             let gives = !isAssigning || !(context.kind == .accessor && context.accessorKind != .get)
             if gives, context.kind != .initializer || body[only].kind == .nilLiteral && context.modifiers.contains(.failable) {
                 if !body[only].kind.isStatement {
-                    let value = body.wrap(only, .returnStmt, .none)
+                    let value = moved(below: only, .returnStmt)
                     body[value].flags.insert(.impliedResult)
                     body[only].flags = [.implicit, .single]
                 } else if body[only].kind == .ifStmt || body[only].kind == .switchStmt, canBeValue(only) {
-                    let statement = body.wrap(only, .returnStmt, .none)
+                    let statement = moved(below: only, .returnStmt)
                     let value = whole(statement, SwlRange(Int(body[statement].start), Int(body[statement].end)))
                     body[value].flags.insert(.impliedResult)
                     body.setChildren(only, [value])
@@ -537,7 +537,7 @@ extension SwlExprChecker {
     func checkValue(_ value: ExprSyntax, _ wanted: SwlType, autoclosure: SwlType = .none, opensParameters: Bool = false) {
         let node = make(value)
         body.root = node
-        run(SwlGoal(node: node, wanted: wanted, purpose: .argument, opensParameters: opensParameters))
+        run(SwlGoal(node: node, wanted: wanted, purpose: .argument, opensParameters: opensParameters, isAutoclosure: !autoclosure.isNone))
         if !autoclosure.isNone, !hasErrors {
             // With the type that the value says, if that is what says it.
             let value = opensParameters ? body[body.root].type : wanted
@@ -971,6 +971,12 @@ extension SwlExprChecker {
             isInBranch = false
             if failed { return }
             if v.isError { failed = true; return }
+            // `_ a: @autoclosure () -> T = { ... }`: swiftc takes the parameter's own function
+            // for the closure's, so `T` is what the closure gives, and the closure itself.
+            if t.isAutoclosure, body[t.node].kind == .closure, body.closures[Int(body[t.node].value)].resultType.isNone, let made = closureInfo[body[t.node].value] {
+                require(.bind, result(made), t.wanted, loc)
+                if failed { return }
+            }
             if !t.wanted.isNone {
                 unwrapEarly(t.node, v, t.wanted, loc)
                 require(.conversion, v, t.wanted, loc)

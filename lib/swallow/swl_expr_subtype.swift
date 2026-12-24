@@ -152,6 +152,15 @@ extension SwlExprChecker {
         let t = resolved(p.type)
         return !p.flags.contains(.inout) && isInout(t) ? SwlParam(type: argument(t, 0), flags: p.flags.union(.inout)) : p
     }
+    /// A type with such parameters as others see it, also where the function is a part of it.
+    func flagged(_ t: SwlType) -> SwlType {
+        types.transform(t) { f in
+            guard types.kind(f) == .function else { return nil }
+            let params = types.functionParams(f)
+            guard params.contains(where: { !$0.flags.contains(.inout) && isInout($0.type) }) else { return nil }
+            return flagged(types.function(params.map(plain), result(f), throwing: throwsOperand(f), functionFlags(f)))
+        }
+    }
     /// Whether there is anything that keeps `a` from converting to `b`, up to the arguments of
     /// types. With a pattern one of them is the type of a parameter or result of an overload.
     func canConvert(_ a: SwlType, _ b: SwlType, _ pattern: SwlPattern? = nil) -> Bool {

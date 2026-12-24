@@ -183,6 +183,9 @@ struct SwlOverload {
     var opened = SwlType.none
     /// What stands for the declaration's own generic parameters.
     var args: [SwlType] = []
+    /// The serial number of the first generic argument of `base`, while that is open; 0
+    /// if it was known.
+    var baseSerial: Int32 = 0
     /// `T!` was unwrapped.
     var isForced = false
 }
@@ -407,9 +410,15 @@ extension SwlExprChecker {
         }
         if !again.isEmpty { worklist.insert(contentsOf: again, at: 0) }
     }
+    /// Whether a set has other variables than the one that it is for: ways to convert, and
+    /// members of a type that isn't known in full.
+    private func canMove(_ c: SwlConstraint) -> Bool {
+        c.kind == .disjunction && (!c.b.isNone || choices[Int(c.extra)].contains { !$0.base.isNone && hasVariables($0.base) })
+    }
     /// Whether one of a set's variables is connected with `root`.
     private func mentions(_ c: SwlConstraint, _ root: Int) -> Bool {
-        var stack = [c.a, c.b], found = false
+        var stack = [c.a, c.b], found = false, last = SwlType.none
+        for choice in choices[Int(c.extra)] where !choice.base.isNone && choice.base != last { last = choice.base; stack.append(last) }
         while let t = stack.popLast(), !found {
             if !hasVariables(t) { continue }
             if types.kind(t) == .variable { found = linkRoot(index(t)) == root } else { types.forEachOperand(t) { stack.append($0) } }
@@ -467,8 +476,9 @@ extension SwlExprChecker {
         origins.append((c.a, c.b, Int32(trail.count)))
         states.append(active ? .active : .waiting)
         looks += 1
-        looked.append(looks)
-        if c.kind == .disjunction, !c.b.isNone { conversionSets.append(id) }
+        // Negative until it was looked at for the first time: that doesn't move it.
+        looked.append(active ? -looks : looks)
+        if canMove(c) { conversionSets.append(id) }
         varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
         scopeConstraints.append(id)
         if active { worklist.append(id) }
@@ -542,7 +552,8 @@ extension SwlExprChecker {
                     trail.append(SwlTrail(op: .state, index: id, a: Int32(SwlConstraintState.active.rawValue)))
                     states[Int(id)] = .waiting
                     let c = constraints[Int(id)]
-                    if c.kind == .disjunction, !c.b.isNone {
+                    if looked[Int(id)] < 0 { looked[Int(id)] = -looked[Int(id)] }
+                    else if canMove(c) {
                         if lookedEarly == nil { noteLook(id) }
                         else if !lookedEarly!.suffix(256).contains(id) { lookedEarly!.append(id) }
                     }
@@ -724,6 +735,7 @@ extension SwlExprChecker {
         looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); newestAnalysed = -1; chains.removeAll()
+        outermost = -1; levels.removeAll()
         serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

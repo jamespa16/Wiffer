@@ -492,6 +492,10 @@ extension SwlSema {
             if found.isEmpty, parent.kind == .module || parent.selfNominal != nil, !(parent.kind == .module && isMain(file)) {
                 report("\(parent.kind == .module ? "global variable" : "property") declaration does not bind any variables", binding.pattern, file)
             }
+            // swiftc has no initializer for those (`let` with one value, not a variable each).
+            if isLet, let first = found.first, !first.patternPath.isEmpty, binding.initializer != nil, parent.kind == .struct, !first.modifiers.contains(.static) {
+                report("binding multiple 'let' stored properties from a single initializer expression in a struct is unsupported", binding.pattern, file)
+            }
             out += found
         }
         return out

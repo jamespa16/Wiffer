@@ -288,6 +288,10 @@ final class SwlExprChecker {
     var early: [Int32: SwlType] = [:]
     /// The node that each node is in, where that has been needed.
     var parents: [Int32] = []
+    /// The whole expression that is being solved, and how deep in it each node is, once
+    /// two solutions have been compared: 0 for what isn't in it.
+    var outermost: Int32 = -1
+    var levels: [Int32] = []
     /// Whatever failed has been reported.
     var isReported = false
     /// Variables may be left over: only whether there is a contradiction matters.

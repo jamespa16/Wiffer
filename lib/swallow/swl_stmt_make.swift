@@ -609,7 +609,7 @@ extension SwlExprChecker {
             switch body[last].kind {
             case .throwStmt, .fallthroughStmt, .thenStmt: continue
             case .ifStmt, .switchStmt:
-                let place = body.wrap(last, .thenStmt, .none)
+                let place = moved(below: last, .thenStmt)
                 let value = whole(place, SwlRange(Int(body[place].start), Int(body[place].end)))
                 body[value].flags.insert(.impliedResult)
                 body.setChildren(last, [value])
@@ -618,7 +618,7 @@ extension SwlExprChecker {
                     fail(last, "non-expression branch of '\(what)' expression may only end with a 'throw'")
                     continue
                 }
-                let value = body.wrap(last, .thenStmt, .none)
+                let value = moved(below: last, .thenStmt)
                 body[value].flags.insert(.impliedResult)
             }
         }

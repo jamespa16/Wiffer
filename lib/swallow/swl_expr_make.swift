@@ -159,6 +159,15 @@ extension SwlExprChecker {
         return id
     }
 
+    /// Puts a statement in the place of the expression `id`, which moves below it.
+    func moved(below id: Int32, _ kind: SwlNodeKind) -> Int32 {
+        let value = body.wrap(id, kind, .none)
+        if nested.remove(id) != nil { nested.insert(value) }
+        if writtenParents.remove(id) != nil { writtenParents.insert(value) }
+        if let start = body.nameStarts.removeValue(forKey: id) { body.nameStarts[value] = start }
+        return value
+    }
+
     func typeNode(_ type: SwlType, _ range: SwlRange, _ flags: SwlNodeFlags = []) -> Int32 {
         let id = body.add(.typeRef, range, [], flags)
         body[id].type = types.metatype(reduce(type))
@@ -1214,7 +1223,7 @@ extension SwlExprChecker {
             body.setChildren(id, statements)
             // One expression is what the closure returns.
             if statements.count == 1, !body[statements[0]].kind.isStatement {
-                let value = body.wrap(statements[0], .returnStmt, .none)
+                let value = moved(below: statements[0], .returnStmt)
                 body[value].flags.formUnion([.impliedResult, .onlyResult])
                 body[statements[0]].flags = [.implicit, .single]
                 body[id].flags.insert(.single)
@@ -1228,7 +1237,7 @@ extension SwlExprChecker {
                 if let value = body.children(statements[0]).first { body[value].flags.insert(.onlyResult) }
             }
             else if statements.count == 1, body[statements[0]].kind == .ifStmt || body[statements[0]].kind == .switchStmt, canBeValue(statements[0]) {
-                let statement = body.wrap(statements[0], .returnStmt, .none)
+                let statement = moved(below: statements[0], .returnStmt)
                 let value = whole(statement, SwlRange(Int(body[statement].start), Int(body[statement].end)))
                 body[value].flags.insert(.impliedResult)
                 markResults(value)

@@ -534,7 +534,7 @@ extension SwlExprChecker {
         var isLater = false
         var flags = functionFlags(inferred)
         if types.kind(wanted) == .function {
-            let list = types.functionParams(wanted)
+            let list = types.functionParams(wanted).map(plain)
             if list.count == 1, params.count != 1, types.kind(resolved(list[0].type)) == .tuple, list[0].flags.isDisjoint(with: [.inout, .variadic]) {
                 let elements = types.tupleElements(resolved(list[0].type))
                 if elements.count == params.count { given = elements.map { SwlParam(type: $0.type) } }

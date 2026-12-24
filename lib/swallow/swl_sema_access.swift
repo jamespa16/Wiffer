@@ -84,6 +84,15 @@ extension SwlSema {
             if has(d, names.usableFromInline) { return true }
             if let how = copying(of: d), how != .never { return true }
         }
+        // One that a class inherits is as the one that was written, which other modules have to
+        // see (configureInheritedDesignatedInitAttributes in CodeSynthesis.cpp).
+        if decl.kind == .initializer, decl.syntax == nil, var other = decl.overridden {
+            while let parent = other.parent, scopeOfAccess(parent, inlined: true).level == .everybody {
+                guard other.syntax == nil, let next = other.overridden else { return access(of: other) >= .public || isUsableFromInline(other) }
+                other = next
+            }
+            return false
+        }
         // Requirements and cases are as their type.
         if let parent = decl.parent, parent.kind == .protocol || decl.kind == .enumElement { return has(parent, names.usableFromInline) || access(of: parent) >= .public }
         return false

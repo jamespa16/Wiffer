@@ -38,10 +38,43 @@ extension SwlExprChecker {
         if minimize { list.removeAll { bestScore < $0.score } }
     }
 
+    /// How much a choice at `node` counts: as much as the node is deep in the whole
+    /// expression. A list of arguments is a level of its own and statements are none, as in
+    /// swiftc's `extendDepthMap`.
     private func weight(_ node: Int32) -> Int {
-        var at = parent(node), n = 1
-        while at >= 0 { at = parent(at); n += 1 }
-        return n
+        if levels.isEmpty, outermost >= 0 { measureLevels() }
+        // What the checker has made since then is as deep as what it is in.
+        var at = node, n = 0
+        while at >= 0 {
+            if Int(at) < levels.count, levels[Int(at)] > 0 { return n + Int(levels[Int(at)]) }
+            at = parent(at)
+            n += 1
+        }
+        return max(n, 1)
+    }
+    private func measureLevels() {
+        levels = [Int32](repeating: 0, count: body.nodes.count)
+        levels[Int(outermost)] = 1
+        var open = [outermost]
+        while let id = open.popLast() {
+            let kind = body[id].kind, level = levels[Int(id)]
+            var at = body[id].first, isFirst = true
+            while at >= 0 {
+                let step: Int32
+                switch kind {
+                case _ where kind.isStatement: step = 0
+                // What a pattern compares with is an expression of its own.
+                case .exprPattern: step = 1 - level
+                case .call, .binary, .prefixUnary, .postfixUnary, .subscriptRef: step = isFirst ? 1 : 2
+                case .dictionary: step = 2
+                default: step = 1
+                }
+                levels[Int(at)] = level + step
+                open.append(at)
+                at = body[at].next
+                isFirst = false
+            }
+        }
     }
 
     private func compare(_ list: [SwlSolution], _ i: Int, _ j: Int, _ common: [SwlLoc: Int]) -> Order {

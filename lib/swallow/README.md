@@ -199,11 +199,13 @@ wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bo
 declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
 generic signatures (`g1`), also with the library's types and typealiases (`h1`).
 `mutate.py` takes a valid file and changes a token in copies of its functions and types.
+`growth.py` repeats a part of an expression three and six times and compares how the work
+grows with how `swiftc`'s does.
 `libtests.sh` compares the libraries' own host tests, with `host.swift` for the C headers.
 
 | Example | What goes wrong |
 |---|---|
-| `let f: (inout Int) -> Void = b ? { $0 += 1 } : { $0 -= 1 }` | The first closure takes the generic `BinaryInteger.+=`, not `Int`'s, and is converted. The result is the same. |
+| `[] + ints + strings + ["x"].compactMap { Int($0) }` | A sum of arrays that have only `Any` in common. The closure gives `Any?`, and `swiftc`'s `Int?`, with the array converted. The result is the same. |
 
 A generic signature whose parameters are equal to their own associated types
 (`T == T.E.E`) can have other requirements than `swiftc`'s that say the same.

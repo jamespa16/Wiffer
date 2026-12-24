@@ -414,6 +414,8 @@ extension SwlExprChecker {
                 if base.isNone { failed = true; return }
                 (params, args) = sema.contextSubstitution(of: d.parent!, for: base)
                 instance = base
+                // Each reference to a member counts these on its own when solutions are ranked.
+                if args.contains(where: { hasVariables($0) }) { overload.baseSerial = serials + 1; serials += Int32(args.count) }
                 // A type can conform only with some arguments: `[T]: P where T: P`.
                 if types.kind(base) == .nominal, let proto = d.nominalParent, proto.kind == .protocol, nominal(base)?.kind != .protocol {
                     requireConformance(base, proto, loc)

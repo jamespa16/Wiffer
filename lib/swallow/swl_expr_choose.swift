@@ -59,16 +59,14 @@ extension SwlExprChecker {
         var list: [Int32] = []
         for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .disjunction { list.append(id) }
         if list.isEmpty { return nil }
-        // Those that convert in the order of when they were looked at.
-        let places = list.indices.filter { !constraints[Int(list[$0])].b.isNone }
-        if places.count > 1 {
-            var sets = places.map { list[$0] }
-            sets.sort { looked[Int($0)] != looked[Int($1)] ? looked[Int($0)] < looked[Int($1)] : $0 < $1 }
-            for (i, at) in places.enumerated() { list[at] = sets[i] }
-        }
+        // In the order of when they were looked at: which of them is best isn't transitive.
+        list.sort { looked[Int($0)] != looked[Int($1)] ? looked[Int($0)] < looked[Int($1)] : $0 < $1 }
         var infos: [Info] = []
         chains.removeAll(keepingCapacity: true)
         for id in list { infos.append(info(id)); if failed { return nil } }
+        #if SWL_TRACE
+        trace("sets " + list.indices.map { "@\(body[constraints[Int(list[$0])].loc.node].start) \(infos[$0].score.map { String($0) } ?? "-")/\(infos[$0].favored.count)/\(activeCount(list[$0]))" }.joined(separator: ", "))
+        #endif
         var best = 0
         for i in list.indices.dropFirst() where isBefore(list[i], infos[i], list[best], infos[best]) { best = i }
         return (list[best], infos[best].favored)

@@ -294,6 +294,8 @@ extension SwlExprChecker {
     /// ResilienceDiagnostics.cpp.)
     private func checkInlined() {
         guard !hasErrors, body.root >= 0, let kind = inlinedKind() else { return }
+        // Of a property only the value counts, not what it declares.
+        let isProperty = context.kind == .variable && body.parameter < 0
         func check(_ decl: SwlDecl, _ id: Int32) {
             guard decl.module === context.module, !decl.isLocal, decl.kind != .genericParam, decl.kind != .associatedType else { return }
             let scope = sema.scopeOfAccess(decl, inlined: true)
@@ -303,6 +305,7 @@ extension SwlExprChecker {
         while let id = stack.popLast() {
             let node = body[id]
             stack += body.children(id)
+            if isProperty, node.kind == .namedPattern || node.kind == .typedPattern { continue }
             // What is only read doesn't need the setter.
             if node.kind == .load || read.contains(id) && [.memberRef, .subscriptRef, .paren, .tupleElement, .forceValue, .bindOptional].contains(node.kind) { read.insert(node.first) }
             else if [.declRef, .memberRef, .subscriptRef].contains(node.kind), node.decl >= 0, types.kind(node.type) == .lvalue, !read.contains(id) {
