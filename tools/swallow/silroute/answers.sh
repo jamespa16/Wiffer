@@ -164,5 +164,25 @@ for o in ${OPTS:-Osize Onone}; do
   done
   rm -f "$c".bad.*
 done
+# A function that is only a trap after what it uses was inlined is no mistake, but one that
+# branches, or uses something that does more, is.
+trap_only() { # <what> <the lines of f in SIL> <found?>
+  local d="$W/trap" said=0
+  printf 'sil @main : {\n  %%1 = function_ref @f // user\n  return \n}\nsil @f : {\n%b  return \n}\nsil @stop : {\n}\nsil @works : {\n  return \n}\n' "$2" > "$d.sil"
+  "$W/silroute" check "$d.sil" "$d.elf" > "$d.check" 2>&1 || said=1
+  if [[ $said == "$3" && ($3 == 0 || "$(grep -c 'no more than a trap.*@f$' "$d.check")" == 1) ]] && grep -q 'functions of the SIL' "$d.check"; then echo "same check: a trap $1"; same=$((same + 1))
+  else echo "BAD  check: a trap $1"; head -4 "$d.check"; bad=$((bad + 1)); fi
+}
+printf '.globl main,wiffer_init,wiffer_exit\n.type main,@function\nmain: call f\nwiffer_init: wiffer_exit: ret\n.size main,6\n.type f,@function\nf: ud2\n.size f,2\n' |
+  clang -target x86_64-unknown-none-elf -x assembler -c - -o "$W/trap.o"
+"$W/wld" "${LINK[@]}" "$W/trap.o" "$W/start.o" "$W/font.o" "$TABLES" -o "$W/trap.elf"
+printf 'stop\nworks\n' > "$W/trap.o.inlined"
+u='  %1 = function_ref @'
+trap_only "that was inlined" "${u}stop // user\n" 0
+trap_only "behind a branch" "bb1:\n${u}stop // user\n" 1
+trap_only "after another call" "${u}works // user\n${u}stop // user\n" 1
+trap_only "in place of a call" "${u}works // user\n" 1
+trap_only "in place of a value" "" 1
+rm -f "$W"/trap.*
 echo "$same the same, $bad bad"
 [[ $bad == 0 ]]

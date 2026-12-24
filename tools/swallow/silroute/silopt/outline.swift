@@ -1,7 +1,8 @@
 // What `silroute check` compares an optimized program with: the module after lib/silopt's
 // passes, before the lowering has seen it. swiftc's SIL is out of date by then. Written as
 // SIL text with only what check.swift reads: each function's name and attributes, the
-// functions that its instructions refer to, whether it returns or throws, and the tables.
+// functions that its instructions refer to, whether it returns or throws or has more than one
+// block, and the tables.
 // It says what is in the instructions, not what the lowering believes to be used.
 
 func slrWriteOutline(_ module: NsilModule, to path: String) -> Bool {
@@ -22,6 +23,7 @@ func slrWriteOutline(_ module: NsilModule, to path: String) -> Bool {
         name(f)
         guard f.isDefinition else { put(" : \n"); continue }
         put(" : {\n")
+        if f.entryBlock.next != nil { put("bb1:\n") }
         for i in f.instructions {
             switch i {
             case let r as FunctionRefInst:
