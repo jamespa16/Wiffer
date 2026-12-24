@@ -414,10 +414,10 @@ extension SwlExprChecker {
         let list = make(statements: statements)
         body.root = body.add(.brace, range, list)
         // `{ 1 }` returns it.
-        if list.count == 1, !(resultType == .void), context.kind != .deinitializer {
+        if list.count == 1, !(resultType == .void) || context.kind == .initializer, context.kind != .deinitializer {
             let only = list[0]
             let gives = !isAssigning || !(context.kind == .accessor && context.accessorKind != .get)
-            if gives, context.kind != .initializer || body[only].kind == .nilLiteral {
+            if gives, context.kind != .initializer || body[only].kind == .nilLiteral && context.modifiers.contains(.failable) {
                 if !body[only].kind.isStatement {
                     let value = body.wrap(only, .returnStmt, .none)
                     body[value].flags.insert(.impliedResult)

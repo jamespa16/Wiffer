@@ -1051,7 +1051,11 @@ extension SwlExprChecker {
         // Nothing checks what can't be called.
         if sema.isUnavailableThere(context) { return }
         var type = withoutOptionals(to)
-        while types.kind(type) == .metatype || types.kind(type) == .existentialMetatype { type = types.typeOperand(type, 0) }
+        while types.kind(type) == .metatype || types.kind(type) == .existentialMetatype {
+            // `(any P).Type` is one type.
+            if types.kind(type) == .metatype, types.kind(types.typeOperand(type, 0)) == .existential { return }
+            type = types.typeOperand(type, 0)
+        }
         guard types.kind(type) == .existential else { return }
         let protocols = types.existentialProtocols(type).map { sema.decls[Int($0)] }
         if let p = protocols.first(where: { !sema.isSendable($0) && !sema.isInvertible($0) }) {

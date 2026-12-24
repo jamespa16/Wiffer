@@ -554,6 +554,6 @@ extension SwlSema {
                 if !known.isError, !types.flags(known).contains(.hasParam) { members.append((member(types.param(0, 0), assoc), known)) }
             }
         }
-        return types.existential(list, superclass: up, flags, members: members)
+        return types.existential(list, superclass: up, flags, members: canonical(members))
     }
 }

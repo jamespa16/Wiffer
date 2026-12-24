@@ -4,7 +4,8 @@ Swallow refuse what swiftc refuses, and are the typed trees of the rest the same
 
   pairs.py FORM...             compares those forms, one line for each statement that differs
   pairs.py --write FORM OUT    writes a form's program, one function a line
-  pairs.py --list              the forms: 0-15, c0-c15 (optional chains) and 20-39 (pairs)
+  pairs.py --list              the forms: 0-15, c0-c15 (optional chains), 20-39 (pairs) and
+                               t0-t9 (every type where every other one is wanted)
 
 There is nothing random in it: a form's number is its seed. After compare.sh build and a run
 of compare.sh x:... (for build/oracle/Swift.usrs); FACTS=another binary. About a minute and
@@ -114,10 +115,41 @@ PAIRS = {
     39: lambda v, w: f'_ = q({v}, q({w}, {v}))',
 }
 
+# Every type against every other one: what an `any P<X>` says of its types, classes and
+# protocols in one type, metatypes, functions.
+TYPE_PRELUDE = '''protocol M<K>: AnyObject { associatedtype K; associatedtype E = Int; var k: K { get } }
+class D<T>: A { }
+final class F<T>: D<T>, M, W { typealias K = T; var k: T { fatalError() }; var e: Int { 1 } }
+struct R<T, U>: W { var e: T; var u: U }
+func q<T>(_ x: T, _ y: T) -> T { x }
+func q5<T: P>(_ x: T) { }
+func q6<T: W>(_ x: T) -> T.E { x.e }
+'''
+MATRIX = [t.strip() for t in '''Int|Int?|S|S?|A|B|B?|C|D<Int>|D<String>|F<Int>|F<String>|R<Int, Int>|R<Int, String>|G<S>|any P|(any P)?|any Q|any W|any W<Int>|any W<String>|
+any W<Int> & P|any P & W<String>|any M|any M<Int>|any M<String>|any M<Int> & W<Int>|any D<Int> & M|any D<Int> & M<Int>|any D<String> & M<Int>|any A & P|any A & W<Int>|any B & Q|
+AnyObject|Any|Any?|any Sequence<Int>|any Sequence<String>|any Collection<Int>|any Sequence|[Int]|[any W<Int>]|[any W]|[F<Int>]|Set<Int>|A.Type|B.Type|any P.Type|(any P).Type|
+any W<Int>.Type|any W.Type|F<Int>.Type|AnyObject.Type|Any.Type|(any W<Int>) -> Void|(any W) -> Void|(F<Int>) -> Void|() -> any W<Int>|() -> any W|() -> F<Int>|() throws -> F<Int>|
+(Int, any W<Int>)|(Int, F<Int>)|(a: Int, b: any W)|(any W<Int>)?|[String: any W<Int>]|[String: F<Int>]|Never|()'''.replace('\n', '').split('|')]
+BETWEEN = {
+    0: lambda t, u: f'func z(_ x: {escaping(t)}) {{ let r: {u} = x; _ = r }}',
+    1: lambda t, u: f'func z(_ x: [{t}]) {{ let r: [{u}] = x; _ = r }}',
+    2: lambda t, u: f'func z(_ x: {escaping(t)}) {{ _ = x as? {u}; _ = x is {u} }}',
+    3: lambda t, u: f'func z(_ x: @escaping ({escaping(t)}) -> Void) {{ let r: ({escaping(u)}) -> Void = x; _ = r }}',
+    4: lambda t, u: f'func z(_ x: {escaping(t)}, _ y: {escaping(u)}) {{ _ = b ? x : y }}',
+    5: lambda t, u: f'func z(_ x: {escaping(t)}, _ y: {escaping(u)}) {{ _ = q(x, y) }}',
+    6: lambda t, u: f'func z(_ x: {escaping(t)}) {{ let r: ({u})? = x; _ = r }}',
+    7: lambda t, u: f'func z(_ x: {bracketed(t)}.Type) {{ let r: {bracketed(u)}.Type = x; _ = r }}',
+    8: lambda t, u: f'func z(_ x: {escaping(t)}, _ y: {escaping(u)}) {{ q5(x); _ = q6(y) }}',
+    9: lambda t, u: f'func z(_ x: {escaping(t)}, _ y: {escaping(u)}) {{ let r: any W<Int> = b ? x : y; _ = r; _ = [x, y] }}',
+}
+
 
 def program(form):
-    prelude, number = PRELUDE, int(form.lstrip('c'))
-    if number in PAIRS:
+    prelude, number = PRELUDE, int(form.lstrip('ct'))
+    if form.startswith('t'):
+        prelude += TYPE_PRELUDE
+        rows, values, make = MATRIX, MATRIX, BETWEEN[number]
+    elif number in PAIRS:
         prelude += PAIR_PRELUDE
         rows, values, make = VALUES, VALUES, PAIRS[number]
     elif form.startswith('c'):
@@ -210,8 +242,8 @@ def main():
     a.add_argument('--list', action='store_true')
     o = a.parse_args()
     if o.list:
-        for n, f in {**WANTED, **{'c%d' % n: f for n, f in WANTED.items()}, **PAIRS}.items():
-            print(n, f('TYPE', 'VALUE') if n not in PAIRS else f('VALUE', 'OTHER'))
+        for n, f in {**WANTED, **{'c%d' % n: f for n, f in WANTED.items()}, **PAIRS, **{'t%d' % n: f for n, f in BETWEEN.items()}}.items():
+            print(n, f('TYPE', 'VALUE') if n not in PAIRS and str(n)[0] != 't' else f('VALUE', 'OTHER') if n in PAIRS else f('TYPE', 'OTHER'))
     elif o.write:
         with open(o.write[1], 'w') as f:
             f.write(program(o.write[0]))
