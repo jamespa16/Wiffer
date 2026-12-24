@@ -316,3 +316,10 @@ func rkLazy(_ a: [RkPaths]) {
     _ = rkPath(a.lazy.map { $0.p }, \.[0])
     _ = rkPath(path: \.[0], a.lazy.map { $0.p })
 }
+// A `try` in a `defer` doesn't make the closure throw.
+func rkRun(_ f: () throws -> Void) rethrows { try f() }
+func rkDefers() {
+    rkRun { defer { try print("a") }; print("b") }
+    let f = { if true { defer { try print("a") }; print("b") } }
+    f()
+}

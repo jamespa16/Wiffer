@@ -521,7 +521,8 @@ extension SwlExprChecker {
         while let c = stack.popLast() {
             switch body[c].kind {
             case .tryExpr, .throwStmt: return true
-            case .forceTry, .optionalTry: continue
+            // A `defer` is a function of its own, and none that throws.
+            case .forceTry, .optionalTry, .deferStmt: continue
             // What a closure captures by value is worked out here, outside of it.
             case .closure: stack += body.closures[Int(body[c].value)].captureList.map(\.value).filter { $0 >= 0 }
             case .doStmt:
