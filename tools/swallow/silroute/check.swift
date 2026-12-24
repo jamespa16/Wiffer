@@ -184,6 +184,8 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
     for k in t.names.indices where t.uses[k] != nil { bodies[symbol(Int32(k))] = Int32(k) }
     // A trap is all there has to be of a function that does nothing but use functions that are
     // no more than one, and that were inlined into it. With a branch or any other use it isn't.
+    // Not seen: a store, or another instruction that names no function, that was lost in front
+    // of such a trap. The outline doesn't have those.
     func isTrap(_ k: Int32, _ seen: Set<Int32> = []) -> Bool {
         if !t.does[Int(k)] { return true }
         guard let uses = t.uses[Int(k)], !uses.isEmpty, !t.branches.contains(k), !seen.contains(k) else { return false }
