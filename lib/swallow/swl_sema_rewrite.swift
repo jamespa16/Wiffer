@@ -199,6 +199,14 @@ final class SwlRewriteSystem {
             if let term = other.propertyTerms[node] { setProperties(term, properties) }
         }
     }
+    /// A rule can say that a word conforms by way of others: of `B.P -> B, B.Q -> B` and
+    /// `B -> A` can come `A.P -> A.Q, A.Q -> A`.
+    fileprivate func noteConformances(_ symbols: SwlSymbolTable) {
+        for rule in rules where !rule.isDeleted && rule.left.count > 1 && rule.right.count == rule.left.count && symbols.entries[Int(rule.left.last!)].kind == .proto {
+            let word = reduce(Array(rule.left.dropLast()))
+            if reduce(rule.right) == word { noteConformance(Rule(left: word + [rule.left.last!], right: word), symbols) }
+        }
+    }
     fileprivate func noteConformance(_ rule: Rule, _ symbols: SwlSymbolTable) {
         guard rule.left.count == rule.right.count + 1, let last = rule.left.last, symbols.entries[Int(last)].kind == .proto,
               Array(rule.left.dropLast()) == rule.right else { return }
@@ -573,6 +581,7 @@ extension SwlSema {
                 }
                 if next > 4096 { queue.removeFirst(next); next = 0 }
             }
+            system.noteConformances(rewriteSymbols)
         } while !system.gaveUp && concretize()
         system.isComplete = true
     }

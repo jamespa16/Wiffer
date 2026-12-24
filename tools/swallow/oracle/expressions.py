@@ -179,18 +179,20 @@ class Walk:
 
 def options(argv):
     o = {'stdlib': False, 'module': 'main', 'flags': [], 'usrs': [], 'files': []}
-    it, part = iter(argv), ('1', '1')
+    it, part, only = iter(argv), ('1', '1'), None
     for a in it:
         if a == '--stdlib': o['stdlib'], o['module'] = True, 'Swift'
         elif a == '--module': o['module'] = next(it)
         elif a == '--usrs': o['usrs'].append(next(it))
         elif a.startswith('--flag='): o['flags'].append(a[7:])
         elif a == '--part': part = next(it).split('/')
+        elif a == '--only': only = re.compile(next(it))
         else: o['files'].append(a)
     # 2/5: the second fifth of the files. The dumps of a large module fill the disk; what is in
     # the other files is named by --usrs.
     o['all'] = oracle.files_of(o['files'])
-    o['files'] = o['all'][int(part[0]) - 1::int(part[1])]
+    # --only PATTERN: the bodies of these alone, with --usrs for the others too.
+    o['files'] = [p for p in o['all'] if not only or only.match(p)][int(part[0]) - 1::int(part[1])]
     return o
 
 def dump(o, d, bodies):

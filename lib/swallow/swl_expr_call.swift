@@ -529,13 +529,19 @@ extension SwlExprChecker {
         guard couldHoldFunction(wanted) else { return false }
         var params = types.functionParams(inferred)
         var given: [SwlParam]?
+        // One parameter for one tuple isn't known before what the call says of the closure as
+        // a whole (upstream's getContextualParamAt): the body's result comes after that then.
+        var isLater = false
         var flags = functionFlags(inferred)
         if types.kind(wanted) == .function {
             let list = types.functionParams(wanted)
             if list.count == 1, params.count != 1, types.kind(resolved(list[0].type)) == .tuple, list[0].flags.isDisjoint(with: [.inout, .variadic]) {
                 let elements = types.tupleElements(resolved(list[0].type))
                 if elements.count == params.count { given = elements.map { SwlParam(type: $0.type) } }
-            } else if list.count == params.count { given = list }
+            } else if list.count == params.count {
+                given = list
+                isLater = list.count == 1 && !list[0].flags.contains(.inout) && types.kind(resolved(list[0].type)) == .tuple
+            }
             if functionFlags(wanted).contains(.sendable) { flags.insert(.sendable) }
         }
         let node = closure.node
@@ -551,7 +557,7 @@ extension SwlExprChecker {
                 if given[i].flags.contains(.inout) { params[i].flags.insert(.inout) }
                 params[i].flags.formUnion(given[i].flags.intersection([.owned, .shared, .noImplicitCopy]))
                 let type = resolved(given[i].type)
-                if !isVariableOrMember(type) { require(.bind, params[i].type, type, part) }
+                if !isLater, !isVariableOrMember(type) { require(.bind, params[i].type, type, part) }
                 if failed { return false }
             }
             var type = params[i].type

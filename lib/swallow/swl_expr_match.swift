@@ -528,10 +528,12 @@ extension SwlExprChecker {
         switch r.kind {
         case .conformance: requireConformance(subject, r.proto!, loc)
         case .sameType: require(.bind, subject, reduce(sema.substitute(r.type, params, args)), loc)
-        case .superclass: require(.subtype, subject, reduce(sema.substitute(r.type, params, args)), loc)
-        case .layout:
-            let c = SwlConstraint(kind: .classLayout, a: subject, b: .none, loc: loc)
-            add(c, active: true)
+        case .superclass:
+            require(.subtype, subject, reduce(sema.substitute(r.type, params, args)), loc)
+            // An `any P` can have that superclass and still be more than one reference: then it
+            // is the class that is taken.
+            add(SwlConstraint(kind: .classLayout, a: subject, b: .none, loc: loc), active: true)
+        case .layout: add(SwlConstraint(kind: .classLayout, a: subject, b: .none, loc: loc), active: true)
         }
     }
 

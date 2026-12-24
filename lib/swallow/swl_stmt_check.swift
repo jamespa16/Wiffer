@@ -98,16 +98,18 @@ extension SwlSema {
         return parent.members.filter { $0.binding?.id == binding.id }
     }
 
+    func writtenDefault(of d: SwlDecl, _ index: Int) -> ExprSyntax? {
+        let params = params(of: d)
+        guard d.file >= 0, index >= 0, index < params.count, params[index].hasDefault else { return nil }
+        if let p = params[index].syntax?.as(FunctionParameterSyntax.self) { return p.defaultValue?.value }
+        return params[index].syntax?.as(EnumCaseParameterSyntax.self)?.defaultValue?.value
+    }
     /// The typed default argument of a parameter; nil if it has none.
     public func checkDefaultArgument(of d: SwlDecl, _ index: Int) -> SwlBody? { checkDefaultArgument(of: d, index, []) }
     /// A local function's can use what is around it.
     func checkDefaultArgument(of d: SwlDecl, _ index: Int, _ scopes: [(name: SwlName, decl: SwlDecl)]) -> SwlBody? {
+        guard let value = writtenDefault(of: d, index) else { return nil }
         let params = params(of: d)
-        guard d.file >= 0, index < params.count, params[index].hasDefault else { return nil }
-        let value: ExprSyntax?
-        if let p = params[index].syntax?.as(FunctionParameterSyntax.self) { value = p.defaultValue?.value }
-        else { value = params[index].syntax?.as(EnumCaseParameterSyntax.self)?.defaultValue?.value }
-        guard let value else { return nil }
         let key = Int64(d.id) << 16 | Int64(index)
         if scopes.isEmpty, let done = defaults.removeValue(forKey: key) { return done }
         openBodies += 2

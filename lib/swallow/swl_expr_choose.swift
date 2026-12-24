@@ -132,6 +132,12 @@ extension SwlExprChecker {
         if isMaking { return object(type) == nil ? base : optional(base) }
         return types.transform(type) { self.types.kind($0) == .dynamicSelf ? base : nil }
     }
+    /// What a variable can be, with the type of a key path whose parts are known.
+    private func finalBindings(of v: Int) -> SwlBindingSet {
+        var b = bindings(of: v)
+        if isKeyPath(b) { _ = finalize(keyPath: &b) }
+        return b
+    }
 
     private func info(_ id: Int32) -> Info {
         let c = constraints[Int(id)]
@@ -235,7 +241,7 @@ extension SwlExprChecker {
             if isVariable(type) {
                 let v = vars[index(type)]
                 if v.param >= 0 || v.loc.part == .ternary { candidates.append([]); continue }
-                let b = self.bindings(of: index(type))
+                let b = finalBindings(of: index(type))
                 for x in b.bindings { found.append(Candidate(type: wrapped(x.type))) }
                 for l in b.literals where !l.type.isNone { found.append(Candidate(type: wrapped(l.type), isLiteral: true)) }
                 if v.loc.part == .result { let chain = chainType(v.loc.node); if !chain.isNone { found.append(Candidate(type: chain, isLiteral: true)) } }
@@ -248,13 +254,13 @@ extension SwlExprChecker {
         var results: [SwlType] = []
         let name = types.text(overloadDecl(list[0])?.name ?? .empty)
         if isVariable(wanted) {
-            let b = self.bindings(of: index(wanted))
+            let b = finalBindings(of: index(wanted))
             if !b.isViable, name == "??" {
                 for x in varLists[index(wanted)] where x >= floor && states[Int(x)] != .retired && constraints[Int(x)].kind == .optionalObject && resolved(constraints[Int(x)].a) == wanted { return Info() }
             }
             for x in b.bindings { results.append(x.type) }
             for (other, _) in b.subtypeOf where vars[other].loc.part == .ternary && body[vars[other].loc.node].kind == .ternary {
-                for x in self.bindings(of: other).bindings { results.append(x.type) }
+                for x in finalBindings(of: other).bindings { results.append(x.type) }
             }
         } else { results.append(wanted) }
         if isKnown, let info = known.info, known.candidates == candidates, known.results == results { return info }

@@ -102,7 +102,7 @@ def normal(s, modules=('Swift',)):
         i = s.find('< where ')
         if i < 0: break
         s = s[:i] + s[balanced(s, i):]
-    s = s.replace('_: ', '')
+    s = re.sub(r'(?<!\w)_: ', '', s)
     # A local type of a function that a variable's initial value calls first: the same name.
     s = s.replace('variable initialization expression of ', '')
     s = re.sub(r'<<opaque return type of (?:static )?([\w.]+)(?:(?!>>\.\d).)*>>(?=\.\d)', r'<<opaque return type of \1>>', s)

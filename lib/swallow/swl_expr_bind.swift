@@ -226,7 +226,6 @@ extension SwlExprChecker {
             return
         }
         if type.isError || types.flags(type).contains(.hasError) { return }
-        if types.kind(type) == .dynamicSelf, false { type = types.typeOperand(type, 0) }
         let isClosure = vars[index(me)].closure >= 0
         if isClosure, kind == .subtypes, isVariableOrMember(type), body[c.loc.node].kind == .assign { out.isDelayed = true }
         if c.kind == .lvalueObject {
@@ -267,6 +266,11 @@ extension SwlExprChecker {
             kind = .exact
         }
         if kind == .subtypes, type == .void, isImplied(c.loc) || isClosureResult(out.variable) { kind = .fallback }
+        // `AnyKeyPath & Sendable` says of a path what the class in it says.
+        if kind == .subtypes, vars[out.variable].loc.part == .keyPathType, types.kind(type) == .existential {
+            let path = superclass(type)
+            if !path.isNone, keyPathKind(path) != nil { type = path }
+        }
         potential.append(SwlBinding(type: type, kind: kind, source: id))
     }
     /// Whether a constraint says something of a variable that is only part of one of its
@@ -737,7 +741,9 @@ extension SwlExprChecker {
                 func here(_ x: SwlType) -> SwlType { x.isNone ? x : self.types.transform(x) { $0 == me ? v : nil } }
                 switch r.kind {
                 case .conformance: self.requireConformance(v, r.proto!, loc)
-                case .superclass: self.require(.subtype, v, r.type, loc)
+                case .superclass:
+                    self.require(.subtype, v, r.type, loc)
+                    self.add(SwlConstraint(kind: .classLayout, a: v, b: .none, loc: loc), active: true)
                 case .layout: self.add(SwlConstraint(kind: .classLayout, a: v, b: .none, loc: loc), active: true)
                 case .sameType: self.require(.bind, here(r.subject), here(r.type), loc)
                 }

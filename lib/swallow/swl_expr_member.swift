@@ -79,7 +79,7 @@ extension SwlExprChecker {
     }
     /// A module's own member hides the standard library's of the same type (not a
     /// protocol's requirement), as removeShadowedDecls does.
-    private func removeShadowed(_ list: inout [SwlDecl]) {
+    func removeShadowed(_ list: inout [SwlDecl]) {
         guard list.count > 1, list.contains(where: { $0.module !== sema.swift }), list.contains(where: { $0.module === sema.swift }) else { return }
         let own = list.filter { $0.module !== sema.swift && $0.parent?.kind != .protocol }
         list.removeAll { d in

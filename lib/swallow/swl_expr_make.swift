@@ -258,7 +258,11 @@ extension SwlExprChecker {
         if let base {
             // A member of a type around it. Functions further out are alternatives.
             var target: Int32
-            if let me = implicitSelf(range), isSelf(base) { target = me } else {
+            if let me = implicitSelf(range), isSelf(base) {
+                target = me
+                // Where `name(label:)` is, to its end.
+                if labels != nil { body[me].end = Int32(range.end) }
+            } else {
                 guard let nominal = base.selfNominal else { return error(syntax, "cannot find '\(types.text(name))' in scope") }
                 target = typeNode(sema.selfType(of: nominal), SwlRange(range.start, range.start), .implicit)
             }
@@ -304,7 +308,7 @@ extension SwlExprChecker {
     }
     /// A variable of the function around this one: not in its closures, only in functions.
     private func canUse(later decl: SwlDecl) -> Bool { decl.parent !== context }
-    private func isSelf(_ scope: SwlDecl) -> Bool {
+    func isSelf(_ scope: SwlDecl) -> Bool {
         var at: SwlDecl? = context
         while let next = at {
             if next.selfNominal != nil { return next === scope || next.selfNominal === scope.selfNominal }
@@ -330,7 +334,9 @@ extension SwlExprChecker {
     /// that has it, or the module.
     func lookup(_ name: SwlName) -> (found: [SwlDecl], base: SwlDecl?) {
         let (found, base) = sema.lookupUnqualified(name, from: context)
-        return (found.filter { $0.kind != .macro && $0.kind != .extension && !$0.kind.isOperator && $0.kind != .precedenceGroup && sema.isUsable($0, from: context) }, base)
+        var usable = found.filter { $0.kind != .macro && $0.kind != .extension && !$0.kind.isOperator && $0.kind != .precedenceGroup && sema.isUsable($0, from: context) }
+        if base == nil { removeShadowed(&usable) }
+        return (usable, base)
     }
 
     /// An operator's functions, wherever they are declared: at the top level and in

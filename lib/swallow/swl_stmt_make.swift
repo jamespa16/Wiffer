@@ -534,7 +534,8 @@ extension SwlExprChecker {
             case .fallthroughStmt:
                 if isPast { out.append((id, value)) }
             case .ifStmt, .switchStmt, .doStmt, .forStmt, .whileStmt, .repeatStmt:
-                homes[id] = value
+                // A `break` out of the `switch` that is the expression leaves it, too.
+                homes[id] = value == id ? -2 : value
                 if values.contains(id) { (inside, isPast) = (id, true) }
                 if body[id].kind == .switchStmt { isPast = false }
             default: break
@@ -798,12 +799,15 @@ extension SwlExprChecker {
         if base.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .wildcard }) { fail(span(base), "type placeholder not allowed here") }
         return (name, decl, type)
     }
-    /// The same for `a`, inside of the enum.
+    /// The same for `a`, inside of the enum, where it isn't said of an instance
+    /// (filterForEnumElement).
     private func element(named e: DeclReferenceExprSyntax) -> (SwlName, SwlDecl?, SwlType)? {
         guard case .identifier = e.baseName.tokenKind else { return nil }
         let name = sema.name(e.baseName)
         if scopes.contains(where: { $0.name == name }) { return nil }
-        guard let decl = lookup(name).found.first(where: { $0.kind == .enumElement }), let nominal = decl.nominalParent else { return nil }
+        let (found, base) = lookup(name)
+        guard let decl = found.first(where: { $0.kind == .enumElement }), let nominal = decl.nominalParent else { return nil }
+        if let base, let me = selfDecl, types.kind(me.type) != .metatype, isSelf(base) { return nil }
         return (name, decl, sema.selfType(of: nominal))
     }
 }

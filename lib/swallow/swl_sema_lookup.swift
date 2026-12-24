@@ -152,15 +152,17 @@ extension SwlSema {
     func lookupInModules(_ name: SwlName, from context: SwlDecl, all: Bool = false) -> [SwlDecl] {
         var out: [SwlDecl] = []
         let own = context.kind == .module ? context : context.module
+        // Functions don't hide those that another module has of the same name (lookupInModule).
+        func isEnough() -> Bool { !all && out.contains { $0.kind != .function } }
         if let own {
             for decl in own.memberTable[name] ?? [] where isVisible(decl, from: context) { out.append(decl) }
-            if !out.isEmpty, !all { return out }
+            if isEnough() { return out }
         }
         // The stdlib uses its C shims, and those the stdlib's integers.
         for module in modules.reversed() where module !== own {
             if let own, module.id > own.id, !(own === swift && module.name == names.SwiftShims), !(module === swift && own.name == names.SwiftShims) { continue }
             for decl in module.memberTable[name] ?? [] where isVisible(decl, from: context) { out.append(decl) }
-            if !out.isEmpty, !all { return out }
+            if isEnough() { return out }
         }
         return out
     }

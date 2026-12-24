@@ -53,7 +53,8 @@ extension SwlExprChecker {
         case .closure: return e.at < e.split && e.isTried
         case .throwStmt, .doStmt: return false
         case .autoclosure, .tryExpr, .forceTry, .optionalTry: return true
-        default: return e.isTried && !body[e.node].kind.isStatement && !body[e.node].kind.isPattern
+        // `try if b { f() } else { 1 }`: only a warning before Swift 6.
+        default: return e.isTried && !body[e.node].kind.isPattern
         }
     }
     /// What comes out of a node, given what comes out of its children.
@@ -207,13 +208,19 @@ extension SwlExprChecker {
         while let at = d, !at.kind.isType, at.kind != .module { if at.modifiers.contains(.rethrows) { return true }; d = at.parent }
         return false
     }
+    /// Whether a default argument is `nil`; any other counts as what its type says, whatever
+    /// function it is.
+    private func isNil(default node: SwlNode) -> Bool {
+        node.decl >= 0 && sema.writtenDefault(of: sema.decls[Int(node.decl)], Int(node.value))?.is(NilLiteralExprSyntax.self) == true
+    }
     /// Whether a function passed to one that `rethrows` throws.
     private func canThrow(argument id: Int32) -> Bool {
         var at = id
         while [.functionConversion, .covariantFunctionConversion, .paren, .load, .injectIntoOptional].contains(body[at].kind) { at = body[at].first }
         let type = withoutOptionals(rvalues(body[at].type))
         switch body[at].kind {
-        case .defaultArgument, .nilLiteral: return false
+        case .nilLiteral: return false
+        case .defaultArgument: return mayThrow(type) && !isNil(default: body[at])
         case .autoclosure:
             // Its body throws in the place of the call.
             return !(throwing[at] ?? .none).isNone
@@ -328,7 +335,7 @@ extension SwlExprChecker {
         default: break
         }
         if !mayThrow(withoutOptionals(rvalues(b[at].type))) { return false }
-        if b[at].kind == .defaultArgument { return true }
+        if b[at].kind == .defaultArgument { return !isNil(default: b[at]) }
         let (isMine, decl) = function(in: b, at)
         if isMine { return false }
         guard let decl else { return true }
@@ -419,6 +426,12 @@ extension SwlExprChecker {
                 let type = rvalues(body[body[children[1]].first].type)
                 if object(type) == nil, !type.isError { fail(children[0], "optional pattern '?' cannot match value of non-optional type '\(sema.shown(type))'") }
             }
+            // The branches of an `if` that gives nothing aren't wanted either.
+            if body[id].kind == .ifExpr || body[id].kind == .switchExpr, withoutOptionals(rvalues(body[id].type)) == .void {
+                for block in branches(body[id].first) where block >= 0 {
+                    if let last = body.children(block).last, body[last].kind == .thenStmt, body[last].first >= 0 { checkIgnored(body[last].first) }
+                }
+            }
             guard body[id].kind == .brace || body[id].kind == .closure else { continue }
             // `{ f }` where what it gives isn't wanted.
             if body[id].kind == .closure, let value = children.last, !body[value].kind.isStatement, types.kind(body[id].type) == .function, types.typeOperand(body[id].type, 0) == .void {
@@ -434,24 +447,28 @@ extension SwlExprChecker {
                 // On a closure, `single` is about what is in it.
                 if body[c].kind == .closure { fail(c, "closure expression is unused"); continue }
                 if body[c].flags.contains(.single) { continue }
-                var at = c
-                drill: while true {
-                    switch body[at].kind {
-                    case .paren, .tryExpr, .forceTry, .unsafeExpr, .load, .covariantReturnConversion, .erasure, .bindOptional, .functionConversion: at = body[at].first
-                    case .openExistential: at = body.child(at, 1)
-                    case .optionalEvaluation:
-                        let inner = body[at].first
-                        guard [.injectIntoOptional, .call, .openExistential].contains(body[inner].kind) else { break drill }
-                        at = body[inner].kind == .injectIntoOptional ? body[inner].first : inner
-                    default: break drill
-                    }
-                }
-                if body[at].kind == .keyPath { fail(c, "result of key path is unused"); continue }
-                guard types.kind(rvalues(body[at].type)) == .function else { continue }
-                if body[at].kind == .call, let d = called(at), sema.has(d, types.name("discardableResult")) { continue }
-                fail(c, "function is unused")
+                checkIgnored(c)
             }
         }
+    }
+    /// A value that nothing wants (checkIgnoredExpr).
+    private func checkIgnored(_ c: Int32) {
+        var at = c
+        drill: while true {
+            switch body[at].kind {
+            case .paren, .tryExpr, .forceTry, .unsafeExpr, .load, .covariantReturnConversion, .erasure, .bindOptional, .functionConversion: at = body[at].first
+            case .openExistential: at = body.child(at, 1)
+            case .optionalEvaluation:
+                let inner = body[at].first
+                guard [.injectIntoOptional, .call, .openExistential].contains(body[inner].kind) else { break drill }
+                at = body[inner].kind == .injectIntoOptional ? body[inner].first : inner
+            default: break drill
+            }
+        }
+        if body[at].kind == .keyPath { fail(c, "result of key path is unused"); return }
+        guard types.kind(rvalues(body[at].type)) == .function else { return }
+        if body[at].kind == .call, let d = called(at), sema.has(d, types.name("discardableResult")) { return }
+        fail(c, "function is unused")
     }
     /// `self.init` and `super.init`: only as a statement, one of the two kinds, and the one
     /// that the initialiser is for. (Port of BodyInitKindRequest, of checkClassConstructorBody
