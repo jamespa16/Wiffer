@@ -1194,12 +1194,15 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   hands on.
 - **First programs by our compiler alone:** 18 small programs, from source to a linked file
   without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments.
-- **22 programs in Wiffer by our compiler alone (2026-12-23):** `WIFFER_COMPILER=swallow`
-  builds those in `tools/swallow/compile/PROGRAMS` (fetch, sysmon, wbuild and most of the small
-  ones), and `./run.sh --test` passes with them: 628 PASS, 0 FAIL. `wbuild --compiler swallow` makes
-  the same files byte for byte. The kernel and the other programs are still `swiftc`'s. js's
-  passes need more than 3.9 GB, browse hasn't been tried through the whole tool, and the
-  Vulkan programs have no test without `--venus`.
+- **27 programs in Wiffer by our compiler alone (2026-12-24):** `WIFFER_COMPILER=swallow`
+  builds those in `tools/swallow/compile/PROGRAMS`, all of `/bin` but js and browse, and
+  `./run.sh --test` passes with them (628 PASS, 0 FAIL), as do the gpu, venus and selfhost
+  sections. `wbuild --compiler swallow` makes the same files byte for byte, and the same
+  compiler tool. The kernel is still `swiftc`'s. browse gets through the checker and SILGen
+  (1.2 GB) and was stopped at 8 GB in the passes; js needed more than 3.9 GB there.
+- **Known to be wrong:** a stored field, except the first, of a `consuming` copyable parameter
+  can be read after the parameter was given away, which is an error in Swift. It may read a
+  released object. (The fix is in the move checker, not merged yet.)
 - **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
   an override that throws another type than its method, get thunks. Before, the caller would
   have misread the error, and the verifier in `lib/silload` accepted it.
