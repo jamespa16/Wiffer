@@ -183,8 +183,10 @@ extension SwlExprChecker {
             }
             if isMeta || isSelfInit {
                 if isInit != (d.kind == .initializer) { continue }
-                // A variable of an instance; a method is a function of the instance.
+                // A variable of an instance; a method is a function of the instance, but not
+                // of what a value of an `any P.Type` says.
                 if d.kind.isStorage, !d.isStatic { continue }
+                if types.kind(value) == .existentialMetatype, d.kind == .function, !d.isStatic { continue }
                 if types.kind(instance) == .existential, d.kind == .initializer, types.kind(value) == .metatype { continue }
                 // `.a` for an `any P`: only from an `extension P where Self == S`.
                 if types.kind(instance) == .existential, isImplicit, types.kind(value) == .metatype, let parent = d.parent, d.nominalParent?.kind == .protocol,

@@ -718,11 +718,11 @@ extension SwlExprChecker {
         return types.nominal(d, args)
     }
     /// `some P<X>` in a type as variables for what is behind it, with what that has to be.
-    func openOpaques(in type: SwlType, _ loc: SwlLoc) -> SwlType {
+    func openOpaques(in type: SwlType, _ loc: SwlLoc, pattern: Int32) -> SwlType {
         var made: [SwlType: SwlType] = [:]
         let me = types.param(0, 0)
         return types.transform(type) { t in
-            guard self.types.kind(t) == .opaque else { return nil }
+            guard self.types.kind(t) == .opaque, self.isOwn(opaque: t, pattern: pattern) else { return nil }
             if let known = made[t] { return known }
             let v = self.fresh(loc.with(.parameter, made.count), [.subtype, .noescape])
             made[t] = v

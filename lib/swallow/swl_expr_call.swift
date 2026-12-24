@@ -89,12 +89,8 @@ extension SwlExprChecker {
         for i in p.params.indices where out[i].isEmpty {
             var label = p.params[i].label
             if let trailing, forward, skip(at) == trailing {
-                if !p.takesClosure[i], !isNeeded(i) {
-                    var later = false
-                    for k in (i + 1)..<max(i + 1, p.params.count) where out[k].isEmpty && (p.takesClosure[k] || takesClosureBackward(p.params[k])) { later = true; break }
-                    if later { continue }
-                    continue
-                }
+                // First only a parameter that is written as a function gets it.
+                if !p.takesClosure[i] { continue }
                 if !isNeeded(i), anyNeeded(i + 1, trailing + 1 < n ? labels[trailing + 1] : nil) { continue }
                 label = .empty
             }
@@ -111,6 +107,18 @@ extension SwlExprChecker {
                 continue
             }
             if let found = next(&at, label) { out[i].append(Int32(found)) }
+        }
+        // A closure that none of them got is for the first other one: a `T` or an `Any`.
+        if let trailing, forward, count == n - 1, !claimed[trailing] {
+            for i in p.params.indices where out[i].isEmpty {
+                if !isNeeded(i) {
+                    var later = p.takesClosure[i]
+                    for k in (i + 1)..<max(i + 1, p.params.count) where !later && out[k].isEmpty { later = p.takesClosure[k] || takesClosureBackward(p.params[k]) }
+                    if !later || anyNeeded(i + 1, trailing + 1 < n ? labels[trailing + 1] : nil) { continue }
+                }
+                out[i].append(Int32(claim(trailing)))
+                break
+            }
         }
         if count != n || isOutOfOrder { return nil }
         for i in p.params.indices where out[i].isEmpty && isNeeded(i) && types.kind(p.params[i].type) != .packExpansion { return nil }

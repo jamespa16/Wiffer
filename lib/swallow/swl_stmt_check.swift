@@ -487,10 +487,20 @@ extension SwlExprChecker {
             }
         default: resultType = .void
         }
-        if types.contains(resultType, { types.kind($0) == .opaque }) {
+        if types.contains(resultType, { types.kind($0) == .opaque && isOwn(opaque: $0) }) {
             // The type behind `some P` is whatever is returned: the last type that is known.
             opaqueResult = resultType
         }
+    }
+
+    /// Whether an opaque type is defined here: by what is returned or by a variable's initial
+    /// value. Another function's or variable's is a type like any other: `let x: S.A`.
+    func isOwn(opaque type: SwlType, pattern: Int32 = -1) -> Bool {
+        let owner = sema.decls[Int(types.payload(type))]
+        if owner === context || owner === context.storage { return true }
+        if context.kind == .accessor, owner === context.parent { return true }
+        guard pattern >= 0, owner.kind.isStorage, owner.file == context.file else { return false }
+        return owner.offset >= body[pattern].start && owner.offset < body[pattern].end
     }
 
     /// `isInside`: a local variable's, with what is around it in `scopes` and `selfDecl`.
@@ -868,7 +878,7 @@ extension SwlExprChecker {
                 return
             }
             var own: [Int32] = []
-            _ = types.contains(resultType) { if self.types.kind($0) == .opaque { own.append(self.types.payload($0)) }; return false }
+            _ = types.contains(resultType) { if self.types.kind($0) == .opaque, self.isOwn(opaque: $0) { own.append(self.types.payload($0)) }; return false }
             if types.contains(type, { self.types.kind($0) == .opaque && own.contains(self.types.payload($0)) }) {
                 fail(value, "the opaque return type was inferred as '\(sema.shown(type))', which defines the opaque type in terms of itself")
                 return
@@ -931,7 +941,7 @@ extension SwlExprChecker {
             add(SwlConstraint(kind: .forEach, a: s, b: element, loc: SwlLoc(node: t.node, part: .sequence)), active: true)
         default:
             if t.wanted.isError { failed = true; isReported = true; return }
-            if t.purpose == .returned || t.purpose == .initialization, !t.wanted.isNone, types.contains(t.wanted, { self.types.kind($0) == .opaque }) {
+            if t.purpose == .returned || t.purpose == .initialization, !t.wanted.isNone, types.contains(t.wanted, { self.types.kind($0) == .opaque && self.isOwn(opaque: $0, pattern: t.pattern) }) {
                 // `() -> some P` from a closure by itself: its body would have to give a `some P`.
                 if body[t.node].kind == .closure, types.kind(t.wanted) == .function, body.closures[Int(body[t.node].value)].resultType.isNone {
                     fail(body[t.node].first >= 0 ? body[t.node].first : t.node, "a closure without a result type cannot be returned as '\(sema.shown(t.wanted))'")
@@ -940,7 +950,7 @@ extension SwlExprChecker {
                     return
                 }
                 t.opaque = t.wanted
-                t.wanted = openOpaques(in: t.wanted, loc)
+                t.wanted = openOpaques(in: t.wanted, loc, pattern: t.pattern)
             }
             if !t.wanted.isNone { t.wanted = t.opensParameters ? openParameters(in: t.wanted, loc) : openUnbounds(in: t.wanted, loc) }
             isInBranch = t.purpose == .branch

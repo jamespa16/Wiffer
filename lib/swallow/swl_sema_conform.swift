@@ -371,7 +371,8 @@ extension SwlSema {
         case .sameType: return reduced(r.subject) == reduced(r.type)
         case .superclass:
             let subject = reduced(r.subject), wanted = reduced(r.type)
-            let type = types.isTypeParameter(subject) ? signature?.superclass(of: subject) ?? .none : types.kind(subject) == .dynamicSelf ? types.typeOperand(subject, 0) : subject
+            let type = types.isTypeParameter(subject) ? signature?.superclass(of: subject) ?? .none : types.kind(subject) == .dynamicSelf ? types.typeOperand(subject, 0)
+                : types.kind(subject) == .opaque || types.kind(subject) == .member ? superclass(ofOpaque: subject) : subject
             return !type.isNone && asSuperclass(type, of: wanted) == wanted
         case .layout:
             let subject = reduced(r.subject)
@@ -390,6 +391,7 @@ extension SwlSema {
         case .nominal: return decls[Int(types.payload(type))].kind == .class
         case .dynamicSelf: return true
         case .opened: return isClassType(types.typeOperand(type, 0))
+        case .opaque, .member: return opaqueSignature(type).map { $0.signature.isClass($0.type) } ?? false
         case .existential:
             return SwlExistentialFlags(rawValue: types.payload(type)).contains(.anyObject) || types.operand(type, 0) >= 0 ||
                 types.existentialProtocols(type).contains { signature(of: decls[Int($0)])?.isClass(types.param(0, 0)) == true }
