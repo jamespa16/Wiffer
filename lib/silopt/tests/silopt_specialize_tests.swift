@@ -350,6 +350,39 @@ private func stTestLibraryPasses(_ t: Tests, _ library: StxTypeTable) {
         }
     }
 
+    t.section("a take of what has become trivial")
+    // lib_move only reads %3, so a loop around it may have been allowed to initialise that once.
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+    sil [ossa] @lib_move : $@convention(thin) <T> (@in T) -> @out T {
+    bb0(%0 : $*T, %1 : $*T):
+      copy_addr [take] %1 to [init] %0 : $*T
+      %3 = tuple ()
+      return %3 : $()
+    }
+    sil [ossa] @lib_use : $@convention(thin) <T> (@in_guaranteed T, Int) -> Int {
+    bb0(%0 : $*T, %1 : $Int):
+      %2 = alloc_stack $Int
+      %3 = alloc_stack $Int
+      store %1 to [trivial] %3 : $*Int
+      %5 = function_ref @lib_move : $@convention(thin) <τ_0_0> (@in τ_0_0) -> @out τ_0_0
+      %6 = apply %5<Int>(%2, %3) : $@convention(thin) <τ_0_0> (@in τ_0_0) -> @out τ_0_0
+      %7 = load [trivial] %2 : $*Int
+      dealloc_stack %3 : $*Int
+      dealloc_stack %2 : $*Int
+      return %7 : $Int
+    }
+    sil [ossa] @use : $@convention(thin) (@in_guaranteed Int, Int) -> Int {
+    bb0(%0 : $*Int, %1 : $Int):
+      %2 = function_ref @lib_use : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0, Int) -> Int
+      %3 = apply %2<Int>(%0, %1) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0, Int) -> Int
+      return %3 : $Int
+    }
+    """, ["mandatory-performance-optimizations"], embedded: true, libraryHas: "lib_") { f, _ in
+        t.check(f["lib_use"] != nil && !stContains(f["lib_use"], "apply") && !stContains(f["lib_use"], "[take]"), "is a copy", f["lib_use"] ?? "")
+    }
+
     t.section("transparent functions of the library")
     // The message only becomes a literal in the library's own function if its passes run there.
     let transparent = """

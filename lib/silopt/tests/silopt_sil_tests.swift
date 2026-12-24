@@ -474,30 +474,29 @@ private func stTestProgram(_ t: Tests, _ library: StxTypeTable) {
         t.check(stCount(f["top"], "apply") == 1 && stHas(f["top"], "@leaf"), "a small function is inlined, [noinline] is not", f["top"] ?? "")
         t.check(f["small"] == nil, "and then is dead")
     }
-    // The call only reads %1, so a loop around it may have been allowed to initialise it once.
+    // The value comes later in the list than what uses it, which is used itself.
     stRun(t, library, """
     import Builtin
-    import Swift
-    sil hidden [ossa] @move : $@convention(thin) <T> (@in T) -> @out T {
-    bb0(%0 : $*T, %1 : $*T):
-      copy_addr [take] %1 to [init] %0 : $*T
-      %3 = tuple ()
-      return %3 : $()
+    sil [ossa] @f : $@convention(thin) (Builtin.Int64) -> () {
+    bb0(%0 : $Builtin.Int64):
+      %1 = integer_literal $Builtin.Int1, -1
+      cond_br %1, bb1, bb4
+    bb1:
+      br bb5
+    bb2:
+      %4 = builtin "add_Int64"(%9 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      %5 = builtin "add_Int64"(%4 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      %6 = builtin "add_Int64"(%5 : $Builtin.Int64, %4 : $Builtin.Int64) : $Builtin.Int64
+      br bb5
+    bb4:
+      %9 = builtin "add_Int64"(%0 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      br bb2
+    bb5:
+      %11 = tuple ()
+      return %11 : $()
     }
-    sil [ossa] @use : $@convention(thin) (Int) -> Int {
-    bb0(%0 : $Int):
-      %1 = alloc_stack $Int
-      %2 = alloc_stack $Int
-      store %0 to [trivial] %1 : $*Int
-      %4 = function_ref @move : $@convention(thin) <τ_0_0> (@in τ_0_0) -> @out τ_0_0
-      %5 = apply %4<Int>(%2, %1) : $@convention(thin) <τ_0_0> (@in τ_0_0) -> @out τ_0_0
-      %6 = load [trivial] %2 : $*Int
-      dealloc_stack %2 : $*Int
-      dealloc_stack %1 : $*Int
-      return %6 : $Int
-    }
-    """, ["inline"]) { f in
-        t.check(!stHas(f["use"], "apply") && !stHas(f["use"], "[take]"), "a trivial value isn't taken out of its memory", f["use"] ?? "")
+    """, ["diagnose-unreachable"]) { f in
+        t.check(f["f"] != nil && !stHas(f["f"], "add_Int64"), "blocks that nothing leads to, in any order", f["f"] ?? "")
     }
 }
 
