@@ -225,6 +225,8 @@ public final class SwlSema {
         }
     }
     private var reported: Set<String> = []
+    /// How many parts of a type `text` still writes below `shown`; nil is all of them.
+    var partsLeft: Int?
     private(set) lazy var attributeNames = Set(swlAttributeNames.split(whereSeparator: { $0 == " " || $0 == "\n" }).map { String($0) })
     /// Takes back what was said after the first `count` messages.
     func withdraw(after count: Int) {

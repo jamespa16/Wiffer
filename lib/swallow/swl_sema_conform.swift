@@ -209,7 +209,9 @@ extension SwlSema {
             if isInvertible(proto) { return SwlExistentialFlags(rawValue: types.payload(type)).contains(inverse(proto)) ? nil : builtin }
             if isSendable(proto) { return builtin }
             let superclass = SwlType(id: types.operand(type, 0))
-            if !superclass.isNone, let found = conformance(of: superclass, to: proto) { return found }
+            // `any C & P` isn't a `C`, only `any C & Sendable` is.
+            if !superclass.isNone, types.existentialProtocols(type).allSatisfy({ isSendable(decls[Int($0)]) || isInvertible(decls[Int($0)]) || has(decls[Int($0)], names.marker) }),
+               let found = conformance(of: superclass, to: proto) { return found }
             // `any Error` conforms to Error; other protocols don't conform to themselves.
             let isSelf = proto.name == names.Error && proto.module === swift || has(proto, names.marker)
             for id in types.existentialProtocols(type) where isSelf && (id == proto.id || inherits(decls[Int(id)], from: proto)) { return builtin }
@@ -439,13 +441,13 @@ extension SwlSema {
         if found.isEmpty, let derived = derive(requirement, c) { return SwlWitness(requirement: requirement, decl: derived) }
         guard var best = found.first else {
             if types.text(requirement.name) != "" {
-                report("type '\(text(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': nothing witnesses '\(fullName(requirement))'", c.context, id: "conformance")
+                report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': nothing witnesses '\(fullName(requirement))'", c.context, id: "conformance")
             }
             return SwlWitness(requirement: requirement, decl: nil)
         }
         for next in found.dropFirst() where isBetter(next.decl, best.decl, requirement) { best = next }
         for other in found where other.decl !== best.decl && !isBetter(best.decl, other.decl, requirement) {
-            report("type '\(text(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(fullName(requirement))' has more than one possible witness", c.context, id: "ambiguousWitness")
+            report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(fullName(requirement))' has more than one possible witness", c.context, id: "ambiguousWitness")
             break
         }
         return SwlWitness(requirement: requirement, decl: best.decl, substitutions: best.substitutions)

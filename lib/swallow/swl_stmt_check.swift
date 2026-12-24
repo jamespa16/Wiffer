@@ -803,7 +803,7 @@ extension SwlExprChecker {
         for f in fallsInto where f.node == id {
             let from = localTypes[f.from.id] ?? f.from.type, to = localTypes[f.to.id] ?? f.to.type
             if from != to, !from.isError, !to.isError {
-                fail(SwlRange(Int(f.from.offset), Int(f.from.offset)), "pattern variable bound to type '\(sema.text(from))', fallthrough case bound to type '\(sema.text(to))'")
+                fail(SwlRange(Int(f.from.offset), Int(f.from.offset)), "pattern variable bound to type '\(sema.shown(from))', fallthrough case bound to type '\(sema.shown(to))'")
             }
         }
         checkExhaustive(id)
@@ -871,6 +871,7 @@ extension SwlExprChecker {
             let v = generate(t.node)
             let payload = written.isNone ? body[inner].kind == .tuplePattern ? open(inner) : fresh(SwlLoc(node: t.pattern, part: .optionalPayload), .noescape) : openUnbounds(in: written, loc)
             t.wanted = optional(payload)
+            unwrapEarly(t.node, v, t.wanted, loc)
             require(.conversion, v, t.wanted, loc)
             return
         }
@@ -893,11 +894,29 @@ extension SwlExprChecker {
             let v = generate(t.node, t.wanted)
             if failed { return }
             if v.isError { failed = true; return }
-            if !t.wanted.isNone { require(.conversion, v, t.wanted, loc) }
+            if !t.wanted.isNone {
+                unwrapEarly(t.node, v, t.wanted, loc)
+                require(.conversion, v, t.wanted, loc)
+            }
             // `let (a, b) = c ? x : y`: each branch can lose its labels, not the result; and
             // a generic result needn't have them.
             else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .tuplePattern { require(.conversion, v, open(t.pattern), loc) }
         }
+    }
+    /// `let r: Int?? = c?.p` and `= try? f()`: what the chain gives is an `Int`, not an `Int?`
+    /// that is `nil` in another place. Upstream looks for something to repair as soon as it
+    /// adds the constraint, except inside a closure, and binds the type while it looks
+    /// (repairViaOptionalUnwrap). Which `nil` comes out depends on it.
+    private func unwrapEarly(_ node: Int32, _ from: SwlType, _ wanted: SwlType, _ loc: SwlLoc) {
+        if isNested || failed { return }
+        let kind = body[node].kind
+        guard kind == .optionalEvaluation || kind == .optionalTry, let inner = object(resolved(from)), isVariable(resolved(inner)), object(resolved(wanted)) != nil else { return }
+        let given = resolved(part(body[node].first))
+        if object(given) != nil || kind == .optionalEvaluation && isVariableOrMember(given) { return }
+        var to = resolved(wanted)
+        while let next = object(to) { to = resolved(next) }
+        if kind == .optionalEvaluation && isVariable(to) { return }
+        require(.bind, resolved(inner), to, loc)
     }
     private func open(_ pattern: Int32) -> SwlType {
         guard body[pattern].kind == .tuplePattern else { return fresh(SwlLoc(node: pattern, part: .pattern), .noescape) }
@@ -971,26 +990,14 @@ extension SwlExprChecker {
         switch c.kind {
         case .closureBody:
             let info = body.closures[Int(c.extra)]
-            for (decl, value) in info.captureList {
-                run(SwlGoal(node: value, purpose: .initialization))
-                if failed { return }
-                let type = currentType(value)
-                let isWrapped = decl.modifiers.contains(.weak) && object(type) == nil
-                setLocal(decl, isWrapped ? optional(type) : type)
-                if isWrapped, let i = targets.lastIndex(where: { $0.node == value }) { targets[i].wanted = optional(type) }
-            }
+            solveCaptures(info)
+            if failed { return }
             closure = c.extra
             caught = []
             let type = simplify(c.a)
             setClosureType(c.extra, type)
             resultType = result(type)
             let statements = body.children(info.node)
-            if info.resultType.isNone, !statements.contains(where: { returnsValue($0) }) {
-                let loc = SwlLoc(node: info.node, part: .closureResult)
-                if statements.isEmpty { require(.bind, resultType, .void, loc) }
-                else if isVariable(resolved(resultType)) { add(SwlConstraint(kind: .defaultable, a: resultType, b: .void, loc: loc)) }
-                if failed { return }
-            }
             for s in statements { check(s); if failed { return } }
         case .tapBody:
             let statements = body.children(c.extra), type = simplify(c.a)
@@ -1012,8 +1019,50 @@ extension SwlExprChecker {
         default: failed = true
         }
     }
+    private func solveCaptures(_ closure: SwlClosure) {
+        for (decl, value) in closure.captureList {
+            run(SwlGoal(node: value, purpose: .initialization))
+            if failed { return }
+            let type = currentType(value)
+            let isWrapped = decl.modifiers.contains(.weak) && object(type) == nil
+            setLocal(decl, isWrapped ? optional(type) : type)
+            if isWrapped, let i = targets.lastIndex(where: { $0.node == value }) { targets[i].wanted = optional(type) }
+        }
+    }
+    /// A closure that is one expression and has a capture list whose types can be found
+    /// now. Those come first; then the expression is one with what is around the closure.
+    func selectCaptures() -> Int32? {
+        for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .closureBody {
+            let closure = body.closures[Int(constraints[Int(id)].extra)]
+            if closure.captureList.isEmpty || !body[closure.node].flags.contains(.single) || singleValue(closure.node) == nil { continue }
+            var stack = closure.captureList.map(\.value), isReady = true
+            while isReady, let at = stack.popLast() {
+                if body[at].kind == .declRef, body[at].decl >= 0, let type = localTypes[body[at].decl], hasVariables(simplify(type)) { isReady = false }
+                if body[at].kind == .closure { stack += body.closures[Int(body[at].value)].captureList.map(\.value) }
+                stack += body.children(at)
+            }
+            if isReady { return id }
+        }
+        return nil
+    }
+    func openCaptures(_ c: SwlConstraint) {
+        let closure = body.closures[Int(c.extra)]
+        let outer = (isNested, caught)
+        isNested = true
+        caught = []
+        sema.openBodies += 1
+        defer { (isNested, caught) = outer; sema.openBodies -= 1 }
+        if sema.openBodies > SwlSema.maxOpenBodies {
+            fail(c.loc.node, "closures are nested too deeply here")
+            failed = true
+            isReported = true
+            return
+        }
+        solveCaptures(closure)
+        if !failed, let value = singleValue(closure.node) { generate(value, of: c.extra, simplify(c.a)) }
+    }
     /// Whether a statement has a `return` with a value in it.
-    private func returnsValue(_ id: Int32) -> Bool {
+    func returnsValue(_ id: Int32) -> Bool {
         switch body[id].kind {
         case .failStmt: return true
         case .returnStmt: return body[id].first >= 0
@@ -1081,14 +1130,14 @@ extension SwlExprChecker {
         if !written.isNone, types.kind(written) == .opaque, let type = known[t.node].map({ rvalue($0) }), !type.isError {
             let owner = sema.decls[Int(types.payload(written))], index = Int(types.operand(written, 0))
             if index < owner.opaqueConstraints.count, types.kind(owner.opaqueConstraints[index]) == .existential {
-                fail(t.node, "return type of '\(sema.fullName(owner))' requires that '\(sema.text(type))' conform to '\(sema.text(owner.opaqueConstraints[index]))'")
+                fail(t.node, "return type of '\(sema.fullName(owner))' requires that '\(sema.shown(type))' conform to '\(sema.shown(owner.opaqueConstraints[index]))'")
                 return
             }
         }
         if !t.wanted.isNone, let type = known[t.node] {
-            fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.text(type))'"
-                 : "cannot convert value of type '\(sema.text(rvalue(type)))' to \(what(t.purpose)) type '\(sema.text(written))'")
-        } else if t.purpose == .sequence, let type = known[t.node] { fail(t.node, "for-in loop requires '\(sema.text(rvalue(type)))' to conform to 'Sequence'") }
+            fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.shown(type))'"
+                 : "cannot convert value of type '\(sema.shown(rvalue(type)))' to \(what(t.purpose)) type '\(sema.shown(written))'")
+        } else if t.purpose == .sequence, let type = known[t.node] { fail(t.node, "for-in loop requires '\(sema.shown(rvalue(type)))' to conform to 'Sequence'") }
         else { fail(t.node, "failed to produce a type for this expression") }
     }
     func what(_ p: SwlGoal.Purpose) -> String {

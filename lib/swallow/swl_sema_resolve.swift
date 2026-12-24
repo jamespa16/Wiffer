@@ -533,7 +533,7 @@ extension SwlSema {
             if base.isNone { return .error }  // outside a protocol: checkPlace reports it
             if types.isTypeParameter(base) { return reduce(member(base, decl), scope) }
             let type = memberType(decl, of: base)
-            if type.isError { fail("type '\(text(base))' has no '\(types.text(decl.name))': its conformance to '\(types.text(decl.parent!.name))' is incomplete", syntax, scope) }
+            if type.isError { fail("type '\(shown(base))' has no '\(types.text(decl.name))': its conformance to '\(types.text(decl.parent!.name))' is incomplete", syntax, scope) }
             return type
         }
         let context = found.via ?? found.scope
@@ -656,7 +656,7 @@ extension SwlSema {
         } else if let type = memberType(named: name, of: base, from: scope.decl, args: args) {
             return reduce(type, scope)
         }
-        fail("'\(types.text(name))' is not a member type of type '\(text(base))'", t, scope, id: "unknownType")
+        fail("'\(types.text(name))' is not a member type of type '\(shown(base))'", t, scope, id: "unknownType")
         return .error
     }
 

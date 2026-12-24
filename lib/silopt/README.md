@@ -43,6 +43,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_specialize_info.swift` | what the specialised function's type is, and whether there may be one (upstream's `ReabstractionInfo`) |
 | `sopt_specialize_clone.swift`, `sopt_specialize_casts.swift` | the body: arguments and results that become direct, casts of what is loadable now |
 | `sopt_specialize_calls.swift` | applies, partial applies and reabstraction thunks of a specialised function |
+| `sopt_specialize_keypaths.swift` | reads and writes through known key paths (upstream's `KeyPathProjector`), for the simplification of applies |
 | `sopt_specialize_methods.swift` | class methods, witness methods and key paths with concrete types, for Embedded |
 | `sopt_mand_inline.swift`, `sopt_mand_link.swift` | `mandatory-inlining`, `inline-always-inlining`; `mandatory-linker` |
 | `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
@@ -231,7 +232,9 @@ Missing, in the pipeline's order:
   (`generic_add`), integers above 128 bits, arithmetic on 80-bit floats, or anything with 128-bit floats.
 - `diagnose-unreachable` keeps the cases of unavailable enum elements.
 - Checked truncations whose sign bit is known are not simplified in the mandatory passes.
-- Key path projection (`tryOptimizeKeypath`) answers "can't".
+- Calls that take a key path written down in the same function become direct accesses, and
+  `_storedInlineOffset` a constant. As upstream, not for subscripts that capture values. Missing is
+  `_kvcKeyPathString`, which only Objective-C has a use for.
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
   of references or addresses, and does no speculation on classes.
 - `classifyDynamicCast` says "may succeed" for bridged, imported and generic class types.

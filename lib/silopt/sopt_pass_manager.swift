@@ -469,6 +469,8 @@ public final class SoptPassManager {
         // The initialiser of a global has effects once: another call of it will do.
         if let f = e.callee?.getAs(Function.self), f.isGlobalInitFunction,
            e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
+        // A key path that is written down, and the access that takes the call's place.
+        if l.takesCopy(of: e) || e.asksForOffset && l.takesEnum(of: e) { continue }
         if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
         // `==` of enums with raw values that compares the cases instead (SimplifyApply.swift).
         if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("rawrepresentable.is_equal"), l.takesTags(of: e) { continue }
@@ -481,6 +483,7 @@ public final class SoptPassManager {
     l.made = []
     l.tagsRead = []
     l.enumsMade = []
+    l.copiesMade = []
     l.inlined = nil
   }
 

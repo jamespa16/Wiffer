@@ -23,7 +23,7 @@ struct SwlVar {
     /// The variable that stands for it, itself unless merged.
     var parent: Int32
     var fixed = SwlType.none
-    /// When it got its type, as a length of the trail.
+    /// When it got its type, or became another one: a length of the trail.
     var fixedAt: Int32 = 0
     /// The generic parameter it was opened from, or -1.
     var param: Int32 = -1
@@ -121,6 +121,8 @@ struct SwlChoice {
     var isFavored = false
     /// Found in what an optional base holds.
     var isUnwrapped = false
+    /// That, where the optional has one of the name itself.
+    var isFallback = false
     var isDisfavored = false
     var isUnavailable = false
 }
@@ -339,13 +341,14 @@ extension SwlExprChecker {
         lookAgain(id)
         activate(id)
     }
-    func merge(_ a: Int, _ b: Int) {
+    func merge(_ a: Int, _ b: Int, activates: Bool = true) {
         if a == b { return }
         // The older one stands for both.
         let (keep, drop) = a < b ? (a, b) : (b, a)
+        // Which of them prefers subtypes stays with each: ranking looks at both.
         let options = vars[keep].options
         var new = options.intersection(vars[drop].options)
-        if !options.union(vars[drop].options).isDisjoint(with: .subtype) { new.insert(.subtype) }
+        if options.contains(.subtype) { new.insert(.subtype) }
         setOptions(keep, new)
         if vars[keep].literal < 0, vars[drop].literal >= 0 {
             trail.append(SwlTrail(op: .literal, index: Int32(keep), a: -1))
@@ -353,9 +356,9 @@ extension SwlExprChecker {
         }
         trail.append(SwlTrail(op: .parent, index: Int32(drop), a: vars[drop].parent))
         vars[drop].parent = Int32(keep)
+        vars[drop].fixedAt = Int32(trail.count)
         link(keep, drop)
-        activate(drop)
-        activate(keep)
+        if activates { activate(drop); activate(keep) }
         noteList(keep)
         varLists[keep] += varLists[drop]
     }
@@ -490,11 +493,14 @@ extension SwlExprChecker {
 
     /// Looks at every constraint whose variables changed, until nothing changes.
     func simplifyAll() {
-        while let id = worklist.popLast() {
+        while !worklist.isEmpty {
+            let id = worklist.removeLast()
             if failed { worklist.removeAll(keepingCapacity: true); return }
             if states[Int(id)] != .active { continue }
             work += 1
             if work > SwlExprChecker.maxWork { isTooComplex = true; failed = true; worklist.removeAll(); return }
+            // A type that was too large is an error, whatever a constraint expects of it.
+            if types.overflowed { failed = true; continue }
             switch simplify(id) {
             case .solved: retire(id)
             case .failed: failed = true
@@ -513,6 +519,7 @@ extension SwlExprChecker {
                 }
             }
         }
+        if types.overflowed { failed = true }
         if failed { worklist.removeAll(keepingCapacity: true) }
     }
 
@@ -523,12 +530,20 @@ extension SwlExprChecker {
         looked[Int(id)] = looks
     }
 
+    private func isReduced(_ t: SwlType) -> Bool { !t.isNone && types.kind(t) == .member && hasVariables(t) && simplify(t) != t }
     func simplify(_ id: Int32) -> SwlMatchResult {
         let c = constraints[Int(id)]
         switch c.kind {
         case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument:
             if c.restriction != .none { return simplify(restriction: c.restriction, resolved(c.a), resolved(c.b), c.kind, c.loc) }
-            return match(c.a, c.b, c.kind, c.loc)
+            let result = match(c.a, c.b, c.kind, c.loc)
+            // One side was `$T.ArrayLiteralElement` and there is a type for it now: a new
+            // constraint, about what that is made of (getFixedTypeRecursive).
+            if result == .unsolved, isReduced(origins[Int(id)].a) || isReduced(origins[Int(id)].b) {
+                add(SwlConstraint(kind: c.kind, a: simplify(c.a), b: simplify(c.b), loc: c.loc))
+                return .solved
+            }
+            return result
         case .conforms, .literal, .transitivelyConforms: return simplifyConformance(c)
         case .applicable: return simplifyApplicable(c)
         case .disjunction: return simplifyDisjunction(id)

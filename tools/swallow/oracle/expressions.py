@@ -295,13 +295,15 @@ def diff(argv):
     theirs, mine = oracle.load(rest[0]), oracle.load(rest[1])
     # The type's path is in the fact already, and a demangled name has it in many ways.
     bare = lambda t: re.sub(r'\| implicit \S.*?\binit\(', '| implicit init(', t)
-    for v in theirs.values(): v[:] = [bare(sugared(t)) for t in v]
+    # The demangler writes `(P & AnyObject).Type` without the parentheses, and `any P<T>?` with some.
+    plain = lambda t: re.sub(r'\((any [^()?|]*>)\)\?', r'\1?', re.sub(r'\(([^()]* & Swift\.AnyObject)\)\.Type', r'\1.Type', t))
+    for v in theirs.values(): v[:] = [plain(bare(sugared(t))) for t in v]
     places = {p: shims(p) for p in (SHIMS, BRIDGE)}
     for v in mine.values():
         for i, t in enumerate(v):
             for p in places:
                 if p in t: t = v[i] = re.sub(re.escape(p) + r':(\d+)', lambda m: 'implicit ' + places[p].get(int(m[1]), '?' + m[1]), t)
-        v[:] = [bare(t) for t in v]
+        v[:] = [plain(bare(t)) for t in v]
     same, bad, unread, allowed, files = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
     for k in list(theirs) + [k for k in mine if k not in theirs]:
         a, b = collections.Counter(theirs.get(k, [])), collections.Counter(mine.get(k, []))
