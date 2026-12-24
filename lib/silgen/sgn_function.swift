@@ -75,6 +75,8 @@ struct SgnJumpDest {
 
 /// Where a variable is (SILGenFunction::VarLoc).
 struct SgnVarLoc {
+    /// A `consuming` parameter of a copyable type in a closure that uses it.
+    var isHeldCapture = false
     /// Its value or its address.
     var value: Value
     var box: Value?
@@ -382,6 +384,8 @@ final class SgnFunction {
     func unreachable() throws(SgnError) { try ends(.unreachableInst, []); block = nil }
 
     func copy(_ v: Value) throws(SgnError) -> Value {
+        // Taking an owned one out of its wrapper ends it, so the copy comes first.
+        if isWrapped(v), v.bridged.getOwnership() == .Owned { return try unwrapped(try single(builder().createCopyValue(v.bridged))) }
         let v = try unwrapped(v)
         return isTrivial(v) ? v : try single(builder().createCopyValue(v.bridged))
     }

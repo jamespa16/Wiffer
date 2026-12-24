@@ -229,7 +229,7 @@ extension SgnFunction {
             // `copy x` is how one that isn't copied implicitly is.
             if let at = variables[body[from].decl], !at.value.bridged.getType().isAddress(), !isTrivial(at.value) {
                 let v = try unwrapped(try readLet(at.value, .guaranteed).value!)
-                return try rvalue(t, managed(try single(builder().createExplicitCopyValue(v.bridged))))
+                return try rvalue(t, isTrivial(v) ? SgnValue(v) : managed(try single(builder().createExplicitCopyValue(v.bridged))))
             }
             return try evaluation { () throws(SgnError) in
                 var v = try self.borrowedValue(try self.lvalue(from, .borrowedAddress)).value!

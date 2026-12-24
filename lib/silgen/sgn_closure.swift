@@ -398,7 +398,9 @@ extension SgnFunction {
         for c in list {
             if c.kind == .selfMetatype { out.append(SgnValue(try metatype(BridgedType(ast.metatype(of: formal(e.captureType(c)), .Thick))))); continue }
             guard let at = variables[c.decl.id] else { throw error("'\(types.text(c.decl.name))' is captured before it is declared") }
-            let v = at.value, t = v.bridged.getType()
+            var v = at.value
+            if isWrapped(v), v.bridged.getType().isAddress(), c.kind != .box, c.kind != .immutableBox, c.kind != .constant { v = try unwrapped(v) }
+            let t = v.bridged.getType()
             switch c.kind {
             case .constant:
                 let own = lowered(e.captureType(c))
@@ -432,7 +434,16 @@ extension SgnFunction {
             case .address: out.append(SgnValue(v, isLValue: true))
             case .box, .immutableBox:
                 guard let box = at.box else { throw unsupported("capturing a variable without a box") }
-                out.append(isImmediate ? try lent(box, true) : managed(try copy(box)))
+                var given = isImmediate ? try lent(box, true) : managed(try copy(box))
+                if isWrapped(v) {
+                    // The same box of the type itself.
+                    let own = BridgedType(environment(e.box(v.bridged.getType().ast.node.children[0], sig)))
+                    var s = NsilInstSpec(.moveOnlyWrapperToCopyableBoxInst)
+                    s.operands = [given.value!]; s.types = [own]
+                    let x = try value(s)
+                    if given.hasCleanup, !isImmediate { try forward(given.cleanup); given = managed(x) } else { given = SgnValue(x, given.cleanup) }
+                }
+                out.append(given)
                 escaping.append(v)
             case .selfMetatype: break
             }

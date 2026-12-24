@@ -393,6 +393,7 @@ extension SgnFunction {
     func isMutable(_ d: SwlDecl) -> Bool {
         if d.isParameter || d === selfDecl, let at = variables[d.id], at.box != nil, at.value.bridged.getType().isMoveOnly() { return at.enforcement >= 0 }
         if d.modifiers.contains(.let) { return false }
+        if let at = variables[d.id], at.isHeldCapture { return true }
         return !d.isParameter || !(variables[d.id].map { $0.box == nil && $0.enforcement == 0 && !d.selfFlags.contains(.inout) && !isInOut(d) } ?? true)
     }
 
@@ -481,7 +482,7 @@ extension SgnFunction {
         switch p {
         case .value(let v, let enforcement, _):
             guard let a = v.value else { return v }
-            if v.isAddress, a.bridged.getType().isMoveOnly(), a is ProjectBoxInst || a is GlobalAddrInst || a is PointerToAddressInst {
+            if v.isAddress, a.bridged.getType().isMoveOnly(), a is ProjectBoxInst || a is GlobalAddrInst || a is PointerToAddressInst || a is CopyableToMoveOnlyWrapperAddrInst {
                 let b = enforcement >= 0 ? try enterAccess(a, l.kind, enforcement) : a
                 return SgnValue(try marked(b, l.kind), isLValue: !l.kind.isRead)
             }

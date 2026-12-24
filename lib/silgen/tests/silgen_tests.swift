@@ -38,7 +38,7 @@ func libTests(_ t: Tests) {
                  "storedfunctions", "functionresults", "nonmutatingsetters", "randomfunctions", "returnedhooks", "throwingpairs", "keptinlists", "nonmutatingmodify", "genericoverrides", "observeroverrides", "emptyvalues", "optionalassociated", "tupleoverrides", "functionwitnesses", "throwingtuples", "randomcleanups",
                  "memberbases", "closureerrors", "genericmetatypes", "abstractinout", "returnedtuples", "keptresults", "tuplepayloads", "methodresults", "tupleparameters", "ignoredmembers",
                  "storedtuples", "ignoredforces", "optionalclosures", "voidparameters", "calledmembers", "calledelements", "ignoredelements", "chainedcalls", "randomgenerics",
-                 "abstractfields", "genericerrors", "keypathuses", "spans", "superclasses", "splittuples", "plaincatches", "selfplaces", "tupleparts", "thrownboxes", "errorthunks", "errorfunctions", "erroroverrides", "wrappedparams", "wrappeduses"]
+                 "abstractfields", "genericerrors", "keypathuses", "spans", "superclasses", "splittuples", "plaincatches", "selfplaces", "tupleparts", "thrownboxes", "errorthunks", "errorfunctions", "erroroverrides", "wrappedparams", "wrappeduses", "wrappedcaptures"]
     // Each case that is there is in the list.
     let files = hostLines("git ls-files -co --exclude-standard 'lib/silgen/tests/cases/*.swift'")
     t.equal(files.count, Set(cases).count, "cases in the list")

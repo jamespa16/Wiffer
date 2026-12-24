@@ -229,8 +229,13 @@ extension SgnFunction {
     private func isConsuming(_ d: SwlDecl) -> Bool {
         flags(d).contains([.owned, .noImplicitCopy])
     }
+    /// `consuming` or `borrowing`, so that nothing copies it implicitly.
+    private func isHeld(_ d: SwlDecl) -> Bool {
+        flags(d).contains(.noImplicitCopy) || d.selfFlags.contains(.noImplicitCopy)
+    }
     /// As the function's declaration has them.
     private func flags(_ d: SwlDecl) -> SwlParamFlags {
+        if !d.isParameter, types.text(d.name) == "self", d.binding == nil, let f = d.parent, f.kind == .function { return f.selfFlags }
         guard d.isParameter, let f = d.parent, let p = sema.params(of: f).first(where: { $0.name == d.name }) else { return [] }
         return p.flags
     }
@@ -280,9 +285,11 @@ extension SgnFunction {
                 }
             case .box, .immutableBox:
                 v = try projectBox(a)
+                if isHeld(d), !isTrivial(v), !v.bridged.getType().isMoveOnly() { v = try wrapped(v) }
                 at.box = a
                 if c.kind == .immutableBox { at.enforcement = -1 }
-            case .address: if a.bridged.getType().isMoveOnly() { v = try markUnresolved(a, 1) }
+            case .address:
+                if a.bridged.getType().isMoveOnly() { v = try markUnresolved(a, 1) } else if isHeld(d), !isTrivial(a) { v = try markUnresolved(try wrapped(a), 1) }
             case .immutable: at.enforcement = -1
             case .consuming:
                 if !a.bridged.getType().isAddress() {
@@ -294,6 +301,7 @@ extension SgnFunction {
                 v = try markUnresolved(v, 1)
             }
             at.value = v
+            at.isHeldCapture = c.kind == .address && isConsuming(d) && (isTrivial(a) || isWrapped(v))
             variables[d.id] = at
             push(.endFormalScope(v))
             try debugValue(v, name, isLet: isLet, argument: argumentCount)

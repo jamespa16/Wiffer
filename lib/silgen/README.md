@@ -94,6 +94,8 @@ when its fix comes in.
   subscripts, AnyKeyPath, PartialKeyPath; tuples nested deeper than 50; weak in a value without
   an address; some conversions of function types; C parameter forms; tuples yielded; derived
   CodingKey; parameter packs.
+- `copy x` of a `consuming` or `borrowing` parameter of a generic type: the SIL is swiftc's, but
+  the move checker of `lib/silopt` doesn't know `explicit_copy_addr` ("can't verify").
 - From the checker: property wrappers, dynamicMemberLookup, dynamicCallable.
 - stdlib: 15 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).
@@ -105,7 +107,7 @@ when its fix comes in.
   there); order in thunks.
 - A `borrowing` copyable parameter that is consumed as a whole (an error in Swift) is taken out of
   its wrapper earlier; a `consuming` tuple before its element's address is taken (the passes
-  trap on `tuple_element_addr` of a wrapped tuple).
+  trap on `tuple_element_addr` of a wrapped tuple); a closure that returns a captured one (an error in Swift) loads it first.
 - Opaque results printed
   as the underlying type; [weak_imported], [_specialize], [export_implementation] of
   declarations.
