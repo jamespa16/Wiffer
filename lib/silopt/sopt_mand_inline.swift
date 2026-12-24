@@ -379,6 +379,7 @@ private func soptInlineMandatory(_ what: SoptMandatoryInline, _ m: ModulePassCon
         done.insert(SwiftObject(frame.f))
         active.remove(SwiftObject(frame.f))
         frames.removeLast()
+        if what == .transparent { c.context.manager.finishTransparent(frame.f) }
         continue
       }
       guard let call = i.nsilAsFullApplySite else { frame.next = i.previous; continue }

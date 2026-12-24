@@ -19,6 +19,19 @@ final class SoptLibrary {
 }
 
 extension SoptPassManager {
+  /// After the mandatory inlining in `f`, before anybody inlines it: a transparent function of the
+  /// library goes into others as its own mandatory passes leave it. Without that each copy brings
+  /// the whole way to a constant with it, and the passes on the caller only get part of it folded.
+  func finishTransparent(_ f: Function) {
+    guard let isLibrary = options.isLibrary, options.isEmbedded, f.isDefinition, f.isTransparent, isLibrary(f) else { return }
+    if transparentPasses == nil {
+      let all = soptAllPasses(), names = SoptPipelines.diagnostic(optimizing: !options.preservesDebugInfo)
+        .first { $0.name == SoptPipelines.mandatory }!.passes.drop { $0 != "mandatory-inlining" }
+      transparentPasses = names.prefix { $0 != "mandatory-performance-optimizations" }.compactMap { n in all.first { $0.name == n && $0.isFunctionPass } }
+    }
+    nested { runFunctionPasses(transparentPasses!, on: [f]) }
+  }
+
   private func isOfLibrary(_ f: Function) -> Bool { f.isDefinition && f.isGeneric && options.isLibrary?(f) ?? false }
 
   /// Before a copy of `f` is made. What it calls comes first.

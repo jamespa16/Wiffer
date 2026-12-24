@@ -65,6 +65,7 @@ public final class SoptPassManager {
   var dependsOnCalleeBodies = false
   /// sopt_library.swift
   var library: SoptLibrary? = nil
+  var transparentPasses: [SoptPass]? = nil
   var isOptimizingLibrary = false
   private var nesting = 0
   private var droppedCallees: [SoptCallees] = []

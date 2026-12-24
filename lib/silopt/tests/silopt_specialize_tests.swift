@@ -350,6 +350,37 @@ private func stTestLibraryPasses(_ t: Tests, _ library: StxTypeTable) {
         }
     }
 
+    t.section("transparent functions of the library")
+    // The message only becomes a literal in the library's own function if its passes run there.
+    let transparent = """
+    import Builtin
+    import Swift
+    sil [transparent] [ossa] @lib_check : $@convention(thin) (Builtin.Int1) -> () {
+    bb0(%0 : $Builtin.Int1):
+      %1 = string_literal utf8 "overflow"
+      %2 = alloc_stack $Builtin.RawPointer
+      store %1 to [trivial] %2 : $*Builtin.RawPointer
+      %4 = load [trivial] %2 : $*Builtin.RawPointer
+      dealloc_stack %2 : $*Builtin.RawPointer
+      %6 = builtin "condfail_message"(%0 : $Builtin.Int1, %4 : $Builtin.RawPointer) : $()
+      %7 = tuple ()
+      return %7 : $()
+    }
+    sil [ossa] @use : $@convention(thin) (Builtin.Int1) -> () {
+    bb0(%0 : $Builtin.Int1):
+      %1 = function_ref @lib_check : $@convention(thin) (Builtin.Int1) -> ()
+      %2 = apply %1(%0) : $@convention(thin) (Builtin.Int1) -> ()
+      %3 = tuple ()
+      return %3 : $()
+    }
+    """
+    for prefix in ["lib_", nil] as [String?] {
+        stSpecialize(t, library, transparent, ["mandatory-inlining"], embedded: true, libraryHas: prefix) { f, _ in
+            t.check(stContains(f["use"], "cond_fail %0") == (prefix != nil), "goes in as its own passes leave it", f["use"] ?? "")
+            t.check(!stContains(f["use"], "apply"), "goes in", f["use"] ?? "")
+        }
+    }
+
     t.section("the order in which the library's functions are asked for")
     let circle = { (first: String, second: String) in """
     import Builtin
