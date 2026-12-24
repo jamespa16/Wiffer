@@ -163,13 +163,20 @@ extension SwlExprChecker {
             let d = sema.decls[Int(node.decl)]
             // `E.a` is only a case of an E, not of an `E?` (unlike `.a`), or of an existential
             // that can hold one.
-            let isUnbound = nominal(node.thrown) != nil && types.operandCount(node.thrown) == 0 && !sema.contextParams(of: d).isEmpty
+            let isUnbound = hasUnbound(node.thrown)
+            func ambiguous() { failPattern(id, "generic enum type '\(sema.shown(node.thrown))' is ambiguous without explicit generic parameters when matching value of type '\(sema.shown(type))'") }
             if nominal(whole) === d.nominalParent {
+                // `E.a` for an `E<Int>`, but not `Outer.E.a` for an `Outer<Int>.E`, nor `E<E>.a`.
+                if isUnbound, types.operandCount(node.thrown) > 0 || d.nominalParent.map({ sema.genericParams(of: $0).count != sema.contextParams(of: $0).count }) != false { ambiguous(); return }
                 if writtenParents.contains(id), !isUnbound, node.thrown != whole { failPattern(id, "pattern of type '\(sema.shown(node.thrown))' cannot match '\(sema.shown(type))'"); return }
                 element = d
             } else if types.kind(type) == .existential {
-                if isUnbound { failPattern(id, "generic enum type '\(sema.shown(node.thrown))' is ambiguous without explicit generic parameters when matching value of type '\(sema.shown(type))'"); return }
-                if !fits(node.thrown, existential: type), type != types.existential([], .anyObject) { failPattern(id, "pattern of type '\(sema.shown(node.thrown))' cannot match '\(sema.shown(type))'"); return }
+                if isUnbound { ambiguous(); return }
+                let isOther = types.existentialMembers(type).contains { m in
+                    let mine = sema.memberType(sema.decls[Int(types.payload(m.member))], of: node.thrown)
+                    return !mine.isError && mine != m.type
+                }
+                if isOther || !fits(node.thrown, existential: type), type != types.existential([], .anyObject) { failPattern(id, "pattern of type '\(sema.shown(node.thrown))' cannot match '\(sema.shown(type))'"); return }
                 // Matched after a cast.
                 if isOpen { bind(element: id, node.thrown); return }
                 let inner = body.wrap(id, .isPattern, type)

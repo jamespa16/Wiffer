@@ -381,6 +381,7 @@ extension SwlExprChecker {
         if syntax.argumentNames != nil { return nil }
         let token = syntax.baseName
         if token.tokenKind == .keyword(.Self) { 
+            if args != nil { fail(span(syntax), "cannot specialize 'Self'"); return .error }
             guard let type = sema.contextSelf(typeScope) else { return nil }
             if let noSelf, types.kind(type) == .dynamicSelf { fail(span(token), "covariant 'Self' type cannot be referenced from a \(noSelf)"); return .error }
             return type
@@ -951,7 +952,11 @@ extension SwlExprChecker {
         let name: SwlName
         switch token.tokenKind {
         case .integerLiteral(let text): name = types.name(text)
-        case .keyword(.`init`): name = sema.names.`init`
+        case .keyword(.`init`):
+            name = sema.names.`init`
+            if context.kind == .initializer, let base = e.base, base.is(SuperExprSyntax.self) || base.as(DeclReferenceExprSyntax.self)?.baseName.tokenKind == .keyword(.`self`) {
+                if e.parent?.as(FunctionCallExprSyntax.self)?.calledExpression.id != ExprSyntax(e).id { return error(e, "cannot reference '\(e.trimmedDescription)' initializer delegation as function value") }
+            }
         case .identifier, .keyword: name = sema.name(token)
         default: name = types.name(token.text)
         }
@@ -1132,6 +1137,7 @@ extension SwlExprChecker {
                     if specifier.specifier.tokenKind == .keyword(.weak) { decl.modifiers.insert(.weak) }
                     else { decl.modifiers.insert(specifier.detail?.tokenKind == .keyword(.unsafe) ? .unmanaged : .unowned) }
                 }
+                if captured.contains(where: { $0.decl.name == name }) { fail(span(item.name), "invalid redeclaration of '\(types.text(name))'") }
                 captured.append((decl, value))
                 if !decl.modifiers.isDisjoint(with: [.weak, .unowned, .unmanaged]) { ownedLocals.append(decl) }
                 guard let me = selfDecl, name == me.name else { continue }
@@ -1171,7 +1177,10 @@ extension SwlExprChecker {
                 }
                 switch signature.parameterClause {
                 case .simpleInput(let list)?: for p in list { param(p.name, nil) }
-                case .parameterClause(let clause)?: for p in clause.parameters { param(p.secondName ?? p.firstName, p.type, isVariadic: p.ellipsis != nil) }
+                case .parameterClause(let clause)?: for p in clause.parameters {
+                    if p.secondName != nil, p.firstName.tokenKind != .wildcard { fail(span(p.firstName), "closure cannot have keyword arguments") }
+                    param(p.secondName ?? p.firstName, p.type, isVariadic: p.ellipsis != nil)
+                }
                 case nil: break
                 }
                 body.closures[Int(index)].params = params

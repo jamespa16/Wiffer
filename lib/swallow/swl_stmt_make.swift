@@ -246,6 +246,14 @@ extension SwlExprChecker {
                 inScope {
                     patternDecls = []
                     var pattern = inPattern(nil) { make(pattern: s.pattern) }
+                    if s.caseKeyword == nil {
+                        // `for x in` is a `let` already; `for var x in` isn't.
+                        var open = [s.pattern]
+                        while let p = open.popLast() {
+                            if let tuple = p.as(TuplePatternSyntax.self) { open += tuple.elements.map(\.pattern) }
+                            else if let bound = p.as(ValueBindingPatternSyntax.self), bound.bindingSpecifier.tokenKind == .keyword(.let) { fail(span(bound), "'let' pattern cannot appear nested in an already immutable context") }
+                        }
+                    }
                     if s.caseKeyword != nil { body[id].flags.insert(.explicit) }
                     if let type = s.typeAnnotation?.type { pattern = typed(pattern, type) }
                     if s.caseKeyword == nil { checkNames() }
@@ -258,6 +266,7 @@ extension SwlExprChecker {
         case .doStmt(let s):
             let id = body.add(.doStmt, range)
             inJump(id, label, isLoop: false, isDefault: false) {
+                if s.throwsClause != nil, s.catchClauses.isEmpty { fail(range, "a 'do' statement with a 'throws' clause must have at least one 'catch'") }
                 if let clause = s.throwsClause { body[id].thrown = clause.type.map { resolve(thrown: $0) } ?? types.anyError; body[id].flags.insert(.explicit) }
                 let block = make(block: s.body)
                 body.setChildren(id, [block] + s.catchClauses.map { make(catch: $0) })

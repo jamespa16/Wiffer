@@ -186,12 +186,16 @@ extension SwlExprChecker {
                 // A variable of an instance; a method is a function of the instance.
                 if d.kind.isStorage, !d.isStatic { continue }
                 if types.kind(instance) == .existential, d.kind == .initializer, types.kind(value) == .metatype { continue }
+                // `.a` for an `any P`: only from an `extension P where Self == S`.
+                if types.kind(instance) == .existential, isImplicit, types.kind(value) == .metatype, let parent = d.parent, d.nominalParent?.kind == .protocol,
+                   sema.signature(of: parent).map({ types.isTypeParameter($0.reduce(types.param(0, 0))) }) != false { continue }
                 if types.kind(instance) == .existential, !isImplicit, d.kind == .initializer || d.isStatic, types.kind(value) == .metatype || !isUsable(d, onExistential: instance) { continue }
                 if isInit, !d.modifiers.contains(.required), d.nominalParent?.kind == .class, isDynamicInit(instance, node, isImplicit: isImplicit) { continue }
                 if types.kind(value) == .metatype, types.isTypeParameter(instance) == false, d.parent?.kind == .protocol, sema.conformance(of: instance, to: d.parent!) == nil, types.kind(instance) != .existential { continue }
             } else {
                 if d.isStatic || d.kind == .enumElement || d.kind == .initializer { continue }
-                if !isLValue(base), !sema.isClassType(instance) {
+                // (Of a class only what an extension of a protocol gives it is mutating.)
+                if !isLValue(base), !sema.isClassType(instance) || d.nominalParent?.kind == .protocol {
                     if d.kind == .function, d.modifiers.contains(.mutating) { continue }
                     if d.kind.isStorage, hasMutatingGetter(d) { continue }
                 }

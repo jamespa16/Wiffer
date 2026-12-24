@@ -925,6 +925,9 @@ extension SwlSema {
     private func resolve(_ t: SomeOrAnyTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
         if t.someOrAnySpecifier.tokenKind == .keyword(.any) {
             if t.constraint.is(IdentifierTypeSyntax.self) || t.constraint.is(MemberTypeSyntax.self), t.constraint.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .keyword(.some) }) { fail("'some' types cannot be used in constraints on existential types", t, scope); return .error }
+            var inner = t.constraint
+            while let tuple = inner.as(TupleTypeSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first, only.firstName == nil { inner = only.type }
+            if inner.as(SomeOrAnyTypeSyntax.self)?.someOrAnySpecifier.tokenKind == .keyword(.any) { fail("redundant 'any' in type '\(t.trimmedDescription)'", t, scope); return .error }
             let type = resolve(t.constraint, scope)
             if !type.isError, types.kind(type) != .existential, types.kind(type) != .existentialMetatype { fail("'any' has no effect on \(types.isTypeParameter(type) ? "type parameter" : "concrete type") '\(shown(type))'", t, scope) }
             return types.kind(type) == .existential ? withoutInvertible(type) : type

@@ -315,6 +315,12 @@ extension SwlExprChecker {
                     if d.kind == .subscript {
                         let list = arguments(one, Array(body.children(one).dropFirst()), o.type, o)
                         body.setChildren(one, list)
+                        if let hashable = sema.known("Hashable") {
+                            for index in list {
+                                let t = rvalue(self.type(index))
+                                if !t.isError, !conforms(t, hashable) { fail(index, "subscript index of type '\(sema.shown(t))' in a key path must be Hashable") }
+                            }
+                        }
                     }
                     body[one].decl = d.id
                     body[one].subs = substitutions(o, d)
