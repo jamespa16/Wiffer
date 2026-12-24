@@ -240,6 +240,7 @@ extension SwlExprChecker {
     /// raw values, the statements of a main file.
     func finishBody() {
         settleLocals()
+        checkValues()
         if !hasErrors { for decl in ownedLocals { sema.checkOwnership(decl) } }
         checkEffects()
         checkRethrows()

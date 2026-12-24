@@ -80,7 +80,12 @@ extension SwlSema {
             for r in wanted.requirements {
                 let subject = substitute(r.subject, params, use.args)
                 let other = r.type.isNone ? r.type : substitute(r.type, params, use.args)
-                if subject.isError || other.isError || isSatisfied(r.with(subject, other), mine) { continue }
+                if subject.isError || other.isError { continue }
+                if isSatisfied(r.with(subject, other), mine) {
+                    guard r.kind == .conformance, isUnavailable(subject, r.proto!, from: use.owner) else { continue }
+                    report("conformance of '\(shown(subject))' to '\(types.text(r.proto!.name))' is unavailable", use.syntax, in: use.owner, id: "arguments")
+                    break
+                }
                 let name = types.text((use.decl.extended ?? use.decl).name)
                 switch r.kind {
                 case .conformance: report("type '\(shown(subject))' does not conform to protocol '\(types.text(r.proto!.name))'", use.syntax, in: use.owner, id: "arguments")
@@ -266,11 +271,18 @@ extension SwlSema {
         return out
     }
     /// `any P & Q` without what another part says already: `Q` where P inherits from it or
-    /// the class conforms to it, `AnyObject` beside a class. (getMinimalCanonicalType)
+    /// the class conforms to it, `AnyObject` beside a class. A
+    /// protocol by itself stays as it is. (getMinimalCanonicalType)
     private func minimal(_ type: SwlType) -> SwlType? {
-        let base = types.typeOperand(type, 0), all = types.existentialProtocols(type).map { decls[Int($0)] }
+        var base = types.typeOperand(type, 0)
+        let all = types.existentialProtocols(type).map { decls[Int($0)] }
         var flags = SwlExistentialFlags(rawValue: types.payload(type))
         if all.count + (base.isNone ? 0 : 1) + (flags.contains(.anyObject) ? 1 : 0) < 2 { return nil }
+        // A superclass that one of the protocols asks for is written out. (getUpperBound)
+        if base.isNone, let known = opaqueSignature(types.opened(type, 0)) {
+            base = known.signature.superclass(of: known.type)
+            while !base.isNone, types.flags(base).contains(.hasParam) { base = superclassType(of: base) }
+        }
         let kept = all.filter { p in
             if !base.isNone, conformance(of: base, to: p) != nil { return false }
             return !all.contains { $0 !== p && allInheritedProtocols(of: $0).contains { $0 === p } }

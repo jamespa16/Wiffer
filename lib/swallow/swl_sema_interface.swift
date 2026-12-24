@@ -903,6 +903,11 @@ extension SwlSema {
         let how = usability(of: decl).subtracting(.disfavored)
         return !how.isEmpty && how.isDisjoint(with: unavailability(at: context)) && !unavailability(at: context).contains(.unavailable)
     }
+    /// Whether a type conforms only by an extension that can't be used.
+    func isUnavailable(_ type: SwlType, _ proto: SwlDecl, from context: SwlDecl) -> Bool {
+        guard types.kind(type) == .nominal, let entry = conformances(of: decls[Int(types.payload(type))]).entries[proto.id], entry.context.kind == .extension else { return false }
+        return isUnavailable(type: entry.context, from: context)
+    }
     /// Whether something is in an extension, type or function that can't be used.
     func isUnavailableThere(_ decl: SwlDecl) -> Bool { !unavailability(at: decl).isEmpty }
     private func unavailability(at decl: SwlDecl) -> SwlUsability {

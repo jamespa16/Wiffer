@@ -1067,6 +1067,7 @@ extension SwlExprChecker {
         let me = types.kind(type) == .dynamicSelf ? types.typeOperand(type, 0) : type
         loop.element = elementType(type)
         loop.iterator = reduce(sema.memberType(assoc, of: me))
+        if isUnavailable(me, sequence) { fail(body.child(id, 1), "for-in loop requires '\(sema.shown(me))' to conform to 'Sequence', which is unavailable") }
         (loop.makeIterator, loop.makeSubs) = witness("makeIterator", of: me, sequence)
         (loop.next, loop.nextSubs) = witness("next", of: loop.iterator, iterator)
         body.loops[Int(body[id].value)] = loop
@@ -1238,7 +1239,7 @@ extension SwlExprChecker {
         body.nodes = kept
         if explain(target: t, known[t.node]) { return }
         let written = t.opaque.isNone ? t.wanted : t.opaque
-        if !written.isNone, types.kind(written) == .opaque, let type = known[t.node].map({ rvalue($0) }), !type.isError {
+        if !t.opaque.isNone, types.kind(written) == .opaque, let type = known[t.node].map({ rvalue($0) }), !type.isError {
             let owner = sema.decls[Int(types.payload(written))], index = Int(types.operand(written, 0))
             if index < owner.opaqueConstraints.count, types.kind(owner.opaqueConstraints[index]) == .existential {
                 fail(t.node, "return type of '\(sema.fullName(owner))' requires that '\(sema.shown(type))' conform to '\(sema.shown(owner.opaqueConstraints[index]))'")

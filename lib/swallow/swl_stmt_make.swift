@@ -489,6 +489,11 @@ extension SwlExprChecker {
     /// Whether every branch gives a value or doesn't end, so that the statement can
     /// stand for a `return`.
     func canBeValue(_ id: Int32) -> Bool {
+        var values: Set<Int32> = []
+        return hasValues(id, &values) && jumpsOutOfValues(id, values).isEmpty
+    }
+    private func hasValues(_ id: Int32, _ values: inout Set<Int32>) -> Bool {
+        values.insert(id)
         var hasValue = false
         func branch(_ block: Int32) -> Bool {
             let list = body.children(block)
@@ -497,7 +502,7 @@ extension SwlExprChecker {
             case .throwStmt, .fallthroughStmt: return true
             case .thenStmt: hasValue = true; return true
             case .ifStmt, .switchStmt:
-                if !canBeValue(last) { return false }
+                if !hasValues(last, &values) { return false }
                 hasValue = true
                 return true
             default:
@@ -508,6 +513,62 @@ extension SwlExprChecker {
         }
         for block in branches(id) { if block < 0 || !branch(block) { return false } }
         return hasValue
+    }
+    /// The `break`s, `continue`s, `return`s and `fallthrough`s below a node that leave an `if`
+    /// or `switch` expression, and that expression's statement. `values`: the statements that
+    /// are to become expressions.
+    func jumpsOutOfValues(_ root: Int32, _ values: Set<Int32> = []) -> [(node: Int32, from: Int32)] {
+        var out: [(node: Int32, from: Int32)] = []
+        // What each loop and each statement with a label or cases is in.
+        var homes: [Int32: Int32] = [:]
+        // `isPast`: an expression began since the last `switch`.
+        var stack: [(node: Int32, value: Int32, isPast: Bool)] = [(root, -1, false)]
+        while let (id, value, wasPast) = stack.popLast() {
+            var inside = value, isPast = wasPast
+            switch body[id].kind {
+            case .closure: (inside, isPast) = (-1, false)
+            case .ifExpr, .switchExpr: (inside, isPast) = (body[id].first, true)
+            case .returnStmt, .failStmt: if value >= 0 { out.append((id, value)) }
+            case .breakStmt, .continueStmt:
+                if value >= 0, body[id].value >= 0, homes[body[id].value] != value { out.append((id, value)) }
+            case .fallthroughStmt:
+                if isPast { out.append((id, value)) }
+            case .ifStmt, .switchStmt, .doStmt, .forStmt, .whileStmt, .repeatStmt:
+                homes[id] = value
+                if values.contains(id) { (inside, isPast) = (id, true) }
+                if body[id].kind == .switchStmt { isPast = false }
+            default: break
+            }
+            for c in body.children(id) where c >= 0 { stack.append((c, inside, isPast)) }
+        }
+        return out
+    }
+    /// What is wrong with `if` and `switch` expressions that only the whole body shows.
+    func checkValues() {
+        guard body.root >= 0, body.nodes.contains(where: { $0.kind == .ifExpr || $0.kind == .switchExpr }) else { return }
+        func name(_ value: Int32) -> String { body[value].kind == .ifStmt ? "if" : "switch" }
+        for (jump, value) in jumpsOutOfValues(body.root).reversed() {
+            let what = switch body[jump].kind { case .breakStmt: "break"; case .continueStmt: "continue"; case .fallthroughStmt: "fallthrough"; default: "return" }
+            fail(jump, "cannot use '\(what)' to transfer control out of '\(name(value))' expression")
+        }
+        // `if let x = if a { b } else { c } { x } else { d }` isn't one as a value itself.
+        for node in body.nodes where node.kind == .ifExpr || node.kind == .switchExpr {
+            var at = node.first
+            var subjects: [Int32] = []
+            if node.kind == .switchExpr { subjects.append(body[at].first) }
+            while at >= 0, body[at].kind == .ifStmt {
+                subjects += body.children(at).prefix(Int(body[at].value))
+                at = body.child(at, Int(body[at].value) + 1)
+            }
+            while let id = subjects.popLast() {
+                if id < 0 || body[id].kind == .closure { continue }
+                if body[id].kind == .ifExpr || body[id].kind == .switchExpr {
+                    fail(id, "'\(name(body[id].first))' may only be used as expression in return, throw, or as the source of an assignment")
+                    continue
+                }
+                subjects += body.children(id)
+            }
+        }
     }
     /// The blocks of an `if` or `switch`; -1 for a missing `else`.
     func branches(_ id: Int32) -> [Int32] {

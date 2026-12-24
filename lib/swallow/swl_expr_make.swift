@@ -548,7 +548,9 @@ extension SwlExprChecker {
 
     /// The arguments that a generic type is used without become variables: `Array(x)`.
     func isUnbound(_ type: SwlType) -> Bool {
-        types.kind(type) == .nominal && types.operandCount(type) < sema.contextParams(of: decl(type)).count
+        guard types.kind(type) == .nominal else { return false }
+        let d = decl(type)
+        return d.kind == .typealias || types.operandCount(type) < sema.contextParams(of: d).count
     }
 
     // MARK: Expressions

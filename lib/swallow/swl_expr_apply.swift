@@ -18,7 +18,7 @@ extension SwlExprChecker {
             let d = sema.decls[Int(o.choice.decl)]
             if o.choice.isUnavailable, special(d) == .none { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
             else if d.kind == .initializer, let made = d.nominalParent, sema.isUnavailable(type: made, from: context) { fail(o.loc.node, "'\(types.text(made.name))' is unavailable") }
-            if score[.unavailable] > 0 { checkConformances(o, d) }
+            checkConformances(o, d)
         }
         for t in targets { apply(t) }
         // `{ x }` that returns nothing doesn't return `x`: that is a statement.
@@ -48,14 +48,21 @@ extension SwlExprChecker {
 
     /// The best there is may still need a conformance that Embedded Swift doesn't have.
     private func checkConformances(_ o: SwlOverload, _ d: SwlDecl) {
+        let requirements = sema.signature(of: d)?.requirements ?? []
+        if score[.unavailable] == 0, !requirements.contains(where: { $0.kind == .superclass }) { return }
         let subs = substitutions(o, d)
         if subs.isNone { return }
         let args = (0..<types.operandCount(subs)).map { simplify(types.typeOperand(subs, $0)) }
-        for r in sema.signature(of: d)?.requirements ?? [] where r.kind == .conformance && !sema.isSendable(r.proto!) {
+        for r in requirements where r.kind == .superclass || r.kind == .conformance && !sema.isSendable(r.proto!) {
             var params = d.parent.map { sema.contextParams(of: $0) } ?? []
             if d.kind != .variable { params += sema.genericParams(of: d) }
             guard params.count == args.count else { return }
             let subject = reduce(sema.substitute(r.subject, params, args))
+            if r.kind == .superclass {
+                // An `any P` can have that superclass and still be more than one reference.
+                if types.kind(subject) == .existential, !sema.isClassArgument(subject) { fail(o.loc.node, "'\(types.text(d.name))' requires that '\(sema.shown(subject))' inherit from 'AnyObject'") }
+                continue
+            }
             if isUnavailable(subject, r.proto!) { fail(o.loc.node, "conformance of '\(sema.shown(subject))' to '\(types.text(r.proto!.name))' is unavailable") }
         }
     }
@@ -102,7 +109,13 @@ extension SwlExprChecker {
             if !t.opaque.isNone, types.kind(rvalues(body[id].type)) == .function, !functionFlags(rvalues(body[id].type)).contains(.escaping) {
                 fail(id, "using non-escaping function in a context expecting an '@escaping' closure")
             }
-            if !t.opaque.isNone { id = make(.underlyingToOpaque, [id], t.opaque, at: id) }
+            if !t.opaque.isNone {
+                let type = self.type(id)
+                if types.kind(t.opaque) == .opaque, let protos = sema.opaqueSignature(t.opaque)?.signature.protocols(of: types.param(0, 0)), let proto = protos.first(where: { isUnavailable(type, $0) }) {
+                    fail(id, "conformance of '\(sema.shown(type))' to '\(types.text(proto.name))' is unavailable")
+                }
+                id = make(.underlyingToOpaque, [id], t.opaque, at: id)
+            }
         } else if !t.whole.isNone, simplify(t.whole) != .void { id = coerce(id, simplify(t.whole)) }
         else if t.purpose == .subject || t.purpose == .sequence, isLValue(type(id)) { id = loaded(id) }
         else if t.purpose != .unused, hasLValue(type(id)) { id = rvalue(node: id) }
@@ -1072,6 +1085,10 @@ extension SwlExprChecker {
         let node = body[id]
         switch node.kind {
         case .closure, .tap, .ifExpr, .switchExpr: return id
+        case .integerLiteral, .floatLiteral, .booleanLiteral, .nilLiteral, .stringLiteral, .magicLiteral:
+            if let name = literalProtocol(id), let proto = proto(name), isUnavailable(node.type, proto) {
+                fail(id, "conformance of '\(sema.shown(node.type))' to '\(name)' is unavailable")
+            }
         case .declRef, .unresolvedName:
             guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a name") }
             return reference(id, o)
@@ -1151,7 +1168,7 @@ extension SwlExprChecker {
         case .dictionary:
             let key = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Key"), value = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Value")
             // `[:]` with nothing around it that says more: keys are `AnyHashable`.
-            if defaulted.contains(id), let hashable = proto("Hashable"), isUnavailable(key, hashable) {
+            if defaulted.contains(id) || !list.isEmpty, let hashable = proto("Hashable"), isUnavailable(key, hashable) {
                 fail(id, "conformance of '\(sema.shown(key))' to 'Hashable' is unavailable")
             }
             set(list.enumerated().map { i, c in coerce(c, i % 2 == 0 ? key : value) })

@@ -699,13 +699,17 @@ extension SwlExprChecker {
         return [defaultType(ofLiteral: float.id)].filter { !$0.isNone }
     }
 
-    /// `Array` as a type: with variables for its arguments.
+    /// `Array` as a type, or `S<_, Int>`: with variables for what isn't written, and what has
+    /// to hold for the arguments. The recursion is as deep as the type, which is limited.
+    /// (InferableTypeOpener, TypeOfReference.cpp)
     func openUnbound(_ type: SwlType, _ loc: SwlLoc) -> SwlType {
-        guard isUnbound(type) else { return type }
+        if !types.contains(type, { self.isUnbound($0) }) { return type }
+        guard types.kind(type) == .nominal else { return types.mapOperands(type) { self.openUnbound($0, loc) } }
         let d = decl(type)
+        // Each `_` is another type.
         if d === sema.placeholder { return fresh(loc.with(.parameter), [.noescape, .subtype]) }
         let params = sema.contextParams(of: d)
-        var args = (0..<types.operandCount(type)).map { types.typeOperand(type, $0) }
+        var args = (0..<types.operandCount(type)).map { openUnbound(types.typeOperand(type, $0), loc) }
         for i in args.count..<params.count {
             let v = fresh(loc.with(.parameter, i), [.noescape, .subtype])
             vars[index(v)].param = params[i].id
@@ -714,7 +718,7 @@ extension SwlExprChecker {
         if let signature = sema.signature(of: d) {
             for r in signature.requirements { require(r, params, args, loc) }
         }
-        if d.kind == .typealias { return reduce(sema.substitute(sema.underlyingType(of: d), params, args)) }
+        if d.kind == .typealias { return openUnbound(reduce(sema.substitute(sema.underlyingType(of: d), params, args)), loc) }
         return types.nominal(d, args)
     }
     /// `some P<X>` in a type as variables for what is behind it, with what that has to be.
@@ -762,6 +766,6 @@ extension SwlExprChecker {
         return sema.substitute(type, used, args)
     }
     func openUnbounds(in type: SwlType, _ loc: SwlLoc) -> SwlType {
-        types.transform(type) { t in self.isUnbound(t) ? self.openUnbound(t, loc) : nil }
+        openUnbound(type, loc)
     }
 }

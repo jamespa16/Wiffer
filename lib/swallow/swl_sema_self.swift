@@ -69,8 +69,15 @@ extension SwlSema {
                     let keeps = isOptional || name == "Array" || name == "Dictionary" && i == 1
                     stack.append(Entry(type: types.typeOperand(t, i), place: keeps ? e.place : .invariant, canBeResult: isOptional && e.canBeResult))
                 }
-            // What an opaque type stands for isn't seen.
-            case .opaque: continue
+            // What an opaque type stands for isn't seen, but `some P<T>` and `some C<T>` say it.
+            case .opaque:
+                let owner = decls[Int(types.payload(t))], index = Int(types.operand(t, 0))
+                guard index < owner.opaqueConstraints.count else { continue }
+                let args = (1..<max(1, types.operandCount(t))).map { types.typeOperand(t, $0) }
+                let constraint = args.isEmpty ? owner.opaqueConstraints[index] : substitute(owner.opaqueConstraints[index], contextParams(of: owner), args)
+                if types.kind(constraint) != .existential { stack.append(Entry(type: constraint, place: .invariant, canBeResult: false)); continue }
+                for m in types.existentialMembers(constraint) { stack.append(Entry(type: m.type, place: .invariant, canBeResult: false)) }
+                stack.append(Entry(type: SwlType(id: types.operand(constraint, 0)), place: .invariant, canBeResult: false))
             default: types.forEachOperand(t) { stack.append(Entry(type: $0, place: .invariant, canBeResult: false)) }
             }
         }

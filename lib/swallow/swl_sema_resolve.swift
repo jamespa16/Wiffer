@@ -700,6 +700,8 @@ extension SwlSema {
                 fail("'some' cannot appear in parameter position in '\(types.text(decl.name))'", syntax, scope)
                 return .error
             }
+            // `A<_>` stands for one type and has the alias's own requirements: it is opened as a whole.
+            if scope.allowsUnbound, ownArgs.contains(where: hasPlaceholder) { return types.nominal(decl, outer + ownArgs) }
             return reduce(substitute(underlying, params + own, outer + ownArgs), scope)
         }
         // Local types keep the parameters of the functions around them.
@@ -711,6 +713,7 @@ extension SwlSema {
         return types.nominal(decl, all + ownArgs)
     }
 
+    private func hasPlaceholder(_ type: SwlType) -> Bool { types.contains(type) { self.types.kind($0) == .nominal && self.types.payload($0) == self.placeholder.id } }
     private func isInSome(_ syntax: Syntax) -> Bool {
         var at = syntax.parent
         while let next = at, !next.is(FunctionParameterSyntax.self), !next.is(CodeBlockItemSyntax.self) {

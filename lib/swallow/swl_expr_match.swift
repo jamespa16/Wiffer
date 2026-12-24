@@ -474,8 +474,7 @@ extension SwlExprChecker {
     }
     /// Whether what says that a type conforms can't be used here.
     func isUnavailable(_ type: SwlType, _ proto: SwlDecl) -> Bool {
-        guard let nominal = nominal(type), nominal.kind != .protocol, let entry = sema.conformances(of: nominal).entries[proto.id], entry.context.kind == .extension else { return false }
-        return sema.isUnavailable(entry.context, from: context)
+        sema.isUnavailable(type, proto, from: context)
     }
     private func simplify(conformance c: SwlConstraint) -> SwlMatchResult {
         let type = resolved(c.a)
@@ -547,8 +546,25 @@ extension SwlExprChecker {
 
     /// Whether a value of one type can ever be one of another.
     func simplifyCast(_ c: SwlConstraint) -> SwlMatchResult {
-        let a = resolvedValue(c.a), b = resolved(c.b)
-        if isVariableOrMember(a) || isVariableOrMember(b) { return .unsolved }
+        var a = resolvedValue(c.a), b = resolved(c.b)
+        // Through optionals and metatypes, which one can cast through.
+        while true {
+            if isVariableOrMember(a) || isVariableOrMember(b) { return .unsolved }
+            let before = (a, b)
+            while let inner = object(a) { a = resolved(inner) }
+            while let inner = object(b) { b = resolved(inner) }
+            while types.kind(a) == .metatype, types.kind(b) == .metatype { a = resolved(types.typeOperand(a, 0)); b = resolved(types.typeOperand(b, 0)) }
+            if before == (a, b) { break }
+        }
+        if !hasVariables(a), !hasVariables(b) { return .solved }
+        // `x as? C<_>` and `list as? [_]`: what is cast says something of the type.
+        let known = [arrayDecl, dictionaryDecl, sema.known("Set")]
+        if let from = nominal(a), from === nominal(b), known.contains(where: { $0 === from }) {
+            for i in 0..<types.operandCount(a) { add(SwlConstraint(kind: .checkedCast, a: types.typeOperand(a, i), b: types.typeOperand(b, i), loc: c.loc), active: true) }
+            return .solved
+        }
+        func isClass(_ t: SwlType) -> Bool { nominal(t)?.kind == .class || types.kind(t) == .existential && types.operand(t, 0) >= 0 }
+        if isClass(a), isClass(b) { require(.subtype, b, a, c.loc) }
         return .solved
     }
 
