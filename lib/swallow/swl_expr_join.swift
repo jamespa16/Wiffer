@@ -165,6 +165,7 @@ extension SwlExprChecker {
         guard let value = combine(op, result(a), result(b), &failed) else { return nil }
         var params: [SwlParam] = []
         for (p, q) in zip(x, y) {
+            let p = plain(p), q = plain(q)
             if p.flags != q.flags { return fail() }
             var type = p.type
             if p.flags.contains(.inout) || p.flags.contains(.variadic) {

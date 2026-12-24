@@ -454,12 +454,7 @@ public final class SwlTypes {
         var changed = false, failed = false
         for i in 0..<count where ops[i] >= 0 && isTypeOperand(node.kind, i, protocols, node.a) {
             if node.kind == .existential, i >= 2 + protocols, (i - 2 - protocols) % 2 == 0 { continue }
-            var new = f(SwlType(id: ops[i]))
-            // The parameter of a closure turned out to be `inout`, which its flags say.
-            if node.kind == .function, i >= 2, kind(new) == .lvalue, payload(new) == 1 {
-                new = typeOperand(new, 0)
-                ops[i + 1] |= SwlParamFlags.inout.rawValue
-            }
+            let new = f(SwlType(id: ops[i]))
             if new.id != ops[i] { ops[i] = new.id; changed = true }
             if new.isError { failed = true }
         }

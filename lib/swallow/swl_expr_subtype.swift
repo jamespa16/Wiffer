@@ -146,6 +146,12 @@ extension SwlExprChecker {
         }
     }
 
+    /// The type of a closure's parameter that isn't written can turn out to be an `inout T`,
+    /// which is a flag of a parameter otherwise.
+    func plain(_ p: SwlParam) -> SwlParam {
+        let t = resolved(p.type)
+        return !p.flags.contains(.inout) && isInout(t) ? SwlParam(type: argument(t, 0), flags: p.flags.union(.inout)) : p
+    }
     /// Whether there is anything that keeps `a` from converting to `b`, up to the arguments of
     /// types. With a pattern one of them is the type of a parameter or result of an overload.
     func canConvert(_ a: SwlType, _ b: SwlType, _ pattern: SwlPattern? = nil) -> Bool {
@@ -183,6 +189,7 @@ extension SwlExprChecker {
                 let x = types.functionParams(a), y = types.functionParams(b)
                 if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && (isVariableOrMember(y[0].type) || pattern?.isSource == false && types.isTypeParameter(y[0].type)) }
                 for (p, q) in zip(x, y) {
+                    let p = plain(p), q = plain(q)
                     if p.flags.contains(.inout) != q.flags.contains(.inout) || p.flags.contains(.variadic) != q.flags.contains(.variadic) { return false }
                     if p.flags.contains(.inout) { if isLikelyExact(p.type, q.type, pattern) == false { return false } }
                     else if !canConvert(q.type, p.type, pattern?.flipped) { return false }
