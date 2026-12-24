@@ -382,10 +382,11 @@ final class NsilInstCloner {
     }
   }
 
-  /// SILCloner::cloneFunction: makes the entry block and its arguments if there are none.
-  func cloneFunction(_ from: NsilFunctionNode, into to: NsilFunctionNode) {
+  /// SILCloner::cloneFunction: makes the entry block and its arguments if there are none. A
+  /// function that refers to itself refers to its clone there, unless that is only a copy.
+  func cloneFunction(_ from: NsilFunctionNode, into to: NsilFunctionNode, isCopy: Bool = false) {
     function = to
-    if from !== to { recursive = from }
+    if from !== to && !isCopy { recursive = from }
     guard let entry = from.firstBlock else { return }
     let f = SwiftObject(to)
     if to.firstBlock == nil {
