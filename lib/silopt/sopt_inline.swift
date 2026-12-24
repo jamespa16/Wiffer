@@ -65,6 +65,7 @@ extension BridgedPassContext {
                                      inlinedAt: parent.inlinedCallSite)
     }
 
+    cloner.trivialTakesAreCopies = !mandatoryInline
     if !caller.isAsync { cloner.leavesOut.append(.hopToExecutorInst) }
 
     // The arguments.
