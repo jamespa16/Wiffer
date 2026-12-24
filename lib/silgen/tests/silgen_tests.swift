@@ -184,7 +184,7 @@ private func silgenLibrary(_ t: Tests, _ stdlib: [SwlSource]) {
     t.equal(sema.diagnostics.count + e.errors.count, 0, "messages")
     e.beginLibrary()
     var asked: [String] = []
-    for name in e.module.functions.filter({ !$0.isDefinition }).map({ $0.name.string }) where name.contains("Library") {
+    for name in e.module.functions.filter({ !$0.isDefinition }).map({ $0.name.string }) where name.hasPrefix("$e7Library") {
         guard let f = e.load(name) else { t.check(false, name + ": loaded"); continue }
         for i in f.instructions {
             guard let g = i as? GlobalAccessInstruction, let n = e.initializer(of: g.global) else { continue }
