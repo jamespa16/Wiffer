@@ -307,7 +307,7 @@ extension SwlExprChecker {
 
     /// How a method of a struct or an enum takes `self`, as its curried type says.
     func selfFlags(_ d: SwlDecl) -> SwlParamFlags {
-        if d.nominalParent?.kind == .class || d.isStatic { return [] }
+        if d.isStatic { return [] }
         if d.modifiers.contains(.mutating) { return .inout }
         if d.modifiers.contains(.consuming) || d.modifiers.contains(.legacyConsuming) { return .owned }
         return d.modifiers.contains(.borrowing) ? .noImplicitCopy : []

@@ -418,7 +418,7 @@ extension SwlExprChecker {
     /// What has to name a type for the expression around it to name one.
     private func typeBase(_ expr: ExprSyntax) -> ExprSyntax? {
         switch expr.as(ExprSyntaxEnum.self) {
-        case .genericSpecializationExpr(let e): return e.expression.as(MemberAccessExprSyntax.self)?.base
+        case .genericSpecializationExpr(let e): return e.expression.as(MemberAccessExprSyntax.self)?.base.flatMap { moduleNamed($0) == nil ? $0 : nil }
         case .memberAccessExpr(let e):
             guard let base = e.base, e.declName.argumentNames == nil, e.declName.baseName.tokenKind != .keyword(.self), e.declName.baseName.tokenKind != .keyword(.`init`) else { return nil }
             return moduleNamed(base) == nil ? base : nil
@@ -432,6 +432,12 @@ extension SwlExprChecker {
         case .declReferenceExpr(let e): return typeNamed(e, nil)
         case .genericSpecializationExpr(let e):
             if let base = e.expression.as(DeclReferenceExprSyntax.self) { return typeNamed(base, e.genericArgumentClause) }
+            if let member = e.expression.as(MemberAccessExprSyntax.self), let base = member.base, member.declName.argumentNames == nil, let module = moduleNamed(base) {
+                // `Swift.Array<Int>()`
+                guard let decl = sema.lookup(sema.name(member.declName.baseName), inModule: module, from: context).first, decl.kind.isType,
+                      let args = sema.resolve(arguments: e.genericArgumentClause, typeScope) else { return nil }
+                return sema.use(SwlSema.FoundType(decl: decl), args, e, typeScope)
+            }
             if let member = e.expression.as(MemberAccessExprSyntax.self), let base = member.base, let type = type(of: base), !type.isError,
                let args = sema.resolve(arguments: e.genericArgumentClause, typeScope) {
                 return sema.memberType(named: sema.name(member.declName.baseName), of: type, from: context, args: args)
@@ -1127,6 +1133,7 @@ extension SwlExprChecker {
                         written = flags.contains(.inout) ? inout_(resolved) : resolved
                         if resolved.isError { hasErrors = true }
                         if swlIsChangeable(flags) { decl.modifiers.remove(.let) }
+                        decl.isUnwrapped = !isVariadic && swlIsUnwrapped(type)
                         ownership = flags.intersection([.owned, .shared, .noImplicitCopy])
                         if !isVariadic, !sema.saysOwner(flags) { sema.note(copyOf: resolved, isParam: true, type, typeScope) }
                     }

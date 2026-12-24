@@ -181,7 +181,8 @@ extension SwlExprChecker {
         var isCurried = false
         if let chosen, chosen.choice.kind == .decl { isCurried = types.kind(chosen.type) != .function || types.functionParams(chosen.type).count != types.functionParams(function).count || chosen.type != function && isMethodOfType(chosen) }
         var p = parameters(types.functionParams(function), chosen, isCurried: isCurried)
-        if chosen == nil { for i in p.params.indices { p.params[i].label = .empty } }
+        // What `C.f(c)` gives has its labels, if it is called: `C.f(c)(x: 1)`.
+        if chosen == nil, body[callee(node)].kind != .call { for i in p.params.indices { p.params[i].label = .empty } }
         let isOp = isOperator(node)
         var forward = true
         if !isOp {

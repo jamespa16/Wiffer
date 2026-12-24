@@ -12,6 +12,12 @@ public struct SwlStorage: Equatable {
     public var hasModify = false
 }
 
+/// `T!` and `inout T!` as a parameter's type.
+func swlIsUnwrapped(_ type: TypeSyntax) -> Bool {
+    if let t = type.as(AttributedTypeSyntax.self), t.attributes.isEmpty, t.lateSpecifiers.isEmpty { return t.baseType.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) }
+    return type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
+}
+
 extension SwlSema {
     // MARK: Functions
 
@@ -40,7 +46,7 @@ extension SwlSema {
                 var (type, flags) = resolveParameter(p.type, scope)
                 if p.ellipsis != nil { flags.insert(.variadic) }
                 for case .attribute(let a) in p.attributes where a.attributeName.trimmedDescription == "_nonEphemeral" { flags.insert(.nonEphemeral) }
-                if p.type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) { flags.insert(.unwrapped) }
+                if swlIsUnwrapped(p.type) { flags.insert(.unwrapped) }
                 if flags.contains(.variadic), types.kind(type) == .function { type = settingEscaping(type, true) }
                 decl.params.append(SwlParamDecl(name: label(p.secondName ?? p.firstName), label: i < decl.labels.count ? decl.labels[i] : .empty,
                                                 type: type, flags: flags, hasDefault: p.defaultValue != nil, syntax: Syntax(p)))
