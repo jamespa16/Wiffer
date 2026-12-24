@@ -226,8 +226,8 @@ class AST:
         kind = KINDS.get(d.get('_kind'))
         if not kind or d.get('implicit') or 'range' not in d or not d['range']: return
         start = d['range']['start']
-        if kind == 'func':  # `static` before it counts as part of the range
-            start = re.compile(rb'\bfunc\b').search(self.source, start).start()
+        if kind in ('func', 'subscript'):  # `static` before it counts as part of the range
+            start = re.compile(rb'\b%s\b' % kind.encode()).search(self.source, start).start()
         key = '%s:%d %s' % (path, start, kind)
         if 'usr' in d: self.usrs[d['usr']] = key.rsplit(' ', 1)[0]
         if kind in ('struct', 'class', 'enum', 'extension', 'protocol'):

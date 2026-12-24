@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Random protocols and types that conform to them: does Swallow refuse what swiftc refuses,
-and are the signatures, associated types and witnesses of the rest the same?
+"""Random protocols and types that conform to them, and classes and their subclasses: does
+Swallow refuse what swiftc refuses, and are the signatures, associated types, witnesses and
+overrides of the rest the same?
 
   declare.py SEED...           compares a program for each seed, a line for what differs
+  declare.py cSEED...          the same with classes
   declare.py --write SEED OUT  writes the program
 
 A program is made of units that know nothing of each other, one to four protocols and a few
-types each. After compare.sh build; FACTS=another binary. Seconds for a seed.
+types each, or up to four classes. After compare.sh build; FACTS=another binary. Seconds for a seed.
 """
 import argparse
 import os
@@ -131,8 +133,120 @@ class Unit:
             self.lines.append(f'{head}: {to["name"]} {{ ' + '; '.join(members) + ' }')
 
 
+class Classes(Unit):
+    """A class, subclasses of it, and what they override: mostly right."""
+
+    def __init__(self, r, k):
+        self.r, self.k, self.lines, self.classes, self.n = r, k, [], [], 0
+        for i in range(r.choice((2, 2, 3, 4))):
+            self.cls(i)
+
+    def some(self, own):
+        r = self.r
+        a = r.choice(['Int', 'Int', 'String', 'Bool'] + own * 2 + [c['name'] + c['some'] for c in self.classes])
+        return r.choice([a] * 6 + [f'[{a}]', f'{a}?', f'{a}?', f'({a}, Int)', f'({a}) -> Int', f'() -> {a}', f'({a}) throws -> {a}'])
+
+    def member(self, own):
+        r, some = self.r, lambda: self.some(own)
+        self.n += 1
+        kind = r.choice(('func', 'func', 'func', 'var', 'set', 'stored', 'stored', 'let', 'observed', 'lazy', 'init', 'init', 'subscript', 'accessor'))
+        m = {'kind': kind, 'name': f'{kind[0]}{self.n}', 'params': [some() for _ in range(r.choice((0, 1, 1, 2)))], 'result': some(), 'throws': r.choice(('', '', '', ' throws')),
+             'place': r.choice(('', '', '', '', 'class ', 'static ')) if kind not in ('init', 'stored', 'let', 'observed', 'lazy') else '',
+             'mods': r.choice(('', '', '', '', '', 'final ', 'private ', 'fileprivate ', 'public ')), 'mark': '', 'from': 0}
+        if kind == 'func' and self.maybe(0.15):
+            m['result'] = r.choice(('Self', 'Self?'))
+        if kind == 'init':
+            m['mods'] = r.choice(('', '', '', 'required ', 'convenience ', 'convenience ', 'private '))
+            m['mark'] = r.choice(('', '', '', '', '?', '!'))
+        return m
+
+    def text(self, m, has):
+        """The declaration; `has` is what the class's initialisers can delegate to."""
+        esc = lambda x: '@escaping ' + x if '->' in x and not x.endswith('?') and not x.startswith('[') else x
+        params, kind, name, mods = m['params'], m['kind'], m['name'], m['mods'] + m['place']
+        if kind == 'init':
+            head = f'{mods}init{m["mark"]}(' + ', '.join(f'{name}{i}: {esc(t)}' for i, t in enumerate(params)) + f'){m["throws"]}'
+            return head + ' { ' + has + ' }'
+        if kind == 'func':
+            return f'{mods}func {name}(' + ', '.join(f'_ x{i}: {esc(t)}' for i, t in enumerate(params)) + f'){m["throws"]} -> {m["result"]} {{ fatalError() }}'
+        if kind == 'subscript':
+            return f'{mods}subscript(' + ', '.join(f'{name} x{i}: {t}' for i, t in enumerate(params or ['Int'])) + f') -> {m["result"]} {{ get {{ fatalError() }}' + (' set { }' if m['throws'] else '') + ' }'
+        t = m['result']
+        typed = {'var': f'{t} {{ fatalError() }}', 'set': f'{t} {{ get {{ fatalError() }} set {{ }} }}', 'stored': f'{t} = make()', 'let': f'{t} = make()',
+                 'observed': f'{t} = make() {{ {self.r.choice(("willSet", "didSet"))} {{ }} }}', 'lazy': f'{t} = make()', 'accessor': f'{t} {{ get{m["throws"]} {{ fatalError() }} }}', 'observer': f'{t} {{ didSet {{ }} }}'}[kind]
+        return ('lazy ' if kind == 'lazy' else '') + f'{mods}{"let" if kind == "let" else "var"} {name}: {typed}'
+
+    def cls(self, i):
+        r, name = self.r, f'K{self.k}{"abcd"[i]}'
+        own = ['T'] if self.maybe(0.25) else []
+        up = r.choice(self.classes) if self.classes and self.maybe(0.95) else None
+        arg = r.choice(['Int', 'String'] + own * 3 + (['[T]'] if own else [])) if up and up['own'] else None
+        members, lines = [], []
+        if up:
+            fit = lambda t: re.sub(r'\bT\b', arg, t) if arg else t
+            for old in up['members']:
+                if not self.maybe(0.55):
+                    members.append(dict(old, params=[fit(t) for t in old['params']], result=fit(old['result'])))
+                    continue
+                m = dict(old, params=[fit(t) for t in old['params']], result=fit(old['result']))
+                if m['kind'] in ('stored', 'observed', 'lazy', 'let', 'var', 'set', 'accessor', 'observer'):
+                    m['kind'] = r.choice(('set', 'set', 'observer', 'var', 'accessor', 'stored') if m['kind'] not in ('var', 'accessor', 'let') else ('var', 'var', 'accessor', 'set', 'observer'))
+                m['mods'] = m['mods'].replace('final ', r.choice(('final ', ''))).replace('private ', r.choice(('private ', ''))).replace('convenience ', r.choice(('convenience ', '')))
+                if self.maybe(0.1):
+                    m['mods'] += r.choice(('final ', 'public ', 'private ', 'fileprivate '))
+                if m['place'] and self.maybe(0.3):
+                    m['place'] = r.choice(('class ', 'static ', ''))
+                if self.maybe(0.15):
+                    m['throws'] = r.choice(('', ' throws'))
+                if self.maybe(0.1):
+                    m['result'] = r.choice((m['result'].rstrip('?'), m['result'] + '?', self.some(own)))
+                if m['params'] and self.maybe(0.1):
+                    j = r.randrange(len(m['params']))
+                    m['params'][j] = r.choice((m['params'][j].rstrip('?'), m['params'][j] + '?', self.some(own)))
+                if m['kind'] == 'init':
+                    m['mark'] = r.choice((m['mark'], m['mark'], '', '?'))
+                if self.maybe(0.95) and not (m['kind'] == 'init' and 'required' in m['mods']):
+                    m['mods'] = 'override ' + m['mods']
+                m['mods'] = ' '.join(dict.fromkeys(m['mods'].split())) + (' ' if m['mods'].strip() else '')
+                members.append(m)
+                lines.append(m)
+        for _ in range(r.choice((1, 1, 2, 3))):
+            m = self.member(own)
+            members.append(m)
+            lines.append(m)
+        def call(m):
+            return '(' + ', '.join(f'{m["name"]}{i}: make()' for i in range(len(m['params']))) + ')'
+        def has(m):
+            mine = [x for x in lines if x['kind'] == 'init' and x is not m]
+            theirs = [x for x in up['members'] if x['kind'] == 'init'] if up else []
+            to = None
+            if 'convenience' in m['mods'] and mine and self.maybe(0.95):
+                x = r.choice(mine)
+                to = 'self.init' + call(x)
+            elif 'convenience' not in m['mods'] and theirs and self.maybe(0.9):
+                x = r.choice(theirs)
+                to = 'super.init' + call(x)
+            if to is None:
+                return r.choice(('fatalError()', 'fatalError()', 'super.init()' if up else 'self.init()'))
+            t = 'try ' if x['throws'] and self.maybe(0.95) else ''
+            return t + to + ('!' if x['mark'] == '?' and not m['mark'] and self.maybe(0.9) else '')
+        def write(m):
+            return self.text(m, has(m) if m['kind'] == 'init' else '')
+        late = [m for m in lines if self.maybe(0.08)]
+        head = f'{r.choice(("", "", "", "final ", "public ", "open "))}class {name}' + ('<T>' if own else '') + (f': {up["name"]}' + (f'<{arg}>' if arg else '') if up else '')
+        self.lines.append(head + ' { ' + '; '.join(write(m) for m in lines if m not in late) + ' }')
+        if late:
+            self.lines.append(f'extension {name} {{ ' + '; '.join(write(m) for m in late) + ' }')
+        for m in members:
+            m['mods'] = m['mods'].replace('override ', '')
+        self.classes.append({'name': name, 'own': own, 'some': '<Int>' if own else '', 'members': members})
+
+
 def program(seed, count=120):
-    r = random.Random(seed)
+    if str(seed).startswith('c'):
+        r = random.Random(int(str(seed)[1:]))
+        return ['func make<X>() -> X { fatalError() }'] + [' ¶ '.join(Classes(r, k).lines) for k in range(count)]
+    r = random.Random(int(seed))
     return ['infix operator +++'] + [' ¶ '.join(Unit(r, k).lines) for k in range(count)]
 
 
@@ -148,7 +262,9 @@ def run(command, seconds=300):
 def errors(text):
     out = {}
     for m in re.finditer(r'\.swift:(\d+):\d+: error: (.*)', text):
-        out.setdefault(int(m[1]), m[2])
+        # This one is after the class.
+        n = int(m[1]) - (m[2].startswith("'required' initializer") and 'must be provided by subclass' in m[2])
+        out.setdefault(n, m[2])
     return out
 
 
@@ -193,7 +309,7 @@ def compare(seed, folder):
         theirs, crashed = swiftc()
     if crashed:
         print('swiftc still crashes: what follows is not a comparison')
-    ours = errors(run(facts + ['--quiet'])[1])
+    ours = errors(run(facts + ['--quiet'] + (['--expressions'] if str(seed).startswith('c') else []))[1])
     x, y = {unit[n - 1] for n in theirs}, {unit[n - 1] for n in ours}
     for k in sorted(x ^ y):
         said = theirs if k in x else ours
@@ -214,12 +330,12 @@ def compare(seed, folder):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument('seeds', nargs='*', type=int)
+    a.add_argument('seeds', nargs='*')
     a.add_argument('--write', nargs=2, metavar=('SEED', 'OUT'))
     o = a.parse_args()
     if o.write:
         with open(o.write[1], 'w') as f:
-            f.write('\n'.join(program(int(o.write[0]))).replace(' ¶ ', '\n') + '\n')
+            f.write('\n'.join(program(o.write[0])).replace(' ¶ ', '\n') + '\n')
         return
     os.chdir(os.path.join(HERE, '../../..'))
     with tempfile.TemporaryDirectory() as folder:
