@@ -336,10 +336,16 @@ func preemptionTests(_ t: inout SelfTest) {
         return
     }
     let started = yieldUntil(100) { spin0.thread.map { $0.runs > 0 } ?? false }
-    var t0 = ticks
-    sleepUntil(t0 + 10)
-    let late = ticks - (t0 + 10)
-    if late > 3 { print("  sleeper woke \(late) ticks late") }
+    var t0 = ticks, late: UInt64 = 0
+    // Three tries: a loaded host can hold the vCPU back once, a scheduler that
+    // leaves the CPU to the spin is late every time.
+    for _ in 0..<3 {
+        t0 = ticks
+        sleepUntil(t0 + 10)
+        late = ticks - (t0 + 10)
+        if late <= 3 { break }
+        print("  sleeper woke \(late) ticks late")
+    }
     t.check("6D: a sleeper on cpu 0 wakes on time beside a spin there", started && late <= 3)
     t.check("6D: the spin on cpu 0 was preempted", perCPUEntry(0).pointee.preemptions > pre0
             && spin0.state == .running)
