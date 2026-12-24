@@ -236,7 +236,9 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     explain("canonical")
     if !verify("canonical") || !manager.errors.isEmpty || !manager.lostCalls.isEmpty || failed > 0 { isBroken = true }
     if write("canonical") { return !isBroken }
-    if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) + manager.run(pipelines: SoptPipelines.lowering()) }
+    if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) }
+    // For -Onone, too, as swiftc does (-Xllvm -sil-print-pass-name).
+    missing += manager.run(pipelines: SoptPipelines.lowering())
     cmpLap("optimized: \(module.functions.count) functions")
     explain("optimized")
     for l in manager.lostCalls.prefix(20) { print("\(l.pass) lost a call of @\(l.callee) in @\(l.caller)") }
