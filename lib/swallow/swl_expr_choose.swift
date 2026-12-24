@@ -147,6 +147,7 @@ extension SwlExprChecker {
             guard up >= 0, [.binary, .prefixUnary, .postfixUnary, .unresolvedDot].contains(body[up].kind) else { return Info() }
             return Info(score: 100, favored: list.indices.filter { i in overloadDecl(list[i]).map { $0.kind == .variable || $0.kind == .enumElement && !sema.hasPayload($0) } ?? false })
         }
+        guard types.kind(call.a) == .function else { failed = true; return Info() }
         let node = call.loc.node
         let isOp = body[node].kind == .binary || body[node].kind == .prefixUnary || body[node].kind == .postfixUnary
         let (labels, trailing) = written(node)
@@ -324,7 +325,7 @@ extension SwlExprChecker {
         }
         var argument = children[1]
         while body[argument].kind == .paren { argument = body[argument].first }
-        var type = types.functionParams(application(of: id)!.a)[0].type
+        var type = types.functionParams(application(of: id)!.a).first?.type ?? .error
         type = simplify(rvalue(simplify(type)))
         let kind = body[argument].kind
         var isLiteral = false

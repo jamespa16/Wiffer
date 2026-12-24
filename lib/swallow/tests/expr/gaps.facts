@@ -1,76 +1,710 @@
 1000-1000	declref	[Swift.Int] | a
+10004-10020	inject_into_optional	Swift.Int??
+10004-10020	optional_try	Swift.Int?
+10009-10009	declref	() throws -> Swift.Int? | lib/swallow/tests/expr/gaps.swift:6425
+10009-10020	call	Swift.Int? | throws Swift.Error
+10024-10024	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+10024-10039	call	()
+10030-10030	declref	Any | a
+10030-10036	conditional_checked_cast	Swift.Int?
+10030-10036	inject_into_optional	Swift.Int??
 1004-1004	declref	(Swift.UnsafePointer<Swift.Int>) -> () | lib/swallow/tests/expr/gaps.swift:285
 1004-1011	call	()
+10042-10042	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+10042-10058	call	()
+10048-10048	declref	Any | a
+10048-10057	conditional_checked_cast	Swift.Int??
+10061-10061	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+10061-10084	call	()
+10067-10083	optional_try	Swift.Int??
+10072-10072	declref	(Swift.Int??) throws -> Swift.Int?? | lib/swallow/tests/expr/gaps.swift:6464<Swift.Int??>
+10072-10083	call	Swift.Int?? | throws Swift.Error
+10082-10082	inject_into_optional	Swift.Int?
+10082-10082	inject_into_optional	Swift.Int??
+10082-10082	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+10087-10087	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+10087-10100	call	()
 1009-1010	array_to_pointer	Swift.UnsafePointer<Swift.Int>
 1009-1010	inout	inout [Swift.Int]
+10093-10093	declref	main.Link? | c
+10093-10094	bind_optional	main.Link
+10093-10096	dot_syntax_call	(Swift.Int??) -> Swift.Int??
+10093-10099	call	Swift.Int??
+10093-10099	optional_evaluation	Swift.Int??
+10096-10096	declref	(main.Link) -> (Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/gaps.swift:6309<Swift.Int??>
+10098-10098	inject_into_optional	Swift.Int?
+10098-10098	inject_into_optional	Swift.Int??
+10098-10098	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 1010-1010	declref	[Swift.Int] | a
+10106-10106	declref	(Any??) -> () | lib/swallow/tests/expr/gaps.swift:9636
+10106-10119	call	()
+10115-10115	declref	main.Link? | c
+10115-10116	bind_optional	main.Link
+10115-10118	erasure	Any
+10115-10118	inject_into_optional	Any?
+10115-10118	inject_into_optional	Any??
+10115-10118	load	Swift.Int
+10115-10118	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+10115-10118	optional_evaluation	Any??
+10122-10122	declref	(Any??) -> () | lib/swallow/tests/expr/gaps.swift:9636
+10122-10143	call	()
+10131-10142	optional_try	Any??
+10136-10136	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+10136-10142	call	Swift.Int | throws Swift.Error
+10136-10142	erasure	Any
+10136-10142	inject_into_optional	Any?
+10136-10142	inject_into_optional	Any??
 1014-1014	declref	(Swift.UnsafePointer<Swift.Int>?) -> () | lib/swallow/tests/expr/gaps.swift:324
 1014-1026	call	()
+10146-10146	declref	(Any??) -> () | lib/swallow/tests/expr/gaps.swift:9636
+10146-10164	call	()
+10155-10155	declref	Any | a
+10155-10161	bind_optional	Swift.Int
+10155-10161	conditional_checked_cast	Swift.Int?
+10155-10161	erasure	Any
+10155-10161	inject_into_optional	Any?
+10155-10161	inject_into_optional	Any??
+10155-10161	optional_evaluation	Any??
+10167-10167	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+10167-10176	call	()
+10173-10173	declref	main.Link | l
+10173-10175	inject_into_optional	Swift.Int??
+10173-10175	load	Swift.Int?
+10173-10175	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+10179-10179	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+10179-10191	call	()
+10186-10186	declref	main.Link? | c
+10186-10187	bind_optional	main.Link
+10186-10189	inject_into_optional	Swift.Int?
+10186-10189	inject_into_optional	Swift.Int??
+10186-10189	load	Swift.Int
+10186-10189	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+10186-10189	optional_evaluation	Swift.Int??
+10194-10194	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+10194-10206	call	()
+10200-10200	declref	main.Link? | c
+10200-10201	bind_optional	main.Link
+10200-10203	member_ref	main.Link | lib/swallow/tests/expr/gaps.swift:6259
+10200-10205	inject_into_optional	Swift.Int??
+10200-10205	load	Swift.Int?
+10200-10205	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+10200-10205	optional_evaluation	Swift.Int?
+10212	pattern_named	Swift.Int?? | r
+10212	pattern_typed	Swift.Int??
+10227-10227	declref	Any | a
+10227-10233	conditional_checked_cast	Swift.Int?
+10227-10233	inject_into_optional	Swift.Int??
+10238	pattern_named	Swift.Int?? | s
+10238	pattern_typed	Swift.Int??
 1024-1025	array_to_pointer	Swift.UnsafePointer<Swift.Int>
 1024-1025	inject_into_optional	Swift.UnsafePointer<Swift.Int>?
 1024-1025	inout	inout [Swift.Int]
 1025-1025	declref	[Swift.Int] | a
+10253-10253	declref	Any | a
+10253-10262	conditional_checked_cast	Swift.Int??
+10265	pattern_named	Any?? | t
+10265	pattern_typed	Any??
+10280-10280	declref	Any | a
+10280-10286	bind_optional	Swift.Int
+10280-10286	conditional_checked_cast	Swift.Int?
+10280-10286	erasure	Any
+10280-10286	inject_into_optional	Any?
+10280-10286	inject_into_optional	Any??
+10280-10286	optional_evaluation	Any??
 1029-1029	declref	(Swift.UnsafeMutablePointer<Swift.Int>, Swift.Int) -> () | lib/swallow/tests/expr/gaps.swift:369
 1029-1041	call	()
+10291-10291	discard_assignment	Swift.Int??
+10291-10295	assign	()
+10295-10295	declref	Swift.Int?? | r
+10298-10298	discard_assignment	Swift.Int??
+10298-10302	assign	()
+10302-10302	declref	Swift.Int?? | s
+10305-10305	discard_assignment	Any??
+10305-10309	assign	()
+10309-10309	declref	Any?? | t
+10315	pattern_named	[Swift.Int??] | u
+10315	pattern_typed	[Swift.Int??]
+10332-10388	array	[Swift.Int??] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int??>
+10333-10333	declref	main.Link? | c
+10333-10334	bind_optional	main.Link
+10333-10336	inject_into_optional	Swift.Int?
+10333-10336	inject_into_optional	Swift.Int??
+10333-10336	load	Swift.Int
+10333-10336	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+10333-10336	optional_evaluation	Swift.Int??
+10339-10350	optional_try	Swift.Int??
+10344-10344	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+10344-10350	call	Swift.Int | throws Swift.Error
+10344-10350	inject_into_optional	Swift.Int?
+10344-10350	inject_into_optional	Swift.Int??
+10353-10353	declref	Any | a
+10353-10359	conditional_checked_cast	Swift.Int?
+10353-10359	inject_into_optional	Swift.Int??
 1036-1037	array_to_pointer	Swift.UnsafeMutablePointer<Swift.Int>
 1036-1037	inout	inout [Swift.Int]
+10364-10364	declref	Any | a
+10364-10373	conditional_checked_cast	Swift.Int??
 1037-1037	declref	[Swift.Int] | a
+10376-10376	nil_literal	Swift.Int??
+10381-10381	inject_into_optional	Swift.Int?
+10381-10381	inject_into_optional	Swift.Int??
+10381-10381	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+10384-10384	declref	main.Link? | c
+10384-10385	bind_optional	main.Link
+10384-10387	inject_into_optional	Swift.Int??
+10384-10387	load	Swift.Int?
+10384-10387	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+10384-10387	optional_evaluation	Swift.Int?
+10391-10391	discard_assignment	[Swift.Int??]
+10391-10395	assign	()
+10395-10395	declref	[Swift.Int??] | u
 1040-1040	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+10401	pattern_named	[Swift.String : Swift.Int??] | v
+10401	pattern_typed	[Swift.String : Swift.Int??]
+10426-10471	dictionary	[Swift.String : Swift.Int??] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, Swift.Int??>
+10427-10427	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+10427-10435	tuple	(Swift.String, Swift.Int??)
+10432-10432	declref	main.Link? | c
+10432-10433	bind_optional	main.Link
+10432-10435	inject_into_optional	Swift.Int?
+10432-10435	inject_into_optional	Swift.Int??
+10432-10435	load	Swift.Int
+10432-10435	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+10432-10435	optional_evaluation	Swift.Int??
+10438-10438	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+10438-10454	tuple	(Swift.String, Swift.Int??)
 1044-1044	declref	(Swift.UnsafeMutableRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:431
 1044-1056	call	()
+10443-10454	optional_try	Swift.Int??
+10448-10448	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+10448-10454	call	Swift.Int | throws Swift.Error
+10448-10454	inject_into_optional	Swift.Int?
+10448-10454	inject_into_optional	Swift.Int??
+10457-10457	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+10457-10468	tuple	(Swift.String, Swift.Int??)
+10462-10462	declref	Any | a
+10462-10468	conditional_checked_cast	Swift.Int?
+10462-10468	inject_into_optional	Swift.Int??
+10474-10474	discard_assignment	[Swift.String : Swift.Int??]
+10474-10478	assign	()
+10478-10478	declref	[Swift.String : Swift.Int??] | v
+10484	pattern_named	[Any??] | w
+10484	pattern_typed	[Any??]
+10501-10531	array	[Any??] | vendor/swift-stdlib/core/Array.swift:34249<Any??>
+10502-10502	declref	main.Link? | c
+10502-10503	bind_optional	main.Link
+10502-10505	erasure	Any
+10502-10505	inject_into_optional	Any?
+10502-10505	inject_into_optional	Any??
+10502-10505	load	Swift.Int
+10502-10505	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+10502-10505	optional_evaluation	Any??
+10508-10519	optional_try	Any??
+10513-10513	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+10513-10519	call	Swift.Int | throws Swift.Error
+10513-10519	erasure	Any
+10513-10519	inject_into_optional	Any?
+10513-10519	inject_into_optional	Any??
+10522-10522	declref	Any | a
+10522-10528	bind_optional	Swift.Int
+10522-10528	conditional_checked_cast	Swift.Int?
+10522-10528	erasure	Any
+10522-10528	inject_into_optional	Any?
+10522-10528	inject_into_optional	Any??
+10522-10528	optional_evaluation	Any??
+10534-10534	discard_assignment	[Any??]
+10534-10538	assign	()
+10538-10538	declref	[Any??] | w
 1054-1055	array_to_pointer	Swift.UnsafeMutableRawPointer
 1054-1055	inout	inout [Swift.Int]
+10544	pattern_named	Swift.Int?? | x
+10544	pattern_typed	Swift.Int??
 1055-1055	declref	[Swift.Int] | a
+10559-10567	optional_try	Swift.Int??
+10564-10564	declref	main.Link? | c
+10564-10565	bind_optional	main.Link
+10564-10567	inject_into_optional	Swift.Int?
+10564-10567	inject_into_optional	Swift.Int??
+10564-10567	load	Swift.Int
+10564-10567	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+10564-10567	optional_evaluation	Swift.Int??
+10570-10570	declref	Swift.Int?? | x
+10570-10585	assign	()
+10574-10585	optional_try	Swift.Int??
+10579-10579	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+10579-10585	call	Swift.Int | throws Swift.Error
+10579-10585	inject_into_optional	Swift.Int?
+10579-10585	inject_into_optional	Swift.Int??
+10588-10588	declref	Swift.Int?? | x
+10588-10598	assign	()
+10592-10592	declref	Any | a
+10592-10598	conditional_checked_cast	Swift.Int?
+10592-10598	inject_into_optional	Swift.Int??
+10603-10603	declref	Swift.Int?? | x
+10603-10610	assign	()
+10607-10607	declref	main.Link? | c
+10607-10608	bind_optional	main.Link
+10607-10610	inject_into_optional	Swift.Int?
+10607-10610	inject_into_optional	Swift.Int??
+10607-10610	load	Swift.Int
+10607-10610	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+10607-10610	optional_evaluation	Swift.Int??
+10613-10613	discard_assignment	Swift.Int??
+10613-10617	assign	()
+10617-10617	declref	Swift.Int?? | x
+10617-10617	load	Swift.Int??
 1062-1062	declref	(Swift.UnsafePointer<[Swift.Int]>) -> () | lib/swallow/tests/expr/gaps.swift:480
 1062-1071	call	()
+10623	pattern_named	main.LinkBase?? | y
+10623	pattern_typed	main.LinkBase??
+10643-10643	declref	Any | a
+10643-10649	bind_optional	main.Link
+10643-10649	conditional_checked_cast	main.Link?
+10643-10649	derived_to_base	main.LinkBase
+10643-10649	inject_into_optional	main.LinkBase?
+10643-10649	inject_into_optional	main.LinkBase??
+10643-10649	optional_evaluation	main.LinkBase??
+10655	pattern_named	main.LinkBase?? | z
+10655	pattern_typed	main.LinkBase??
+10675-10675	declref	main.Link | l
+10675-10681	bind_optional	main.Link
+10675-10681	conditional_checked_cast	main.Link?
+10675-10681	derived_to_base	main.LinkBase
+10675-10681	inject_into_optional	main.LinkBase?
+10675-10681	inject_into_optional	main.LinkBase??
+10675-10681	optional_evaluation	main.LinkBase??
+10687-10687	discard_assignment	main.LinkBase??
+10687-10691	assign	()
 1069-1070	inout	inout [Swift.Int]
 1069-1070	inout_to_pointer	Swift.UnsafePointer<[Swift.Int]>
+10691-10691	declref	main.LinkBase?? | y
+10694-10694	discard_assignment	main.LinkBase??
+10694-10698	assign	()
+10698-10698	declref	main.LinkBase?? | z
 1070-1070	declref	[Swift.Int] | a
 1074-1074	declref	(Swift.UnsafeMutablePointer<[Swift.Int]>) -> () | lib/swallow/tests/expr/gaps.swift:523
 1074-1089	call	()
 1087-1088	inout	inout [Swift.Int]
 1087-1088	inout_to_pointer	Swift.UnsafeMutablePointer<[Swift.Int]>
 1088-1088	declref	[Swift.Int] | a
+10892-10892	discard_assignment	[() -> Any]
+10892-10907	assign	()
+10896-10907	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+10897-10899	closure	() -> () | captures()
+10897-10899	function_conversion	() -> Any
+10902-10906	closure	() -> Swift.Int | captures()
+10902-10906	function_conversion	() -> Any
+10904-10904	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+10910-10910	discard_assignment	[() -> Any]
+10910-10925	assign	()
+10914-10925	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+10915-10919	closure	() -> Swift.Int | captures()
+10915-10919	function_conversion	() -> Any
+10917-10917	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+10922-10924	closure	() -> () | captures()
+10922-10924	function_conversion	() -> Any
+10928-10928	discard_assignment	[Swift.String : () -> Any]
+10928-10953	assign	()
+10932-10953	dictionary	[Swift.String : () -> Any] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, () -> Any>
+10933-10933	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+10933-10940	tuple	(Swift.String, () -> Any)
+10938-10940	closure	() -> () | captures()
+10938-10940	function_conversion	() -> Any
+10943-10943	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+10943-10952	tuple	(Swift.String, () -> Any)
+10948-10952	closure	() -> Swift.Int | captures()
+10948-10952	function_conversion	() -> Any
 1095-1095	declref	(Swift.UnsafeRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:207
 1095-1100	call	()
+10950-10950	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+10956-10956	discard_assignment	[Swift.String : () -> Any]
+10956-10981	assign	()
+10960-10981	dictionary	[Swift.String : () -> Any] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, () -> Any>
+10961-10961	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+10961-10970	tuple	(Swift.String, () -> Any)
+10966-10970	closure	() -> Swift.Int | captures()
+10966-10970	function_conversion	() -> Any
+10968-10968	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+10973-10973	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+10973-10980	tuple	(Swift.String, () -> Any)
+10978-10980	closure	() -> () | captures()
+10978-10980	function_conversion	() -> Any
+10987-10987	discard_assignment	[() -> Any]
+10987-11000	assign	()
 1099-1099	array_to_pointer	Swift.UnsafeRawPointer
 1099-1099	declref	[Swift.Int] | b
+10991-11000	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+10992-10992	declref	() -> () | f
+10992-10992	function_conversion	() -> Any
+10995-10999	closure	() -> Swift.Int | captures()
+10995-10999	function_conversion	() -> Any
+10997-10997	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11003-11003	discard_assignment	[() -> Any]
+11003-11016	assign	()
+11007-11016	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+11008-11012	closure	() -> Swift.Int | captures()
+11008-11012	function_conversion	() -> Any
+11010-11010	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11015-11015	declref	() -> () | f
+11015-11015	function_conversion	() -> Any
+11019-11019	discard_assignment	[Swift.String : () -> Any]
+11019-11042	assign	()
+11023-11042	dictionary	[Swift.String : () -> Any] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, () -> Any>
+11024-11024	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11024-11029	tuple	(Swift.String, () -> Any)
+11029-11029	declref	() -> () | f
+11029-11029	function_conversion	() -> Any
 1103-1103	declref	(Swift.UnsafeRawPointer?) -> () | lib/swallow/tests/expr/gaps.swift:243
 1103-1113	call	()
+11032-11032	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11032-11041	tuple	(Swift.String, () -> Any)
+11037-11041	closure	() -> Swift.Int | captures()
+11037-11041	function_conversion	() -> Any
+11039-11039	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11045-11045	discard_assignment	[() -> Any]
+11045-11056	assign	()
+11049-11056	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+11050-11052	closure	() -> () | captures()
+11050-11052	function_conversion	() -> Any
+11055-11055	declref	() -> Swift.Int | g
+11055-11055	function_conversion	() -> Any
+11062-11062	discard_assignment	[() -> Any]
+11062-11079	assign	()
+11066-11079	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+11067-11069	closure	() -> () | captures()
+11067-11069	function_conversion	() -> Any
+11072-11078	closure	() -> Swift.String | captures()
+11072-11078	function_conversion	() -> Any
+11074-11074	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11082-11082	discard_assignment	[() -> Any]
+11082-11101	assign	()
+11086-11101	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+11087-11091	closure	() -> Swift.Int | captures()
+11087-11091	function_conversion	() -> Any
+11089-11089	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11094-11100	closure	() -> Swift.String | captures()
+11094-11100	function_conversion	() -> Any
+11096-11096	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11104-11104	discard_assignment	[() -> Any]
+11104-11128	assign	()
+11108-11128	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+11109-11111	closure	() -> () | captures()
+11109-11111	function_conversion	() -> Any
+11114-11118	closure	() -> Swift.Int | captures()
+11114-11118	function_conversion	() -> Any
+11116-11116	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 1112-1112	array_to_pointer	Swift.UnsafeRawPointer
 1112-1112	declref	[Swift.Int] | b
 1112-1112	inject_into_optional	Swift.UnsafeRawPointer?
+11121-11127	closure	() -> Swift.String | captures()
+11121-11127	function_conversion	() -> Any
+11123-11123	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11131	pattern_named	[() -> ()] | x
+11139-11150	array	[() -> ()] | vendor/swift-stdlib/core/Array.swift:34249<() -> ()>
+11140-11142	closure	() -> () | captures()
+11145-11149	closure	() -> () | captures()
+11147-11147	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11153-11153	discard_assignment	[() -> ()]
+11153-11157	assign	()
+11157-11157	declref	[() -> ()] | x
 1116-1116	declref	(Swift.UnsafePointer<Swift.Int>) -> () | lib/swallow/tests/expr/gaps.swift:285
 1116-1122	call	()
+11163-11163	discard_assignment	[() -> Swift.Int]
+11163-11183	assign	()
+11167-11172	array	[() -> Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<() -> Swift.Int>
+11167-11174	dot_syntax_call	((() -> Swift.Int) -> () -> Swift.Int) -> [() -> Swift.Int]
+11167-11183	call	[() -> Swift.Int]
+11168-11168	declref	() -> Swift.Int | g
+11171-11171	declref	() -> Swift.Int | g
+11174-11174	declref	([() -> Swift.Int]) -> ((() -> Swift.Int) -> () -> Swift.Int) -> [() -> Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[() -> Swift.Int], () -> Swift.Int, Swift.Never>
+11178-11183	closure	(() -> Swift.Int) -> () -> Swift.Int | captures()
+11180-11180	declref	() -> Swift.Int | $0
+11186-11186	discard_assignment	Swift.Int
+11186-11203	assign	()
+11190-11201	array	[() -> ()] | vendor/swift-stdlib/core/Array.swift:34249<() -> ()>
+11190-11203	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<() -> ()>
+11191-11193	closure	() -> () | captures()
+11196-11200	closure	() -> () | captures()
+11198-11198	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 1121-1121	array_to_pointer	Swift.UnsafePointer<Swift.Int>
 1121-1121	declref	[Swift.Int] | b
 1125-1125	declref	(Swift.UnsafePointer<Swift.Int>?) -> () | lib/swallow/tests/expr/gaps.swift:324
 1125-1136	call	()
+11251-11251	discard_assignment	[Any??]
+11251-11264	assign	()
+11255-11264	array	[Any??] | vendor/swift-stdlib/core/Array.swift:34249<Any??>
+11256-11260	closure	() -> Swift.Int | captures()
+11256-11260	erasure	Any
+11256-11260	inject_into_optional	Any?
+11256-11260	inject_into_optional	Any??
+11258-11258	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11263-11263	bind_optional	Swift.Int
+11263-11263	bind_optional	Swift.Int?
+11263-11263	declref	Swift.Int?? | o
+11263-11263	erasure	Any
+11263-11263	inject_into_optional	Any?
+11263-11263	inject_into_optional	Any??
+11263-11263	optional_evaluation	Any?
+11263-11263	optional_evaluation	Any??
+11267-11267	discard_assignment	[Any??]
+11267-11280	assign	()
+11271-11280	array	[Any??] | vendor/swift-stdlib/core/Array.swift:34249<Any??>
+11272-11272	bind_optional	Swift.Int
+11272-11272	bind_optional	Swift.Int?
+11272-11272	declref	Swift.Int?? | o
+11272-11272	erasure	Any
+11272-11272	inject_into_optional	Any?
+11272-11272	inject_into_optional	Any??
+11272-11272	optional_evaluation	Any?
+11272-11272	optional_evaluation	Any??
+11275-11279	closure	() -> Swift.Int | captures()
+11275-11279	erasure	Any
+11275-11279	inject_into_optional	Any?
+11275-11279	inject_into_optional	Any??
+11277-11277	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11283-11283	discard_assignment	[Swift.String : Any??]
+11283-11306	assign	()
+11287-11306	dictionary	[Swift.String : Any??] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, Any??>
+11288-11288	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11288-11297	tuple	(Swift.String, Any??)
+11293-11297	closure	() -> Swift.Int | captures()
+11293-11297	erasure	Any
+11293-11297	inject_into_optional	Any?
+11293-11297	inject_into_optional	Any??
+11295-11295	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11300-11300	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11300-11305	tuple	(Swift.String, Any??)
+11305-11305	bind_optional	Swift.Int
+11305-11305	bind_optional	Swift.Int?
+11305-11305	declref	Swift.Int?? | o
+11305-11305	erasure	Any
+11305-11305	inject_into_optional	Any?
+11305-11305	inject_into_optional	Any??
+11305-11305	optional_evaluation	Any?
+11305-11305	optional_evaluation	Any??
+11309-11309	discard_assignment	[Any]
+11309-11322	assign	()
+11313-11322	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11314-11318	closure	() -> Swift.Int | captures()
+11314-11318	erasure	Any
+11316-11316	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11321-11321	declref	Swift.Int? | i
+11321-11321	erasure	Any
+11325-11325	discard_assignment	[Any]
+11325-11349	assign	()
+11329-11349	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11330-11334	closure	() -> Swift.Int | captures()
+11330-11334	erasure	Any
+11332-11332	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11337-11337	dot_self	main.TwoInts.Type
+11337-11337	type	main.TwoInts.Type
+11337-11345	autoclosure	(Swift.Int, Swift.Int) -> main.TwoInts
+11337-11345	call	main.TwoInts
+11337-11345	declref	Swift.Int | a
+11337-11345	declref	Swift.Int | b
+11337-11345	dot_syntax_call	(Swift.Int, Swift.Int) -> main.TwoInts
+11337-11345	erasure	Any
+11345-11345	declref	(main.TwoInts.Type) -> (Swift.Int, Swift.Int) -> main.TwoInts | lib/swallow/tests/expr/gaps.swift:10789
 1135-1135	array_to_pointer	Swift.UnsafePointer<Swift.Int>
 1135-1135	declref	[Swift.Int] | b
 1135-1135	inject_into_optional	Swift.UnsafePointer<Swift.Int>?
+11352-11352	discard_assignment	[Any]
+11352-11376	assign	()
+11356-11376	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11357-11357	dot_self	main.TwoInts.Type
+11357-11357	type	main.TwoInts.Type
+11357-11365	autoclosure	(Swift.Int, Swift.Int) -> main.TwoInts
+11357-11365	call	main.TwoInts
+11357-11365	declref	Swift.Int | a
+11357-11365	declref	Swift.Int | b
+11357-11365	dot_syntax_call	(Swift.Int, Swift.Int) -> main.TwoInts
+11357-11365	erasure	Any
+11365-11365	declref	(main.TwoInts.Type) -> (Swift.Int, Swift.Int) -> main.TwoInts | lib/swallow/tests/expr/gaps.swift:10789
+11371-11375	closure	() -> Swift.Int | captures()
+11371-11375	erasure	Any
+11373-11373	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 1139-1139	declref	(Swift.UnsafeRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:207
 1139-1149	call	()
 1143-1148	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
 1143-1148	array_to_pointer	Swift.UnsafeRawPointer
 1144-1144	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11452-11452	discard_assignment	[[Any]]
+11452-11468	assign	()
+11456-11468	array	[[Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Any]>
+11457-11459	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11458-11458	declref	main.Link | c
+11458-11458	erasure	Any
+11462-11467	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11463-11463	erasure	Any
+11463-11463	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11466-11466	erasure	Any
+11466-11466	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 1147-1147	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11471-11471	discard_assignment	[[Any]]
+11471-11490	assign	()
+11475-11490	array	[[Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Any]>
+11476-11481	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11477-11477	declref	main.Link | c
+11477-11477	erasure	Any
+11480-11480	declref	main.LinkBase | b
+11480-11480	erasure	Any
+11484-11489	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11485-11485	erasure	Any
+11485-11485	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11488-11488	erasure	Any
+11488-11488	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11493-11493	discard_assignment	[[Any]]
+11493-11509	assign	()
+11497-11509	array	[[Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Any]>
+11498-11500	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11499-11499	declref	main.Link | c
+11499-11499	erasure	Any
+11503-11508	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11504-11504	declref	Swift.Int? | i
+11504-11504	erasure	Any
+11507-11507	erasure	Any
+11507-11507	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11512-11512	discard_assignment	[[Any]]
+11512-11528	assign	()
+11516-11528	array	[[Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Any]>
+11517-11519	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11518-11518	declref	main.Link | c
+11518-11518	erasure	Any
 1152-1152	declref	(Swift.UnsafePointer<Swift.Int>) -> () | lib/swallow/tests/expr/gaps.swift:285
 1152-1163	call	()
+11522-11527	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11523-11523	declref	main.Link | c
+11523-11523	erasure	Any
+11526-11526	declref	main.TwoInts | s
+11526-11526	erasure	Any
+11531-11531	discard_assignment	[[Any]]
+11531-11550	assign	()
+11535-11550	array	[[Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Any]>
+11536-11541	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11537-11537	declref	main.Link | c
+11537-11537	erasure	Any
+11540-11540	declref	main.LinkBase | b
+11540-11540	erasure	Any
+11544-11549	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11545-11545	declref	main.Link | c
+11545-11545	erasure	Any
+11548-11548	declref	main.TwoInts | s
+11548-11548	erasure	Any
+11556-11556	discard_assignment	[[Swift.String : Any]]
+11556-11579	assign	()
+11560-11579	array	[[Swift.String : Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Swift.String : Any]>
+11561-11568	dictionary	[Swift.String : Any] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, Any>
+11562-11562	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11562-11567	tuple	(Swift.String, Any)
+11567-11567	declref	main.Link | c
+11567-11567	erasure	Any
 1157-1162	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
 1157-1162	array_to_pointer	Swift.UnsafePointer<Swift.Int>
+11571-11578	dictionary	[Swift.String : Any] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, Any>
+11572-11572	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11572-11577	tuple	(Swift.String, Any)
+11577-11577	erasure	Any
+11577-11577	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 1158-1158	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11582-11582	discard_assignment	[[[Any]]]
+11582-11599	assign	()
+11586-11599	array	[[[Any]]] | vendor/swift-stdlib/core/Array.swift:34249<[[Any]]>
+11587-11591	array	[[Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Any]>
+11588-11590	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11589-11589	declref	main.Link | c
+11589-11589	erasure	Any
+11594-11598	array	[[Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Any]>
+11595-11597	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11596-11596	erasure	Any
+11596-11596	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11602-11602	discard_assignment	[[Swift.Int?]]
+11602-11615	assign	()
+11606-11615	array	[[Swift.Int?]] | vendor/swift-stdlib/core/Array.swift:34249<[Swift.Int?]>
+11607-11609	array	[Swift.Int?] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int?>
+11608-11608	inject_into_optional	Swift.Int?
+11608-11608	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 1161-1161	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11612-11614	array	[Swift.Int?] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int?>
+11613-11613	declref	Swift.Int? | i
+11618-11618	discard_assignment	[[Swift.Double]]
+11618-11633	assign	()
+11622-11633	array	[[Swift.Double]] | vendor/swift-stdlib/core/Array.swift:34249<[Swift.Double]>
+11623-11625	array	[Swift.Double] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Double>
+11624-11624	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+11628-11632	array	[Swift.Double] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Double>
+11629-11629	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+11636-11636	discard_assignment	[[main.Link]]
+11636-11648	assign	()
+11640-11648	array	[[main.Link]] | vendor/swift-stdlib/core/Array.swift:34249<[main.Link]>
+11641-11643	array	[main.Link] | vendor/swift-stdlib/core/Array.swift:34249<main.Link>
+11642-11642	declref	main.Link | c
+11646-11647	array	[main.Link] | vendor/swift-stdlib/core/Array.swift:34249<main.Link>
+11651-11651	discard_assignment	[[main.Link]]
+11651-11663	assign	()
+11655-11663	array	[[main.Link]] | vendor/swift-stdlib/core/Array.swift:34249<[main.Link]>
+11656-11657	array	[main.Link] | vendor/swift-stdlib/core/Array.swift:34249<main.Link>
+11660-11662	array	[main.Link] | vendor/swift-stdlib/core/Array.swift:34249<main.Link>
+11661-11661	declref	main.Link | c
+11666-11666	discard_assignment	[Swift.String : [Any]]
+11666-11689	assign	()
+11670-11689	dictionary	[Swift.String : [Any]] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, [Any]>
+11671-11671	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11671-11678	tuple	(Swift.String, [Any])
+11676-11678	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11677-11677	declref	main.Link | c
+11677-11677	erasure	Any
+11681-11681	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+11681-11688	tuple	(Swift.String, [Any])
+11686-11688	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11687-11687	erasure	Any
+11687-11687	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 1169-1169	declref	(Swift.UnsafeRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:207
 1169-1178	call	()
+11720-11720	discard_assignment	[() -> Any]
+11720-11754	assign	()
+11724-11724	declref	(() -> (), (() -> ()) -> [() -> Any]) -> [() -> Any] | lib/swallow/tests/expr/gaps.swift:5135<() -> (), [() -> Any]>
+11724-11754	call	[() -> Any]
 1173-1177	array_to_pointer	Swift.UnsafeRawPointer
 1173-1177	inout	inout [Swift.Int]
+11731-11733	closure	() -> () | captures()
+11736-11754	closure	(() -> ()) -> [() -> Any] | captures()
 1174-1174	declref	[[Swift.Int]] | m
 1174-1174	inout	inout [[Swift.Int]]
 1174-1177	subscript	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:29911<[Swift.Int]>
+11743-11752	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+11744-11744	declref	() -> () | x
+11744-11744	function_conversion	() -> Any
+11747-11751	closure	() -> Swift.Int | captures()
+11747-11751	function_conversion	() -> Any
+11749-11749	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11757-11757	discard_assignment	[() -> Any]
+11757-11791	assign	()
 1176-1176	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+11761-11761	declref	(() -> Swift.Int, (() -> Swift.Int) -> [() -> Any]) -> [() -> Any] | lib/swallow/tests/expr/gaps.swift:5135<() -> Swift.Int, [() -> Any]>
+11761-11791	call	[() -> Any]
+11768-11772	closure	() -> Swift.Int | captures(i)
+11770-11770	declref	Swift.Int | i
+11775-11791	closure	(() -> Swift.Int) -> [() -> Any] | captures()
+11782-11789	array	[() -> Any] | vendor/swift-stdlib/core/Array.swift:34249<() -> Any>
+11783-11783	declref	() -> Swift.Int | x
+11783-11783	function_conversion	() -> Any
+11786-11788	closure	() -> () | captures()
+11786-11788	function_conversion	() -> Any
+11794-11794	discard_assignment	[Any]
+11794-11828	assign	()
+11798-11798	declref	([Swift.Int], ([Swift.Int]) -> [Any]) -> [Any] | lib/swallow/tests/expr/gaps.swift:5135<[Swift.Int], [Any]>
+11798-11828	call	[Any]
+11805-11807	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+11806-11806	declref	Swift.Int | i
 1181-1181	declref	(Swift.UnsafePointer<Swift.Int>) -> () | lib/swallow/tests/expr/gaps.swift:285
 1181-1191	call	()
+11810-11828	closure	([Swift.Int]) -> [Any] | captures()
+11817-11826	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+11818-11818	declref	[Swift.Int] | x
+11818-11818	erasure	Any
+11821-11825	array	[Swift.String] | vendor/swift-stdlib/core/Array.swift:34249<Swift.String>
+11821-11825	erasure	Any
+11822-11822	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
 1186-1190	array_to_pointer	Swift.UnsafePointer<Swift.Int>
 1186-1190	inout	inout [Swift.Int]
 1187-1187	declref	[[Swift.Int]] | m
@@ -713,78 +1347,1219 @@
 4020-4020	dot_syntax_call	(Swift.Int?, Swift.Int?) -> Swift.Bool
 4020-4020	type	Swift.Int?.Type
 4023-4023	declref	Swift.Int? | i
+4139-4139	declref	main.Key | a
+4139-4139	erasure	Swift.AnyObject
+4139-4139	inject_into_optional	Swift.AnyObject?
+4139-4145	binary	Swift.Bool
+4141-4141	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+4145-4145	declref	main.Key | b
+4145-4145	erasure	Swift.AnyObject
+4145-4145	inject_into_optional	Swift.AnyObject?
+4253-4253	declref	A | t
+4253-4255	member_ref	Swift.Int | vendor/swift-stdlib/core/Hashable.swift:5407<A>
+4315-4315	declref	A | a
+4371-4371	declref	[A] | a
+4371-4373	dot_syntax_call	(A) -> Swift.Bool
+4371-4383	call	Swift.Bool
+4373-4373	declref	([A]) -> (A) -> Swift.Bool | vendor/swift-stdlib/core/SequenceAlgorithms.swift:22042<[A]>
+4382-4382	declref	A | b
+4415	pattern_named	A | value
+4415	pattern_typed	A
+4444-4444	declref	main.Wants<A> | self
+4444-4444	member_ref	A | lib/swallow/tests/expr/gaps.swift:4419<A> | direct
+4444-4452	assign	()
+4452-4452	declref	A | v
+4554-4554	discard_assignment	Swift.Int
+4554-4566	assign	()
+4558-4558	declref	(main.Key & main.Named) -> Swift.Int | lib/swallow/tests/expr/gaps.swift:4211<main.Key & main.Named>
+4558-4566	call	Swift.Int
+4558-4566	open_existential	Swift.Int
+4565-4565	declref	main.Key & main.Named | x
+4569-4569	discard_assignment	main.Key
+4569-4584	assign	()
+4573-4573	declref	(main.Key, main.Key) -> main.Key | lib/swallow/tests/expr/gaps.swift:4267<main.Key>
+4573-4584	call	main.Key
+4580-4580	archetype_to_super	main.Key
+4580-4580	declref	main.Key & main.Named | x
+4580-4580	open_existential	main.Key
+4583-4583	declref	main.Key | k
+4587-4587	discard_assignment	main.Key
+4587-4602	assign	()
+4591-4591	declref	(main.Key, main.Key) -> main.Key | lib/swallow/tests/expr/gaps.swift:4267<main.Key>
+4591-4602	call	main.Key
+4598-4598	declref	main.Key | k
+4601-4601	archetype_to_super	main.Key
+4601-4601	declref	main.Key & main.Named | x
+4601-4601	open_existential	main.Key
+4605-4605	discard_assignment	main.Key
+4605-4620	assign	()
+4609-4609	declref	(main.Key, main.Key) -> main.Key | lib/swallow/tests/expr/gaps.swift:4267<main.Key>
+4609-4620	call	main.Key
+4616-4616	archetype_to_super	main.Key
+4616-4616	declref	main.Key & main.Named | x
+4616-4616	open_existential	main.Key
+4619-4619	archetype_to_super	main.Key
+4619-4619	declref	main.Key & main.Named | x
+4619-4619	open_existential	main.Key
+4623-4623	discard_assignment	main.Key
+4623-4638	assign	()
+4627-4627	declref	(main.Key, main.Key) -> main.Key | lib/swallow/tests/expr/gaps.swift:4267<main.Key>
+4627-4638	call	main.Key
+4634-4634	declref	main.Tiny | t
+4634-4634	derived_to_base	main.Key
+4637-4637	archetype_to_super	main.Key
+4637-4637	declref	main.Key & main.Named | x
+4637-4637	open_existential	main.Key
+4644-4644	discard_assignment	[main.Key : Swift.Int]
+4644-4653	assign	()
+4648-4653	dictionary	[main.Key : Swift.Int] | vendor/swift-stdlib/core/Dictionary.swift:35676<main.Key, Swift.Int>
+4649-4649	archetype_to_super	main.Key
+4649-4649	declref	main.Key & main.Named | x
+4649-4649	open_existential	main.Key
+4649-4652	tuple	(main.Key, Swift.Int)
+4652-4652	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4656-4656	discard_assignment	[main.Key : main.Key & main.Named]
+4656-4665	assign	()
+4660-4665	dictionary	[main.Key : main.Key & main.Named] | vendor/swift-stdlib/core/Dictionary.swift:35676<main.Key, main.Key & main.Named>
+4661-4661	archetype_to_super	main.Key
+4661-4661	declref	main.Key & main.Named | x
+4661-4661	open_existential	main.Key
+4661-4664	tuple	(main.Key, main.Key & main.Named)
+4664-4664	declref	main.Key & main.Named | x
+4668-4668	discard_assignment	Swift.Set<main.Key>
+4668-4682	assign	()
+4672-4672	constructor_ref_call	(__owned [main.Key]) -> Swift.Set<main.Key>
+4672-4672	declref	(Swift.Set<main.Key>.Type) -> (__owned [main.Key]) -> Swift.Set<main.Key> | vendor/swift-stdlib/core/Set.swift:24692<main.Key, [main.Key]>
+4672-4672	type	Swift.Set<main.Key>.Type
+4672-4682	call	Swift.Set<main.Key>
+4676-4681	array	[main.Key] | vendor/swift-stdlib/core/Array.swift:34249<main.Key>
+4677-4677	archetype_to_super	main.Key
+4677-4677	declref	main.Key & main.Named | x
+4677-4677	open_existential	main.Key
+4680-4680	declref	main.Key | k
+4685-4685	discard_assignment	main.Wants<main.Key>
+4685-4696	assign	()
+4689-4689	constructor_ref_call	(main.Key) -> main.Wants<main.Key>
+4689-4689	declref	(main.Wants<main.Key>.Type) -> (main.Key) -> main.Wants<main.Key> | lib/swallow/tests/expr/gaps.swift:4429<main.Key>
+4689-4689	type	main.Wants<main.Key>.Type
+4689-4696	call	main.Wants<main.Key>
+4695-4695	archetype_to_super	main.Key
+4695-4695	declref	main.Key & main.Named | x
+4695-4695	open_existential	main.Key
+4702	pattern_named	main.Key & main.Named | o
+4702	pattern_optional_some	(main.Key & main.Named)?
+4709-4709	declref	(main.Key & main.Named)? | o
+4713-4713	discard_assignment	Swift.Int
+4713-4725	assign	()
+4717-4717	declref	(main.Key & main.Named) -> Swift.Int | lib/swallow/tests/expr/gaps.swift:4211<main.Key & main.Named>
+4717-4725	call	Swift.Int
+4717-4725	open_existential	Swift.Int
+4724-4724	declref	main.Key & main.Named | o
+4740-4740	declref	main.Key | k
+4744	pattern_expr	main.Key
+4749-4749	archetype_to_super	main.Key
+4749-4749	binary	Swift.Bool
+4749-4749	declref	(main.Key, main.Key) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<main.Key>
+4749-4749	declref	main.Key & main.Named | x
+4749-4749	declref	main.Key | $match
+4749-4749	open_existential	main.Key
+4759-4759	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+4765	pattern_any	main.Key
+4793-4793	archetype_to_super	main.Key
+4793-4793	declref	main.Key & main.Named | x
+4793-4793	open_existential	main.Key
+4793-4798	binary	Swift.Bool
+4793-4815	binary	Swift.Bool
+4793-4832	binary	Swift.Bool
+4795-4795	declref	(main.Key.Type) -> (main.Key, main.Key) -> Swift.Bool | lib/swallow/tests/expr/gaps.swift:4104
+4795-4795	dot_syntax_call	(main.Key, main.Key) -> Swift.Bool
+4795-4795	type	main.Key.Type
+4798-4798	declref	main.Key | k
+4800-4800	declref	(Swift.Bool.Type) -> (Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool | vendor/swift-stdlib/core/Bool.swift:9603
+4800-4800	dot_syntax_call	(Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool
+4800-4800	type	Swift.Bool.Type
+4803-4803	declref	([main.Key], main.Key) -> Swift.Bool | lib/swallow/tests/expr/gaps.swift:4319<main.Key>
+4803-4815	autoclosure	() throws -> Swift.Bool
+4803-4815	call	Swift.Bool
+4809-4811	array	[main.Key] | vendor/swift-stdlib/core/Array.swift:34249<main.Key>
+4810-4810	declref	main.Key | k
+4814-4814	archetype_to_super	main.Key
+4814-4814	declref	main.Key & main.Named | x
+4814-4814	open_existential	main.Key
+4817-4817	declref	(Swift.Bool.Type) -> (Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool | vendor/swift-stdlib/core/Bool.swift:9603
+4817-4817	dot_syntax_call	(Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool
+4817-4817	type	Swift.Bool.Type
+4820-4820	declref	([main.Key], main.Key) -> Swift.Bool | lib/swallow/tests/expr/gaps.swift:4319<main.Key>
+4820-4832	autoclosure	() throws -> Swift.Bool
+4820-4832	call	Swift.Bool
+4826-4828	array	[main.Key] | vendor/swift-stdlib/core/Array.swift:34249<main.Key>
+4827-4827	archetype_to_super	main.Key
+4827-4827	declref	main.Key & main.Named | x
+4827-4827	open_existential	main.Key
+4831-4831	declref	main.Key | k
+4926	pattern_named	A? | o
+4926	pattern_typed	A?
+4926-4934	nil_literal	A?
+4952-4952	declref	main.Kept<A> | self
+4952-4952	member_ref	A? | lib/swallow/tests/expr/gaps.swift:4930<A> | direct
+4952-4956	assign	()
+4956-4956	declref	A | x
+4956-4956	inject_into_optional	A?
+4976	pattern_named	Swift.Int | n
+4984-4984	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5053-5053	declref	A | t
+5131-5131	declref	(A, A) -> A? | f
+5183-5183	declref	(A) -> B | f
+5183-5186	call	B
+5185-5185	declref	A | t
+5276-5276	discard_assignment	(main.Both, main.Both) -> main.Both?
+5276-5307	assign	()
+5280-5280	declref	((main.Both, main.Both) -> main.Both?) -> (main.Both, main.Both) -> main.Both? | lib/swallow/tests/expr/gaps.swift:5069<main.Both>
+5280-5307	call	(main.Both, main.Both) -> main.Both?
+5287-5307	closure	(main.Both, main.Both) -> main.Both? | captures()
+5305-5305	declref	main.Both | b
+5305-5305	inject_into_optional	main.Both?
+5310-5310	discard_assignment	(main.Both, main.Both) -> main.Both?
+5310-5347	assign	()
+5314-5314	declref	((main.Both, main.Both) -> main.Both?) -> (main.Both, main.Both) -> main.Both? | lib/swallow/tests/expr/gaps.swift:5069<main.Both>
+5314-5347	call	(main.Both, main.Both) -> main.Both?
+5321-5347	closure	(main.Both, main.Both) -> main.Both? | captures()
+5345-5345	declref	main.Both | b
+5345-5345	inject_into_optional	main.Both?
+5350-5350	discard_assignment	(main.Both, main.Both) -> main.Both?
+5350-5389	assign	()
+5354-5354	declref	((main.Both, main.Both) -> main.Both?) -> (main.Both, main.Both) -> main.Both? | lib/swallow/tests/expr/gaps.swift:5069<main.Both>
+5354-5389	call	(main.Both, main.Both) -> main.Both?
+5361-5389	closure	(main.Both?, main.Both?) -> main.Both? | captures()
+5361-5389	function_conversion	(main.Both, main.Both) -> main.Both?
+5387-5387	declref	main.Both? | b
+5395	pattern_named	(main.Key?, main.Key?) -> main.Key?? | g
+5395	pattern_typed	(main.Key?, main.Key?) -> main.Key??
+5426-5426	declref	((main.Key?, main.Key?) -> main.Key??) -> (main.Key?, main.Key?) -> main.Key?? | lib/swallow/tests/expr/gaps.swift:5069<main.Key?>
+5426-5459	call	(main.Key?, main.Key?) -> main.Key??
+5433-5459	closure	(main.Key?, main.Key?) -> main.Key? | captures()
+5433-5459	function_conversion	(main.Key?, main.Key?) -> main.Key??
+5457-5457	declref	main.Key? | b
+5465-5465	discard_assignment	main.Key??
+5465-5479	assign	()
+5469-5469	declref	(main.Key?, main.Key?) -> main.Key?? | g
+5469-5479	call	main.Key??
+5471-5471	nil_literal	main.Key?
+5476-5476	nil_literal	main.Key?
+5485-5485	discard_assignment	[Any]
+5485-5520	assign	()
+5489-5489	declref	(Swift.Double, (Swift.Double) -> [Any]) -> [Any] | lib/swallow/tests/expr/gaps.swift:5135<Swift.Double, [Any]>
+5489-5520	call	[Any]
+5496-5496	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+5501-5520	closure	(Swift.Double) -> [Any] | captures(i)
+5508-5518	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+5509-5509	declref	Swift.Double | x
+5509-5509	erasure	Any
+5512-5517	erasure	Any
+5512-5517	tuple	(Swift.Int, Swift.Int)
+5513-5513	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5516-5516	declref	Swift.Int | i
+5523-5523	discard_assignment	[Swift.Int]
+5523-5551	assign	()
+5527-5527	declref	(Swift.Int, (Swift.Int) -> [Swift.Int]) -> [Swift.Int] | lib/swallow/tests/expr/gaps.swift:5135<Swift.Int, [Swift.Int]>
+5527-5551	call	[Swift.Int]
+5534-5534	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5537-5551	closure	(Swift.Int) -> [Swift.Int] | captures()
+5544-5549	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+5545-5545	declref	Swift.Int | x
+5548-5548	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5554-5554	discard_assignment	Swift.Int
+5554-5581	assign	()
+5558-5558	declref	(Swift.Int, (Swift.Int) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/gaps.swift:5135<Swift.Int, Swift.Int>
+5558-5581	call	Swift.Int
+5565-5565	declref	Swift.Int | i
+5568-5581	closure	(Swift.Int) -> Swift.Int | captures()
+5575-5575	declref	Swift.Int | x
+5575-5579	binary	Swift.Int
+5577-5577	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5577-5577	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5577-5577	type	Swift.Int.Type
+5579-5579	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5587	pattern_named	[[Swift.Int]] | f
+5595-5600	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+5595-5602	dot_syntax_call	((Swift.Int) -> [Swift.Int]) -> [[Swift.Int]]
+5595-5666	call	[[Swift.Int]]
+5596-5596	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5599-5599	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5602-5602	declref	([Swift.Int]) -> ((Swift.Int) -> [Swift.Int]) -> [[Swift.Int]] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], [Swift.Int], Swift.Never>
+5606-5666	closure	(Swift.Int) -> [Swift.Int] | captures(o)
+5609	pattern_named	Swift.Int? | o
+5609-5609	declref	Swift.Int? | o
+5617-5619	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+5617-5621	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
+5617-5664	call	[Swift.Int]
+5618-5618	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5621-5621	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
+5625-5664	closure	(Swift.Int) -> Swift.Int | captures(k, o, x)
+5628	pattern_named	Swift.Int | x
+5628-5628	declref	Swift.Int | x
+5631	pattern_named	Swift.Int | k
+5635-5635	declref	Swift.Int | x
+5635-5639	binary	Swift.Int
+5637-5637	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5637-5637	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5637-5637	type	Swift.Int.Type
+5639-5639	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5647-5658	binary	Swift.Int
+5647-5662	binary	Swift.Int
+5648-5648	declref	Swift.Int? | o
+5648-5653	binary	Swift.Int
+5650-5650	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+5653-5653	autoclosure	() throws -> Swift.Int
+5653-5653	declref	Swift.Int | x
+5656-5656	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5656-5656	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5656-5656	type	Swift.Int.Type
+5658-5658	declref	Swift.Int | z
+5660-5660	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5660-5660	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5660-5660	type	Swift.Int.Type
+5662-5662	declref	Swift.Int | k
+5672	pattern_named	[[Swift.Int]] | h
+5680-5685	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+5680-5687	dot_syntax_call	((Swift.Int) -> [Swift.Int]) -> [[Swift.Int]]
+5680-5743	call	[[Swift.Int]]
+5681-5681	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5684-5684	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5687-5687	declref	([Swift.Int]) -> ((Swift.Int) -> [Swift.Int]) -> [[Swift.Int]] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], [Swift.Int], Swift.Never>
+5691-5743	closure	(Swift.Int) -> [Swift.Int] | captures()
+5698-5700	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+5698-5702	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
+5698-5741	call	[Swift.Int]
+5699-5699	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5702-5702	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
+5706-5741	closure	(Swift.Int) -> Swift.Int | captures(x)
+5709	pattern_named	Swift.Int | x
+5709-5709	declref	Swift.Int | x
+5717	pattern_named	Swift.Int | y
+5725-5725	declref	Swift.Int | x
+5725-5729	binary	Swift.Int
+5727-5727	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5727-5727	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5727-5727	type	Swift.Int.Type
+5729-5729	declref	Swift.Int | z
+5739-5739	declref	Swift.Int | y
+5749-5749	declref	main.Slots | k
+5749-5754	inout	inout Swift.String
+5749-5754	subscript	Swift.String | lib/swallow/tests/expr/gaps.swift:4987<Swift.String>
+5749-5759	binary	()
+5750-5750	default_argument	Swift.Int | lib/swallow/tests/expr/gaps.swift:4987<Swift.String> | #1
+5750-5750	default_argument	[Swift.String] | lib/swallow/tests/expr/gaps.swift:4987<Swift.String> | #2
+5751-5751	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+5756-5756	declref	(Swift.String.Type) -> (inout Swift.String, Swift.String) -> () | vendor/swift-stdlib/core/RangeReplaceableCollection.swift:41078<Swift.String, Swift.String>
+5756-5756	dot_syntax_call	(inout Swift.String, Swift.String) -> ()
+5756-5756	type	Swift.String.Type
+5759-5759	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+5767	pattern_named	Swift.Int? | e
+5767	pattern_typed	Swift.Int?
+5781-5781	constructor_ref_call	((Swift.Int) -> Swift.Int) -> main.Kept<(Swift.Int) -> Swift.Int>
+5781-5781	declref	(main.Kept<(Swift.Int) -> Swift.Int>.Type) -> ((Swift.Int) -> Swift.Int) -> main.Kept<(Swift.Int) -> Swift.Int> | lib/swallow/tests/expr/gaps.swift:4937<(Swift.Int) -> Swift.Int>
+5781-5781	type	main.Kept<(Swift.Int) -> Swift.Int>.Type
+5781-5837	call	main.Kept<(Swift.Int) -> Swift.Int>
+5781-5839	member_ref	((Swift.Int) -> Swift.Int)? | lib/swallow/tests/expr/gaps.swift:4930<(Swift.Int) -> Swift.Int>
+5781-5840	bind_optional	(Swift.Int) -> Swift.Int
+5781-5843	call	Swift.Int
+5781-5843	inject_into_optional	Swift.Int?
+5781-5843	optional_evaluation	Swift.Int?
+5786-5836	closure	(Swift.Int) -> Swift.Int | captures(n, s)
+5789	pattern_named	Swift.Int | n
+5794-5794	declref	Swift.Int? | o
+5794-5799	binary	Swift.Int
+5796-5796	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+5799-5799	autoclosure	() throws -> Swift.Int
+5799-5799	declref	Swift.Int | i
+5808	pattern_named	main.Slots? | s
+5808-5808	declref	main.Slots? | s
+5816-5816	declref	Swift.Int | n
+5816-5820	binary	Swift.Int
+5816-5834	binary	Swift.Int
+5818-5818	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5818-5818	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5818-5818	type	Swift.Int.Type
+5820-5820	declref	Swift.Int | y
+5822-5822	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5822-5822	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5822-5822	type	Swift.Int.Type
+5825-5825	declref	main.Slots? | s
+5825-5826	bind_optional	main.Slots
+5825-5826	load	main.Slots
+5825-5828	inject_into_optional	Swift.Int?
+5825-5828	load	Swift.Int
+5825-5828	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:4980
+5825-5828	optional_evaluation	Swift.Int?
+5825-5833	binary	Swift.Int
+5830-5830	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+5833-5833	autoclosure	() throws -> Swift.Int
+5833-5833	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5842-5842	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5849-5849	discard_assignment	[[Swift.Int]]
+5849-5853	assign	()
+5853-5853	declref	[[Swift.Int]] | f
+5856-5856	discard_assignment	[[Swift.Int]]
+5856-5860	assign	()
+5860-5860	declref	[[Swift.Int]] | h
+5863-5863	discard_assignment	Swift.Int?
+5863-5867	assign	()
+5867-5867	declref	Swift.Int? | e
+5880-5880	constructor_ref_call	((Swift.Int) -> Swift.Int) -> main.Kept<(Swift.Int) -> Swift.Int>
+5880-5880	declref	(main.Kept<(Swift.Int) -> Swift.Int>.Type) -> ((Swift.Int) -> Swift.Int) -> main.Kept<(Swift.Int) -> Swift.Int> | lib/swallow/tests/expr/gaps.swift:4937<(Swift.Int) -> Swift.Int>
+5880-5880	type	main.Kept<(Swift.Int) -> Swift.Int>.Type
+5880-5929	call	main.Kept<(Swift.Int) -> Swift.Int>
+5880-5931	member_ref	((Swift.Int) -> Swift.Int)? | lib/swallow/tests/expr/gaps.swift:4930<(Swift.Int) -> Swift.Int>
+5880-5932	bind_optional	(Swift.Int) -> Swift.Int
+5880-5942	call	Swift.Int
+5880-5942	inject_into_optional	Swift.Int?
+5880-5942	optional_evaluation	Swift.Int?
+5885-5928	closure	(Swift.Int) -> Swift.Int | captures(n, s)
+5888	pattern_named	Swift.Int | n
+5892-5892	declref	Swift.Int | i
+5900	pattern_named	main.Slots? | s
+5900-5900	declref	main.Slots? | s
+5908-5908	declref	Swift.Int | n
+5908-5912	binary	Swift.Int
+5908-5926	binary	Swift.Int
+5910-5910	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5910-5910	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5910-5910	type	Swift.Int.Type
+5912-5912	declref	Swift.Int | y
+5914-5914	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5914-5914	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5914-5914	type	Swift.Int.Type
+5917-5917	declref	main.Slots? | s
+5917-5918	bind_optional	main.Slots
+5917-5918	load	main.Slots
+5917-5920	inject_into_optional	Swift.Int?
+5917-5920	load	Swift.Int
+5917-5920	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:4980
+5917-5920	optional_evaluation	Swift.Int?
+5917-5925	binary	Swift.Int
+5922-5922	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+5925-5925	autoclosure	() throws -> Swift.Int
+5925-5925	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5935-5935	declref	Swift.Int? | o
+5935-5940	binary	Swift.Int
+5937-5937	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+5940-5940	autoclosure	() throws -> Swift.Int
+5940-5940	declref	Swift.Int | i
+6227	pattern_named	Swift.Int | p
+6235-6235	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6238	pattern_named	Swift.Int? | o
+6238	pattern_typed	Swift.Int?
+6252-6252	inject_into_optional	Swift.Int?
+6252-6252	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6255	pattern_named	main.Link | c
+6255	pattern_typed	main.Link
+6269-6269	declref	main.Link | self
+6277	pattern_named	(Swift.Int) -> Swift.Int | f
+6277	pattern_typed	(Swift.Int) -> Swift.Int
+6299-6304	closure	(Swift.Int) -> Swift.Int | captures()
+6301-6301	declref	Swift.Int | $0
 632-632	declref	Swift.UnsafeMutablePointer<A> | p
 632-634	load	A
 632-634	member_ref	A | vendor/swift-stdlib/core/UnsafePointer.swift:36344<A>
+6334-6334	declref	A | t
+6339	pattern_named	(Swift.Int, Swift.Int?) | t
+6339	pattern_typed	(Swift.Int, Swift.Int?)
+6360-6365	tuple	(Swift.Int, Swift.Int?)
+6361-6361	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6364-6364	inject_into_optional	Swift.Int?
+6364-6364	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6370	pattern_named	[Swift.Int] | a
+6370	pattern_typed	[Swift.Int]
+6385-6386	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+6421-6421	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6460-6460	inject_into_optional	Swift.Int?
+6460-6460	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6504-6504	declref	A | t
+6540-6540	declref	A | t
+6540-6540	inject_into_optional	A?
+6569	pattern_named	Swift.Int?? | r
+6569	pattern_typed	Swift.Int??
+6584-6584	declref	main.Link? | c
+6584-6585	bind_optional	main.Link
+6584-6587	inject_into_optional	Swift.Int?
+6584-6587	inject_into_optional	Swift.Int??
+6584-6587	load	Swift.Int
+6584-6587	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+6584-6587	optional_evaluation	Swift.Int?
+6590-6590	discard_assignment	Swift.Int??
+6590-6594	assign	()
+6594-6594	declref	Swift.Int?? | r
+6623	pattern_named	Swift.Int??? | r
+6623	pattern_typed	Swift.Int???
+6639-6639	declref	main.Link? | c
+6639-6640	bind_optional	main.Link
+6639-6642	inject_into_optional	Swift.Int?
+6639-6642	inject_into_optional	Swift.Int??
+6639-6642	inject_into_optional	Swift.Int???
+6639-6642	load	Swift.Int
+6639-6642	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+6639-6642	optional_evaluation	Swift.Int?
+6645-6645	discard_assignment	Swift.Int???
+6645-6649	assign	()
+6649-6649	declref	Swift.Int??? | r
 665	pattern_named	[Swift.UInt8] | bytes
 665	pattern_typed	[Swift.UInt8]
+6678	pattern_named	Swift.Int?? | r
+6678	pattern_typed	Swift.Int??
+6693-6693	declref	main.Link? | c
+6693-6694	bind_optional	main.Link
+6693-6696	inject_into_optional	Swift.Int??
+6693-6696	load	Swift.Int?
+6693-6696	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+6693-6696	optional_evaluation	Swift.Int?
+6699-6699	discard_assignment	Swift.Int??
+6699-6703	assign	()
+6703-6703	declref	Swift.Int?? | r
+6732	pattern_named	Any? | r
+6732	pattern_typed	Any?
+6746-6746	declref	main.Link? | c
+6746-6747	bind_optional	main.Link
+6746-6749	erasure	Any
+6746-6749	inject_into_optional	Any?
+6746-6749	load	Swift.Int
+6746-6749	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+6746-6749	optional_evaluation	Any?
+6752-6752	discard_assignment	Any?
+6752-6756	assign	()
+6756-6756	declref	Any? | r
+6785	pattern_named	Any? | r
+6785	pattern_typed	Any?
+6799-6799	declref	main.Link? | c
+6799-6800	bind_optional	main.Link
+6799-6802	bind_optional	Swift.Int
+6799-6802	erasure	Any
+6799-6802	inject_into_optional	Any?
+6799-6802	load	Swift.Int?
+6799-6802	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+6799-6802	optional_evaluation	Any?
+6799-6802	optional_evaluation	Any?
+6805-6805	discard_assignment	Any?
+6805-6809	assign	()
+6809-6809	declref	Any? | r
+6838	pattern_named	Any?? | r
+6838	pattern_typed	Any??
+6853-6853	declref	main.Link? | c
+6853-6854	bind_optional	main.Link
+6853-6856	bind_optional	Swift.Int
+6853-6856	erasure	Any
+6853-6856	inject_into_optional	Any?
+6853-6856	inject_into_optional	Any??
+6853-6856	load	Swift.Int?
+6853-6856	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+6853-6856	optional_evaluation	Any?
+6853-6856	optional_evaluation	Any?
+6859-6859	discard_assignment	Any??
+6859-6863	assign	()
 686-687	array	[Swift.UInt8] | vendor/swift-stdlib/core/Array.swift:34249<Swift.UInt8>
+6863-6863	declref	Any?? | r
+6892	pattern_named	main.LinkBase?? | r
+6892	pattern_typed	main.LinkBase??
+6912-6912	declref	main.Link? | c
+6912-6913	bind_optional	main.Link
+6912-6915	derived_to_base	main.LinkBase
+6912-6915	inject_into_optional	main.LinkBase?
+6912-6915	inject_into_optional	main.LinkBase??
+6912-6915	member_ref	main.Link | lib/swallow/tests/expr/gaps.swift:6259
+6912-6915	optional_evaluation	main.LinkBase?
+6918-6918	discard_assignment	main.LinkBase??
+6918-6922	assign	()
+6922-6922	declref	main.LinkBase?? | r
 693	pattern_named	[Swift.Int] | words
+6951	pattern_named	Swift.Int?? | r
+6951	pattern_typed	Swift.Int??
+6966-6966	declref	main.Link? | c
+6966-6967	bind_optional	main.Link
+6966-6969	dot_syntax_call	(Swift.Int??) -> Swift.Int??
+6966-6972	call	Swift.Int??
+6966-6972	optional_evaluation	Swift.Int??
+6969-6969	declref	(main.Link) -> (Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/gaps.swift:6309<Swift.Int??>
+6971-6971	inject_into_optional	Swift.Int?
+6971-6971	inject_into_optional	Swift.Int??
+6971-6971	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6975-6975	discard_assignment	Swift.Int??
+6975-6979	assign	()
+6979-6979	declref	Swift.Int?? | r
+7008	pattern_named	Swift.Int?? | r
+7008	pattern_typed	Swift.Int??
+7023-7023	declref	main.Link? | c
+7023-7024	bind_optional	main.Link
+7023-7026	dot_syntax_call	(Swift.Int??) -> Swift.Int??
+7023-7031	call	Swift.Int??
+7023-7031	optional_evaluation	Swift.Int??
+7026-7026	declref	(main.Link) -> (Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/gaps.swift:6309<Swift.Int??>
+7028-7028	nil_literal	Swift.Int??
+7034-7034	discard_assignment	Swift.Int??
+7034-7038	assign	()
+7038-7038	declref	Swift.Int?? | r
 705-710	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
 706-706	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7068	pattern_named	Any?? | r
+7068	pattern_typed	Any??
+7083-7083	declref	main.Link? | c
+7083-7084	bind_optional	main.Link
+7083-7086	dot_syntax_call	(Any??) -> Any??
+7083-7089	call	Any??
+7083-7089	optional_evaluation	Any??
+7086-7086	declref	(main.Link) -> (Any??) -> Any?? | lib/swallow/tests/expr/gaps.swift:6309<Any??>
+7088-7088	erasure	Any
+7088-7088	inject_into_optional	Any?
+7088-7088	inject_into_optional	Any??
+7088-7088	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 709-709	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7092-7092	discard_assignment	Any??
+7092-7096	assign	()
+7096-7096	declref	Any?? | r
+7116	pattern_named	Swift.Int?? | r
+7116	pattern_typed	Swift.Int??
+7131-7142	inject_into_optional	Swift.Int??
+7131-7142	optional_try	Swift.Int?
+7136-7136	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+7136-7142	call	Swift.Int | throws Swift.Error
+7136-7142	inject_into_optional	Swift.Int?
+7145-7145	discard_assignment	Swift.Int??
+7145-7149	assign	()
+7149-7149	declref	Swift.Int?? | r
 716	pattern_named	Swift.Int | count
+7169	pattern_named	Swift.Int?? | r
+7169	pattern_typed	Swift.Int??
+7184-7200	inject_into_optional	Swift.Int??
+7184-7200	optional_try	Swift.Int?
+7189-7189	declref	() throws -> Swift.Int? | lib/swallow/tests/expr/gaps.swift:6425
+7189-7200	call	Swift.Int? | throws Swift.Error
+7203-7203	discard_assignment	Swift.Int??
+7203-7207	assign	()
+7207-7207	declref	Swift.Int?? | r
+7227	pattern_named	Swift.Int?? | r
+7227	pattern_typed	Swift.Int??
+7242-7258	inject_into_optional	Swift.Int??
+7242-7258	optional_try	Swift.Int?
+7247-7247	declref	(Swift.Int?) throws -> Swift.Int? | lib/swallow/tests/expr/gaps.swift:6464<Swift.Int?>
+7247-7258	call	Swift.Int? | throws Swift.Error
+7257-7257	inject_into_optional	Swift.Int?
+7257-7257	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7261-7261	discard_assignment	Swift.Int??
+7261-7265	assign	()
+7265-7265	declref	Swift.Int?? | r
 728-728	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7285	pattern_named	Swift.Int?? | r
+7285	pattern_typed	Swift.Int??
+7300-7318	inject_into_optional	Swift.Int??
+7300-7318	optional_try	Swift.Int?
+7305-7305	declref	(Swift.Int?) throws -> Swift.Int? | lib/swallow/tests/expr/gaps.swift:6464<Swift.Int?>
+7305-7318	call	Swift.Int? | throws Swift.Error
+7315-7315	nil_literal	Swift.Int?
+7321-7321	discard_assignment	Swift.Int??
+7321-7325	assign	()
+7325-7325	declref	Swift.Int?? | r
+7345	pattern_named	Any? | r
+7345	pattern_typed	Any?
+7359-7370	optional_try	Any?
+7364-7364	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+7364-7370	call	Swift.Int | throws Swift.Error
+7364-7370	erasure	Any
+7364-7370	inject_into_optional	Any?
+7373-7373	discard_assignment	Any?
+7373-7377	assign	()
+7377-7377	declref	Any? | r
+7397	pattern_named	Any?? | r
+7397	pattern_typed	Any??
+7412-7428	bind_optional	Swift.Int
+7412-7428	erasure	Any
+7412-7428	inject_into_optional	Any?
+7412-7428	inject_into_optional	Any??
+7412-7428	optional_evaluation	Any??
+7412-7428	optional_try	Swift.Int?
+7417-7417	declref	() throws -> Swift.Int? | lib/swallow/tests/expr/gaps.swift:6425
+7417-7428	call	Swift.Int? | throws Swift.Error
+7431-7431	discard_assignment	Any??
+7431-7435	assign	()
+7435-7435	declref	Any?? | r
+7455	pattern_named	Swift.Int?? | r
+7455	pattern_typed	Swift.Int??
+7470-7470	declref	(Swift.Int?) -> Swift.Int?? | lib/swallow/tests/expr/gaps.swift:6508<Swift.Int?>
+7470-7479	call	Swift.Int??
+7478-7478	inject_into_optional	Swift.Int?
+7478-7478	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7482-7482	discard_assignment	Swift.Int??
+7482-7486	assign	()
+7486-7486	declref	Swift.Int?? | r
+7506	pattern_named	Any? | r
+7506	pattern_typed	Any?
+7520-7520	declref	(Any) -> Any? | lib/swallow/tests/expr/gaps.swift:6508<Any>
+7520-7529	call	Any?
+7528-7528	erasure	Any
+7528-7528	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7532-7532	discard_assignment	Any?
+7532-7536	assign	()
+7536-7536	declref	Any? | r
+7582-7582	declref	main.Link? | c
+7582-7583	bind_optional	main.Link
+7582-7585	inject_into_optional	Swift.Int?
+7582-7585	inject_into_optional	Swift.Int??
+7582-7585	load	Swift.Int
+7582-7585	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+7582-7585	optional_evaluation	Swift.Int?
+7624-7624	declref	main.Link? | c
+7624-7625	bind_optional	main.Link
+7624-7627	inject_into_optional	Swift.Int?
+7624-7627	inject_into_optional	Swift.Int??
+7624-7627	load	Swift.Int
+7624-7627	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+7624-7627	optional_evaluation	Swift.Int?
 764-764	declref	(Swift.UnsafeRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:207
 764-774	call	()
+7657-7657	discard_assignment	Swift.Int??
+7657-7673	assign	()
+7661-7661	declref	main.Link? | c
+7661-7662	bind_optional	main.Link
+7661-7664	inject_into_optional	Swift.Int?
+7661-7664	inject_into_optional	Swift.Int??
+7661-7664	load	Swift.Int
+7661-7664	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+7661-7664	optional_evaluation	Swift.Int??
+7661-7673	coerce	Swift.Int??
 768-769	array_to_pointer	Swift.UnsafeRawPointer
 768-769	inout	inout [Swift.UInt8]
 769-769	declref	main.Buffer | self
 769-769	member_ref	[Swift.UInt8] | lib/swallow/tests/expr/gaps.swift:669
+7703-7703	discard_assignment	Any
+7703-7715	assign	()
+7707-7707	declref	main.Link? | c
+7707-7708	bind_optional	main.Link
+7707-7710	erasure	Any
+7707-7710	inject_into_optional	Swift.Int?
+7707-7710	load	Swift.Int
+7707-7710	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+7707-7710	optional_evaluation	Swift.Int?
+7707-7715	coerce	Any
+7747-7747	discard_assignment	Any?
+7747-7762	assign	()
+7751-7751	declref	main.Link? | c
+7751-7752	bind_optional	main.Link
+7751-7754	erasure	Any
+7751-7754	inject_into_optional	Any?
+7751-7754	load	Swift.Int
+7751-7754	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+7751-7754	optional_evaluation	Any?
+7751-7762	coerce	Any?
 777-777	declref	(Swift.UnsafeMutableRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:431
 777-793	call	()
+7782-7782	discard_assignment	Swift.Int??
+7782-7808	assign	()
+7786-7808	coerce	Swift.Int??
+7787-7798	optional_try	Swift.Int??
+7792-7792	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+7792-7798	call	Swift.Int | throws Swift.Error
+7792-7798	inject_into_optional	Swift.Int?
+7792-7798	inject_into_optional	Swift.Int??
+7838	pattern_named	(Swift.Int??, Swift.Int) | r
+7838	pattern_typed	(Swift.Int??, Swift.Int)
+7860-7868	tuple	(Swift.Int??, Swift.Int)
+7861-7861	declref	main.Link? | c
+7861-7862	bind_optional	main.Link
+7861-7864	inject_into_optional	Swift.Int?
+7861-7864	inject_into_optional	Swift.Int??
+7861-7864	load	Swift.Int
+7861-7864	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+7861-7864	optional_evaluation	Swift.Int??
+7867-7867	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 787-788	array_to_pointer	Swift.UnsafeMutableRawPointer
 787-788	inout	inout [Swift.UInt8]
+7871-7871	discard_assignment	(Swift.Int??, Swift.Int)
+7871-7875	assign	()
+7875-7875	declref	(Swift.Int??, Swift.Int) | r
 788-788	declref	main.Buffer | self
 788-788	member_ref	[Swift.UInt8] | lib/swallow/tests/expr/gaps.swift:669
+7905	pattern_named	Swift.Int?? | r
+7905	pattern_typed	Swift.Int??
+7920-7920	nil_literal	Swift.Int??
+7925-7925	declref	Swift.Int?? | r
+7925-7932	assign	()
+7929-7929	declref	main.Link? | c
+7929-7930	bind_optional	main.Link
+7929-7932	inject_into_optional	Swift.Int?
+7929-7932	inject_into_optional	Swift.Int??
+7929-7932	load	Swift.Int
+7929-7932	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+7929-7932	optional_evaluation	Swift.Int??
+7935-7935	discard_assignment	Swift.Int??
+7935-7939	assign	()
+7939-7939	declref	Swift.Int?? | r
+7939-7939	load	Swift.Int??
 796-796	declref	(Swift.UnsafeRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:207
 796-805	call	()
+7980	pattern_named	Swift.Int?? | r
+7980	pattern_typed	Swift.Int??
+7995-7995	declref	Swift.Bool | b
+7995-8006	inject_into_optional	Swift.Int??
+7995-8006	ternary	Swift.Int?
+7999-7999	declref	main.Link? | c
+7999-8000	bind_optional	main.Link
+7999-8002	inject_into_optional	Swift.Int?
+7999-8002	load	Swift.Int
+7999-8002	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+7999-8002	optional_evaluation	Swift.Int?
 800-800	array_to_pointer	Swift.UnsafeRawPointer
 800-800	declref	main.Buffer | self
 800-800	load	[Swift.UInt8]
 800-800	member_ref	[Swift.UInt8] | lib/swallow/tests/expr/gaps.swift:669
+8006-8006	nil_literal	Swift.Int?
+8011-8011	discard_assignment	Swift.Int??
+8011-8015	assign	()
+8015-8015	declref	Swift.Int?? | r
+8045	pattern_named	() -> () | f
+8053-8082	closure	() -> () | captures(c)
+8055	pattern_named	Swift.Int?? | r
+8055	pattern_typed	Swift.Int??
+8070-8070	declref	main.Link? | c
+8070-8071	bind_optional	main.Link
+8070-8073	inject_into_optional	Swift.Int?
+8070-8073	inject_into_optional	Swift.Int??
+8070-8073	load	Swift.Int
+8070-8073	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+8070-8073	optional_evaluation	Swift.Int??
+8076-8076	discard_assignment	Swift.Int??
+8076-8080	assign	()
 808-808	declref	(Swift.UnsafePointer<Swift.Int>) -> () | lib/swallow/tests/expr/gaps.swift:285
 808-819	call	()
+8080-8080	declref	Swift.Int?? | r
+8085-8085	declref	() -> () | f
+8085-8087	call	()
+8117	pattern_named	() -> Swift.Int?? | f
+8117	pattern_typed	() -> Swift.Int??
 813-814	array_to_pointer	Swift.UnsafePointer<Swift.Int>
 813-814	inout	inout [Swift.Int]
+8138-8145	closure	() -> Swift.Int?? | captures(c)
 814-814	declref	main.Buffer | self
 814-814	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:697
+8140-8140	declref	main.Link? | c
+8140-8141	bind_optional	main.Link
+8140-8143	inject_into_optional	Swift.Int?
+8140-8143	inject_into_optional	Swift.Int??
+8140-8143	load	Swift.Int
+8140-8143	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+8140-8143	optional_evaluation	Swift.Int??
+8148-8148	discard_assignment	() -> Swift.Int??
+8148-8152	assign	()
+8152-8152	declref	() -> Swift.Int?? | f
+8182	pattern_named	() -> Swift.Int?? | f
+8182	pattern_typed	() -> Swift.Int??
+8203-8235	closure	() -> Swift.Int?? | captures(c)
+8205	pattern_named	Swift.Int | x
+8213-8213	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8216-8216	discard_assignment	Swift.Int
+8216-8220	assign	()
 822-822	declref	(Swift.UnsafeMutablePointer<Swift.Int>, Swift.Int) -> () | lib/swallow/tests/expr/gaps.swift:369
 822-848	call	()
+8220-8220	declref	Swift.Int | x
+8230-8230	declref	main.Link? | c
+8230-8231	bind_optional	main.Link
+8230-8233	inject_into_optional	Swift.Int?
+8230-8233	inject_into_optional	Swift.Int??
+8230-8233	load	Swift.Int
+8230-8233	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+8230-8233	optional_evaluation	Swift.Int??
+8238-8238	discard_assignment	() -> Swift.Int??
+8238-8242	assign	()
+8242-8242	declref	() -> Swift.Int?? | f
+8283	pattern_named	Swift.Int?? | r
+8283	pattern_typed	Swift.Int??
 829-830	array_to_pointer	Swift.UnsafeMutablePointer<Swift.Int>
 829-830	inout	inout [Swift.Int]
+8298-8323	single_value_stmt	Swift.Int??
 830-830	declref	main.Buffer | self
 830-830	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:697
+8301-8301	declref	Swift.Bool | b
+8305-8305	declref	main.Link? | c
+8305-8306	bind_optional	main.Link
+8305-8308	inject_into_optional	Swift.Int?
+8305-8308	inject_into_optional	Swift.Int??
+8305-8308	load	Swift.Int
+8305-8308	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+8305-8308	optional_evaluation	Swift.Int??
+8319-8319	nil_literal	Swift.Int??
+8326-8326	discard_assignment	Swift.Int??
+8326-8330	assign	()
+8330-8330	declref	Swift.Int?? | r
+8360	pattern_named	(Swift.Int, Swift.Int?)?? | r
+8360	pattern_typed	(Swift.Int, Swift.Int?)??
 837-837	declref	main.Buffer | self
 837-837	load	[Swift.Int]
 837-837	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:697
 837-843	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<Swift.Int>
+8383-8383	declref	main.Link? | c
+8383-8384	bind_optional	main.Link
+8383-8386	inject_into_optional	(Swift.Int, Swift.Int?)?
+8383-8386	inject_into_optional	(Swift.Int, Swift.Int?)??
+8383-8386	member_ref	(Swift.Int, Swift.Int?) | lib/swallow/tests/expr/gaps.swift:6343
+8383-8386	optional_evaluation	(Swift.Int, Swift.Int?)?
+8389-8389	discard_assignment	(Swift.Int, Swift.Int?)??
+8389-8393	assign	()
+8393-8393	declref	(Swift.Int, Swift.Int?)?? | r
+8423	pattern_named	[Any]?? | r
+8423	pattern_typed	[Any]??
+8440-8440	declref	main.Link? | c
+8440-8441	bind_optional	main.Link
+8440-8443	collection_upcast	[Any]
+8440-8443	inject_into_optional	[Any]?
+8440-8443	inject_into_optional	[Any]??
+8440-8443	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:6374
+8440-8443	optional_evaluation	[Any]?
+8443-8443	erasure	Any
+8446-8446	discard_assignment	[Any]??
+8446-8450	assign	()
+8450-8450	declref	[Any]?? | r
+8480	pattern_named	((Swift.Int) -> Any)?? | r
+8480	pattern_typed	((Swift.Int) -> Any)??
+8506-8506	declref	main.Link? | c
+8506-8507	bind_optional	main.Link
+8506-8509	function_conversion	(Swift.Int) -> Any
+8506-8509	inject_into_optional	((Swift.Int) -> Any)?
+8506-8509	inject_into_optional	((Swift.Int) -> Any)??
+8506-8509	member_ref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6281
+8506-8509	optional_evaluation	((Swift.Int) -> Any)?
+8512-8512	discard_assignment	((Swift.Int) -> Any)??
+8512-8516	assign	()
+8516-8516	declref	((Swift.Int) -> Any)?? | r
+8546	pattern_named	Swift.Int?? | r
+8546	pattern_typed	Swift.Int??
+8561-8561	declref	main.Link? | c
+8561-8562	bind_optional	main.Link
+8561-8564	member_ref	main.Link | lib/swallow/tests/expr/gaps.swift:6259
+8561-8566	member_ref	main.Link | lib/swallow/tests/expr/gaps.swift:6259
+8561-8568	inject_into_optional	Swift.Int?
+8561-8568	inject_into_optional	Swift.Int??
+8561-8568	load	Swift.Int
+8561-8568	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+8561-8568	optional_evaluation	Swift.Int?
+8571-8571	discard_assignment	Swift.Int??
+8571-8575	assign	()
+8575-8575	declref	Swift.Int?? | r
+8578	pattern_named	Swift.Int?? | s
+8578	pattern_typed	Swift.Int??
 858-858	declref	(Swift.UnsafeRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:207
 858-868	call	()
+8593-8593	declref	main.Link? | c
+8593-8594	bind_optional	main.Link
+8593-8596	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:6374
+8593-8598	inject_into_optional	Swift.Int??
+8593-8598	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+8593-8598	optional_evaluation	Swift.Int??
+8605-8605	discard_assignment	Swift.Int??
+8605-8609	assign	()
+8609-8609	declref	Swift.Int?? | s
 862-863	inout	inout Swift.Int
 862-863	inout_to_pointer	Swift.UnsafeRawPointer
 863-863	declref	main.Buffer | self
 863-863	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:720
+8639	pattern_named	Swift.Double?? | r
+8639	pattern_typed	Swift.Double??
+8657-8673	inject_into_optional	Swift.Double??
+8657-8673	optional_try	Swift.Double?
+8662-8662	declref	(Swift.Double?) throws -> Swift.Double? | lib/swallow/tests/expr/gaps.swift:6464<Swift.Double?>
+8662-8673	call	Swift.Double? | throws Swift.Error
+8672-8672	inject_into_optional	Swift.Double?
+8672-8672	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+8676-8676	discard_assignment	Swift.Double??
+8676-8680	assign	()
+8680-8680	declref	Swift.Double?? | r
+8683	pattern_named	Swift.Double?? | s
+8683	pattern_typed	Swift.Double??
+8701-8701	declref	main.Link? | c
+8701-8702	bind_optional	main.Link
+8701-8704	dot_syntax_call	(Swift.Double??) -> Swift.Double??
+8701-8707	call	Swift.Double??
+8701-8707	optional_evaluation	Swift.Double??
+8704-8704	declref	(main.Link) -> (Swift.Double??) -> Swift.Double?? | lib/swallow/tests/expr/gaps.swift:6309<Swift.Double??>
+8706-8706	inject_into_optional	Swift.Double?
+8706-8706	inject_into_optional	Swift.Double??
+8706-8706	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
 871-871	declref	(Swift.UnsafePointer<Swift.Int>) -> () | lib/swallow/tests/expr/gaps.swift:285
 871-882	call	()
+8710-8710	discard_assignment	Swift.Double??
+8710-8714	assign	()
+8714-8714	declref	Swift.Double?? | s
+8744	pattern_named	Swift.Int? | r
+8744	pattern_optional_some	Swift.Int??
+8744	pattern_typed	Swift.Int?
 876-877	inout	inout Swift.Int
 876-877	inout_to_pointer	Swift.UnsafePointer<Swift.Int>
+8761-8761	declref	main.Link? | c
+8761-8762	bind_optional	main.Link
+8761-8764	inject_into_optional	Swift.Int?
+8761-8764	inject_into_optional	Swift.Int??
+8761-8764	load	Swift.Int
+8761-8764	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+8761-8764	optional_evaluation	Swift.Int?
+8768-8768	discard_assignment	Swift.Int?
+8768-8772	assign	()
 877-877	declref	main.Buffer | self
 877-877	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:720
+8772-8772	declref	Swift.Int? | r
+8777	pattern_named	Swift.Int | r
+8777	pattern_optional_some	Swift.Int?
+8788-8788	declref	main.Link? | c
+8788-8789	bind_optional	main.Link
+8788-8791	inject_into_optional	Swift.Int?
+8788-8791	load	Swift.Int
+8788-8791	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+8788-8791	optional_evaluation	Swift.Int?
+8795-8795	discard_assignment	Swift.Int
+8795-8799	assign	()
+8799-8799	declref	Swift.Int | r
+8831	pattern_named	Swift.Int? | r
+8831	pattern_optional_some	Swift.Int??
+8831	pattern_typed	Swift.Int?
 885-885	declref	(Swift.UnsafeMutablePointer<Swift.Int>, Swift.Int) -> () | lib/swallow/tests/expr/gaps.swift:369
 885-901	call	()
+8851-8851	declref	main.Link? | c
+8851-8852	bind_optional	main.Link
+8851-8854	inject_into_optional	Swift.Int?
+8851-8854	inject_into_optional	Swift.Int??
+8851-8854	load	Swift.Int
+8851-8854	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+8851-8854	optional_evaluation	Swift.Int?
+8873-8873	discard_assignment	Swift.Int?
+8873-8877	assign	()
+8877-8877	declref	Swift.Int? | r
+8919-8930	optional_try	Swift.Int??
 892-893	inout	inout Swift.Int
 892-893	inout_to_pointer	Swift.UnsafeMutablePointer<Swift.Int>
+8924-8924	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+8924-8930	call	Swift.Int | throws Swift.Error
+8924-8930	inject_into_optional	Swift.Int?
+8924-8930	inject_into_optional	Swift.Int??
 893-893	declref	main.Buffer | self
 893-893	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:720
+8954	pattern_named	Swift.Int?? | x
+8954	pattern_typed	Swift.Int??
+8969-8980	inject_into_optional	Swift.Int??
+8969-8980	optional_try	Swift.Int?
+8974-8974	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+8974-8980	call	Swift.Int | throws Swift.Error
+8974-8980	inject_into_optional	Swift.Int?
+8988	pattern_named	Swift.Int?? | y
+8988	pattern_typed	Swift.Int??
 900-900	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9003-9014	inject_into_optional	Swift.Int??
+9003-9014	optional_try	Swift.Int?
+9008-9008	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+9008-9014	call	Swift.Int | throws Swift.Error
+9008-9014	inject_into_optional	Swift.Int?
+9017	pattern_named	Any? | z
+9017	pattern_typed	Any?
+9038-9049	optional_try	Any?
+9043-9043	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+9043-9049	call	Swift.Int | throws Swift.Error
+9043-9049	erasure	Any
+9043-9049	inject_into_optional	Any?
+9088	pattern_named	Swift.Int?? | r
+9088	pattern_typed	Swift.Int??
+9103-9103	declref	[Swift.String : main.Link] | d
+9103-9108	subscript	main.Link? | vendor/swift-stdlib/core/Dictionary.swift:34462<Swift.String, main.Link>
+9103-9109	bind_optional	main.Link
+9103-9111	inject_into_optional	Swift.Int?
+9103-9111	inject_into_optional	Swift.Int??
+9103-9111	load	Swift.Int
+9103-9111	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+9103-9111	optional_evaluation	Swift.Int?
+9105-9105	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+9114-9114	discard_assignment	Swift.Int??
+9114-9118	assign	()
+9118-9118	declref	Swift.Int?? | r
+9121	pattern_named	Any?? | s
+9121	pattern_typed	Any??
+9136-9136	declref	[Swift.String : main.Link] | d
+9136-9141	subscript	main.Link? | vendor/swift-stdlib/core/Dictionary.swift:34462<Swift.String, main.Link>
+9136-9142	bind_optional	main.Link
+9136-9144	erasure	Any
+9136-9144	inject_into_optional	Any?
+9136-9144	inject_into_optional	Any??
+9136-9144	member_ref	main.Link | lib/swallow/tests/expr/gaps.swift:6259
+9136-9144	optional_evaluation	Any?
+9138-9138	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+9147-9147	discard_assignment	Any??
+9147-9151	assign	()
+9151-9151	declref	Any?? | s
+9181	pattern_named	Any?? | r
+9181	pattern_typed	Any??
+9196-9196	declref	main.Link? | c
+9196-9197	bind_optional	main.Link
+9196-9199	erasure	Any
+9196-9199	inject_into_optional	Any?
+9196-9199	inject_into_optional	Any??
+9196-9199	load	Swift.Int
+9196-9199	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+9196-9199	optional_evaluation	Any?
+9202-9202	discard_assignment	Any??
+9202-9206	assign	()
+9206-9206	declref	Any?? | r
+9209	pattern_named	Swift.AnyObject?? | s
+9209	pattern_typed	Swift.AnyObject??
+9230-9230	declref	main.Link? | c
+9230-9231	bind_optional	main.Link
+9230-9233	erasure	Swift.AnyObject
+9230-9233	inject_into_optional	Swift.AnyObject?
+9230-9233	inject_into_optional	Swift.AnyObject??
+9230-9233	member_ref	main.Link | lib/swallow/tests/expr/gaps.swift:6259
+9230-9233	optional_evaluation	Swift.AnyObject?
+9236-9236	discard_assignment	Swift.AnyObject??
+9236-9240	assign	()
+9240-9240	declref	Swift.AnyObject?? | s
+9277-9277	declref	main.Link? | c
+9277-9278	bind_optional	main.Link
+9277-9280	inject_into_optional	Swift.Int?
+9277-9280	load	Swift.Int
+9277-9280	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+9277-9280	optional_evaluation	Swift.Int?
+9284	pattern_expr	Swift.Int?
+9289-9289	binary	Swift.Bool
+9289-9289	declref	(Swift.Int?, Swift.Int?) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int?>
+9289-9289	declref	Swift.Int? | $match
+9289-9289	inject_into_optional	Swift.Int?
+9289-9289	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9299	pattern_any	Swift.Int?
+9317	pattern_named	Swift.Int | i
+9317-9345	for	vendor/swift-stdlib/core/Collection.swift:39951<[Swift.Int]> vendor/swift-stdlib/core/Collection.swift:4676<[Swift.Int]>
+9326-9326	declref	main.Link? | c
+9326-9327	bind_optional	main.Link
+9326-9329	inject_into_optional	[Swift.Int]?
+9326-9329	member_ref	[Swift.Int] | lib/swallow/tests/expr/gaps.swift:6374
+9326-9329	optional_evaluation	[Swift.Int]?
+9326-9335	binary	[Swift.Int]
+9331-9331	declref	(__owned [Swift.Int]?, @autoclosure () throws -> [Swift.Int]) throws -> [Swift.Int] | vendor/swift-stdlib/core/Optional.swift:27625<[Swift.Int]>
+9334-9335	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+9334-9335	autoclosure	() throws -> [Swift.Int]
+9339-9339	discard_assignment	Swift.Int
+9339-9343	assign	()
+9343-9343	declref	Swift.Int | i
+9386	pattern_named	A?? | r
+9386	pattern_typed	A??
+9399-9399	declref	main.Link? | c
+9399-9400	bind_optional	main.Link
+9399-9402	dot_syntax_call	(A) -> A
+9399-9405	call	A
+9399-9405	inject_into_optional	A?
+9399-9405	inject_into_optional	A??
+9399-9405	optional_evaluation	A??
+9402-9402	declref	(main.Link) -> (A) -> A | lib/swallow/tests/expr/gaps.swift:6309<A>
+9404-9404	declref	A | t
+9408-9408	discard_assignment	A??
+9408-9412	assign	()
+9412-9412	declref	A?? | r
+9415	pattern_named	A?? | s
+9415	pattern_typed	A??
+9428-9444	inject_into_optional	A??
+9428-9444	optional_try	A?
+9433-9433	declref	(A) throws -> A | lib/swallow/tests/expr/gaps.swift:6464<A>
+9433-9444	call	A | throws Swift.Error
+9433-9444	inject_into_optional	A?
+9443-9443	declref	A | t
+9447-9447	discard_assignment	A??
+9447-9451	assign	()
+9451-9451	declref	A?? | s
+9505-9516	inject_into_optional	Swift.Int??
+9505-9516	optional_try	Swift.Int?
+9510-9510	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+9510-9516	call	Swift.Int | throws Swift.Error
+9510-9516	inject_into_optional	Swift.Int?
+9546	pattern_named	Swift.Int?? | r
+9546	pattern_typed	Swift.Int??
+9561-9561	declref	main.Link? | c
+9561-9562	bind_optional	main.Link
+9561-9564	load	Swift.Int?
+9561-9564	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+9561-9565	force_value	Swift.Int
+9561-9565	inject_into_optional	Swift.Int?
+9561-9565	inject_into_optional	Swift.Int??
+9561-9565	optional_evaluation	Swift.Int?
+9568-9568	discard_assignment	Swift.Int??
+9568-9572	assign	()
+9572-9572	declref	Swift.Int?? | r
+9575	pattern_named	Swift.Int?? | s
+9575	pattern_typed	Swift.Int??
+9590-9598	optional_try	Swift.Int??
+9595-9595	declref	main.Link? | c
+9595-9596	bind_optional	main.Link
+9595-9598	inject_into_optional	Swift.Int?
+9595-9598	inject_into_optional	Swift.Int??
+9595-9598	load	Swift.Int
+9595-9598	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+9595-9598	optional_evaluation	Swift.Int??
+9601-9601	discard_assignment	Swift.Int??
+9601-9605	assign	()
+9605-9605	declref	Swift.Int?? | s
+9712-9737	array	[Swift.Int??] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int??>
+9713-9713	declref	main.Link? | c
+9713-9714	bind_optional	main.Link
+9713-9716	inject_into_optional	Swift.Int?
+9713-9716	inject_into_optional	Swift.Int??
+9713-9716	load	Swift.Int
+9713-9716	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+9713-9716	optional_evaluation	Swift.Int??
+9719-9730	optional_try	Swift.Int??
+9724-9724	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+9724-9730	call	Swift.Int | throws Swift.Error
+9724-9730	inject_into_optional	Swift.Int?
+9724-9730	inject_into_optional	Swift.Int??
+9733-9733	declref	main.Link? | c
+9733-9734	bind_optional	main.Link
+9733-9736	inject_into_optional	Swift.Int??
+9733-9736	load	Swift.Int?
+9733-9736	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+9733-9736	optional_evaluation	Swift.Int?
+9783-9783	declref	Any | a
+9783-9789	conditional_checked_cast	Swift.Int?
+9783-9789	inject_into_optional	Swift.Int??
 981-981	declref	(Swift.UnsafeRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:207
 981-987	call	()
+9830-9830	declref	Any | a
+9830-9839	conditional_checked_cast	Swift.Int??
 985-986	array_to_pointer	Swift.UnsafeRawPointer
 985-986	inout	inout [Swift.Int]
 986-986	declref	[Swift.Int] | a
+9877-9893	bind_optional	Swift.Int
+9877-9893	erasure	Any
+9877-9893	inject_into_optional	Any?
+9877-9893	inject_into_optional	Any??
+9877-9893	optional_evaluation	Any??
+9877-9893	optional_try	Swift.Int?
+9882-9882	declref	() throws -> Swift.Int? | lib/swallow/tests/expr/gaps.swift:6425
+9882-9893	call	Swift.Int? | throws Swift.Error
 990-1001	call	()
 990-990	declref	(Swift.UnsafeRawPointer?) -> () | lib/swallow/tests/expr/gaps.swift:243
+9951-9951	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+9951-9961	call	()
+9957-9957	declref	main.Link? | c
+9957-9958	bind_optional	main.Link
+9957-9960	inject_into_optional	Swift.Int?
+9957-9960	inject_into_optional	Swift.Int??
+9957-9960	load	Swift.Int
+9957-9960	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
+9957-9960	optional_evaluation	Swift.Int??
+9964-9964	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+9964-9974	call	()
+9970-9970	declref	main.Link? | c
+9970-9971	bind_optional	main.Link
+9970-9973	inject_into_optional	Swift.Int??
+9970-9973	load	Swift.Int?
+9970-9973	member_ref	Swift.Int? | lib/swallow/tests/expr/gaps.swift:6242
+9970-9973	optional_evaluation	Swift.Int?
+9977-9977	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609
+9977-9995	call	()
+9983-9994	optional_try	Swift.Int??
+9988-9988	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
+9988-9994	call	Swift.Int | throws Swift.Error
+9988-9994	inject_into_optional	Swift.Int?
+9988-9994	inject_into_optional	Swift.Int??
 999-1000	array_to_pointer	Swift.UnsafeRawPointer
 999-1000	inject_into_optional	Swift.UnsafeRawPointer?
 999-1000	inout	inout [Swift.Int]
+9998-10021	call	()
+9998-9998	declref	(Swift.Int??) -> () | lib/swallow/tests/expr/gaps.swift:9609

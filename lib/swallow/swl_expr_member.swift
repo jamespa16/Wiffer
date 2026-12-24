@@ -321,6 +321,8 @@ extension SwlExprChecker {
         switch choice.kind {
         case .tupleElement:
             let elements = types.tupleElements(resolved(rvalue(choice.base)))
+            // The base can have become too large since.
+            guard Int(choice.decl) < elements.count else { failed = true; return }
             var t = elements[Int(choice.decl)].type
             if isLValue(choice.base) { t = lvalue(t) }
             overload.type = t

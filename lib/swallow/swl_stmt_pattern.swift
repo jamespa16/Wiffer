@@ -35,7 +35,7 @@ extension SwlExprChecker {
                 setLocal(d, type)
             } else {
                 if d.typeState == .done, !d.type.isNone, d.type != type, !d.type.isError, bound.contains(d.id) {
-                    failPattern(id, "pattern variable bound to type '\(sema.text(type))', expected type '\(sema.text(d.type))'")
+                    failPattern(id, "pattern variable bound to type '\(sema.shown(type))', expected type '\(sema.shown(d.type))'")
                     return
                 }
                 bound.insert(d.id)
@@ -52,7 +52,7 @@ extension SwlExprChecker {
             let elements = types.kind(type) == .tuple ? types.tupleElements(type) : []
             guard types.kind(type) == .tuple, elements.count == children.count else {
                 if type.isError { for c in children { bind(pattern: c, .error) }; return }
-                failPattern(id, "tuple pattern has the wrong length for tuple type '\(sema.text(type))'")
+                failPattern(id, "tuple pattern has the wrong length for tuple type '\(sema.shown(type))'")
                 return
             }
             for (c, e) in zip(children, elements) {
@@ -63,7 +63,7 @@ extension SwlExprChecker {
         case .somePattern:
             guard let inner = object(type) else {
                 if type.isError { return bind(pattern: node.first, .error) }
-                failPattern(id, "'?' pattern cannot match values of type '\(sema.text(type))'")
+                failPattern(id, "'?' pattern cannot match values of type '\(sema.shown(type))'")
                 return
             }
             bind(pattern: node.first, inner)
@@ -150,7 +150,7 @@ extension SwlExprChecker {
                 body[inner].type = node.thrown
                 bind(element: inner, node.thrown)
                 return
-            } else { failPattern(id, "pattern of type '\(sema.text(node.thrown))' cannot match '\(sema.text(type))'"); return }
+            } else { failPattern(id, "pattern of type '\(sema.shown(node.thrown))' cannot match '\(sema.shown(type))'"); return }
         } else {
             element = find(whole)
             while element == nil, let next = object(whole) {
@@ -162,7 +162,7 @@ extension SwlExprChecker {
         guard let element else {
             // Not a case: a value to compare with.
             guard let source = patternSources[id], node.first < 0 || !containsVariable(node.first) else {
-                failPattern(id, "type '\(sema.text(type))' has no member '\(types.text(name))'")
+                failPattern(id, "type '\(sema.shown(type))' has no member '\(types.text(name))'")
                 return
             }
             let made: Int32

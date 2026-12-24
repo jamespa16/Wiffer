@@ -56,7 +56,7 @@ extension SwlExprChecker {
             if d.kind != .variable { params += sema.genericParams(of: d) }
             guard params.count == args.count else { return }
             let subject = reduce(sema.substitute(r.subject, params, args))
-            if isUnavailable(subject, r.proto!) { fail(o.loc.node, "conformance of '\(sema.text(subject))' to '\(types.text(r.proto!.name))' is unavailable") }
+            if isUnavailable(subject, r.proto!) { fail(o.loc.node, "conformance of '\(sema.shown(subject))' to '\(types.text(r.proto!.name))' is unavailable") }
         }
     }
 
@@ -85,7 +85,7 @@ extension SwlExprChecker {
         while [.paren, .unsafeExpr, .tryExpr].contains(body[at].kind) { at = body[at].first }
         guard body[at].kind == .array || body[at].kind == .dictionary, defaulted.contains(at) else { return }
         fail(at, body.children(at).isEmpty ? "empty collection literal requires an explicit type"
-             : "heterogeneous collection literal could only be inferred to '\(sema.text(type(at)))'; add explicit type annotation if this is intentional")
+             : "heterogeneous collection literal could only be inferred to '\(sema.shown(type(at)))'; add explicit type annotation if this is intentional")
     }
 
     private func apply(_ t: SwlGoal) {
@@ -139,6 +139,7 @@ extension SwlExprChecker {
         body.add(kind, at: at, children, type: type)
     }
     func hasLValue(_ t: SwlType) -> Bool {
+        guard types.flags(t).contains(.hasLValue) else { return false }
         switch types.kind(t) {
         case .lvalue: return types.payload(t) == 0
         case .tuple: return types.tupleElements(t).contains { hasLValue($0.type) }
@@ -191,7 +192,8 @@ extension SwlExprChecker {
         }
     }
     func fail(internal id: Int32, _ what: String) -> Int32 {
-        fail(id, "internal error: " + what)
+        // `run` says it of a type that was too large.
+        if !types.overflowed { fail(id, "internal error: " + what) }
         body[id].type = .error
         return id
     }
@@ -207,7 +209,7 @@ extension SwlExprChecker {
             case .none, .deepEquality: break
             case .superclass: return toSuperclass(id, to)
             case .existential, .metatypeToExistential: return erase(id, to)
-            case .valueToOptional: return inject(coerce(id, object(to)!), to)
+            case .valueToOptional: return inject(coerce(id, object(to) ?? .error), to)
             case .optionalToOptional: return betweenOptionals(id, to)
             case .arrayUpcast, .dictionaryUpcast, .setUpcast: return upcast(id, to)
             case .anyHashable:
@@ -267,7 +269,7 @@ extension SwlExprChecker {
         }
         if behavior(to) == .class { return toSuperclass(id, to) }
         if types.kind(from) == .nominal, types.kind(to) == .nominal, types.payload(from) == types.payload(to), types.operandCount(from) > 0 { return upcast(id, to) }
-        return fail(internal: id, "no conversion from '\(sema.text(from))' to '\(sema.text(to))'")
+        return fail(internal: id, "no conversion from '\(sema.shown(from))' to '\(sema.shown(to))'")
     }
     /// Where swiftc says that an expression is: at a call's function, an operator, a
     /// member's name.
@@ -361,11 +363,14 @@ extension SwlExprChecker {
             for k in stride(from: i - 1, through: 0, by: -1) { out = inject(out, chain[k]) }
             return out
         }
-        let bound = make(.bindOptional, [id], object(from)!, at: id)
-        return make(.optionalEvaluation, [inject(coerce(bound, object(to)!), to)], to, at: id)
+        let bound = make(.bindOptional, [id], object(from) ?? .error, at: id)
+        return make(.optionalEvaluation, [inject(coerce(bound, object(to) ?? .error), to)], to, at: id)
     }
     private func betweenTuples(_ id: Int32, _ to: SwlType) -> Int32 {
         let wanted = types.tupleElements(to)
+        // `(T, T)` of `(U, U)` of ...: a few variables make a tree of any size.
+        tupleParts += wanted.count
+        if tupleParts > SwlExprChecker.maxTupleParts { types.overflowed = true; return id }
         if body[id].kind == .tuple {
             let children = body.children(id)
             let list = zip(children, wanted).map { c, w -> Int32 in
@@ -493,7 +498,9 @@ extension SwlExprChecker {
             let instance = types.typeOperand(type(base), 0)
             let value = make(.typeValue, [], intType, at: id)
             body[value].start = body[id].end
-            body[value].subs = sema.contextSubstitution(of: decl(instance), for: instance).args[Int(o.choice.decl)]
+            let given = sema.contextSubstitution(of: decl(instance), for: instance).args
+            guard Int(o.choice.decl) < given.count else { return fail(internal: id, "no such argument of a type") }
+            body[value].subs = given[Int(o.choice.decl)]
             body[id].kind = .dotSyntaxBaseIgnored
             body[id].type = intType
             body[id].decl = -1
@@ -508,7 +515,9 @@ extension SwlExprChecker {
             body[id].kind = .tupleElement
             body[id].value = o.choice.decl
             body[id].decl = -1
-            let t = types.tupleElements(rvalue(type(base)))[Int(o.choice.decl)].type
+            let elements = types.tupleElements(rvalue(type(base)))
+            guard Int(o.choice.decl) < elements.count else { return fail(internal: id, "no such element of a tuple") }
+            let t = elements[Int(o.choice.decl)].type
             body[id].type = isLValue(type(base)) ? lvalue(t) : t
             body.setChildren(id, [base])
             return isInitializable ? load(id) : id
@@ -578,7 +587,7 @@ extension SwlExprChecker {
             let own = isLater ? whole : with(result: declared(o, d, result(whole)), whole)
             let outer = isLater ? whole : curried(own, d, me)
             body[ref].type = outer
-            let param = types.functionParams(outer)[0]
+            guard let param = types.functionParams(outer).first else { return fail(internal: id, "no function of 'self'") }
             let selfParam = makeLocal(types.name("self"), Int(body[ref].start), isLet: true)
             selfParam.type = param.type
             let made = thunk([selfParam], outer, at: ref) { args in
@@ -792,7 +801,7 @@ extension SwlExprChecker {
         var outside = SwlType.none
         if body[function].kind == .covariantFunctionConversion { outside = result(type(function)); function = body[function].first }
         let t = type(function)
-        guard types.kind(t) == .function else { return fail(internal: id, "'\(sema.text(t))' is not a function") }
+        guard types.kind(t) == .function else { return fail(internal: id, "'\(sema.shown(t))' is not a function") }
         let list = arguments(id, args, t, overload(at: node))
         body.setChildren(id, [function] + list)
         body[id].type = result(t)
@@ -814,7 +823,7 @@ extension SwlExprChecker {
         let whole = which == .openExistential ? rvalue(node: args[0]) : rvalue(node: args[0])
         var f = rvalue(node: args[1])
         let t = type(f)
-        guard types.kind(t) == .function, let param = types.functionParams(t).first else { return fail(internal: id, "'\(sema.text(t))' is not a function") }
+        guard types.kind(t) == .function, let param = types.functionParams(t).first else { return fail(internal: id, "'\(sema.shown(t))' is not a function") }
         // It is called at once, so it doesn't escape.
         f = coerce(f, types.function(types.functionParams(t), result(t), throwing: throwsOperand(t), functionFlags(t).subtracting(.escaping)))
         body[whole].label = .empty
@@ -935,7 +944,7 @@ extension SwlExprChecker {
             var f = Optional(context)
             while let at = f, !at.kind.isFunction { f = at.parent }
             if object(type(value)) != nil, f?.modifiers.contains(.failable) == false, f?.modifiers.contains(.failableIUO) == false {
-                value = make(.forceValue, [value], object(type(value))!, at: value)
+                value = make(.forceValue, [value], object(type(value)) ?? .error, at: value)
             }
             body.setChildren(id, [value])
             return id
@@ -952,7 +961,7 @@ extension SwlExprChecker {
             let key = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Key"), value = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Value")
             // `[:]` with nothing around it that says more: keys are `AnyHashable`.
             if defaulted.contains(id), let hashable = proto("Hashable"), isUnavailable(key, hashable) {
-                fail(id, "conformance of '\(sema.text(key))' to 'Hashable' is unavailable")
+                fail(id, "conformance of '\(sema.shown(key))' to 'Hashable' is unavailable")
             }
             set(list.enumerated().map { i, c in coerce(c, i % 2 == 0 ? key : value) })
         case .ternary:
@@ -1034,7 +1043,7 @@ extension SwlExprChecker {
     private func cast(_ id: Int32, _ value: Int32) -> Int32 {
         let kind = body[id].kind
         let from = type(value)
-        let to = kind == .conditionalCast ? object(body[id].type)! : kind == .isCast ? simplify(body[id].thrown) : body[id].type
+        let to = kind == .conditionalCast ? object(body[id].type) ?? .error : kind == .isCast ? simplify(body[id].thrown) : body[id].type
         checkCast(to, id, kind == .forcedCast)
         let how = castKind(from, to)
         body[id].value = how.rawValue
