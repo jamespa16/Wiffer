@@ -229,6 +229,20 @@ public func wifferFree(_ p: UnsafeMutableRawPointer?) {
     swiftDeallocate(p, 0, 0, 0)
 }
 
+// MARK: Allocation with a type
+
+/// What a program that wasn't optimized (-Onone) allocates with a type's number: the same heap,
+/// which has no use for the number.
+@_cdecl("_swift_typedAllocate")
+public func swiftTypedAllocate(_ size: UInt, _ alignment: UInt, _ flags: UInt64, _ type: UInt64) -> UnsafeMutableRawPointer? {
+    swiftAllocate(alignment, size, flags)
+}
+
+@_cdecl("_swift_typedDeallocate")
+public func swiftTypedDeallocate(_ p: UnsafeMutableRawPointer, _ size: UInt, _ alignment: UInt, _ flags: UInt64, _ type: UInt64) {
+    swiftDeallocate(p, alignment, size, flags)
+}
+
 // MARK: Process entry and exit (start.S)
 
 var wifferArgc = 0
