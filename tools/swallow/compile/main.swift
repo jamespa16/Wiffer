@@ -10,7 +10,8 @@
 // The standard library's sources are given like every module's, or as @list, a file with a
 // path in each line; --stdlib: as modules SwiftShims and Swift, with their conditions.
 // --sil: the SIL after `--stop raw|canonical|optimized` (the last one). --outline: what the
-// passes leave, for `silroute check`. SWALLOW_TIMES=1 prints how long each part and pass takes.
+// passes leave, for `silroute check`. SWALLOW_EAGER=1: the library's functions get the mandatory
+// passes whether something needs them or not. SWALLOW_TIMES=1 prints how long each part and pass takes.
 
 private var cmpStart: UInt = 0
 private func cmpLap(_ what: String) {
@@ -166,6 +167,11 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     o.enableStackProtection = false
     o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string }
     o.disabledPasses = a.disabled
+    // What passes make of the program's functions isn't among these, and stays.
+    if getenv("SWALLOW_EAGER") == nil {
+        let library = Set(module.functions.filter { !own.contains(SwiftObject($0)) }.map { SwiftObject($0) })
+        o.isLibrary = { library.contains(SwiftObject($0)) }
+    }
     o.verifyEach = getenv("SWALLOW_VERIFY") != nil
     if let s = getenv("SWALLOW_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
     o.typeLayout = { t in
@@ -217,18 +223,21 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     }
     let isTraced = getenv("SWALLOW_TRACE") != nil
     let isTimed = getenv("SWALLOW_TIMES") != nil
-    var times: [String: (micros: UInt, runs: Int, grown: Int)] = [:], t0: UInt = 0, peak = cmpPeak()
+    var times: [String: (micros: UInt, runs: Int, grown: Int)] = [:], started: [UInt] = [], peak = cmpPeak()
     manager.willRun = { n, f in
         isLinked = n != "mandatory-linker"
         running = f.map { "\(n) of " + $0.name.string } ?? n
         if isTraced { print("run " + running); fflush(nil) }
-        t0 = clock()
+        started.append(clock())
     }
     manager.didRun = { n, f, _ in
-        times[n, default: (0, 0, 0)].micros += clock() - t0
+        // A pass that asks for a function of the library waits for the passes that it gets.
+        let spent = clock() - started.removeLast()
+        for k in started.indices { started[k] += spent }
+        times[n, default: (0, 0, 0)].micros += spent
         times[n]!.runs += 1
         if isTimed { let p = cmpPeak(); times[n]!.grown += p - peak; peak = p }
-        if isTimed && f == nil { print("  after \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
+        if isTimed && f == nil && started.isEmpty && n != "mandatory-inlining" { print("  after \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
     }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
     cmpLap("canonical: \(module.functions.count) functions")
