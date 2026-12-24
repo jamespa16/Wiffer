@@ -84,9 +84,10 @@ when its fix comes in.
 
 ### Accepted, but an error in Swift
 
-- A trivial field of a `consuming` copyable parameter that is read after the parameter was given
-  away (`use(s); return s.i`): the SIL is swiftc's, but the move checker of `lib/silopt` says
-  nothing. The program reads the old value. Other uses, and noncopyable types, give the error.
+- A stored field, except the first, of a `consuming` copyable parameter that is read after the
+  parameter was given away (`use(s); return s.i`): the SIL is swiftc's, but the move checker of
+  `lib/silopt` says nothing (`getCanType` in `lib/nativesil` keeps the wrapper). A field that
+  holds a reference may be read after its release. Noncopyable types give the error.
 
 ### Refused with an error and a location
 
