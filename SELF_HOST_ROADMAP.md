@@ -1185,8 +1185,16 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   `lib/silgen/README.md`; none of it is known to be wrong code, apart from what the checker
   hands on.
 - **First programs by our compiler alone:** 18 small programs, from source to a linked file
-  without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments. In
-  Wiffer none has run yet; js's passes needed more than 3.9 GB.
+  without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments.
+- **22 programs in Wiffer by our compiler alone (2026-12-23):** `WIFFER_COMPILER=swallow`
+  builds those in `tools/swallow/compile/PROGRAMS` (fetch, sysmon, wbuild and most of the small
+  ones), and `./run.sh --test` passes with them: 628 PASS, 0 FAIL. `wbuild --compiler swallow` makes
+  the same files byte for byte. The kernel and the other programs are still `swiftc`'s. js's
+  passes need more than 3.9 GB, browse hasn't been tried through the whole tool, and the
+  Vulkan programs have no test without `--venus`.
+- **Known to be wrong until SH8's next merge:** a `throws(SomeError)` function value used as
+  plain `throws` gets no thunk, so the caller misreads the error. The checker accepts
+  `any W<Int>` as `any W<String>`. None of the 22 programs has either.
 - **It recurses on input depth**, the one exception in `lib/`, with a limit in bytes of stack:
   about 70 nested levels for each MB.
 - **`tools/swallow/compile`** is source to object without `swiftc`'s front end, for development.
