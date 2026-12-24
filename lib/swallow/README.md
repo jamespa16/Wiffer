@@ -161,6 +161,7 @@ wanted, and every pair of values, with `swiftc`'s answer for each.
 | `s as? AnyObject` for an optional `s` | Casts what is in the optional, `swiftc` the optional itself. |
 | `let r: (Int) -> Int = b ? c : c` for a `c` of type `@convention(c) (Int) -> Int` | The whole is converted, `swiftc` converts each branch. |
 | `f([], p)` for `func f<T>(_ x: T?, _ y: T)` and a `p` of type `UnsafeRawPointer` | The array is an `[Any]` instead of `[()]`. |
+| `c?.self.m()`, `c?.self` | The chain ends nowhere: `m()` is an `Int` instead of an `Int?`. `swiftc` refuses `c?.self` alone, it is accepted here. |
 
 ## Accepted though wrong
 
