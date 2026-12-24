@@ -587,6 +587,7 @@ extension SwlSema {
         if mine.isNone || mine.isError { return }
         if thrownType(of: base).isNone { return report("cannot override non-throwing '\(fullName(base))' with a throwing one", decl, id: "override") }
         let theirs = thrownType(of: base)
+        if base.modifiers.contains(.rethrows), !decl.modifiers.contains(.rethrows) { return report("override of 'rethrows' \(decl.kind == .initializer ? "initializer" : "method") should also be 'rethrows'", decl, id: "override") }
         if theirs != types.anyError, mine == types.anyError || !types.contains(theirs, { self.types.isTypeParameter($0) }) && !isSubtype(mine, theirs) {
             report("'\(fullName(decl))' throws '\(shown(mine))', which the overridden declaration's '\(shown(theirs))' doesn't allow", decl, id: "override")
         }
