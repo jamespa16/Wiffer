@@ -460,13 +460,18 @@ public final class SwlTypes {
     /// Replaces types from the outside in: where `f` answers, its answer is not
     /// looked into. Each distinct type is visited once.
     func transform(_ t: SwlType, only flags: SwlTypeFlags = SwlTypeFlags(rawValue: 255), _ f: (SwlType) -> SwlType?) -> SwlType {
+        // Not itself remembered: most types are no deeper than this.
+        if flags.rawValue != 255 && self.flags(t).isDisjoint(with: flags) { return t }
+        if let new = f(t) { return new }
+        if t.id < 0 { return t }
         var memo: [SwlType: SwlType] = [:]
-        return transform(t, flags, &memo, f)
+        return mapOperands(t) { transform($0, flags, &memo, f) }
     }
     private func transform(_ t: SwlType, _ flags: SwlTypeFlags, _ memo: inout [SwlType: SwlType], _ f: (SwlType) -> SwlType?) -> SwlType {
         if self.flags(t).isDisjoint(with: flags) && flags.rawValue != 255 { return t }
         if let known = memo[t] { return known }
         let result: SwlType
+        if t.id < 0 || nodes[Int(t.id)].count == 0 { return f(t) ?? t }
         if let new = f(t) {
             result = new
         } else {
@@ -477,9 +482,11 @@ public final class SwlTypes {
     }
 
     func contains(_ t: SwlType, _ test: (SwlType) -> Bool) -> Bool {
+        if t.id < 0 || nodes[Int(t.id)].count == 0 { return test(t) }
         var seen: Set<SwlType> = []
         var stack = [t]
         while let next = stack.popLast() {
+            if nodes[Int(next.id)].count == 0 { if test(next) { return true }; continue }
             if !seen.insert(next).inserted { continue }
             if test(next) { return true }
             forEachOperand(next) { stack.append($0) }

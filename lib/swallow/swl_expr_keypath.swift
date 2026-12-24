@@ -224,6 +224,8 @@ extension SwlExprChecker {
                 root = types.functionParams(type)[0].type
                 kind = b.kind == .subtypes ? .supertypes : b.kind == .supertypes ? .subtypes : b.kind
             } else { continue }
+            // `S.Element` of an `S` that isn't known yet is no type to try.
+            if isVariableOrMember(root), !isVariable(root) { continue }
             guard isVariable(root) else { add(SwlBinding(type: root, kind: kind, source: b.source), to: &s); continue }
             guard let j = place[index(resolved(root))], !sets[j].isDelayed else { continue }
             for other in sets[j].bindings {

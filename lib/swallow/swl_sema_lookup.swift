@@ -382,6 +382,9 @@ extension SwlSema {
                 var isUnchecked = false
                 while let attributed = syntax.as(AttributedTypeSyntax.self) {
                     for case .attribute(let attribute) in attributed.attributes where attribute.attributeName.trimmedDescription == "unchecked" { isUnchecked = true }
+                    if decl.kind != .extension, let bad = attributed.attributes.first(where: { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "retroactive" }) {
+                        report("'@retroactive' only applies in inheritance clauses in extensions", bad, in: decl)
+                    }
                     for word in attributed.specifiers { report("'\(word.trimmedDescription)' may only be used on parameters", word, in: decl) }
                     for case .attribute(let attribute) in attributed.attributes where !allowed.contains(attribute.attributeName.trimmedDescription) {
                         report("'@\(attribute.attributeName.trimmedDescription)' cannot be used in an inheritance clause", attribute, in: decl)

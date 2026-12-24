@@ -196,6 +196,11 @@ extension SwlSema {
             check(decl.type, decl.syntax?.as(SubscriptDeclSyntax.self).map { Syntax($0.returnClause) }, "its element type uses")
             say("subscript")
         case .variable:
+            // Everybody knows how such a struct is laid out.
+            if !decl.isStatic, let owner = decl.nominalParent, owner.kind == .struct, has(owner, names.frozen), scopeOfAccess(owner, inlined: true).level == .everybody, isStored(decl),
+               tooNarrow(variableType(of: decl), decl.typeSyntax.map { Syntax($0) }, for: SwlScopeOfAccess(), decl, true) != nil {
+                report("type referenced from a stored property in a '@frozen' struct must be '@usableFromInline' or public", decl, id: "access")
+            }
             check(variableType(of: decl), decl.typeSyntax.map { Syntax($0) }, "its type uses")
             say(isMember ? "property" : decl.modifiers.contains(.let) ? "constant" : "variable")
         case .typealias:

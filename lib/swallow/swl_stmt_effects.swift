@@ -254,6 +254,78 @@ extension SwlExprChecker {
         checkUnused()
         checkSelfAssignments()
         checkInitialisers()
+        checkInlined()
+    }
+
+    // MARK: Inlined elsewhere
+
+    /// What a body is that other modules get a copy of, or nil. (FragileFunctionKindRequest in
+    /// DeclContext.cpp, without the kind that Embedded Swift has for every other function.)
+    private func inlinedKind() -> String? {
+        var at: SwlDecl? = context
+        if body.parameter >= 0 {
+            if sema.scopeOfAccess(context, inlined: true).level == .everybody { return "a default argument value" }
+            // Of a local function: as what is around it.
+            at = context.isLocal ? context.parent : nil
+        } else if context.kind == .variable, context.isInTypeContext, !context.isLocal {
+            guard !context.isStatic, let owner = context.nominalParent, owner.kind == .struct, sema.has(owner, sema.names.frozen),
+                  sema.scopeOfAccess(owner, inlined: true).level == .everybody else { return nil }
+            return "a property initializer in a '@frozen' type"
+        }
+        while let decl = at, decl.kind != .module {
+            defer { at = decl.kind == .accessor ? decl.storage?.parent : decl.parent }
+            guard decl.kind.isFunction, !(decl.storage ?? decl).isLocal else { continue }
+            guard sema.scopeOfAccess(decl.storage ?? decl, inlined: true).level == .everybody else { return nil }
+            let all = [decl] + (decl.storage.map { [$0] } ?? [])
+            func has(_ name: String) -> Bool { all.contains { sema.has($0, types.name(name)) } }
+            if sema.has(decl, sema.names.transparent) || has("_transparent") { return "a '@_transparent' function" }
+            if has("inlinable") { return "an '@inlinable' function" }
+            if has("_alwaysEmitIntoClient") { return "an '@export(implementation)' function" }
+            if has("backDeployed") || has("_backDeploy") { return "a '@backDeployed' function" }
+            return nil
+        }
+        return nil
+    }
+    /// They can't see what isn't public there. (Port of diagnoseInlinableDeclRefAccess in
+    /// ResilienceDiagnostics.cpp.)
+    private func checkInlined() {
+        guard !hasErrors, body.root >= 0, let kind = inlinedKind() else { return }
+        func check(_ decl: SwlDecl, _ id: Int32) {
+            guard decl.module === context.module, !decl.isLocal, decl.kind != .genericParam, decl.kind != .associatedType else { return }
+            let scope = sema.scopeOfAccess(decl, inlined: true)
+            if scope.level != .everybody { fail(id, "\(sema.describe(decl)) is \(scope.text) and cannot be referenced from \(kind)") }
+        }
+        var stack = [body.root], read: Set<Int32> = []
+        while let id = stack.popLast() {
+            let node = body[id]
+            stack += body.children(id)
+            // What is only read doesn't need the setter.
+            if node.kind == .load || read.contains(id) && [.memberRef, .subscriptRef, .paren, .tupleElement, .forceValue, .bindOptional].contains(node.kind) { read.insert(node.first) }
+            else if [.declRef, .memberRef, .subscriptRef].contains(node.kind), node.decl >= 0, types.kind(node.type) == .lvalue, !read.contains(id) {
+                let d = sema.decls[Int(node.decl)], access = sema.setterAccess(of: d)
+                if d.module === context.module, !d.isLocal, access < sema.access(of: d), sema.access(of: d) >= .public {
+                    fail(id, "setter for \(sema.describe(d)) is \(access.text) and cannot be referenced from \(kind)")
+                }
+            }
+            if node.kind == .closure { stack += body.closures[Int(node.value)].captureList.map(\.value).filter { $0 >= 0 } }
+            if node.kind == .localDecl, node.decl >= 0, sema.decls[Int(node.decl)].kind.isNominal, body.parameter < 0 {
+                fail(id, "type '\(types.text(sema.decls[Int(node.decl)].name))' cannot be nested inside \(kind)")
+            }
+            if node.decl >= 0, node.kind != .defaultArgument, node.kind != .localDecl { check(sema.decls[Int(node.decl)], id) }
+            guard !node.flags.contains(.implicit) else { continue }
+            switch node.kind {
+            case .typeRef, .typedPattern, .coerce, .isCast, .forcedCast, .conditionalCast, .isPattern:
+                _ = types.contains(node.type) { t in
+                    switch self.types.kind(t) {
+                    case .nominal: check(self.sema.decls[Int(self.types.payload(t))], id)
+                    case .existential: for p in self.types.existentialProtocols(t) { check(self.sema.decls[Int(p)], id) }
+                    default: break
+                    }
+                    return false
+                }
+            default: break
+            }
+        }
     }
 
     // MARK: rethrows

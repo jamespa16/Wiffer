@@ -1194,6 +1194,7 @@ extension SwlExprChecker {
                 }
                 body.closures[Int(index)].params = params
                 if let result = signature.returnClause {
+                    if result.type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) { fail(span(result.type), "using '!' is not allowed here; perhaps '?' was intended?") }
                     body.closures[Int(index)].resultType = sema.resolve(result.type, place(.result))
                 }
                 if let async = signature.effectSpecifiers?.asyncSpecifier { noConcurrency(async) }

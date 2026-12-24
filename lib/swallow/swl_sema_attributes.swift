@@ -41,7 +41,7 @@ extension SwlSema {
         case "concurrent": if decl.kind == .function || decl.kind == .initializer, !decl.modifiers.contains(.async) { say("cannot use '@concurrent' on '\(fullName(decl))', which isn't 'async'") }
         case "_moveOnly": say("'@_moveOnly' has been removed; use '~Copyable' instead")
         case "_noImplicitCopy": if decl.module !== swift { say("'@_noImplicitCopy' needs an experimental feature, which isn't enabled") }
-        case "unchecked": say("attribute '@unchecked' can only be applied to types, not declarations")
+        case "globalActor": if known("Actor") == nil { say("missing 'Actor' declaration, probably because the '_Concurrency' module was not imported") }
         case "inline": option(["never", "always", "__always"])
         case "_optimize": option(["none", "speed", "size"])
         case "exclusivity": option(["checked", "unchecked"])

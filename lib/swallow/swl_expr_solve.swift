@@ -204,6 +204,8 @@ extension SwlExprChecker {
         while true {
             simplifyAll()
             if failed || isWorse { return nil }
+            work += 1
+            if work > sema.workLimit { isTooComplex = true; failed = true; return nil }
             if let id = selectCaptures() {
                 retire(id)
                 openCaptures(constraints[Int(id)])
@@ -222,6 +224,8 @@ extension SwlExprChecker {
             if let best, best.exactCount == 1 {
                 if best.bindings.count == 1, best.defaults.isEmpty, !best.literals.contains(where: \.isViable) {
                     bind(best.variable, best.bindings[0])
+                    // Nothing came of it: the same would be tried for ever.
+                    if Int(vars[best.variable].parent) == best.variable, vars[best.variable].fixed.isNone { failed = true }
                     if failed { return nil }
                     continue
                 }
@@ -288,20 +292,22 @@ extension SwlExprChecker {
     }
 
     @inline(never) private func components() -> [SwlPart] {
-        var place: [Int: Int] = [:]
+        // The number of a variable's part, or -1.
+        var place = [Int32](repeating: -1, count: vars.count)
         var open: [Int32] = []
         for v in scopeVars {
-            if Int(vars[Int(v)].parent) != Int(v) || !vars[Int(v)].fixed.isNone || place[Int(v)] != nil { continue }
-            place[Int(v)] = open.count
+            if Int(vars[Int(v)].parent) != Int(v) || !vars[Int(v)].fixed.isNone || place[Int(v)] >= 0 { continue }
+            place[Int(v)] = Int32(open.count)
             open.append(v)
         }
         work += open.count / 4 + 1
         // What a variable was given still connects what was said of it, as upstream has it:
         // after `$E := Int?` both `$a -> $E` and `$b -> $E` are of one part.
-        var known: [Int: Int] = [:], fixedVars: [Int] = []
+        var known: [Int32] = [], fixedVars: [Int] = []
         if open.count > 1 {
+            known = place
             for v in scopeVars where Int(vars[Int(v)].parent) == Int(v) && !vars[Int(v)].fixed.isNone {
-                known[Int(v)] = open.count + fixedVars.count
+                known[Int(v)] = Int32(open.count + fixedVars.count)
                 fixedVars.append(Int(v))
             }
         }
@@ -311,7 +317,7 @@ extension SwlExprChecker {
             while let next = stack.popLast() {
                 if !hasVariables(next) { continue }
                 work += 1
-                if types.kind(next) == .variable { let v = find(self.index(next)); if let i = place[v] ?? known[v] { f(i) } } else { types.forEachOperand(next) { stack.append($0) } }
+                if types.kind(next) == .variable { let i = known[find(self.index(next))]; if i >= 0 { f(Int(i)) } } else { types.forEachOperand(next) { stack.append($0) } }
             }
         }
         var up = Array(0..<open.count + fixedVars.count)
@@ -322,7 +328,8 @@ extension SwlExprChecker {
         for id in scopeConstraints where states[Int(id)] != .retired {
             var first = -1
             forEachVariable(of: constraints[Int(id)]) { v in
-                guard let i = place[v] else { return }
+                let i = Int(place[v])
+                if i < 0 { return }
                 if first < 0 { first = i } else { join(first, i) }
             }
             if first >= 0, !fixedVars.isEmpty {
@@ -332,18 +339,18 @@ extension SwlExprChecker {
             live.append((id, first))
         }
         if open.count < 2, live.allSatisfy({ $0.at >= 0 }) { return [] }
-        var out: [SwlPart] = [], index: [Int: Int] = [:]
+        var out: [SwlPart] = [], index = [Int](repeating: -1, count: up.count)
         for (i, v) in open.enumerated() {
             let r = root(i)
-            if index[r] == nil { index[r] = out.count; out.append(SwlPart()) }
-            out[index[r]!].vars.append(v)
+            if index[r] < 0 { index[r] = out.count; out.append(SwlPart()) }
+            out[index[r]].vars.append(v)
         }
         // Those that are one of them by now: ranking looks at each on its own.
         for v in scopeVars where Int(vars[Int(v)].parent) != Int(v) {
-            if let i = place[find(Int(v))] { out[index[root(i)]!].vars.append(v) }
+            let i = Int(place[find(Int(v))]); if i >= 0 { out[index[root(i)]].vars.append(v) }
         }
         for (id, at) in live {
-            if at < 0 { out.append(SwlPart(constraints: [id])) } else { out[index[root(at)]!].constraints.append(id) }
+            if at < 0 { out.append(SwlPart(constraints: [id])) } else { out[index[root(at)]].constraints.append(id) }
         }
         return out
     }

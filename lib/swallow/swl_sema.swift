@@ -160,6 +160,8 @@ public final class SwlSema {
 
     /// As swiftc's `-package-name`: without one `package` is an error.
     public var packageName: String?
+    /// `SwlExprChecker.behavior` of the nominal types that were asked about.
+    var behaviors: [SwlBehavior?] = []
     /// Steps of the solver for one expression.
     var workLimit = SwlExprChecker.maxWork
 

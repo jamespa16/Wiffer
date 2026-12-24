@@ -246,7 +246,7 @@ extension SwlExprChecker {
                 if index(t) >= vars.count { return lost() }
                 let root = find(index(t))
                 let fixed = vars[root].fixed
-                if fixed.isNone { return types.make(.variable, Int32(root)) }
+                if fixed.isNone { return root == index(t) ? t : types.make(.variable, Int32(root)) }
                 t = fixed
             case .member:
                 let new = simplify(t)
@@ -272,13 +272,17 @@ extension SwlExprChecker {
     /// With all that is known of its variables put in.
     func simplify(_ t: SwlType) -> SwlType {
         guard hasVariables(t) else { return t }
+        // What most of them are: not worth the closure.
+        if types.kind(t) == .variable {
+            let i = index(t)
+            if i >= vars.count { return lost() }
+            let root = find(i), fixed = vars[root].fixed
+            if fixed.isNone { return root == i ? t : types.make(.variable, Int32(root)) }
+            return simplify(fixed)
+        }
         return types.transform(t, only: .hasVariable) { v in
             switch self.types.kind(v) {
-            case .variable:
-                if self.index(v) >= self.vars.count { return self.lost() }
-                let root = self.find(self.index(v))
-                let fixed = self.vars[root].fixed
-                return fixed.isNone ? self.types.make(.variable, Int32(root)) : self.simplify(fixed)
+            case .variable: return self.simplify(v)
             case .member:
                 let old = self.types.typeOperand(v, 0)
                 let base = self.simplify(old)
@@ -300,6 +304,14 @@ extension SwlExprChecker {
     /// Every unbound variable in a type.
     func variables(in t: SwlType, _ f: (Int) -> Void) {
         guard hasVariables(t) else { return }
+        var t = t
+        while types.kind(t) == .variable {
+            if index(t) >= vars.count { _ = lost(); return }
+            let root = find(index(t)), fixed = vars[root].fixed
+            if fixed.isNone { f(root); return }
+            if !hasVariables(fixed) { return }
+            t = fixed
+        }
         var seen: [Int32] = []
         var stack = [t]
         while let next = stack.popLast() {

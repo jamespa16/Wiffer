@@ -57,6 +57,7 @@ extension SwlSema {
                     report("cannot find type '\(syntax.trimmedDescription)' in scope", syntax, in: decl, id: "unknownType")
                 }
             }
+            if let nominal = decl.extended, let syntax = decl.typeSyntax, isUnavailable(type: nominal, from: decl) { report("'\(types.text(nominal.name))' is unavailable", syntax, in: decl, id: "unavailable") }
             _ = inherited(by: decl)
             // Those that it adds to another module's type.
             if let nominal = decl.extended, nominal.module !== decl.module { checkConformances(of: nominal, in: decl) }

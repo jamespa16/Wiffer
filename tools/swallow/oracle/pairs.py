@@ -4,7 +4,7 @@ Swallow refuse what swiftc refuses, and are the typed trees of the rest the same
 
   pairs.py FORM...             compares those forms, one line for each statement that differs
   pairs.py --write FORM OUT    writes a form's program, one function a line
-  pairs.py --list              the forms: 0-15, c0-c15 (optional chains), 20-39 (pairs), t0-t9
+  pairs.py --list              the forms: a0-a35 (calls whose parameters depend on each other), 0-15, c0-c15 (optional chains), 20-39 (pairs), t0-t9
                                (every type where every other one is wanted), v0-v5 (what is
                                done with one value of a type), p0-p5 (patterns) and r0, r1, ... (expressions
                                put together at random, as many as you like), s0, s1, ... (statements)
@@ -58,6 +58,22 @@ try? ia.first|ia.first { $0 > 1 }|Int("1")|b ? oc?.p : nil|os?.count|os?.isEmpty
 (oc?.p, 1)|oi as Int??|oc?.p as Any|oc as? B|(an as? Int)|an as? Int?'''.replace('\n', '').split('|')]
 CHAIN_TYPES = [t.strip() for t in '''Int|Int?|Int??|Int???|Any|Any?|Any??|any P|(any P)?|(any P)??|B|B?|B??|C??|AnyObject??|[Int??]|[Any?]|[String: Int??]|(Int??, Int)|() -> Int??|
 () -> Int?|(() -> Int??)?|Double??|String??|()?|()??|AnyHashable??|Bool??|Character??|Int?.Type'''.replace('\n', '').split('|')]
+
+# Calls of generic functions where one parameter's type is a member of another's (forms a0-a35):
+# each with the two in either order.
+DEPENDENT = [d.strip() for d in '''S.Element|S.Element?|[S.Element]|KeyPath<S.Element, K>|WritableKeyPath<S.Element, K>|(S.Element) -> K|(S.Element) -> S.Element|(S.Element, S.Element) -> Bool|(K) -> S.Element|
+[S.Element: K]|S.Element.Type|() -> S.Element|KeyPath<S, S.Element>|(S.Element, K)|(S.Iterator) -> K|(inout S.Element) -> K|some Sequence<S.Element>|any Sequence<S.Element>'''.replace('\n', '').split('|')]
+DEPENDED = [d.strip() for d in r'''[1]|[1, 2.5]|["a"]|[]|[nil]|[oi, 1]|[c, bb]|[C()]|[.init()] as [S]|[st]|[.a] as [N]|ia|sa|"ab"|1|1...3|dd|["a": 1]|ia.map { $0 }|[1].map { [$0] }|[[1]]|[(1, "a")]|ap2|ac.lazy.map { $0.p }|zip(ia, sa)|
+b ? [1] : []|nil|{ $0 }|an'''.replace('\n', '').split('|')]
+DEPENDING = [d.strip() for d in r'''1|1.5|"a"|nil|c|st|.a|oi|(1, 2)|[1]|[]|["a": 1]|[1: 1]|\.self|\.description|\.p|\.1|\.[0]|\.first|\.count|\Int.description|\S.p|\Array<Int>.first|{ $0 }|{ $0 + 1 }|{ $0.p }|{ x in x }|{ _ in 1 }|{ 1 }|
+{ $0 == $1 }|{ $0 < $1 }|{ $0 += 1 }|{ }|<|==|+|fi|Int.self|String.init|{ (x: Int) in x }|{ $0.next() }|{ ($0, 1) }|{ .init($0) }'''.replace('\n', '').split('|')]
+
+
+def dependent(number, v, w):
+    t = DEPENDENT[number // 2]
+    f = ('_ s: S, _ k: %s', '_ k: %s, _ s: S')[number % 2] % escaping(t)
+    k = 'K' if re.search(r'\bK\b', t) else 'Int'
+    return f'func q<S: Sequence{", K" * (k == "K")}>({f}) -> ({k}, S.Element){" where S.Element: Hashable" * t.startswith("[S.Element:")} {{ fatalError() }}; _ = q({", ".join((v, w)[::1 - 2 * (number % 2)])})'
 
 
 def bracketed(t):
@@ -564,7 +580,7 @@ def program(form):
         return PRELUDE + CHAIN_PRELUDE + STATEMENT_PRELUDE + '\n'.join(bodies(int(form[1:]))) + '\n'
     if form[0] == 'r':
         return PRELUDE + MIXED_PRELUDE + '\n'.join(mixed(int(form[1:]))) + '\n'
-    prelude, number = PRELUDE, int(form.lstrip('ctvp'))
+    prelude, number = PRELUDE, int(form.lstrip('actvp'))
     if form[0] in 'vp':
         prelude += USE_PRELUDE
         rows = USED
@@ -572,6 +588,8 @@ def program(form):
     elif form.startswith('t'):
         prelude += TYPE_PRELUDE
         rows, values, make = MATRIX, MATRIX, BETWEEN[number]
+    elif form[0] == 'a':
+        rows, values, make = DEPENDED, DEPENDING, lambda v, w: dependent(number, v, w)
     elif number in PAIRS:
         prelude += PAIR_PRELUDE
         rows, values, make = VALUES, VALUES, PAIRS[number]
@@ -678,9 +696,9 @@ def main():
     o = a.parse_args()
     if o.list:
         print('rN a statement with an expression of up to three levels')
-        for n, f in {**WANTED, **{'c%d' % n: f for n, f in WANTED.items()}, **PAIRS, **{'t%d' % n: f for n, f in BETWEEN.items()}, **{'p%d' % n: f for n, f in MATCHED.items()},
+        for n, f in {**WANTED, **{'c%d' % n: f for n, f in WANTED.items()}, **PAIRS, **{'a%d' % n: lambda v, w, n=n: dependent(n, v, w) for n in range(2 * len(DEPENDENT))}, **{'t%d' % n: f for n, f in BETWEEN.items()}, **{'p%d' % n: f for n, f in MATCHED.items()},
                      **{'v%d' % n: lambda t, u, n=n: used(n, t, u) for n in USES}}.items():
-            print(n, f('TYPE', 'VALUE') if n not in PAIRS and str(n)[0] not in 'tpv' else f('VALUE', 'OTHER') if n in PAIRS else f('TYPE', 'OTHER'))
+            print(n, f('TYPE', 'VALUE') if n not in PAIRS and str(n)[0] not in 'atpv' else f('VALUE', 'OTHER') if n in PAIRS else f('TYPE', 'OTHER'))
     elif o.write:
         with open(o.write[1], 'w') as f:
             f.write(program(o.write[0]))

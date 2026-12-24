@@ -214,6 +214,8 @@ final class SwlExprChecker {
     var constraints: [SwlConstraint] = []
     var states: [SwlConstraintState] = []
     var varLists: [[Int32]] = []
+    /// In which look at a variable's constraints (`look`) each was last seen: once in each.
+    var lookedAt: [Int] = [], look = 0
     /// The sets of ways to convert one type to another, and when each constraint was last
     /// looked at. Of equal sets the one that waits longest since then is tried first.
     var conversionSets: [Int32] = []
@@ -389,7 +391,7 @@ final class SwlExprChecker {
     }
     /// 0: UnsafePointer, 1: UnsafeMutablePointer, 2: UnsafeRawPointer, 3: UnsafeMutableRawPointer.
     func pointerKind(_ t: SwlType) -> Int? {
-        guard types.kind(t) == .nominal else { return nil }
+        guard types.kind(t) == .nominal, behavior(t) == .pointer else { return nil }
         for (i, d) in pointerDecls.enumerated() where isNominal(t, d) { return i }
         return nil
     }

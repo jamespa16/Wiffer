@@ -81,8 +81,10 @@ extension SwlExprChecker {
         let me = types.make(.variable, Int32(v))
         let options = vars[v].options
         var potential: [SwlBinding] = []
-        var seen: Set<Int32> = []
-        for id in varLists[v] where id >= floor && states[Int(id)] != .retired && seen.insert(id).inserted {
+        lookedAt.append(contentsOf: repeatElement(0, count: max(0, constraints.count - lookedAt.count)))
+        look += 1
+        for id in varLists[v] where id >= floor && states[Int(id)] != .retired && lookedAt[Int(id)] != look {
+            lookedAt[Int(id)] = look
             let c = constraints[Int(id)]
             switch c.kind {
             case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:

@@ -11,17 +11,12 @@ extension SwlExprChecker {
     func behavior(_ t: SwlType) -> SwlBehavior {
         switch types.kind(t) {
         case .nominal:
-            let id = types.payload(t)
-            if let d = optionalDecl, d.id == id { return .optional }
-            if let d = arrayDecl, d.id == id { return .array }
-            if let d = dictionaryDecl, d.id == id { return .dictionary }
-            if let d = setDecl, d.id == id { return .set }
-            if let d = anyHashableDecl, d.id == id { return .anyHashable }
-            if t == stringType { return .string }
-            // Upstream converts it to CGFloat and back, so it is never the only type there is.
-            if let d = doubleDecl, d.id == id { return .double }
-            if pointerKind(t) != nil { return .pointer }
-            return decl(t).kind == .class ? .class : .none
+            let i = Int(types.payload(t))
+            if i < sema.behaviors.count, let known = sema.behaviors[i] { return known }
+            sema.behaviors.append(contentsOf: repeatElement(nil, count: max(0, sema.decls.count - sema.behaviors.count)))
+            let out = behavior(ofNominal: t)
+            sema.behaviors[i] = out
+            return out
         case .dynamicSelf: return .class
         case .metatype: return .metatype
         case .existentialMetatype: return .existentialMetatype
@@ -34,6 +29,20 @@ extension SwlExprChecker {
         case .member: return hasVariables(t) ? .unknown : .none
         default: return .unknown
         }
+    }
+
+    private func behavior(ofNominal t: SwlType) -> SwlBehavior {
+        let id = types.payload(t)
+        if let d = optionalDecl, d.id == id { return .optional }
+        if let d = arrayDecl, d.id == id { return .array }
+        if let d = dictionaryDecl, d.id == id { return .dictionary }
+        if let d = setDecl, d.id == id { return .set }
+        if let d = anyHashableDecl, d.id == id { return .anyHashable }
+        if t == stringType { return .string }
+        // Upstream converts it to CGFloat and back, so it is never the only type there is.
+        if let d = doubleDecl, d.id == id { return .double }
+        if pointerDecls.contains(where: { isNominal(t, $0) }) { return .pointer }
+        return decl(t).kind == .class ? .class : .none
     }
 
     func hasProperSubtypes(_ t: SwlType) -> Bool {

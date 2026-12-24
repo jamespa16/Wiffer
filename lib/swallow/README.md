@@ -195,10 +195,12 @@ wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bo
 declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
 generic signatures (`g1`), also with the library's types and typealiases (`h1`).
 `mutate.py` takes a valid file and changes a token in copies of its functions and types.
+`libtests.sh` compares the libraries' own host tests, with `host.swift` for the C headers.
 
 | Example | What goes wrong |
 |---|---|
 | `f([], p)` for `func f<T>(_ x: T?, _ y: T)` and a `p` of type `UnsafeRawPointer` | The array is an `[Any]` instead of `[()]`. |
+| `let f: (inout Int) -> Void = b ? { $0 += 1 } : { $0 -= 1 }` | The first closure takes the generic `BinaryInteger.+=`, not `Int`'s, and is converted. The result is the same. |
 | `let r: [any P] = [try? f(.init()), c].compactMap { $0 }` for a class instance `c` | The closure gives an `(any P)?` instead of a `C?` whose array is converted afterwards. The result is the same. |
 
 A generic signature whose parameters are equal to their own associated types
@@ -213,8 +215,6 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
 
 - What depends on a feature that Wiffer builds don't turn on: concurrency
   (`nonisolated`, global actors; `async` and `await` are errors), `@_extern`, `@_rawLayout`, `@_lifetime`, `@const`.
-- An `@inlinable` body, a default argument or a `@frozen` type that names something
-  internal.
 - What `@_specialize` and `@_typeEraser` are given.
 - Definite initialisation, exclusivity and moves are SH9's.
 - Two array literals for one `T` of which one is what a closure gives, and whose elements

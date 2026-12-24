@@ -135,7 +135,10 @@ extension SwlExprChecker {
                     fail(span(type), "property declares an opaque return type, but has no initializer expression from which to infer an underlying type")
                 }
             }
-            if binding.id == d.bindings.first?.id, let first = patternDecls.first { sema.checkLocalModifiers(d.modifiers, isLet: isLet, first) }
+            if binding.id == d.bindings.first?.id, let first = patternDecls.first {
+                sema.checkLocalModifiers(d.modifiers, isLet: isLet, first)
+                sema.checkLocalAttributes(d.attributes, first)
+            }
             checkNames()
             for decl in patternDecls {
                 sema.addModifiers(d.modifiers, to: decl)

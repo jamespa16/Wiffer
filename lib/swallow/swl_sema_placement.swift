@@ -175,11 +175,30 @@ extension SwlSema {
 
     /// Those of a local variable, which isn't made like a member.
     func checkLocalModifiers(_ list: DeclModifierListSyntax, isLet: Bool, _ decl: SwlDecl) {
-        for modifier in list where !["weak", "unowned", "nonisolated", "_const"].contains(modifier.name.text) {
+        for modifier in list where !["weak", "unowned", "nonisolated", "_const", "dynamic"].contains(modifier.name.text) {
             report(modifier.name.text == "final" ? "only classes and class members may be marked with 'final'" : "'\(modifier.name.text)' cannot be used on a local variable", modifier, in: decl, id: "modifier")
         }
         for modifier in list where modifier.name.text == "_const" && !isLet || modifier.name.text == "nonisolated" && modifier.detail == nil {
             report(isLet || modifier.name.text != "_const" ? "'nonisolated' cannot be applied to local variables" : "'_const' may only be used on 'let' declarations", modifier, in: decl, id: "modifier")
+        }
+    }
+
+    func checkLocalAttributes(_ list: AttributeListSyntax, _ decl: SwlDecl) {
+        var seen: [SwlName] = []
+        for case .attribute(let syntax) in list {
+            let text = syntax.attributeName.trimmedDescription, name = types.name(text)
+            func say(_ message: String) { report(message, syntax, in: decl, id: "attribute") }
+            guard let known = attributeKinds[name] else { continue }
+            if known.on == 0 { say("attribute '@\(text)' can only be applied to types, not declarations"); continue }
+            if known.on & SwlOn.variable.rawValue == 0 || text == "inlinable" { say("'@\(text)' attribute cannot be applied to this declaration"); continue }
+            if seen.contains(name), !known.isRepeatable { say("duplicate attribute"); continue }
+            seen.append(name)
+            switch text {
+            case "usableFromInline", "_silgen_name", "_section", "section", "_cdecl", "_extern", "_exported": say("'@\(text)' can only be used in a non-local scope")
+            case "exclusivity": say("'@exclusivity' can only be used on class properties, static properties and global variables")
+            case "available" where syntax.arguments?.tokens(viewMode: .sourceAccurate).map(\.text).starts(with: ["*", ",", "unavailable"]) == true: say("stored properties cannot be marked unavailable with '@available'")
+            default: checkArguments(of: SwlAttribute(name: name, syntax: syntax), decl, say)
+            }
         }
     }
 
@@ -537,6 +556,11 @@ extension SwlSema {
             if decl.kind == .subscript, p.flags.contains(.inout) { report("'inout' may only be used on function or initializer parameters", syntax, in: decl, id: "parameter") }
             if !p.name.isEmpty, decl.parent?.kind != .protocol, !seen.insert(p.name).inserted { report("invalid redeclaration of '\(types.text(p.name))'", syntax.secondName ?? syntax.firstName, in: decl, id: "redeclaration") }
             for name in [name(syntax.firstName), p.name] where isReserved(name) { report(reservedMessage(name), syntax, in: decl, id: "name") }
+            for case .attribute(let attribute) in syntax.attributes {
+                let text = attribute.attributeName.trimmedDescription
+                guard let known = attributeKinds[types.name(text)], !swlParameterAttributes.contains(text) else { continue }
+                report(known.on == 0 ? "attribute '@\(text)' can only be applied to types, not declarations" : "'@\(text)' attribute cannot be applied to this declaration", attribute, in: decl, id: "attribute")
+            }
             let label = decl.kind == .subscript && syntax.secondName == nil ? .empty : p.label
             if afterVariadic, label.isEmpty { report("a parameter following a variadic parameter requires a label", syntax, in: decl, id: "parameter") }
             afterVariadic = syntax.ellipsis != nil
@@ -684,10 +708,12 @@ private let swlAttributeKinds = """
     safe:a7ff section:37 specialized:5d3+ storageRestrictions:2 transpose:1+ unsafe:afff usableFromInline:bff used:37
     warn_unqualified_access:3 yield_once:1
     """
+/// Those that a parameter can have.
+private let swlParameterAttributes = ["_const", "const", "_local", "_inheritActorContext", "_eagerMove", "_noEagerMove", "_implicitSelfCapture", "_noImplicitCopy", "_nonEphemeral"]
 /// Those that only a type can have, from TypeAttr.def.
 private let swlTypeAttributes = """
     autoclosure convention escaping retroactive reparented _opaqueReturnTypeOf _addressable _scoped _accessScope
-    yield_once_2 noescape thin thick noescape
+    yield_once_2 noescape thin thick unchecked
     """
 
 extension SwlSema {
