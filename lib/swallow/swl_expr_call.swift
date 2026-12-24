@@ -591,6 +591,7 @@ extension SwlExprChecker {
         target.isNested = true
         targets.append(target)
     }
+    func isSingleResult(_ id: Int32) -> Bool { body.closures.contains { $0.node >= 0 && singleValue($0.node) == id } }
     /// `x` of `{ x }` and `{ return x }`.
     func singleValue(_ closure: Int32) -> Int32? {
         let statement = body[closure].first

@@ -178,7 +178,8 @@ extension SwlExprChecker {
             if fa.contains(.async) != fb.contains(.async) || fa.contains(.conventionC) != fb.contains(.conventionC) { return .failed }
         }
         // Where a type is written the same representation is better.
-        if fa.contains(.conventionC) != fb.contains(.conventionC), [.contextual, .branch, .optionalPayload].contains(loc.part) { score.add(.functionConversion) }
+        // (Not for the only expression of a closure, which isn't said to be wanted there.)
+        if fa.contains(.conventionC) != fb.contains(.conventionC), [.contextual, .branch, .optionalPayload].contains(loc.part), !isSingleResult(loc.node) { score.add(.functionConversion) }
         // What they throw: nothing is `Never`.
         var ta = throwsType(a), tb = throwsType(b)
         if ta.isNone { ta = types.never }
