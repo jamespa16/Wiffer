@@ -313,10 +313,11 @@ final class SwlExprChecker {
     var conformCache: [Int64: Bool] = [:]
     var requirementCache: [Int32: [SwlRequirement]] = [:]
 
-    /// About three seconds. `[a, b ? c : a].contains { $0.kind == .x && $0.n >= 0 && ... }`
-    /// takes most of one: swiftc tries as much there (17,826 choices), and accepts it.
-    /// The most in our programs and the stdlib is 38 thousand, in the tests 0.8 million.
-    static let maxWork = 2_400_000
+    /// Two to three seconds. A message about two lists, `"... \(a.count) " + a.map { ... }
+    /// .joined(separator: "|") + " // " + b.map { ... }...`, takes 2.8 million: swiftc tries
+    /// 50 thousand choices for it, and accepts it. The most in our programs and the stdlib is
+    /// 0.2 million.
+    static let maxWork = 5_000_000
     /// Elements of tuples that one body converts one by one.
     static let maxTupleParts = 1 << 15
     static let maxVariables = 100_000
@@ -412,8 +413,9 @@ final class SwlExprChecker {
         let key = Int64(type.id) << 32 | Int64(proto.id)
         if let known = conformCache[key] { return known }
         if hasVariables(type) {
-            // What it is made of may still make a conditional one hold.
-            return isVariableOrMember(type) || types.kind(type) != .nominal || sema.conformance(of: type, to: proto) != nil
+            // What it is made of may still make a conditional one hold. A function or a tuple
+            // is no number, whatever is in it (`Double(v.count)`, tried with `count(where:)`).
+            return isVariableOrMember(type) || types.kind(type) != .nominal && sema.isInvertible(proto) || sema.conformance(of: type, to: proto) != nil
         }
         let answer = sema.satisfies(type, proto, signature)
         conformCache[key] = answer

@@ -379,6 +379,18 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
             struct N { var kind: K, decl: Int32, first: Int32 }; struct D { var modifiers: M }
             func f(_ b: N, _ n: [N], _ d: [D]) -> Bool { [b, b.first >= 0 ? n[Int(b.first)] : b].contains { $0.kind == .x && $0.decl >= 0 && !d[Int($0.decl)].modifiers.contains(.l) } }
             """, false),
+        ("a mean in a sum", "func f(_ a: Double, _ b: Int, _ v: [Double]) -> Double { v.max()! * 2 + Double(b) / a - v.reduce(0, +) / Double(v.count) + 1 }", false),
+        ("a message about two lists", """
+            struct Src { var text = "" }; struct Env { var list: [Src] = [] }
+            func f(_ a: Env, _ b: Env) -> String {
+                "SRC inc \\(a.list.count) fresh \\(b.list.count) " + a.list.map { String($0.text.prefix(20)) }.joined(separator: "|") + " // " + b.list.map { String($0.text.prefix(20)) }.joined(separator: "|")
+            }
+            """, false),
+        ("closures through an own operator", """
+            infix operator |>: AdditionPrecedence
+            func |> <A, B>(_ x: A, _ f: (A) -> B) -> B { f(x) }
+            func f() -> String { "\\([1, 2, 3] |> { $0.map { $0 * 2 } } |> { $0.reduce(0, +) })" }
+            """, false),
         ("unknown names", "func f() { " + times(2000, "; ") { "x\($0)()" } + " }", true),
         ("variables that need each other", times(200, "\n") { "let v\($0) = { v\(($0 + 1) % 200) }" }, true),
         ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),

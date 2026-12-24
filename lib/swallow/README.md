@@ -203,9 +203,7 @@ generic signatures (`g1`), also with the library's types and typealiases (`h1`).
 
 | Example | What goes wrong |
 |---|---|
-| `f([], p)` for `func f<T>(_ x: T?, _ y: T)` and a `p` of type `UnsafeRawPointer` | The array is an `[Any]` instead of `[()]`. |
 | `let f: (inout Int) -> Void = b ? { $0 += 1 } : { $0 -= 1 }` | The first closure takes the generic `BinaryInteger.+=`, not `Int`'s, and is converted. The result is the same. |
-| `let r: [any P] = [try? f(.init()), c].compactMap { $0 }` for a class instance `c` | The closure gives an `(any P)?` instead of a `C?` whose array is converted afterwards. The result is the same. |
 
 A generic signature whose parameters are equal to their own associated types
 (`T == T.E.E`) can have other requirements than `swiftc`'s that say the same.
