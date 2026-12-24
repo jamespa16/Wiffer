@@ -341,6 +341,7 @@ extension SgnEmitter {
             for a in d.attributes where ["section", "_section"].contains(types.text(a.name)) {
                 if let q = quoted(a) { g.nsilMustBeStatic = true; g.nsilOtherAttributes.append(ast.string("[section \"" + q + "\"]")) }
             }
+            if g.nsilMustBeStatic, d.module !== programModule { staticGlobals[SwiftObject(made)] = d }
         }
         return made
     }

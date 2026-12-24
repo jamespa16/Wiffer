@@ -116,8 +116,9 @@ when its fix comes in.
 - The substitution in the type of an override's thunk
   (`Optional<A> for B` as `A for Optional<B>`).
 - The standard library's globals and tables: `tools/swallow/silgen/stdlib.explained`.
-- The table of a subclass whose conformance is inherited names one of the subclass itself for the
-  protocols above (`S: CustomStringConvertible` for `inherit (C: CustomStringConvertible)`).
+- The conformance of a generic superclass names its parameters `τ_0_0`, not `T`, in a subclass's
+  table; `super.init` that an initialiser nobody wrote calls with a tuple for a generic parameter
+  has one temporary less.
 - Notes of messages aren't compared.
 
 ### On purpose

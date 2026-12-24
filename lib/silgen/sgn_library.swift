@@ -55,6 +55,14 @@ extension SgnEmitter {
         }
     }
 
+    /// The function that gives a library's variable its value if nothing that uses the variable
+    /// refers to that function, as with `@_silgen_name`. Each is said once.
+    func initializer(of g: GlobalVariable) -> String? {
+        guard isOnDemand, let d = staticGlobals.removeValue(forKey: SwiftObject(g)), let m = d.module else { return nil }
+        let c = constant(.onceFunction, sema.siblings(of: d)[0])
+        return within(m) { isDefined(c) ? function(c).name.string : nil }
+    }
+
     /// Whether a function is only declared for now: nothing of the library is made before
     /// something asks for it, but for what belongs to a body that is being made.
     func waits(_ c: SgnConstant) -> Bool { isOnDemand && !isInner(c) }
