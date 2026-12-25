@@ -52,7 +52,7 @@ struct F3: F1, F2 {}  // ! type 'main.F3' does not conform to protocol 'F1': not
 extension F1 where Self: Hashable { func f() {} }; extension F1 where Self: Comparable { func f() {} }
 struct F4: F1, Hashable, Comparable { static func < (a: F4, b: F4) -> Bool { true } }  // ! type 'main.F4' does not conform to protocol 'F1': 'f()' has more than one possible witness
 func some1(_: some Nope, _: any Nope) -> some Hashable { 1 }  // ! cannot find type 'Nope' in scope | cannot find type 'Nope' in scope
-struct X1<let n: Int> {}; var x1: X1<Int>; var x2: X1<3>  // ! cannot pass type 'Swift.Int' as a value for generic value 'n'
+struct X1<let n: Int> {}; var x1: X1<Int>; var x2: X1<3>  // ! cannot pass type 'Swift.Int' as a value for generic value 'n' | global 'var' declaration requires an initializer expression or an explicitly stated getter | global 'var' declaration requires an initializer expression or an explicitly stated getter
 final class Z1 {}; class Z2: Z1 {}  // ! inheritance from a final class 'main.Z1'
 func z3(_: borrowing T1, _: consuming T1, _: inout T1, _: __shared T1) {}
 func z4<T: ~Copyable>(_: T) {}  // ! parameter of noncopyable type 'A' must specify ownership

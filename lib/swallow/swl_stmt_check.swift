@@ -1273,7 +1273,7 @@ extension SwlExprChecker {
             fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.shown(type))'"
                  : "cannot convert value of type '\(sema.shown(rvalue(type)))' to \(what(t.purpose)) type '\(sema.shown(written))'")
         } else if t.purpose == .sequence, let type = known[t.node] { fail(t.node, "for-in loop requires '\(sema.shown(rvalue(type)))' to conform to 'Sequence'") }
-        else if t.pattern >= 0, let type = known[t.node] { fail(t.node, "pattern cannot match values of type '\(sema.shown(rvalue(type)))'") }
+        else if t.pattern >= 0, let type = known[t.node], !types.flags(type).contains(.hasError) { fail(t.node, "pattern cannot match values of type '\(sema.shown(rvalue(type)))'") }
         else { fail(t.node, "failed to produce a type for this expression") }
     }
     func what(_ p: SwlGoal.Purpose) -> String {

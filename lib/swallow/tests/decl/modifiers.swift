@@ -88,7 +88,7 @@ package var a4013: Int = 0  // ! the package access level requires a package nam
 package extension G0 { }  // ! extension of internal struct cannot be declared package | extension of internal type cannot be declared package
 postfix infix operator +*<~-  // ! unexpected code 'infix' in operator declaration
 postfix func a1894() { }  // ! 'postfix' requires a function with an operator identifier
-postfix static func +++(x: Self, y: Self) { }  // ! 'Self' is only available in a type | 'Self' is only available in a type | 'postfix' requires a function with one argument | operator implementation without matching operator declaration | static function may only be declared on a type
+postfix static func +*+(x: Self, y: Self) { }  // ! 'Self' is only available in a type | 'Self' is only available in a type | 'postfix' requires a function with one argument | operator implementation without matching operator declaration | static function may only be declared on a type
 public extension G0 { }  // ! extension of internal struct cannot be declared public | extension of internal type cannot be declared public
 public(set) var a5193: Int = 0  // ! internal variable cannot have a public setter
 public(set) subscript(a5202 b: Int) -> Int { 0 }  // ! 'public(set)' modifier cannot be applied to read-only subscripts | 'subscript' may only be declared within a type

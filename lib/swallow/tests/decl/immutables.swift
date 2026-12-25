@@ -25,7 +25,7 @@ func c2(_ x: Int??) { switch x { case .none: break; case .some(.none): break; ca
 func c3(_ x: Any) { switch x { case let i as Int: let _: String = i; case is String: break; default: break } }  // ! cannot convert value of type 'Swift.Int' to specified type 'Swift.String'
 func c4(_ x: (Int, String)) { switch x { case (1, 1): break; default: break } }  // ! expression pattern of type 'Swift.Int' cannot match values of type 'Swift.String'
 func c5(_ x: (Int, String)) { let (a, b, c) = x; _ = (a, b, c) }  // ! tuple pattern has the wrong length for tuple type '(Swift.Int, Swift.String)'
-func c6(_ x: (a: Int, b: String)) { let (b: q, a: w) = x; let _: Int = q; _ = w }  // ! failed to produce a type for this expression
+func c6(_ x: (a: Int, b: String)) { let (b: q, a: w) = x; let _: Int = q; _ = w }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.String)'
 func c7() { let x: Int; let y = { x }; _ = y }
 func c8() { for i in 1...3 { i = 2 } }  // ! cannot assign to value: 'i' is a 'let' constant
 func c9() { for var i in 1...3 { i = 2; _ = i }; for i in [1, 2] where i { _ = i } }  // ! cannot convert value of type 'Swift.Int' to condition type 'Swift.Bool'

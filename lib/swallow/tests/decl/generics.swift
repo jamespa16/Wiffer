@@ -87,7 +87,7 @@ func h9(_ x: H8<Int>, _ y: S<3>) {}  // ! cannot pass type '3' as a type for gen
 func i1(_ x: H8<3>) -> H8<-1> { fatalError() }
 func i2<let n: Int>(_ x: H8<n>) -> Int { n }
 func i3<each T>(_ t: repeat each T) {}
-func i4<each T>(_ t: T) {}  // ! generic parameter 'T' is not used in function signature | type pack 'T' must be referenced with 'each'
+func i4<each T>(_ t: T) {}  // ! type pack 'T' must be referenced with 'each'
 struct I5<each T, each U> {}  // ! generic type cannot declare more than one type pack
 func i6(_ x: Int..., _ y: Int) {}  // ! a parameter following a variadic parameter requires a label
 func i7(_ x: Int = "a", _ y: String = 1) {}  // ! cannot convert value of type 'Swift.Int' to default argument type 'Swift.String' | cannot convert value of type 'Swift.String' to default argument type 'Swift.Int'
@@ -97,7 +97,7 @@ func j1(_ x: @escaping Int) {}  // ! '@escaping' only applies to function types
 func j2(_ x: @autoclosure Int) {}  // ! '@autoclosure' only applies to function types
 func j3(_ x: @autoclosure (Int) -> Int) {}  // ! argument type of '@autoclosure' parameter must be '()'
 var j4: @escaping () -> Void = {}  // ! '@escaping' may only be used in function parameter position
-var j5: inout Int  // ! 'inout' may only be used on parameters | global 'var' declaration requires an initializer expression or an explicitly stated getter
+var j5: inout Int  // ! 'inout' may only be used on parameters
 func j6() -> inout Int { fatalError() }  // ! 'inout' may only be used on parameters
 func j7(_ x: [inout Int]) {}  // ! 'inout' may only be used on parameters
 var j8: @convention(c) (S<Int>) -> Void = { _ in }  // ! '(generics.S<Swift.Int>) -> ()' is not representable in C, so it cannot be used with '@convention(c)'

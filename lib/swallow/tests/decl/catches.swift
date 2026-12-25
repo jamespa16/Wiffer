@@ -25,13 +25,13 @@ func tc1_c1(_ b: Bool, _ an: Any) throws { do { _ = 1 } catch where b { if b, le
 func tc1_c2(_ b: Bool, _ an: Any) throws { do { do { var v3 = !b } } catch where b { if b, let v5 = an as? Int { } } }
 func tc1_c3(_ b: Bool, _ an: Any) throws { do throws(Tc1H) { do { var v3 = !b } } catch where b { if b, let v5 = an as? Int { } } }
 func tc1_c4(_ b: Bool, _ an: Any) throws { do throws(Tc1H) { } catch where b { } }
-func tc1_c5(_ b: Bool, _ an: Any) throws { do throws(Tc1H) { } catch where b { if case .x = .y(1) { } } }  // ! failed to produce a type for this expression
+func tc1_c5(_ b: Bool, _ an: Any) throws { do throws(Tc1H) { } catch where b { if case .x = .y(1) { } } }  // ! pattern cannot match values of type '<<error type>>'
 enum Tc1N: Int { case a, b }
 func tc1_c6(_ b: Bool, _ an: Any) throws { if case Tc1N.b = .b, let v5 = an as? Int { } }
 func tc1_c7(_ b: Bool, _ an: Any) throws { if case Tc1N.b = .b { } }
 func tc1_c8(_ b: Bool, _ an: Any) throws { if case .b = Tc1N.b { }; switch Tc1N.b { case .b: break; default: break } }
-func tc1_c9(_ b: Bool) { if case Optional.some(1) = .none { }; if case 1 = .max { }; if case .some(1) = nil as Int? { }; if case Tc1N? .some(.b) = .none { } }  // ! failed to produce a type for this expression | failed to produce a type for this expression
-func tc1_d1(_ b: Bool) { if case is Int = 1 as Any { }; if case (Tc1N.a, 1) = (.b, 1) { }; if case let x as Tc1N = .b as Any { }; for case Tc1N.b in [.a, .b] { } }  // ! failed to produce a type for this expression
+func tc1_c9(_ b: Bool) { if case Optional.some(1) = .none { }; if case 1 = .max { }; if case .some(1) = nil as Int? { }; if case Tc1N? .some(.b) = .none { } }  // ! pattern cannot match values of type '<<error type>>' | pattern cannot match values of type '<<error type>>'
+func tc1_d1(_ b: Bool) { if case is Int = 1 as Any { }; if case (Tc1N.a, 1) = (.b, 1) { }; if case let x as Tc1N = .b as Any { }; for case Tc1N.b in [.a, .b] { } }  // ! pattern cannot match values of type '<<error type>>'
 
 // MARK: tc2
 enum Tc2F: Error { case x, y(Int) }

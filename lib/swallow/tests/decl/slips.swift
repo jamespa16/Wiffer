@@ -92,7 +92,7 @@ class AtK { }
 class AtA: inout AtK { }  // ! 'inout' may only be used on parameters
 struct AtB: inout AtP { }  // ! 'inout' may only be used on parameters
 class AtC: borrowing AtK { }  // ! 'borrowing' may only be used on parameters
-func at_f<T: inout AtP>(_: T) { }  // ! expected '>' to end generic parameter clause | expected '{' in body of function declaration | expected inherited type in generic parameter | expected parameter clause in function signature | generic parameter 'T' is not used in function signature | global 'var' declaration requires an initializer expression or an explicitly stated getter | invalid redeclaration of 'AtP' | type annotation missing for 'AtP' | type is not supported | unexpected code '>(_: T) { }' in source file
+func at_f<T: inout AtP>(_: T) { }  // ! expected '>' to end generic parameter clause | expected '{' in body of function declaration | expected inherited type in generic parameter | expected parameter clause in function signature | generic parameter 'T' is not used in function signature | invalid redeclaration of 'AtP' | type annotation missing for 'AtP' | type is not supported | unexpected code '>(_: T) { }' in source file
 func at_g<T>(_: T) where T: inout AtP { }  // ! 'inout' may only be used on parameters
 func at_h<T>(_: T) where T == inout Int { }  // ! 'inout' may only be used on parameters
 protocol AtQ: inout AtP { associatedtype A: inout AtP; associatedtype AtB = inout Int }  // ! 'inout' may only be used on parameters | 'inout' may only be used on parameters | 'inout' may only be used on parameters

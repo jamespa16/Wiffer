@@ -22,8 +22,8 @@ func c2() { return 1 }  // ! cannot convert value of type 'Swift.Int' to return 
 func c3() -> (Int, String) { (1, 2) }  // ! cannot convert value of type '(Swift.Int, Swift.Int)' to return type '(Swift.Int, Swift.String)'
 func c4(_ a: Any) { a.foo() }  // ! value of type 'Any' has no member 'foo'
 func c5(_ a: Any) { let b: Int = a }  // ! cannot convert value of type 'Any' to specified type 'Swift.Int'
-func c6(_ a: Any) { let b = a as Int }  // ! failed to produce a type for this expression
-func c7(_ a: Int) { let b = a as String }  // ! failed to produce a type for this expression
+func c6(_ a: Any) { let b = a as Int }  // ! pattern cannot match values of type '<<error type>>'
+func c7(_ a: Int) { let b = a as String }  // ! pattern cannot match values of type '<<error type>>'
 func c8(_ a: Int?) { let b: Int = a }  // ! cannot convert value of type 'Swift.Int?' to specified type 'Swift.Int'
 func c9(_ a: Int?) { a + 1 }  // ! operator '+' cannot be applied to operands of type 'Swift.Int?' and 'Swift.Int'
 func d1(_ a: Int?) { if a { } }  // ! cannot convert value of type 'Swift.Int?' to condition type 'Swift.Bool'
@@ -36,8 +36,8 @@ func d7() { let x = nil }  // ! 'nil' requires a contextual type
 func d8() { let x = [] }  // ! empty collection literal requires an explicit type
 func d9() { let x = [1, "a"] }  // ! heterogeneous collection literal could only be inferred to '[Any]'; add explicit type annotation if this is intentional
 func e1() { let x = [:] }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable | empty collection literal requires an explicit type
-func e2() { let f = { $0 } }  // ! failed to produce a type for this expression
-func e3() { let f = { (x) in x } }  // ! failed to produce a type for this expression
+func e2() { let f = { $0 } }  // ! pattern cannot match values of type '(<<error type>>) -> <<error type>>'
+func e3() { let f = { (x) in x } }  // ! pattern cannot match values of type '(<<error type>>) -> <<error type>>'
 func e4() { let f: (Int) -> Int = { 1 } }  // ! contextual closure type '(Swift.Int) -> Swift.Int' expects 1 argument, but 0 were used in closure body
 func e5() { let f: () -> Int = { $0 } }  // ! contextual closure type '() -> Swift.Int' expects 0 arguments, but 1 was used in closure body
 func e6() { let f: (Int, Int) -> Int = { $0 } }  // ! contextual closure type '(Swift.Int, Swift.Int) -> Swift.Int' expects 2 arguments, but 1 was used in closure body

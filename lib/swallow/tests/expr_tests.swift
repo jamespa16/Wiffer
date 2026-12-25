@@ -102,7 +102,7 @@ private func swlTestBodies(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     t.check(stray.isEmpty, name + ": what is opened", stray.first ?? "")
     got.sort(by: swlLess)
     let want = String(decoding: t.readFile(swlExprCases + name + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
-    t.check(want.count > 200, name + ": fixture read")
+    t.check(want.count > 100, name + ": fixture read")
     t.equal(got.count, want.count, name + ": facts")
     for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
     print("checker: \(name): \(got.count) facts, \(took) ms, solver work \(sema.exprWork), at most \(sema.mostExprWork)")

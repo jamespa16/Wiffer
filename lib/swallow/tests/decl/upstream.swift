@@ -1,13 +1,13 @@
 struct K<U> {}; protocol Q {}; struct CT: Q {}
 struct S1<T: Q>: ExpressibleByArrayLiteral { init(_ x: T) {}; init(arrayLiteral: T...) {} }
 typealias R1<T: Q> = S1<T>
-func a1(_ x: K<Int>) { let _ = [x] as S1<K> }  // ! failed to produce a type for this expression
+func a1(_ x: K<Int>) { let _ = [x] as S1<K> }  // ! pattern cannot match values of type '<<error type>>'
 func a2(_ x: K<Int>) { let _: R1<K> = [x] }  // ! cannot convert value of type '[upstream.K<Swift.Int>]' to specified type 'upstream.S1<upstream.K<$0>>'
 protocol P2 { associatedtype A }
 struct S2<A: Q>: P2 {}; struct S3<A>: P2 {}; typealias R3<A: Q> = S3<A>
 func foo<T: P2>(_ y: T.A.Type) -> T { fatalError() }
 func foo2<T: P2>(_ x: T.Type, _ y: T.A.Type) {}
-func a3() { let _ = foo(K<Int>.self) as S2<K> }  // ! failed to produce a type for this expression
+func a3() { let _ = foo(K<Int>.self) as S2<K> }  // ! pattern cannot match values of type '<<error type>>'
 func a4() { let _: R3<K> = foo(K<Int>.self) }  // ? generic type alias 'R3' requires that 'K<Int>' conform to 'Q'
 func a5() { foo2(S2<_>.self, K<Int>.self) }  // ! no way to call this with arguments of type (_, upstream.K<Swift.Int>.Type)
 struct S4<T: Q> { init(_ x: T) {} }

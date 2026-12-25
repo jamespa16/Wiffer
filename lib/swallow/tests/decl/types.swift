@@ -54,7 +54,7 @@ func a56(a: borrowing some ~Copyable) { }
 func a57(a: Int & String) { }  // ! only protocols and a class can be composed with '&'
 func a58(a: some Int) { }  // ! type 'A' constrained to non-protocol, non-class type 'Swift.Int'
 func a59() -> some Equatable {  }  // ! 'a59()' declares an opaque return type, but has no return statements in its body from which to infer an underlying type
-func a60(a: inout some Equatable, b: (some Equatable) -> Void) { }  // ! 'some' cannot appear in parameter position in a function type | generic parameter 'some' is not used in function signature
+func a60(a: inout some Equatable, b: (some Equatable) -> Void) { }  // ! 'some' cannot appear in parameter position in a function type
 func a61(a: () -> some Equatable) { }
 func a62(a: [some Equatable], b: (some Equatable)?) { }
 typealias A63 = some Equatable  // ! 'some' types are only permitted in parameters, results and variables

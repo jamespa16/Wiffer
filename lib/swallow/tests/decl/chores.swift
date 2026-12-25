@@ -20,7 +20,7 @@ func a9() { if case let x? = 1 { _ = x } }  // ! optional pattern '?' cannot mat
 func b1() { let x = 5; switch x { case 1?: break; case nil: break; default: break } }  // ! '?' pattern cannot match values of type 'Swift.Int'
 func b2() { let x: Int = 5; while case let y? = x { _ = y } }  // ! optional pattern '?' cannot match value of non-optional type 'Swift.Int'
 func b3(_ o: AnyObject) { _ = o as? Sendable; _ = o is Sendable }  // ! marker protocol 'Sendable' cannot be used in a conditional cast | marker protocol 'Sendable' cannot be used in a conditional cast
-func b4() { _ = type(of:); let f = type(of:); _ = f; let g = withoutActuallyEscaping; _ = g }  // ! failed to produce a type for this expression | failed to produce a type for this expression | failed to produce a type for this expression
+func b4() { _ = type(of:); let f = type(of:); _ = f; let g = withoutActuallyEscaping; _ = g }  // ! failed to produce a type for this expression | pattern cannot match values of type '(<<error type>>) -> <<error type>>' | pattern cannot match values of type '(<<error type>>, do: (<<error type>>) throws(<<error type>>) -> <<error type>>) throws(<<error type>>) -> <<error type>>'
 func b5() { if #available(macOS 10, *), true { }; if #available(foo 1, *) { }; if #unavailable(macOS 10) { }; let b = #available(macOS 10, *); _ = b }  // ! availability condition cannot be used in an expression, only as a condition of 'if' or 'guard' | expected an expression
 func b6() { guard #available(macOS 13) else { return } }  // ! must handle potential future platforms with '*'
 func b7(_ a: Int, b: Int, c: Int = 0) { }

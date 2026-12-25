@@ -30,7 +30,7 @@ func c3<T>(_ t: T) -> T { let u: T = t; return u as! X }  // ! cannot convert va
 func c4<T: P>() -> T.A { T().a }  // ! generic parameter 'T' is not used in function signature
 func c5() { let _: Int = c4(); _ = c4() }  // ! cannot convert value of type '<<error type>>' to specified type 'Swift.Int' | failed to produce a type for this expression
 func c6<T: P>(_ x: T.A) -> T { T() }
-func c7() { let _ = c6(1); let _: X = c6(1); let _: X = c6("") }  // ! cannot convert value of type '<<error type>>' to specified type 'generics2.X' | failed to produce a type for this expression
+func c7() { let _ = c6(1); let _: X = c6(1); let _: X = c6("") }  // ! cannot convert value of type '<<error type>>' to specified type 'generics2.X' | pattern cannot match values of type '<<error type>>'
 func c8(_ b: Ba) { let _: De = b.m(); let _: De = De.cm(); let _: De = type(of: b).cm() }  // ! cannot convert value of type 'generics2.Ba' to specified type 'generics2.De' | cannot convert value of type 'generics2.Ba' to specified type 'generics2.De'
 func c9(_ d: De) { let b: Ba = d; b.z = 1; (b as! De).z = 2; (b as De).z = 3 }  // ! cannot convert value of type 'generics2.Ba' to type 'generics2.De' in coercion | value of type 'generics2.Ba' has no member 'z'
 func d1(_ d: [De]) { let b: [Ba] = d; let e: [De] = b; _ = e }  // ! cannot convert value of type '[generics2.Ba]' to specified type '[generics2.De]'
@@ -38,7 +38,7 @@ func d2(_ f: (Ba) -> De) { let g: (De) -> Ba = f; let h: (Ba) -> De = g; _ = h }
 func d3<T: Ba>(_ t: T) -> T { let u: T = t.m(); let v: T = Ba(); _ = v; return u }  // ! cannot convert value of type 'generics2.Ba' to specified type 'A'
 func d4<T: Ba>(_ t: T.Type) -> T { t.init() }
 func d5() { let _: De = d4(Ba.self); let _: Ba = d4(De.self) }  // ! cannot convert value of type 'generics2.Ba' to specified type 'generics2.De'
-func d6<T, U>(_ t: T, _ u: U) { let _: U = t; let _ = t as! U; let _ = t as U }  // ! cannot convert value of type 'A' to specified type 'B' | failed to produce a type for this expression
+func d6<T, U>(_ t: T, _ u: U) { let _: U = t; let _ = t as! U; let _ = t as U }  // ! cannot convert value of type 'A' to specified type 'B' | pattern cannot match values of type '<<error type>>'
 func d7<T: Equatable>(_ t: T, _ u: T) -> Bool { t == u && t == 1 }  // ! operator '==' cannot be applied to operands of type 'A' and 'Swift.Int'
 func d8<T: Equatable, U: Equatable>(_ t: T, _ u: U) -> Bool { t == u }  // ! operator '==' cannot be applied to operands of type 'A' and 'B'
 func d9(_ x: any Equatable, _ y: any Equatable) -> Bool { x == y }  // ! operator '==' cannot be applied to operands of type 'Swift.Equatable' and 'Swift.Equatable'

@@ -462,7 +462,7 @@ func lbw1(_ xs: [(a: Int, b: Int)]) { for case let (x: p, y: q) in xs { _ = (p, 
 func lbw2(_ xs: [(a: Int, b: Int)]) { for case (x: _, y: let q) in xs { _ = q } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
 func lbw3(_ xs: [(a: Int, b: Int)]) { for (x: p, y: q) in xs { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
 func lbw4(_ xs: [(a: Int, b: Int)?]) { for case let (x: p, y: q)? in xs { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
-func lbw5(_ x: (a: Int, b: Int)?) { if case let (x: p, y: q)? = x { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)'
+func lbw5(_ x: (a: Int, b: Int)?) { if case let (x: p, y: q)? = x { _ = (p, q) } }  // ! pattern cannot match values of type '(a: Swift.Int, b: Swift.Int)?'
 func lbw6(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (y: q, z: r)) in x { _ = (p, q, r) } }  // ! pattern cannot match values of type '(c: Swift.Int, d: Swift.Int)'
 func nilw1() { let a: Int? = .some(nil!); _ = a }  // ! 'nil' literal cannot be force unwrapped
 func nilw2(_ o: Int?) { let e: Int = o ?? nil!; _ = e }  // ! 'nil' literal cannot be force unwrapped

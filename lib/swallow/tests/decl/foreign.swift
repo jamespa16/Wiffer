@@ -37,7 +37,7 @@ let d3: @convention(c) (Never) -> Never  // ! '(Swift.Never) -> Swift.Never' is 
 let d4: @convention(c) (StaticString) -> Void = { _ in }  // ! '(Swift.StaticString) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
 let d5: @convention(c) () -> Never  // ! '() -> Swift.Never' is not representable in C, so it cannot be used with '@convention(c)' | global 'let' declaration requires an initializer expression or an explicitly stated getter
 let d6: @convention(c) (SIMD4<Float>) -> Void = { _ in }  // ! '(Swift.SIMD4<Swift.Float>) -> ()' is not representable in C, so it cannot be used with '@convention(c)'
-let d7: @convention(c) (UnsafePointer<Int>?, UnsafeRawPointer, UnsafeMutablePointer<C>, AutoreleasingUnsafeMutablePointer<C>) -> Void  // ! cannot find type 'AutoreleasingUnsafeMutablePointer' in scope | global 'let' declaration requires an initializer expression or an explicitly stated getter
+let d7: @convention(c) (UnsafePointer<Int>?, UnsafeRawPointer, UnsafeMutablePointer<C>, AutoreleasingUnsafeMutablePointer<C>) -> Void  // ! cannot find type 'AutoreleasingUnsafeMutablePointer' in scope
 @_cdecl("e1") func e1(_ x: S) {}  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
 @_cdecl("e2") func e2(_ x: String) -> Int { 1 }  // ! global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
 @_cdecl("e3") func e3(_ x: Int?) -> (Int, Int) { (1, 1) }  // ! global function cannot be marked '@_cdecl' because its result type cannot be represented in C | global function cannot be marked '@_cdecl' because the type of the parameter 'x' cannot be represented in C
