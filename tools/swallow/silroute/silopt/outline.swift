@@ -1,8 +1,8 @@
 // What `silroute check` compares an optimized program with: the module after lib/silopt's
 // passes, before the lowering has seen it. swiftc's SIL is out of date by then. Written as
 // SIL text with only what check.swift reads: each function's name and attributes, the
-// functions that its instructions refer to, whether it returns or throws or has more than one
-// block, and the tables.
+// functions that its instructions refer to, whether it returns or throws, writes to memory or
+// has more than one block, and the tables.
 // It says what is in the instructions, not what the lowering believes to be used.
 
 /// Not a name in a debug_value, and not that of a closure on the stack that nobody calls or
@@ -24,6 +24,20 @@ private func slrIsUse(_ u: Operand) -> Bool {
     return false
 }
 
+/// It writes to memory that isn't the function's own stack. Calls are listed by themselves, and
+/// a trap is none, though it has effects.
+private func slrWrites(_ i: Instruction) -> Bool {
+    let to: Value
+    switch i {
+    case let s as StoreInst: to = s.destinationOperand.value
+    case let c as CopyAddrInst: to = c.destinationOperand.value
+    case let b as BuiltinInst: return b.mayWriteToMemory && !(b.name == "int_trap" || b.name == "condfail_message" || b.name == "condUnreachable")
+    default: return false
+    }
+    if case .stack = to.accessBase { return false }
+    return true
+}
+
 func slrWriteOutline(_ module: NsilModule, to path: String) -> Bool {
     var out: [UInt8] = []
     func put(_ s: StaticString) { out.append(contentsOf: UnsafeBufferPointer(start: s.utf8Start, count: s.utf8CodeUnitCount)) }
@@ -43,6 +57,7 @@ func slrWriteOutline(_ module: NsilModule, to path: String) -> Bool {
         guard f.isDefinition else { put(" : \n"); continue }
         put(" : {\n")
         if f.entryBlock.next != nil { put("bb1:\n") }
+        if f.instructions.contains(where: slrWrites) { put("  store \n") }
         for i in f.instructions {
             switch i {
             case let r as FunctionRefInst:
