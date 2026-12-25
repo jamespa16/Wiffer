@@ -81,8 +81,10 @@ for e in manager.errors { ... }                     // with options.verifyEach
   the other closures in `SoptOptions` are questions for a code generator, with a safe
   answer if nobody sets them.
 - `dropsDebugInfo` erases the `debug_value`s of a body as soon as it is loaded. Most passes look at
-  every instruction, and debug variables are many: cat's SIL text is half as long without. No
-  code changes by it; `silroute` sets it unless `SILROUTE_DEBUGINFO=1`.
+  every instruction, and debug variables are many: cat's SIL text is half as long without. The
+  code changes a little: as upstream, the inliner's costs and some limits depend on whether a
+  `debug_value` is there. `silroute` sets it unless `SILROUTE_DEBUGINFO=1`. `dropDebugInfo()` does it in the
+  middle: `swallow` after the mandatory passes, unless `SWALLOW_DEBUGINFO=1`.
 - With `watchesCalls = true` the manager keeps an eye on calls that a pass erases. `lostCalls` has
   those that may write memory or destroy something, and that were not inlined, in a block that
   went, or replaced by another call from the same place. `silroute object ... --outline`

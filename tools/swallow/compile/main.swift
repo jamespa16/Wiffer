@@ -12,7 +12,8 @@
 // --sil: the SIL after `--stop raw|canonical|optimized` (the last one). --outline: what the
 // passes leave, for `silroute check`. SWALLOW_EAGER=1: the library's functions get the mandatory
 // passes whether something needs them or not. SWALLOW_LIBRARY=1: programs get them as they are in
-// their sources, without the library's own passes. SWALLOW_TIMES=1 prints how long each part and
+// their sources, without the library's own passes. SWALLOW_DEBUGINFO=1: debug_values stay
+// until the end, for --sil. SWALLOW_TIMES=1 prints how long each part and
 // pass takes.
 
 private var cmpStart: UInt = 0
@@ -263,7 +264,12 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     explain("canonical")
     if !verify("canonical") || !manager.errors.isEmpty || !manager.lostCalls.isEmpty || failed > 0 { isBroken = true }
     if write("canonical") { return !isBroken }
-    if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) }
+    if a.isOptimized {
+        // The code generator has no use for it, and it would be half of all instructions. Some of the
+        // inliner's decisions depend on it, so the code isn't quite the same without.
+        if getenv("SWALLOW_DEBUGINFO") == nil { manager.dropDebugInfo() }
+        missing += manager.run(pipelines: SoptPipelines.performance())
+    }
     // For -Onone, too, as swiftc does (-Xllvm -sil-print-pass-name).
     missing += manager.run(pipelines: SoptPipelines.lowering())
     cmpLap("optimized: \(module.functions.count) functions")

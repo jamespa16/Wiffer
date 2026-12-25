@@ -498,6 +498,14 @@ public final class SoptPassManager {
     module.flushDeleted()
   }
 
+  /// `SoptOptions.dropsDebugInfo` from here on, also for what is there already.
+  public func dropDebugInfo() {
+    options.dropsDebugInfo = true
+    for f in module.functions where f.isDefinition { module.eraseDebugInfo(f) }
+    invalidateAll()
+    module.flushDeleted()
+  }
+
   /// Something changed the module outside of a pass.
   public func invalidateAll() {
     currentPassChanged = true
