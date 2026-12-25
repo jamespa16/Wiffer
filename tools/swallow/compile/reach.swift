@@ -8,6 +8,8 @@
 struct CmpReach {
     let emitter: SgnEmitter
     private(set) var missing: Set<String> = []
+    /// Functions that set a library's variable and that no function refers to.
+    private(set) var initializers: [String] = []
     private var asked: Set<String> = [], tables: Set<UnsafeMutableRawPointer> = [], classes: Set<SwiftObject> = []
     private var work: [SwiftObject] = []
     private struct Requirement: Hashable { var decl: SwiftObject, kind: UInt8 }
@@ -36,7 +38,7 @@ struct CmpReach {
     private mutating func add(_ f: Function) { if !f.isDefinition { add(f.name.string) } }
     private mutating func visit(_ i: Instruction) {
         if let r = i as? FunctionRefBaseInst { add(r.referencedFunction) }
-        if let g = i as? GlobalAccessInstruction, let n = emitter.initializer(of: g.global) { add(n) }
+        if let g = i as? GlobalAccessInstruction, let n = emitter.initializer(of: g.global) { add(n); initializers.append(n) }
         if let w = i as? WitnessMethodInst {
             let r = Requirement(decl: w.member.bridged.object, kind: w.member.bridged.kind.rawValue)
             if called.insert(r).inserted { for n in uncalled.removeValue(forKey: r) ?? [] { add(n) } }

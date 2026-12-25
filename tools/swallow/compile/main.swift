@@ -176,7 +176,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     o.assertConfiguration = a.isOptimized ? .Release : .Debug
     o.preservesDebugInfo = !a.isOptimized
     o.enableStackProtection = false
-    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string }
+    // Nobody asks for a function that sets a variable without being called.
+    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string } + reach.initializers
     o.disabledPasses = a.disabled
     // What passes make of the program's functions isn't among these, and stays.
     if getenv("SWALLOW_EAGER") == nil {
