@@ -202,6 +202,8 @@ generic signatures (`g1`), also with the library's types and typealiases (`h1`).
 `growth.py` repeats a part of an expression three and six times and compares how the work
 grows with how `swiftc`'s does.
 `libtests.sh` compares the libraries' own host tests, with `host.swift` for the C headers.
+`generated.sh SEED` runs one of each generator, `generated.sh` also `libtests.sh` and
+`growth.py`: an hour or more, by hand, after a change to the solver. It isn't in `--hosttest`.
 
 | Example | What goes wrong |
 |---|---|
