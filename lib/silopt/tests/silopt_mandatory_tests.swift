@@ -54,6 +54,7 @@ func stTestMandatory(_ t: Tests) {
     library.add(header); library.addShims(); library.endLibrary()
     stTestKeyPaths(t, library)
     stTestKeyPathAccess(t, library)
+    stTestOnDemand(t, library)
 
     t.section("closures get their lifetime")
     let use = "sil @use : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> ()\n"

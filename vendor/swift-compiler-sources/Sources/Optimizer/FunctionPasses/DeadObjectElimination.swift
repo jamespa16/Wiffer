@@ -1099,7 +1099,7 @@ private struct DestructorSideEffects {
       return nil
     }
 
-    return destructorFn
+    return context.readableBody(of: destructorFn)
   }
 }
 

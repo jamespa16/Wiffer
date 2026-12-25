@@ -53,6 +53,10 @@ public final class SoptPassManager {
 
   private var worklist: [(function: SwiftObject, index: Int, restarts: Int)] = []
   private var isRunningFunctionPasses = false
+  /// sopt_ondemand.swift
+  var onDemand: SoptOnDemand? = nil
+  private var nesting = 0, deletedBefore = 0
+  private var droppedCallees: [SoptCallees] = []
   /// Functions that are loaded from now on lose their ownership SSA, too.
   var ownershipIsLowered = false
   /// And their access markers.
@@ -147,13 +151,19 @@ public final class SoptPassManager {
     return c
   }
 
+  /// A pass outside of a nested run can still hold it.
+  private func dropCallees() {
+    if nesting > 0, let c = calleeCache { droppedCallees.append(c) }
+    calleeCache = nil
+  }
+
   /// Drops what a change makes stale. `f` nil: a module pass, which may only change tables.
   func invalidate(_ f: Function?, _ changes: UInt8) {
     typealias Kind = BridgedContext.NotificationKind
     currentPassChanged = true
     if changes & Kind.Effects.rawValue != 0 { effectsGeneration += 1 }
     if changes & Kind.FunctionTables.rawValue != 0 {
-      calleeCache = nil
+      dropCallees()
       for f in module.functionList { existingInfo(f.getAs(Function.self))?.completedPasses = [] }
     }
     // What a function does to memory is news for its callers, not for its own passes. (Upstream
@@ -198,6 +208,11 @@ public final class SoptPassManager {
   func stdlibFunction(_ name: String) -> Function? { stdlibLoader?(name) ?? module.function(named: name) }
 
   func load(_ name: String, recursively: Bool) -> Function? {
+    if let f = module.function(named: name), f.isSetAside {
+      // Only what the body does, or the function for the module.
+      if recursively { prepare(f) } else if !onDemand!.inlined.contains(SwiftObject(f)) { nested { ensureInlined(f) } }
+      return f
+    }
     if let f = module.function(named: name), f.isDefinition, !recursively { return f }
     let f = functionLoader?(name, recursively) ?? module.function(named: name)
     if options.dropsDebugInfo { for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.isDefinition { module.eraseDebugInfo(x) } }
@@ -215,7 +230,8 @@ public final class SoptPassManager {
   /// SILModule::linkFunction. Without `all`, only functions that every module has to have
   /// a copy of (shared ones).
   func loadCallees(of f: Function, all: Bool) {
-    guard functionLoader != nil else { return }
+    // On demand, everything that is there is a definition.
+    guard functionLoader != nil, onDemand == nil else { return }
     let all = all || options.isEmbedded
     var seen: Set<SwiftObject> = [SwiftObject(f)], work = [SwiftObject(f)]
     while let p = work.popLast() {
@@ -291,6 +307,9 @@ public final class SoptPassManager {
   public func run(_ passes: [SoptPass]) {
     var i = 0
     while i < passes.count && passesRun < options.maxPasses {
+      let count = runOnDemand(passes[i...])
+      if count > 0 { i += count; continue }
+      if passes[i].name == "sil-deadfuncelim" { endOnDemand() }
       guard case .module(let p) = passes[i].kind else {
         var j = i
         while j < passes.count && passes[j].isFunctionPass { j += 1 }
@@ -326,7 +345,10 @@ public final class SoptPassManager {
 
   private func runFunctionPasses(_ passes: [SoptPass]) {
     for f in module.functionList { existingInfo(f.getAs(Function.self))?.derivationLevel = 0 }
-    worklist = bottomUpOrder().reversed().map { (SwiftObject($0), 0, 0) }
+    runFunctionPasses(passes, on: bottomUpOrder())
+  }
+  func runFunctionPasses(_ passes: [SoptPass], on functions: [Function]) {
+    worklist = functions.reversed().map { (SwiftObject($0), 0, 0) }
     isRunningFunctionPasses = true
     while let entry = worklist.last, passesRun < options.maxPasses {
       if entry.index >= passes.count { worklist.removeLast(); continue }
@@ -361,8 +383,26 @@ public final class SoptPassManager {
     return subpassesRun <= options.maxSubpasses
   }
 
+  /// Runs passes on a function that the current pass doesn't work on and holds nothing of.
+  func nested(_ body: () -> ()) {
+    let pass = currentPass, changed = currentPassChanged, depends = dependsOnCalleeBodies, subpasses = subpassesRun, restarts = shouldRestart
+    let list = worklist, isRunning = isRunningFunctionPasses, isMandatory = isMandatoryPipeline, before = deletedBefore
+    let log = module.callLog, wasPreparing = onDemand?.isPreparing ?? false
+    if log != nil { module.callLog = NsilCallLog() }
+    isMandatoryPipeline = true
+    onDemand?.isPreparing = true
+    nesting += 1
+    body()
+    nesting -= 1
+    onDemand?.isPreparing = wasPreparing
+    module.callLog = log
+    currentPass = pass; currentPassChanged = changed; dependsOnCalleeBodies = depends; subpassesRun = subpasses; shouldRestart = restarts
+    worklist = list; isRunningFunctionPasses = isRunning; isMandatoryPipeline = isMandatory; deletedBefore = before
+  }
+
   private func start(_ name: String) {
     currentPass = name
+    deletedBefore = module.deletedCount
     currentPassChanged = false
     dependsOnCalleeBodies = false
     subpassesRun = 0
@@ -390,7 +430,7 @@ public final class SoptPassManager {
     context.finish()
     if module.callLog != nil { checkCalls() }
     // A pass that erased something and did not say so.
-    if !currentPassChanged && module.hasDeleted { invalidate(f, SoptPassManager.everything) }
+    if !currentPassChanged && module.deletedCount != deletedBefore { invalidate(f, SoptPassManager.everything) }
     flushDeleted()
     if (!currentPassChanged || soptIdempotentPasses.contains(pass.name)) && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
     if options.verifyEach && currentPassChanged { verify(f) }
@@ -406,7 +446,7 @@ public final class SoptPassManager {
     pass.run(context.bridged)
     context.finish()
     if module.callLog != nil { checkCalls() }
-    if !currentPassChanged && module.hasDeleted { invalidateAll() }
+    if !currentPassChanged && module.deletedCount != deletedBefore { invalidateAll() }
     flushDeleted()
     if options.verifyEach && currentPassChanged { verifyModule() }
     finish(nil)
@@ -417,13 +457,16 @@ public final class SoptPassManager {
   /// and what the call log remembers by its address must not matter any more.
   func flushInModulePass() {
     module.callLog?.inlined = nil     // a new call may get the address
-    if !currentPassChanged && module.hasDeleted { invalidateAll() }
+    if !currentPassChanged && module.deletedCount != deletedBefore { invalidateAll() }
     flushDeleted()
   }
 
   /// Frees what the pass erased. Analyses are full of addresses: none may be left that knows
   /// something that goes, even if the pass forgot to say so.
   private func flushDeleted() {
+    // The pass outside of this one may hold some of it.
+    if nesting > 0 { return }
+    droppedCallees.removeAll()
     for p in module.functionsWithDeleted {
       let f = p.getAs(Function.self), n = f.bridged.node
       guard let i = existingInfo(f) else { continue }
@@ -461,6 +504,12 @@ public final class SoptPassManager {
         // A global that is static data (initialize-static-globals does that only if the initialiser
         // has no other effects) has nothing left to initialise.
         if f.globalOfGlobalInitFunction?.staticInitValue != nil { return false }
+        // Asked twice, an array says the same. The body would show it, but on demand (sopt_ondemand.swift)
+        // there is none for calls in generic functions of which only copies are needed.
+        switch f.isDefinition ? ArrayCallKind.none : soptArrayKind(f) {
+        case .getCount, .getCapacity: return false
+        default: break
+        }
         let effects = f.effects.sideEffects?.global ?? f.getSideEffects()
         return effects.memory.write || effects.ownership.destroy || !f.isDefinition && effects.memory.read
       }

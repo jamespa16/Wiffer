@@ -46,6 +46,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_specialize_keypaths.swift` | reads and writes through known key paths (upstream's `KeyPathProjector`), for the simplification of applies |
 | `sopt_specialize_methods.swift` | class methods, witness methods and key paths with concrete types, for Embedded |
 | `sopt_mand_inline.swift`, `sopt_mand_link.swift` | `mandatory-inlining`, `inline-always-inlining`; `mandatory-linker` |
+| `sopt_ondemand.swift` | the mandatory passes on functions of the library when something needs them |
 | `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
 | `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
 | `sopt_mand_init.swift`, `sopt_mand_init_memory.swift`, `sopt_mand_init_diagnose.swift` | `definite-init`: the pass; the elements of the memory and what uses them; the diagnostics |
@@ -139,6 +140,23 @@ them the general form of the message comes out:
 `SoptOptions.isEmbedded` it brings all that can be reached, and `linkedFunctions`: upstream
 asks the compiler for the runtime's functions (`RuntimeFunctions.def`) and for those that are
 `@used`, and here the client says which they are. `functionLoader` has to be set.
+
+A module may also have raw SIL of everything that it could reach, as Swallow's has, which makes the
+standard library from source. Then `SoptOptions.isLibrary` says which functions are another
+module's (`sopt_ondemand.swift`), and the passes from `mandatory-inlining` up to
+`mandatory-performance-optimizations` run
+
+- on the program's own functions, always, also on those that nothing calls: each error in them is
+  reported;
+- on the library's only when something needs the body: a call from a function that is needed, a
+  specialisation, the vtable or deinit of a class of which there is an object, the witness table of
+  a value in an existential, a key path, a global's initialiser, a name in `linkedFunctions`.
+  **Errors in library functions that nothing needs are not reported.** They have no bodies after
+  `sil-deadfuncelim`.
+
+The result doesn't depend on who asks first. Mandatory inlining only takes bodies as they are after
+their own mandatory inlining, and a function comes back into the module's list at its old place. To
+see whether a difference comes from this, `SWALLOW_EAGER=1` turns it off in `tools/swallow/compile`.
 
 A body from another module makes a function external (`BridgedLinkage.withExternal`), so that it
 goes again when nobody uses it any more, and destroys in it stay where they are.
