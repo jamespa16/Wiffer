@@ -228,6 +228,8 @@ final class SwlExprChecker {
     var lookedEarly: [Int32]?
     /// The types that each constraint was made with, and when.
     var origins: [(a: SwlType, b: SwlType, at: Int32)] = []
+    /// How much later it is than the trail is long.
+    var undone: Int32 = 0
     var trail: [SwlTrail] = []
     var worklist: [Int32] = []
     var score = SwlScore()

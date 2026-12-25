@@ -23,7 +23,7 @@ struct SwlVar {
     /// The variable that stands for it, itself unless merged.
     var parent: Int32
     var fixed = SwlType.none
-    /// When it got its type, or became another one: a length of the trail.
+    /// When it got its type, or became another one (`now`).
     var fixedAt: Int32 = 0
     /// The generic parameter it was opened from, or -1.
     var param: Int32 = -1
@@ -369,7 +369,7 @@ extension SwlExprChecker {
     func assign(_ id: Int, _ type: SwlType) {
         trail.append(SwlTrail(op: .fixed, index: Int32(id)))
         vars[id].fixed = type
-        vars[id].fixedAt = Int32(trail.count)
+        vars[id].fixedAt = now
         connect(id, type)
         lookAgain(id)
         activate(id)
@@ -389,7 +389,7 @@ extension SwlExprChecker {
         }
         trail.append(SwlTrail(op: .parent, index: Int32(drop), a: vars[drop].parent))
         vars[drop].parent = Int32(keep)
-        vars[drop].fixedAt = Int32(trail.count)
+        vars[drop].fixedAt = now
         link(keep, drop)
         if activates { activate(drop); activate(keep) }
         noteList(keep)
@@ -475,7 +475,7 @@ extension SwlExprChecker {
     func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
         let id = Int32(constraints.count)
         constraints.append(c)
-        origins.append((c.a, c.b, Int32(trail.count)))
+        origins.append((c.a, c.b, now))
         states.append(active ? .active : .waiting)
         looks += 1
         // Negative until it was looked at for the first time: that doesn't move it.
@@ -650,18 +650,44 @@ extension SwlExprChecker {
                 matches: matches.count, openings: openings.count, forcedNodes: forcedNodes.count, defaulted: defaulted.count, targets: targets.count, restrictions: restrictions.count,
                 scopeVars: scopeVars.count, scopeConstraints: scopeConstraints.count, score: score)
     }
+    /// The time, for what comes after what: it doesn't go back when something is undone.
+    private var now: Int32 { undone + Int32(trail.count) }
+    /// What a constraint said of a variable was taken back, and is said again now that this
+    /// is undone: upstream puts it behind what the variable has (SolverTrail::Change::undo).
+    private func sayAgain(_ id: Int, _ time: inout Int32) {
+        if id >= origins.count { return }
+        time += 1
+        origins[id].at = time
+    }
+    /// The same for what depended on a variable that has no type any more.
+    private func sayAgain(of v: Int, _ time: inout Int32) {
+        work += varLists[v].count / 16
+        for id in varLists[v].reversed() where states[Int(id)] != .retired {
+            let c = constraints[Int(id)]
+            switch c.kind {
+            case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:
+                let a = resolved(c.a), b = resolved(c.b)
+                if isVariable(a) && index(a) != v || isVariable(b) && index(b) != v { sayAgain(Int(id), &time) }
+            default: break
+            }
+        }
+    }
     func undo(to m: SwlMark) {
+        var time = now
+        defer { undone = time + 1 - Int32(trail.count) }
         while trail.count > m.trail {
             let e = trail.removeLast()
             let i = Int(e.index)
             switch e.op {
-            case .fixed: vars[i].fixed = .none
-            case .parent: vars[i].parent = e.a
+            case .fixed: vars[i].fixed = .none; if i < m.vars { sayAgain(of: i, &time) }
+            case .parent: vars[i].parent = e.a; if i < m.vars { sayAgain(of: i, &time) }
             case .options: vars[i].options = SwlVarOptions(rawValue: UInt8(e.a))
             case .literal: vars[i].literal = e.a
             case .overload: overloadIndex[e.index] = e.a < 0 ? nil : e.a
             case .list: varLists[i].removeLast(varLists[i].count - Int(e.a))
-            case .state: states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
+            case .state:
+                if states[i] == .retired, i < m.constraints { sayAgain(i, &time) }
+                states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
             case .looked: looked[i] = e.a
             case .linked: vars[i].link = -1; vars[Int(e.a)].linked -= vars[i].linked
             case .types: constraints[i].a = SwlType(id: e.a); constraints[i].b = SwlType(id: e.b)
@@ -738,6 +764,6 @@ extension SwlExprChecker {
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); newestAnalysed = -1; chains.removeAll()
         outermost = -1; levels.removeAll(); sawOpenInout = false
-        serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
+        serials = 0; undone = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

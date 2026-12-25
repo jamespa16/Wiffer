@@ -11290,6 +11290,67 @@
 75479-75487	erasure	Swift.Error
 75487-75487	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
 75499-75499	declref	Swift.Int | v
+75657	pattern_named	Swift.Bool | a
+75657	pattern_named	Swift.Int | b
+75665	pattern_expr	Swift.Int
+75665-75704	single_value_stmt	Swift.Bool
+75673-75673	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75673-75674	binary	Swift.Bool
+75673-75674	postfix_unary	Swift.PartialRangeFrom<Swift.Int>
+75674-75674	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.PartialRangeFrom<Swift.Int> | vendor/swift-stdlib/core/Range.swift:29711<Swift.Int>
+75674-75674	declref	(Swift.PartialRangeFrom<Swift.Int>.Type) -> (Swift.PartialRangeFrom<Swift.Int>, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Range.swift:4074<Swift.PartialRangeFrom<Swift.Int>>
+75674-75674	declref	Swift.Int | $match
+75674-75674	dot_syntax_call	(Swift.Int) -> Swift.PartialRangeFrom<Swift.Int>
+75674-75674	dot_syntax_call	(Swift.PartialRangeFrom<Swift.Int>, Swift.Int) -> Swift.Bool
+75674-75674	type	Swift.Int.Type
+75674-75674	type	Swift.PartialRangeFrom<Swift.Int>.Type
+75680-75680	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75684-75684	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+75698-75698	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+75711	pattern_expr	Swift.Int
+75711	pattern_expr	Swift.Int
+75711-75759	single_value_stmt	Swift.Int
+75719-75719	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.PartialRangeThrough<Swift.Int> | vendor/swift-stdlib/core/Range.swift:28482<Swift.Int>
+75719-75719	declref	(Swift.PartialRangeThrough<Swift.Int>.Type) -> (Swift.PartialRangeThrough<Swift.Int>, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Range.swift:4074<Swift.PartialRangeThrough<Swift.Int>>
+75719-75719	dot_syntax_call	(Swift.Int) -> Swift.PartialRangeThrough<Swift.Int>
+75719-75719	dot_syntax_call	(Swift.PartialRangeThrough<Swift.Int>, Swift.Int) -> Swift.Bool
+75719-75719	type	Swift.Int.Type
+75719-75719	type	Swift.PartialRangeThrough<Swift.Int>.Type
+75719-75722	binary	Swift.Bool
+75719-75722	prefix_unary	Swift.PartialRangeThrough<Swift.Int>
+75722-75722	declref	Swift.Int | $match
+75722-75722	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75726-75726	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75734-75734	declref	(Swift.ClosedRange<Swift.Int>.Type) -> (Swift.ClosedRange<Swift.Int>, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Range.swift:4074<Swift.ClosedRange<Swift.Int>>
+75734-75734	dot_syntax_call	(Swift.ClosedRange<Swift.Int>, Swift.Int) -> Swift.Bool
+75734-75734	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75734-75734	type	Swift.ClosedRange<Swift.Int>.Type
+75734-75738	binary	Swift.Bool
+75734-75738	binary	Swift.ClosedRange<Swift.Int>
+75735-75735	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.ClosedRange<Swift.Int> | vendor/swift-stdlib/core/ClosedRange.swift:13334<Swift.Int>
+75735-75735	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.ClosedRange<Swift.Int>
+75735-75735	type	Swift.Int.Type
+75738-75738	declref	Swift.Int | $match
+75738-75738	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75742-75742	declref	Swift.Int | i
+75746-75746	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75757-75757	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75765	pattern_named	() -> Swift.Bool | c
+75773-75822	closure	() -> Swift.Bool | captures()
+75775	pattern_expr	Swift.Int
+75783-75783	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75783-75784	binary	Swift.Bool
+75783-75784	postfix_unary	Swift.PartialRangeFrom<Swift.Int>
+75784-75784	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.PartialRangeFrom<Swift.Int> | vendor/swift-stdlib/core/Range.swift:29711<Swift.Int>
+75784-75784	declref	(Swift.PartialRangeFrom<Swift.Int>.Type) -> (Swift.PartialRangeFrom<Swift.Int>, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Range.swift:4074<Swift.PartialRangeFrom<Swift.Int>>
+75784-75784	declref	Swift.Int | $match
+75784-75784	dot_syntax_call	(Swift.Int) -> Swift.PartialRangeFrom<Swift.Int>
+75784-75784	dot_syntax_call	(Swift.PartialRangeFrom<Swift.Int>, Swift.Int) -> Swift.Bool
+75784-75784	type	Swift.Int.Type
+75784-75784	type	Swift.PartialRangeFrom<Swift.Int>.Type
+75790-75790	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75801-75801	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+75816-75816	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
 7582-7582	declref	main.Link? | c
 7582-7583	bind_optional	main.Link
 7582-7585	inject_into_optional	Swift.Int?
@@ -11297,6 +11358,40 @@
 7582-7585	load	Swift.Int
 7582-7585	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
 7582-7585	optional_evaluation	Swift.Int?
+75835	pattern_expr	Swift.Int
+75835-75879	single_value_stmt	Swift.Bool
+75843-75843	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75843-75844	binary	Swift.Bool
+75843-75844	postfix_unary	Swift.PartialRangeFrom<Swift.Int>
+75844-75844	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.PartialRangeFrom<Swift.Int> | vendor/swift-stdlib/core/Range.swift:29711<Swift.Int>
+75844-75844	declref	(Swift.PartialRangeFrom<Swift.Int>.Type) -> (Swift.PartialRangeFrom<Swift.Int>, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Range.swift:4074<Swift.PartialRangeFrom<Swift.Int>>
+75844-75844	declref	Swift.Int | $match
+75844-75844	dot_syntax_call	(Swift.Int) -> Swift.PartialRangeFrom<Swift.Int>
+75844-75844	dot_syntax_call	(Swift.PartialRangeFrom<Swift.Int>, Swift.Int) -> Swift.Bool
+75844-75844	type	Swift.Int.Type
+75844-75844	type	Swift.PartialRangeFrom<Swift.Int>.Type
+75850-75850	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75854-75854	declref	Swift.Bool | a
+75865-75865	declref	Swift.Int | b
+75865-75870	binary	Swift.Bool
+75865-75877	binary	Swift.Bool
+75867-75867	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+75867-75867	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+75867-75867	type	Swift.Int.Type
+75870-75870	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75872-75872	declref	(Swift.Bool.Type) -> (Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool | vendor/swift-stdlib/core/Bool.swift:9603
+75872-75872	dot_syntax_call	(Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool
+75872-75872	type	Swift.Bool.Type
+75875-75875	declref	() -> Swift.Bool | c
+75875-75877	autoclosure	() throws -> Swift.Bool
+75875-75877	call	Swift.Bool
+75992	pattern_named	Swift.Int | p
+75992	pattern_typed	Swift.Int
+76060-76060	declref	A | t
+76104-76104	declref	A | x
+76104-76106	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:75996<A>
+76147-76147	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+76166-76166	declref	main.TriedP | x
 7624-7624	declref	main.Link? | c
 7624-7625	bind_optional	main.Link
 7624-7627	inject_into_optional	Swift.Int?
@@ -11304,6 +11399,64 @@
 7624-7627	load	Swift.Int
 7624-7627	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
 7624-7627	optional_evaluation	Swift.Int?
+76243	pattern_named	Swift.Int?? | r1
+76243	pattern_typed	Swift.Int??
+76259-76259	declref	Swift.Bool | b
+76259-76283	inject_into_optional	Swift.Int??
+76259-76283	ternary	Swift.Int?
+76263-76263	nil_literal	Swift.Int?
+76269-76269	declref	main.TriedC? | c
+76269-76270	bind_optional	main.TriedC
+76269-76272	dot_syntax_call	(Swift.Int?) -> Swift.Int?
+76269-76283	call	Swift.Int?
+76269-76283	optional_evaluation	Swift.Int?
+76272-76272	declref	(main.TriedC) -> (Swift.Int?) -> Swift.Int? | lib/swallow/tests/expr/gaps.swift:76034<Swift.Int?>
+76275-76275	declref	(A) -> Swift.Int | lib/swallow/tests/expr/gaps.swift:76066<A>
+76275-76282	call	Swift.Int
+76275-76282	inject_into_optional	Swift.Int?
+76281-76281	declref	A | s
+76286	pattern_named	Swift.Int?? | r2
+76286	pattern_typed	Swift.Int??
+76302-76302	declref	Swift.Bool | b
+76302-76319	inject_into_optional	Swift.Int??
+76302-76319	ternary	Swift.Int?
+76306-76306	nil_literal	Swift.Int?
+76312-76312	declref	main.TriedC? | c
+76312-76313	bind_optional	main.TriedC
+76312-76315	dot_syntax_call	(Swift.Int) -> Swift.Int
+76312-76319	call	Swift.Int
+76312-76319	inject_into_optional	Swift.Int?
+76312-76319	optional_evaluation	Swift.Int?
+76315-76315	declref	(main.TriedC) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/gaps.swift:76034<Swift.Int>
+76318-76318	declref	Swift.Int | i
+76322	pattern_named	Swift.Int?? | r3
+76322	pattern_typed	Swift.Int??
+76338-76338	declref	Swift.Bool | b
+76338-76360	ternary	Swift.Int??
+76342-76342	declref	main.TriedC? | c
+76342-76343	bind_optional	main.TriedC
+76342-76345	dot_syntax_call	(Swift.Int??) -> Swift.Int??
+76342-76349	call	Swift.Int??
+76342-76349	optional_evaluation	Swift.Int??
+76345-76345	declref	(main.TriedC) -> (Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/gaps.swift:76034<Swift.Int??>
+76348-76348	inject_into_optional	Swift.Int?
+76348-76348	inject_into_optional	Swift.Int??
+76348-76348	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+76353-76353	declref	main.TriedC? | c
+76353-76354	bind_optional	main.TriedC
+76353-76356	dot_syntax_call	(Swift.Int) -> Swift.Int
+76353-76360	call	Swift.Int
+76353-76360	inject_into_optional	Swift.Int?
+76353-76360	inject_into_optional	Swift.Int??
+76353-76360	optional_evaluation	Swift.Int??
+76356-76356	declref	(main.TriedC) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/gaps.swift:76034<Swift.Int>
+76359-76359	declref	Swift.Int | i
+76363-76363	discard_assignment	(Swift.Int??, Swift.Int??, Swift.Int??)
+76363-76378	assign	()
+76367-76378	tuple	(Swift.Int??, Swift.Int??, Swift.Int??)
+76368-76368	declref	Swift.Int?? | r1
+76372-76372	declref	Swift.Int?? | r2
+76376-76376	declref	Swift.Int?? | r3
 764-764	declref	(Swift.UnsafeRawPointer) -> () | lib/swallow/tests/expr/gaps.swift:207
 764-774	call	()
 7657-7657	discard_assignment	Swift.Int??

@@ -1121,3 +1121,17 @@ func yieldAll(_ c: inout YieldCell) -> Int { c.x += 1; c[1] = 4; c.both.0 = 3; r
 enum NoValue: Error { case x }
 func noValues(_ n: Int, _ b: Bool) throws { let v1 = switch n { case 1: throw NoValue.x; default: throw NoValue.x }; let v2 = if b { throw NoValue.x } else { throw NoValue.x }; let v3: Void = if b { throw NoValue.x } else { throw NoValue.x }; _ = v1; _ = (v2, v3) }
 func someValues(_ n: Int, _ b: Bool) throws -> Int { let v = if b { switch n { case 1: throw NoValue.x; default: 3 } } else { throw NoValue.x }; return v }
+// A pattern that says what a literal is, in a condition of a branch that is itself a value or in a closure.
+func literalPatterns(_ i: Int) -> Bool {
+    let a = if case 3... = 1 { true } else { false }, b = if case ...3 = 1, case 1...3 = i { 1 } else { 2 }
+    let c = { if case 3... = 1 { return true }; return false }
+    return if case 3... = 1 { a } else { b == 1 && c() }
+}
+// Which way of converting to an Optional is found first depends on what was tried before.
+protocol TriedP { var p: Int { get } }
+final class TriedC { func id<T>(_ t: T) -> T { t } }
+func tried(_ x: some TriedP) -> Int { x.p }
+func tried(_ x: any TriedP, k: Int = 1) -> any TriedP { x }
+func triedAll(_ b: Bool, _ c: TriedC?, _ s: some TriedP, _ i: Int) {
+    let r1: Int?? = b ? nil : c?.id(tried(s)); let r2: Int?? = b ? nil : c?.id(i); let r3: Int?? = b ? c?.id(1) : c?.id(i); _ = (r1, r2, r3)
+}
