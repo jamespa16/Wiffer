@@ -28,7 +28,7 @@ OPTIMIZER_EDITS = {
         ('on-demand', '    if function.isDefinition {\n      return true\n    }\n    _bridged.loadFunction', '    if function.isDefinition && !function.isSetAside {\n      return true\n    }\n    _bridged.loadFunction', 1),
     ],
     'Optimizer/InstructionSimplification/SimplifyBuiltin.swift': [
-        ('on-demand', '    if callee.instructions.contains(where: hasSideEffectForBuiltinOnce) {', '    if context.readableBody(of: callee).instructions.contains(where: hasSideEffectForBuiltinOnce) {', 1),
+        ('on-demand', '    if callee.instructions.contains(where: hasSideEffectForBuiltinOnce) {', '    guard let body = context.readableBody(of: callee), !body.instructions.contains(where: hasSideEffectForBuiltinOnce) else {', 1),
     ],
     'Optimizer/Utilities/Devirtualization.swift': [
         ('generic-on-existential', '_ = context.loadFunction(function: deinitFunc, loadCalleesRecursively: false)', 'context._bridged.loadFunction(deinitFunc.bridged, false)', 1),

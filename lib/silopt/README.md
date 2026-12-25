@@ -111,7 +111,10 @@ asks first. `isLibrary` is asked long after functions have been added: answer fr
 before the first pass. Not with -Onone, where swiftc's bodies are optimised, too.
 
 A transparent function of the library goes into others as the library's own mandatory passes
-leave it (`finishTransparent`), as swiftc's serialised bodies do. That is also done with -Onone.
+leave it (`finishTransparent`), as swiftc's serialised bodies do. That is also done with -Onone. These passes don't look into
+other functions there (`readableBody` is nil): a deinit that calls the transparent function would
+make the result depend on which of them is wanted first. `SoptOptions.optimizesLibrary = false`
+(`SWALLOW_LIBRARY=1` in `tools/swallow/compile`) turns both stages off.
 
 ## Which passes need ownership SSA
 

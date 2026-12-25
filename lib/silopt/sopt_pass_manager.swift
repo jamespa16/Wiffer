@@ -70,7 +70,7 @@ public final class SoptPassManager {
   /// sopt_library.swift
   var library: SoptLibrary? = nil
   var transparentPasses: [SoptPass]? = nil
-  var isOptimizingLibrary = false
+  var isOptimizingLibrary = false, isFinishingTransparent = false
   private var effectsGeneration = 0
   private var droppedAliasCaches: [SoptAliasCache] = []
   private var calleeCache: SoptCallees? = nil
@@ -214,7 +214,7 @@ public final class SoptPassManager {
   func load(_ name: String, recursively: Bool) -> Function? {
     if let f = module.function(named: name), f.isSetAside {
       // Only what the body does, or the function for the module.
-      if recursively { prepare(f) } else if !onDemand!.inlined.contains(SwiftObject(f)) { nested { ensureInlined(f) } }
+      if recursively { prepare(f) } else if !isFinishingTransparent, !onDemand!.inlined.contains(SwiftObject(f)) { nested { ensureInlined(f) } }
       return f
     }
     if let f = module.function(named: name), f.isDefinition, !recursively { return f }

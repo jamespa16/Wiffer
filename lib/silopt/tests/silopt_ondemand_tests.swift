@@ -14,7 +14,8 @@ private func stOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, onDe
     stMandatory(t, library, sil, stOnDemandPasses, { o in
         o.isEmbedded = true
         o.linkedFunctions = linked
-        if onDemand { o.isLibrary = { $0.name.string.hasPrefix("lib_") } }
+        o.isLibrary = { $0.name.string.hasPrefix("lib_") }
+        o.isOnDemand = onDemand
     }, prepare: { l in l.module.ast.diagnosticHandler = { said.append("\($0.location.position): \($0.message)") } }) { l in
         l.module.ast.diagnosticHandler = nil
         r.names = l.module.functions.filter { $0.isDefinition }.map { $0.name.string }
@@ -258,6 +259,52 @@ func stTestOnDemand(_ t: Tests, _ library: StxTypeTable) {
     stMandatory(t, library, twice, ["high-level-common-subexpression-elimination"]) { l in
         t.equal(stShape(stBodies(l, ["user"]), "user"), "| function_ref apply tuple return", "the array is asked once")
     }
+
+    // A transparent function destroys an object whose deinit calls the function. Its own passes may
+    // not look at the deinit: what they find there depends on which of the two is wanted first.
+    func circle(_ first: String, _ second: String) -> String {
+        stOnDemandStart + """
+        class Node { init() }
+        sil [transparent] [ossa] @lib_drop : $@convention(thin) (Int) -> Int {
+        bb0(%0 : $Int):
+          %1 = alloc_ref $Node
+          destroy_value %1
+          %3 = alloc_stack $Int
+          store %0 to [trivial] %3
+          %5 = load [trivial] %3
+          dealloc_stack %3
+          return %5
+        }
+        sil [ossa] @lib_node_deinit : $@convention(method) (@owned Node) -> () {
+        bb0(%0 : @owned $Node):
+          %1 = integer_literal $Builtin.Int64, 1
+          %2 = struct $Int (%1)
+          %3 = function_ref @lib_drop : $@convention(thin) (Int) -> Int
+          %4 = apply %3(%2) : $@convention(thin) (Int) -> Int
+          dealloc_ref %0
+          %6 = tuple ()
+          return %6
+        }
+        sil [ossa] @\(first) : $@convention(thin) (Int) -> Int {
+        bb0(%0 : $Int):
+          %1 = function_ref @lib_drop : $@convention(thin) (Int) -> Int
+          %2 = apply %1(%0) : $@convention(thin) (Int) -> Int
+          return %2
+        }
+        sil [ossa] @\(second) : $@convention(thin) () -> @owned Node {
+        bb0:
+          %0 = alloc_ref $Node
+          return %0
+        }
+        sil_vtable Node {
+          #Node.deinit!deallocator: @lib_node_deinit
+        }
+        """
+    }
+    stSameOnDemand(t, library, circle("user", "user_node"), ["user", "user_node"], without: [], "a deinit in a circle")
+    let deinitLast = stOnDemand(t, library, circle("user", "user_node"), onDemand: true)
+    let deinitFirst = stOnDemand(t, library, circle("user", "user_node"), onDemand: true, linked: ["lib_node_deinit"])
+    for n in ["user", "user_node", "lib_node_deinit"] { t.equal(deinitFirst.bodies[n], deinitLast.bodies[n], "the same @\(n) if the deinit is wanted first") }
 
     // Errors: all of the program's, also in what nobody calls; a library function's only if it is needed.
     func overflow(_ name: String) -> String {

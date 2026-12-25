@@ -29,7 +29,13 @@ extension SoptPassManager {
         .first { $0.name == SoptPipelines.mandatory }!.passes.drop { $0 != "mandatory-inlining" }
       transparentPasses = names.prefix { $0 != "mandatory-performance-optimizations" }.compactMap { n in all.first { $0.name == n && $0.isFunctionPass } }
     }
-    nested { runFunctionPasses(transparentPasses!, on: [f]) }
+    // The body of another function, say of a deinit, may be half done here, or call `f` itself. If
+    // one was read, the result would depend on which function is wanted first.
+    nested {
+      isFinishingTransparent = true
+      runFunctionPasses(transparentPasses!, on: [f])
+      isFinishingTransparent = false
+    }
   }
 
   private func isOfLibrary(_ f: Function) -> Bool { f.isDefinition && f.isGeneric && options.isLibrary?(f) ?? false }

@@ -92,8 +92,9 @@ extension SoptPassManager {
     }
   }
 
-  /// The function with the body that passes on other functions may read.
-  func readableBody(of f: Function) -> Function {
+  /// The function with the body that passes on other functions may read. Nil: none may be read now.
+  func readableBody(of f: Function) -> Function? {
+    if isFinishingTransparent { return nil }
     guard let d = onDemand else { return f }
     if !d.isPreparing {
       // "mandatory-performance-optimizations" has an order of its own.
@@ -134,7 +135,7 @@ extension Function {
 
 // What the vendored passes call.
 extension Context {
-  func readableBody(of f: Function) -> Function { BridgedPassContext(_bridged).manager.readableBody(of: f) }
+  func readableBody(of f: Function) -> Function? { BridgedPassContext(_bridged).manager.readableBody(of: f) }
 }
 extension ModulePassContext {
   /// The pass is through with `f`, and nothing holds an instruction, block or value.
