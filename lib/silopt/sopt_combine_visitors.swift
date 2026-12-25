@@ -13,6 +13,7 @@ extension SoptCombiner {
     case let x as CondBranchInst: visitBranch(x)
     case let x as SwitchValueInst: visitSwitch(x)
     case let x as SelectEnumInst: visitSelect(x)
+    case let x as SelectEnumAddrInst: visitSelect(x)
     case let x as TupleExtractInst:
       if x.fieldIndex == 1, let b = x.tuple as? BuiltinInst, !canOverflow(b), let zero = integer(0, x.type, before: x) { replaceTrivial(x, zero) }
     case let x as ApplyInst: visitApply(x)
@@ -508,6 +509,21 @@ extension SoptCombiner {
       created(new)
       s.replace(with: new, edit)
     }
+  }
+
+  /// Which case an enum in memory has, of its value: the memory of a variable that is only tested
+  /// that way can go.
+  private func visitSelect(_ s: SelectEnumAddrInst) {
+    let address = s.operands[0].value
+    if !address.type.isLoadable(in: function) || address.type.isMoveOnly { return }
+    let b = Builder(before: s, edit), load = b.emitLoadBorrow(fromAddress: address), cases = s.bridged.SelectEnumInst_cases()
+    var list: [(index: Int, value: BridgedValue)] = []
+    for (k, c) in cases.enumerated() { list.append((c, s.operands[1 + k].value.bridged)) }
+    let other = s.bridged.SelectEnumInst_hasDefault() ? s.operands[1 + cases.count].value.bridged.obj : nil
+    let new = b.bridged.createSelectEnum((load as Value).bridged, s.type.bridged, list, OptionalBridgedValue(obj: other)).getAs(SelectEnumInst.self)
+    created(new)
+    if load is LoadBorrowInst { b.createEndBorrow(of: load) }
+    s.replace(with: new, edit)
   }
 
   // MARK: Casts

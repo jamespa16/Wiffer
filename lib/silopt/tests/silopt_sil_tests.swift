@@ -416,6 +416,27 @@ private func stTestCombine(_ t: Tests, _ library: StxTypeTable) {
       destroy_value %0 : $Three
       return %10 : $Builtin.Int1
     }
+    sil [ossa] @tested : $@convention(thin) (@in_guaranteed Three) -> Builtin.Int1 {
+    bb0(%0 : $*Three):
+      %1 = integer_literal $Builtin.Int1, -1
+      %2 = integer_literal $Builtin.Int1, 0
+      %3 = select_enum_addr %0 : $*Three, case #Three.none!enumelt: %1, default %2 : $Builtin.Int1
+      return %3 : $Builtin.Int1
+    }
+    sil @lowered : $@convention(thin) (@in_guaranteed Three) -> Builtin.Int1 {
+    bb0(%0 : $*Three):
+      %1 = integer_literal $Builtin.Int1, -1
+      %2 = integer_literal $Builtin.Int1, 0
+      %3 = select_enum_addr %0 : $*Three, case #Three.none!enumelt: %1, default %2 : $Builtin.Int1
+      return %3 : $Builtin.Int1
+    }
+    sil [ossa] @opaque : $@convention(thin) <T> (@in_guaranteed Optional<T>) -> Builtin.Int1 {
+    bb0(%0 : $*Optional<T>):
+      %1 = integer_literal $Builtin.Int1, -1
+      %2 = integer_literal $Builtin.Int1, 0
+      %3 = select_enum_addr %0 : $*Optional<T>, case #Optional.none!enumelt: %1, default %2 : $Builtin.Int1
+      return %3 : $Builtin.Int1
+    }
     sil [ossa] @unknown : $@convention(thin) (Builtin.RawPointer) -> Builtin.Int1 {
     bb0(%0 : $Builtin.RawPointer):
       %1 = builtin "ptrtoint_Int64"(%0 : $Builtin.RawPointer) : $Builtin.Int64
@@ -428,6 +449,10 @@ private func stTestCombine(_ t: Tests, _ library: StxTypeTable) {
         t.check(!stHas(f["twice"], "copy_value") && !stHas(f["twice"], "destroy_value"), "a guaranteed argument needs no copies", f["twice"] ?? "")
         t.check(!stHas(f["last"], "copy_value") && !stHas(f["last"], "destroy_value"), "the last use consumes", f["last"] ?? "")
         t.check(stHas(f["branch"], "switch_enum") && !stHas(f["branch"], "select_enum"), "a branch on a case", f["branch"] ?? "")
+        t.check(stHas(f["tested"], "load_borrow") && stHas(f["tested"], "end_borrow") && stHas(f["tested"], "select_enum ") && !stHas(f["tested"], "select_enum_addr"),
+                "the case of an enum in memory, of its value", f["tested"] ?? "")
+        t.check(stHas(f["lowered"], "load ") && stHas(f["lowered"], "select_enum ") && !stHas(f["lowered"], "borrow"), "and without ownership", f["lowered"] ?? "")
+        t.check(stHas(f["opaque"], "select_enum_addr") && !stHas(f["opaque"], "load"), "not of a value that can't be loaded", f["opaque"] ?? "")
         t.check(stHas(f["unknown"], "cmp_eq"), "a pointer that may be null", f["unknown"] ?? "")
     }
 }

@@ -291,7 +291,7 @@ Missing, in the pipeline's order:
   of a loop with the call.
 - Names of specialised functions spell identifiers out and use a type's printed form where
   upstream has a mangled type. They are unique and stable, but not upstream's.
-- `sil-combine` leaves out existentials, key paths, Objective-C, `select_enum_addr` and casts of
+- `sil-combine` leaves out existentials, key paths, Objective-C and casts of
   addresses, and doesn't bring back an owned value that something consumed. It splits a load
   that several borrows use, where upstream keeps it.
 - `simplify-cfg` doesn't thread jumps through checked casts.
