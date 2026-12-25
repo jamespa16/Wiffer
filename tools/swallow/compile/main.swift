@@ -175,7 +175,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     o.assertConfiguration = a.isOptimized ? .Release : .Debug
     o.preservesDebugInfo = !a.isOptimized
     o.enableStackProtection = false
-    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string }
+    // Nobody asks for a function that sets a variable without being called.
+    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string } + reach.initializers
     o.disabledPasses = a.disabled
     o.verifyEach = getenv("SWALLOW_VERIFY") != nil
     if let s = getenv("SWALLOW_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
