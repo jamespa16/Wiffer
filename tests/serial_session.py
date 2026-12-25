@@ -256,7 +256,8 @@ CHECKS = [
     ("ls /bin", "  hello\r\n"),
     ("hello", "\r\nHello from ring 3!\r\n"),
     ("args one two", "argc=3\r\nargv[0]=args\r\nargv[1]=one\r\nargv[2]=two\r\n"),
-    ("alloc", "alloc: checksum 67415360436"),
+    # The text line: "\u00e9" and "e" with a combining accent are equal and one key.
+    ("alloc", "alloc: text true false 2 27 27 2 true\r\nalloc: checksum 67415360436\r\n"),
     ("crash null", "(crash): page fault at 0x8, rip 0x100_0000_"),
     ("crash ud", "(crash): invalid opcode, rip 0x100_0000_"),
     ("crash hlt", "(crash): general protection fault, rip 0x100_0000_"),

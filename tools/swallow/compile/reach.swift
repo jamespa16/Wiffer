@@ -36,6 +36,7 @@ struct CmpReach {
     private mutating func add(_ f: Function) { if !f.isDefinition { add(f.name.string) } }
     private mutating func visit(_ i: Instruction) {
         if let r = i as? FunctionRefBaseInst { add(r.referencedFunction) }
+        if let g = i as? GlobalAccessInstruction, let n = emitter.initializer(of: g.global) { add(n) }
         if let w = i as? WitnessMethodInst {
             let r = Requirement(decl: w.member.bridged.object, kind: w.member.bridged.kind.rawValue)
             if called.insert(r).inserted { for n in uncalled.removeValue(forKey: r) ?? [] { add(n) } }

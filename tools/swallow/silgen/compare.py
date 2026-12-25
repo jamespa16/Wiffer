@@ -14,7 +14,7 @@ sides. Functions of only one side are counted too.
 --facts writes a line for each function and table of ours, for lib/silgen's tests, and only
 if everything is equal."""
 
-import argparse, collections, difflib, re, sys
+import argparse, collections, difflib, hashlib, re, sys
 
 VALUE = re.compile(r'%\d+')
 OPCODE = re.compile(r'^(?:\(?%[\d, %]+\)? = )?([a-z_0-9]+)')
@@ -242,6 +242,37 @@ def facts(path):
     return ''.join('%016x %d %s\n' % (h, n, name) for name, n, h in out)
 
 
+def tableDifferences(ours, theirs, path):
+    """Each global and table that differs must be in the file with the hash of its difference:
+    a line `hash title` below a `# reason`. One that changed, is new or is gone is an error."""
+    found = {}
+    for t in list(theirs) + [t for t in ours if t not in theirs]:
+        if ours.get(t) != theirs.get(t):
+            text = '\n'.join(difflib.unified_diff(theirs.get(t, ['(not there)']), ours.get(t, ['(not there)']), lineterm='', n=0))
+            found[t] = hashlib.sha256(text.encode()).hexdigest()[:16]
+    explained, reasons, reason = {}, collections.Counter(), None
+    for line in open(path, encoding='utf-8'):
+        line = line.rstrip('\n')
+        if line.startswith('# '):
+            reason = line[2:]
+        elif line and not line.startswith('= '):  # (stdlib.sh reads those)
+            if reason is None:
+                sys.exit('%s: a difference without a reason: %s' % (path, line))
+            h, t = line.split(' ', 1)
+            explained[t] = h
+            if found.get(t) == h:
+                reasons[reason] += 1
+    bad = [('not explained', t) for t in found if t not in explained] + [('differs in another way', t) for t in found if t in explained and explained[t] != found[t]]
+    bad += [('explained, but equal or gone', t) for t in explained if t not in found]
+    for r, n in reasons.items():
+        print('explained: %d: %s' % (n, r))
+    print('tables and globals that differ: %d, not as explained: %d' % (len(found), len(bad)))
+    for why, t in bad:
+        print('  %s: %s %s' % (why, found.get(t, explained.get(t)), t))
+    if bad:
+        sys.exit(1)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('ours'); p.add_argument('theirs')
@@ -249,6 +280,7 @@ def main():
     p.add_argument('--list', action='store_true', help='each function with its cause')
     p.add_argument('--limit', type=int, default=40)
     p.add_argument('--facts')
+    p.add_argument('--explained', help='exit 1 for a global or table that differs and is not in this file as it differs now')
     o = p.parse_args()
     (ours, ourTables), (theirs, theirTables) = read(o.ours), read(o.theirs)
     equal = same = 0
@@ -291,6 +323,8 @@ def main():
         print('%5d  %s' % (len(list_), c))
         for n, l, m in list_ if o.list else list_[:1]:
             print('         %s\n           ours   %s\n           theirs %s' % (n, l[:200], m[:200]))
+    if o.explained:
+        tableDifferences(ourTables, theirTables, o.explained)
     if o.facts:
         if not wanted or wanted != mine or equal != len(wanted) or heads or theirTables != ourTables:
             sys.exit('not equal: %s is not written' % o.facts)

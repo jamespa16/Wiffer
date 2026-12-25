@@ -100,6 +100,8 @@ final class SgnEmitter {
     var tableTypes: [SgnConstant: (type: BridgedASTType, base: SgnConstant)] = [:]
     var globals: [Int32: GlobalVariable] = [:]
     var tokens: [Int32: GlobalVariable] = [:]
+    /// The library's variables that are used without asking for their value.
+    var staticGlobals: [SwiftObject: SwlDecl] = [:]
     var libraryTable: [String: SwlDecl] = [:]
     var memberTable: [SgnConstant: Decl] = [:]
     var oldValueTable: [Int32: Bool] = [:]
@@ -350,7 +352,8 @@ final class SgnEmitter {
     private func declareConformances(_ decl: SwlDecl, _ made: NominalTypeDecl) {
         var conditions: [(BridgedConformance, SwlConformanceRef)] = []
         let me = sema.selfType(of: decl)
-        for c in sema.conformances(of: decl).list {
+        // What a superclass has is found through it, and is another conformance than one's own.
+        for c in sema.conformances(of: decl).list where c.source != .inherited {
             guard let p = nominal(c.proto) as? ProtocolDecl, !made.nsilConformances.contains(where: { $0.node.proto === p }) else { continue }
             let one = ast.declareConformance(made, p)
             one.node.moduleName = ast.identifier(types.text((c.context.module ?? mainModule).name))
