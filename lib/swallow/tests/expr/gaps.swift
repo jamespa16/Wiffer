@@ -1135,3 +1135,15 @@ func tried(_ x: any TriedP, k: Int = 1) -> any TriedP { x }
 func triedAll(_ b: Bool, _ c: TriedC?, _ s: some TriedP, _ i: Int) {
     let r1: Int?? = b ? nil : c?.id(tried(s)); let r2: Int?? = b ? nil : c?.id(i); let r3: Int?? = b ? c?.id(1) : c?.id(i); _ = (r1, r2, r3)
 }
+// In a condition the parser takes `f(1)` and the closure after it for two calls.
+struct InCondition { var a = [1]; func g(_ i: Int, _ f: (Int) -> Int) -> InCondition? { self }; subscript(i: Int, f: (Int) -> Bool) -> Int { i }
+  static func make(_ i: Int, f: () -> Int) -> InCondition { InCondition() } }
+func inCondition<T>(_ t: T, _ g: (T, Int) -> T) -> T { t }
+func inConditions(_ t: InCondition, _ o: InCondition?, _ x: [Int]) -> Int {
+    if t[1] { $0 > 1 } > 2 { }; if t.g(1) { $0 } != nil { }; if let u = t.g(2) { $0 + 1 } { _ = u }; if x.contains { $0 > 1 } { }
+    if let u = o?.g(1) { $0 } { _ = u }; while inCondition(1) { $0 + $1 } > 3, x.isEmpty { }; guard inCondition(2) { a, b in a * b } == 4 else { return 0 }
+    for i in x.reduce(into: [Int]()) { $0.append($1) } { _ = i }; for i in x.sorted(by: >) where inCondition(i) { $0 + $1 } > 1 { _ = i }
+    switch inCondition("a") { a, _ in a } { case "a": break; default: break }
+    let r = { z -> Int in if z > x.reduce(7) { $0 + $1 } { return z }; return 1 }; _ = r
+    return if InCondition.make(1) { 2 }.a.count > 1 { 1 } else if case let n? = t.g(1) { $0 }?.a.first, n > 0 { n } else { 0 }
+}

@@ -764,11 +764,7 @@ extension SwlExprChecker {
         case .memberAccessExpr(let e): return make(member: e)
         case .functionCallExpr(let e): return make(call: e)
         case .subscriptCallExpr(let e):
-            let base = make(e.calledExpression)
-            let (args, trailing) = arguments(e.arguments, e.trailingClosure, e.additionalTrailingClosures)
-            let id = body.add(.subscriptRef, span(e), [base] + args, trailing)
-            body[id].value = Int32(offset(e.leftSquare.positionAfterSkippingLeadingTrivia))
-            return chain(id, e)
+            return make(subscript: e, ExprSyntax(e), e.trailingClosure, e.additionalTrailingClosures)
         case .prefixOperatorExpr(let e):
             let name = e.operator.text
             if name == "-", isNumber(e.expression) {
@@ -1035,23 +1031,38 @@ extension SwlExprChecker {
         if context.kind == .accessor, [.modify, .mutate, .unsafeMutableAddress, .yieldingMutate].contains(context.accessorKind) { return made() }
         return error(e, misplaced)
     }
+    private func make(subscript e: SubscriptCallExprSyntax, _ whole: ExprSyntax, _ closure: ClosureExprSyntax?, _ more: MultipleTrailingClosureElementListSyntax) -> Int32 {
+        let base = make(e.calledExpression)
+        let (args, trailing) = arguments(e.arguments, closure, more)
+        let id = body.add(.subscriptRef, span(whole), [base] + args, trailing)
+        body[id].value = Int32(offset(e.leftSquare.positionAfterSkippingLeadingTrivia))
+        return chain(id, whole)
+    }
     private func make(call e: FunctionCallExprSyntax) -> Int32 {
+        // `if f(1) { $0 } {`: in a condition the parser makes `f(1)` a call of its own, and the
+        // closure one of what that gives. swiftc has one call, as everywhere else.
+        var written = e
+        if e.leftParen == nil, e.trailingClosure != nil {
+            if let inner = e.calledExpression.as(FunctionCallExprSyntax.self), inner.leftParen != nil, inner.trailingClosure == nil { written = inner }
+            if let inner = e.calledExpression.as(SubscriptCallExprSyntax.self), inner.trailingClosure == nil { return make(subscript: inner, ExprSyntax(e), e.trailingClosure, e.additionalTrailingClosures) }
+        }
+        let callee = written.calledExpression
         var function: Int32
-        if let type = type(of: e.calledExpression) {
+        if let type = type(of: callee) {
             if type.isError { return body.add(.error, span(e)) }
-            function = typeNode(type, span(e.calledExpression))
-        } else { function = make(e.calledExpression) }
+            function = typeNode(type, span(callee))
+        } else { function = make(callee) }
         if body[function].kind == .paren, body[body[function].first].kind == .typeRef { function = body[function].first }
-        let (args, trailing) = arguments(e.arguments, e.trailingClosure, e.additionalTrailingClosures)
+        let (args, trailing) = arguments(written.arguments, e.trailingClosure, e.additionalTrailingClosures)
         // `type(of: x)`
-        if body[function].kind == .declRef || body[function].kind == .unresolvedName, let ref = e.calledExpression.as(DeclReferenceExprSyntax.self), ref.baseName.text == "type",
+        if body[function].kind == .declRef || body[function].kind == .unresolvedName, let ref = callee.as(DeclReferenceExprSyntax.self), ref.baseName.text == "type",
            args.count == 1, types.text(body[args[0]].label) == "of" { return chain(body.add(.dynamicType, span(e), [args[0]]), e) }
         if let id = literalInit(function, args, span(e)) { return chain(id, e) }
         body[function].flags.insert(.applied)
         let id = body.add(.call, span(e), [function] + args, trailing)
-        if e.trailingClosure != nil { body.argumentEnds[id] = e.rightParen.map { Int32(offset($0.positionAfterSkippingLeadingTrivia)) } ?? body[function].end }
+        if e.trailingClosure != nil { body.argumentEnds[id] = written.rightParen.map { Int32(offset($0.positionAfterSkippingLeadingTrivia)) } ?? body[function].end }
         // Where arguments that aren't written are.
-        body[id].value = Int32(e.leftParen.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? args.first.map { Int(body[$0].start) } ?? span(e).end)
+        body[id].value = Int32(written.leftParen.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? args.first.map { Int(body[$0].start) } ?? span(e).end)
         return chain(id, e)
     }
 
