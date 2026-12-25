@@ -66,6 +66,7 @@ extension SoptPassManager {
   func ensureInlined(_ f: Function) {
     guard let d = onDemand, f.isDefinition, !d.inlined.contains(SwiftObject(f)) else { return }
     runModulePass(soptMandatoryInlining(of: f))
+    if options.verifyEach { verify(f) }
     d.inlined.insert(SwiftObject(f))
   }
 

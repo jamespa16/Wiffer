@@ -452,7 +452,8 @@ public final class SoptPassManager {
     if module.callLog != nil { checkCalls() }
     if !currentPassChanged && module.deletedCount != deletedBefore { invalidateAll() }
     flushDeleted()
-    if options.verifyEach && currentPassChanged { verifyModule() }
+    // In a nested run the pass outside is in the middle of a function.
+    if options.verifyEach && currentPassChanged && nesting == 0 { verifyModule() }
     finish(nil)
   }
 
