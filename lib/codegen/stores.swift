@@ -141,7 +141,7 @@ final class CgStoreMerger {
     }
     private static func hasEffect(_ op: CgOp) -> Bool {
         switch op {
-        case .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin, .cobeginind, .coend,
+        case .fill, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin, .cobeginind, .coend,
              .machine, .alloca, .stacksave, .stackrestore: return true
         default: return op.isTerminator
         }

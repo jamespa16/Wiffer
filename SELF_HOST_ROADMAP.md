@@ -1096,8 +1096,32 @@ the overflow checks that ranges prove needless gone (`ranges.swift`) in every bu
   and QEMU takes the slow path for every write to a page that it has translated code from:
   a small loop with a spilled variable on such a page made `iotest /disk` take 46 to 53 s
   instead of 1.4 to 1.9.
-- **Open:** the allocator knows nothing about loops, so it can spill in a small one
-  (`regalloc.swift` has the example).
+
+**As built, registers in loops (2026-12-25):** the blocks on the way out of a loop stand among
+its own and cut live ranges in pieces, and a piece without a use always went to memory, so the
+back edge stored and loaded. Now it keeps its register if one is free all along it.
+
+- **js, before → after** (54a84ea against 9f9e303, `swiftc`'s SIL; ms under QEMU TCG, the
+  median and the minimum of 24 runs in turns):
+
+  | | json | regex | richards | strings |
+  |---|---|---|---|---|
+  | median | 1470 → 1500 (+2.0%) | 1660 → 1720 (+3.6%) | 2710 → 2560 (-5.5%) | 1610 → 1590 (-1.2%) |
+  | minimum | 1400 → 1400 | 1600 → 1650 | 2570 → 2460 | 1520 → 1520 |
+  | instructions | -1.4% | -0.6% | -4.9% | -5.2% |
+
+  regex is slower although it runs fewer instructions. The cause isn't known.
+- **The kernel** by our own compiler: the stretch of the selftest from `fatFormatGeometry` to
+  `execFromMount` went from 3,397 to 2,999 million instructions (`swiftc`'s kernel: 1,331).
+- **Still open:** the allocator knows nothing about loops. Choosing what to spill by how near the
+  next round is gained nothing; what could still leave js's loops is at most 0.3 to 2.7% of its
+  instructions (`regalloc.swift`).
+
+**As built, fills (2026-12-25):** a loop that only stores the same thing to neighbouring elements
+becomes `rep stosq` and a rest, or a few stores (`lib/codegen/fills.swift`, with the conditions
+and the timings of the alternatives). Volatile stores (all of `Machine.mmio*`), atomics, loads,
+calls, checks that trap in a round and second ways out keep the loop. Copies stay loops:
+`rep movsb` is as slow as one under TCG, and wider ones would need to know that nothing overlaps.
 
 ---
 

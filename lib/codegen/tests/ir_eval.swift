@@ -272,6 +272,9 @@ final class Evaluator {
                 let a = v(i.a) &+ UInt64(bitPattern: i.imm)
                 write(a, min(t.size, 8), v(i.b))
                 if t == .v128 { write(a + 8, 8, fr.vals[Int(i.b)].hi) }
+            case .fill:
+                var a = v(i.a), left = v(i.c)
+                while left > 0 && stop == .none { write(a, t.size, v(i.b)); a &+= UInt64(t.size); left -= 1 }
             case .lea: set(v(i.a) &+ (i.b >= 0 ? v(i.b) &* UInt64(i.aux) : 0) &+ UInt64(bitPattern: i.imm))
             case .atomicrmw:
                 let old = read(v(i.a), t.size), x = v(i.b)

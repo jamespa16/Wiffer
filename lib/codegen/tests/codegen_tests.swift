@@ -159,6 +159,7 @@ func libTests(_ t: Tests) {
         reviewTests(t)
         inlineTests(t)
         allocationTests(t)
+        fillTests(t)
         noSSETests(t)
         repeatTests(t)
         mutationTests(t)
