@@ -117,7 +117,12 @@ A function that isn't generic goes through `mandatory-performance-optimizations`
 passes (`SoptLibrary.before`). Only calls of functions that are through are inlined, so the
 result doesn't depend on which one is wanted first; the exception is a copy that both a program
 and the library use. `isLibrary` is asked long after functions have been added: answer from a set
-made before the first pass. Not with -Onone, where swiftc's bodies are optimised, too.
+made before the first pass.
+
+**Not with -Onone.** swiftc's bodies come out of the module optimised there, too, so a program
+that swiftc compiles with -Onone has faster library code than ours, and a debugger steps through
+less of it. What the code does is the same. Nothing we build or run uses -Onone: the kernel and
+all programs are -Osize, and only `programs.sh` with `LEVEL=-Onone` compares answers with it.
 
 A transparent function of the library goes into others as the library's own mandatory passes
 leave it (`finishTransparent`), as swiftc's serialised bodies do. That is also done with -Onone. These passes don't look into
