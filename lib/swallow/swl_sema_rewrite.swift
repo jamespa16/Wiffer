@@ -550,7 +550,11 @@ extension SwlSema {
                 if ruleWork > limit || system.rules.count > SwlSema.maxRules || system.gaveUp { system.gaveUp = true; break }
                 switch work {
                 case .equal(let a, let b): addRule(a, b)
-                case .anyObject(let term): addProperty(term) { $0.anyObject = true }
+                case .anyObject(let term):
+                    // What the end of a word says already would go on for ever: of `B: AnyObject`
+                    // and `B.A == A.B` come `A.B`, `A.A.B` and so on.
+                    if properties(of: system.reduce(term), in: system).anyObject { continue }
+                    addProperty(term) { $0.anyObject = true }
                 case .concrete(let term, let type):
                     addProperty(term) { p in
                         var conflict: (SwlType, SwlType)?
