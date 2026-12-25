@@ -68,7 +68,7 @@ extension SwlExprChecker {
         case .forceValue, .bindOptional: fail(id, "cannot unwrap a value of non-optional type '\(text(0))'")
         case .coerce: fail(id, "cannot convert value of type '\(text(0))' to type '\(shown(node.type))' in coercion")
         case .ternary: fail(id, "result values in '? :' expression have mismatching types '\(text(1))' and '\(text(2))'")
-        case .ifExpr, .switchExpr: fail(id, hasNoValue(node.first) ? "cannot convert value of type '()' to the type that is wanted: every branch throws" : "branches have mismatching types")
+        case .ifExpr, .switchExpr: fail(id, "branches have mismatching types")
         case .subscriptRef: fail(id, "no subscript of '\(text(0))' takes arguments of type (\(swlJoined(body.children(id).dropFirst().map { known[$0].map { shown(rvalue($0)) } ?? "_" }, ", ")))")
         case .nilLiteral: fail(id, "'nil' requires a contextual type")
         case .keyPath: if !explain(keyPath: id, node.subs, .none) { fail(id, "this key path has no valid type") }
