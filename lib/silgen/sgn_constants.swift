@@ -49,6 +49,8 @@ struct SgnClosureEntity {
     var node: Int32
     var context: SgnContext
     var params: [SwlDecl] = []
+    /// What a written closure says of them.
+    var paramFlags: [SwlParamFlags] = []
     var type: SwlType
     var captures: [SgnCapture] = []
     var isAuto = false
