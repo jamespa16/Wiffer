@@ -8,9 +8,11 @@
 // Functions of a cycle in the call graph aren't inlined into the ones they came from.
 
 struct CgInlineLimits {
-    /// Instructions (without constants) of a function that is always inlined,
-    var small = 10
-    /// of one that has a single caller and that nobody else can see,
+    /// Instructions (without constants) of a function that is always inlined. (No bigger than
+    /// the call that goes: with 4, js and browse get smaller, and js's benchmarks run as many
+    /// instructions as with 10, also if 10 is only for calls in loops. More is only bigger.)
+    var small = 4
+    /// Of one that has a single caller and that nobody else can see,
     var single = 600
     /// and of a caller that doesn't get any bigger.
     var caller = 6000

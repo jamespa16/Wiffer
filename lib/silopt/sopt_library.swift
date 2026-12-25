@@ -23,7 +23,7 @@ extension SoptPassManager {
   /// library goes into others as its own mandatory passes leave it. Without that each copy brings
   /// the whole way to a constant with it, and the passes on the caller only get part of it folded.
   func finishTransparent(_ f: Function) {
-    guard let isLibrary = options.isLibrary, options.isEmbedded, f.isDefinition, f.isTransparent, isLibrary(f) else { return }
+    guard let isLibrary = options.isLibrary, options.optimizesLibrary, options.isEmbedded, f.isDefinition, f.isTransparent, isLibrary(f) else { return }
     if transparentPasses == nil {
       let all = soptAllPasses(), names = SoptPipelines.diagnostic(optimizing: !options.preservesDebugInfo)
         .first { $0.name == SoptPipelines.mandatory }!.passes.drop { $0 != "mandatory-inlining" }
@@ -36,7 +36,7 @@ extension SoptPassManager {
 
   /// Before a copy of `f` is made. What it calls comes first.
   func optimizeLibrary(_ f: Function) {
-    if options.isLibrary == nil || !options.isEmbedded || options.preservesDebugInfo || isOptimizingLibrary { return }
+    if options.isLibrary == nil || !options.optimizesLibrary || !options.isEmbedded || options.preservesDebugInfo || isOptimizingLibrary { return }
     if library == nil {
       let all = soptAllPasses()
       library = SoptLibrary(SoptPipelines.library.compactMap { n in all.first { $0.name == n } })
@@ -79,6 +79,8 @@ extension SoptPassManager {
     var open: [SwiftObject] = [], result: [[SwiftObject]] = []
     var frames: [(f: SwiftObject, callees: [SwiftObject], next: Int)] = []
     func enter(_ p: SwiftObject) {
+      // What it calls is only known after its mandatory passes.
+      prepare(p.getAs(Function.self))
       index[p] = index.count
       low[p] = index[p]
       open.append(p)

@@ -124,7 +124,7 @@ struct ModulePassContext : Context, CustomStringConvertible {
   }
 
   func loadFunction(function: Function, loadCalleesRecursively: Bool) -> Bool {
-    if function.isDefinition {
+    if function.isDefinition && !function.isSetAside {
       return true
     }
     _bridged.loadFunction(function.bridged, loadCalleesRecursively)

@@ -22,6 +22,13 @@ OPTIMIZER_EDITS = {
     ],
     'Optimizer/PassManager/ContextCommon.swift': [
         ('generic-on-existential', 'context.bridgedPassContext.hoistArraySemanticsCall', 'BridgedPassContext(context._bridged).hoistArraySemanticsCall', 1),
+        ('on-demand', '    if function.isDefinition {\n      return true\n    }\n    _bridged.loadFunction', '    if function.isDefinition && !function.isSetAside {\n      return true\n    }\n    _bridged.loadFunction', 1),
+    ],
+    'Optimizer/PassManager/ModulePassContext.swift': [
+        ('on-demand', '    if function.isDefinition {\n      return true\n    }\n    _bridged.loadFunction', '    if function.isDefinition && !function.isSetAside {\n      return true\n    }\n    _bridged.loadFunction', 1),
+    ],
+    'Optimizer/InstructionSimplification/SimplifyBuiltin.swift': [
+        ('on-demand', '    if callee.instructions.contains(where: hasSideEffectForBuiltinOnce) {', '    if context.readableBody(of: callee).instructions.contains(where: hasSideEffectForBuiltinOnce) {', 1),
     ],
     'Optimizer/Utilities/Devirtualization.swift': [
         ('generic-on-existential', '_ = context.loadFunction(function: deinitFunc, loadCalleesRecursively: false)', 'context._bridged.loadFunction(deinitFunc.bridged, false)', 1),
@@ -65,6 +72,17 @@ OPTIMIZER_EDITS = {
     ],
     'Optimizer/ModulePasses/MandatoryPerformanceOptimizations.swift': [
         ('hidden-function', ' specializeVTable(forClassType:', ' optSpecializeVTable(forClassType:', 2),
+        ('on-demand', '  while let f = worklist.pop() {\n    moduleContext.transform(function: f) { context in\n',
+         '''  while true {
+    guard let f = worklist.pop() else {
+      let needed = moduleContext.neededFunctions()
+      if needed.isEmpty { break }
+      for f in needed { worklist.pushIfNotVisited(f) }
+      continue
+    }
+    moduleContext.transform(function: f) { context in
+''', 1),
+        ('on-demand', '    worklist.addCallees(of: f, moduleContext)\n  }\n}\n\n/// Creates', '    worklist.addCallees(of: f, moduleContext)\n    moduleContext.endOfFunction(f)\n  }\n}\n\n/// Creates', 1),
     ],
     'Optimizer/DataStructures/FunctionUses.swift': [
         ('reflection', '    \n    var customMirror: Mirror { Mirror(self, children: []) }\n', '', 1),
@@ -72,6 +90,7 @@ OPTIMIZER_EDITS = {
     'Optimizer/FunctionPasses/DeadObjectElimination.swift': [
         ('private-casts', '.load(md as! LoadLikeInstruction)',
          '.load(md is MarkDependenceInst ? md as! MarkDependenceInst : md as! MarkDependenceAddrInst)', 1),
+        ('on-demand', '      return nil\n    }\n\n    return destructorFn\n', '      return nil\n    }\n\n    return context.readableBody(of: destructorFn)\n', 1),
     ],
     'Optimizer/FunctionPasses/CommonSubexpressionElimination.swift': [
         ('fast', '  calleeAnalysis: CalleeAnalysis? = nil\n) -> Int? {\n  // In OSSA',
