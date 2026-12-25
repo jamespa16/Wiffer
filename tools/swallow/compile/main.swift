@@ -26,6 +26,17 @@ private func cmpInstructions(_ m: NsilModule) -> Int {
     return n
 }
 
+/// A variable with `@_silgen_name` or `@section` is used without asking whether it has its value
+/// yet, so the passes must have made that static. (Upstream checks it in performance-diagnostics,
+/// which lib/silopt doesn't have.)
+private func cmpCheckStaticGlobals(_ m: NsilModule) {
+    for g in m.globals where g.bridged.mustBeInitializedStatically() && !g.isDefinedExternally && g.staticInitValue == nil {
+        let isSection = g.nsilOtherAttributes.contains { String($0).hasPrefix("[section ") }
+        let at = g.bridged.getDecl().obj.map { $0.getAs(Decl.self).nsilLoc } ?? swift.SourceLoc()
+        m.ast.diagnose(NsilDiagnostic(id: .bad_attr_on_non_const_global, arguments: [isSection ? "@section" : "@_silgen_name"], location: at, fixIts: []))
+    }
+}
+
 struct CmpArguments {
     var modules: [(name: String, paths: [String])] = []
     var conditions: Set<String> = []
@@ -231,6 +242,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         if isTimed && f == nil { print("  after \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
     }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
+    cmpCheckStaticGlobals(module)
     cmpLap("canonical: \(module.functions.count) functions")
     if isTimed { print("  \(cmpInstructions(module)) instructions") }
     explain("canonical")
