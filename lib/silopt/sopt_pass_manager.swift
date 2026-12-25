@@ -504,6 +504,12 @@ public final class SoptPassManager {
         // A global that is static data (initialize-static-globals does that only if the initialiser
         // has no other effects) has nothing left to initialise.
         if f.globalOfGlobalInitFunction?.staticInitValue != nil { return false }
+        // Asked twice, an array says the same. The body would show it, but on demand (sopt_ondemand.swift)
+        // there is none for calls in generic functions of which only copies are needed.
+        switch f.isDefinition ? ArrayCallKind.none : soptArrayKind(f) {
+        case .getCount, .getCapacity: return false
+        default: break
+        }
         let effects = f.effects.sideEffects?.global ?? f.getSideEffects()
         return effects.memory.write || effects.ownership.destroy || !f.isDefinition && effects.memory.read
       }
