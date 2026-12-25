@@ -17,8 +17,12 @@ struct BuildModes {
     }
     /// ... and every function's SIL is verified before.
     var silVerify = false
-    /// WIFFER_COMPILER=swallow: the programs in `buildOwnPrograms` are made by our compiler alone.
+    /// WIFFER_COMPILER=swallow-programs: the programs in `buildOwnPrograms` are made by our compiler alone.
     var ownPrograms = false
+    /// WIFFER_COMPILER=swallow: and so is the kernel.
+    var ownKernel = false {
+        didSet { if ownKernel { ownPrograms = true } }
+    }
     /// WIFFER_SILOPT; without `silRoute` it says nothing.
     var silOpt = BuildSilOpt.none
     var optimizesPrograms: Bool { silRoute && silOpt != .none }
@@ -123,6 +127,8 @@ func buildOwnMemoryMB(_ program: String) -> Int {
     default: return 2600
     }
 }
+/// The same for the kernel (1990).
+let buildOwnKernelMemoryMB = 2500
 let buildOwnTool = "build/tools/swallowc/swallow", buildOwnStdlib = "build/tools/swallowc/stdlib.list"
 
 struct BuildUpstreamTools {
@@ -183,7 +189,9 @@ struct BuildUpstreamTools {
                     "-z", "max-page-size=0x1000", "--build-id=none", "--lto-O2"]
         }
         link += ["build/kernel.o", "build/cpu.o", "build/font.o", paths.unicodeTables, "-o", "build/kernel.elf"]
-        return [.run(compile)] + (modes.silRoute ? [
+        let own = [buildOwnTool, "--kernel", "--parse-as-library", "-o", "build/kernel.o", "--outline", "build/kernel.outline",
+                   "--stdlib", "@" + buildOwnStdlib, "--module", "Bridge", "lib/swallow/shims/Bridge.swift", "--module", "main"]
+        return (modes.ownKernel ? [.run(own + sources)] : [.run(compile)] + (modes.silRoute ? [
             silObject("build/kernel", ["kernel"], optimize: modes.optimizesKernel),
         ] : [
             .run(rewrite, stdout: "build/kernel.ll"),
@@ -191,11 +199,12 @@ struct BuildUpstreamTools {
                          "String literal reference not rewritten to the lower-half alias"),
             .run(["clang"] + target + (modes.plainObjects ? plainCodegen + kernelFlags : ["-flto"])
                  + ["-Wno-override-module", "-c", "build/kernel.ll", "-o", "build/kernel.o"]),
-        ]) + [
+        ])) + [
             assemble(kernelFlags + ["-c", "cpu.S", "-o", "build/cpu.o"]),
             assemble(kernelFlags + ["-c", "font.S", "-o", "build/font.o"]),
             .run(link),
-        ] + (modes.silRoute ? silCheck("build/kernel", "build/kernel.elf", ["kernel_main"], optimized: modes.optimizesKernel) : []) + [
+        ] + (modes.silRoute ? silCheck("build/kernel", "build/kernel.elf", ["kernel_main"], optimized: modes.optimizesKernel) : [])
+          + (modes.ownKernel ? [.run([buildOwnTool, "check", "build/kernel.outline", "build/kernel.elf", "kernel_main"])] : []) + [
             .refuseOutput(["llvm-nm", "-u", "build/kernel.elf"], "undefined symbols"),
             .listSymbols(["llvm-nm", "build/kernel.elf"]),
             .refuseSIMD(["llvm-objdump", "-d", "--disassemble-symbols=" + buildEntrySymbols, "build/kernel.elf"]),

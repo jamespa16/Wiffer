@@ -23,7 +23,8 @@ MODES = [("", ""), ("WIFFER_ASM=swallow", " --asm swallow"), ("WIFFER_NOLTO=1", 
          ("WIFFER_COMPILER=sil-route", " --compiler sil-route"),
          ("WIFFER_COMPILER=sil-route-verified", " --compiler sil-route-verified"),
          ("WIFFER_COMPILER=sil-route WIFFER_SILOPT=all", " --compiler sil-route --silopt all"),
-         ("WIFFER_COMPILER=swallow", " --compiler swallow")]
+         ("WIFFER_COMPILER=swallow", " --compiler swallow"),
+         ("WIFFER_COMPILER=swallow-programs", " --compiler swallow-programs")]
 
 
 class Fixture:

@@ -48,12 +48,16 @@ TOOLCHAIN=""
 # swiftc and makes objects of it with lib/sillower and lib/codegen, through the host
 # tool build/tools/silroute, which then looks at each program again: is all that it uses
 # in it? WIFFER_COMPILER=sil-route-verified: every function's SIL is verified, too.
-# SH9: WIFFER_COMPILER=swallow: the programs that tools/swallow/compile/PROGRAMS names are made
-# from source by our own compiler alone, the host tool build/tools/swallowc/swallow. An error of
-# it fails the build: swiftc never steps in. The other programs and the kernel, every link
-# and all of their cache keys are as without it. The listed programs get silroute's check, too.
+# SH9: WIFFER_COMPILER=swallow: the kernel and the programs that tools/swallow/compile/PROGRAMS
+# names are made from source by our own compiler alone, the host tool build/tools/swallowc/swallow.
+# An error of it fails the build: swiftc never steps in. The other programs, every link and
+# all of their cache keys are as without it. What it makes gets silroute's check, too.
+# WIFFER_COMPILER=swallow-programs leaves the kernel to swiftc (to find which of the two a
+# failure comes from).
 COMPILER="${WIFFER_COMPILER:-upstream}" SIL_VERIFY=()
 [[ "$COMPILER" == sil-route-verified ]] && COMPILER=sil-route SIL_VERIFY=(--verify)
+OURS_KERNEL=0; [[ "$COMPILER" == swallow ]] && OURS_KERNEL=1
+[[ "$COMPILER" == swallow-programs ]] && COMPILER=swallow
 [[ "$COMPILER" == upstream || "$COMPILER" == sil-route || "$COMPILER" == swallow ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
 # SH5: WIFFER_SILOPT=1 with sil-route: swiftc stops before its performance pipeline, for
@@ -187,13 +191,22 @@ fi
 #      the unused parts (AES tables, Poly1305, SHA-512).
 KERNEL_CRYPTO=(lib/crypto/common.swift lib/crypto/tables.swift lib/crypto/sha2.swift lib/crypto/chacha.swift
   lib/crypto/drbg.swift)
-kernel_key="$(cache_key *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" \
+kernel_mark=""; (( OURS_KERNEL )) && kernel_mark=" (swallow)"
+kernel_key="$([[ -n "$kernel_mark" ]] && TOOLCHAIN+=$'\n'"compiler=swallow $OURS_KEY"
+  cache_key *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" \
   bridge.h cpu.S font.S fonts linker.ld "$UNICODE_TABLES")"
 [[ "$SILOPT" == all ]] && kernel_key+=" silopt"
 if cache_hit build/cache/kernel "$kernel_key" build/kernel.elf; then
-  echo "CACHED: build/kernel.elf"
+  echo "CACHED: build/kernel.elf$kernel_mark"
 else
 unstamp build/cache/kernel
+if (( OURS_KERNEL )); then
+# The whole compiler, as for the programs below. Bridge.swift declares what bridge.h has. The
+# compiler does what steps 2 and 3 do for upstream's IR (SlwOptions.kernel).
+run build/tools/swallowc/swallow --kernel --parse-as-library -o build/kernel.o --outline build/kernel.outline \
+  --stdlib @build/tools/swallowc/stdlib.list --module Bridge lib/swallow/shims/Bridge.swift \
+  --module main *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}"
+else
 KEMIT=(-emit-ir) KMID=build/kernel.raw.ll
 [[ "$COMPILER" == sil-route ]] && KEMIT=(-emit-sil) KMID=build/kernel.sil
 run swiftc \
@@ -249,6 +262,7 @@ if [[ "$NOLTO" == 1 ]]; then KLTO=("${NOLTO_CG[@]}" "${KFLAGS[@]}"); else KLTO=(
 run clang -target x86_64-unknown-none-elf "${KLTO[@]}" -Wno-override-module \
   -c build/kernel.ll -o build/kernel.o
 fi
+fi
 #    Interrupt stubs + GDT reload: plain assembly, so a real object (not LTO).
 assemble "${KFLAGS[@]}" -c cpu.S -o build/cpu.o
 #    The console font (.incbin of fonts/spleen-8x16.psfu).
@@ -273,6 +287,7 @@ if [[ "$COMPILER" == sil-route ]]; then
   run build/tools/silroute check "$KERNEL_CHECK" build/kernel.elf kernel_main
   run rm build/kernel.sil
 fi
+(( OURS_KERNEL )) && run build/tools/swallowc/swallow check build/kernel.outline build/kernel.elf kernel_main
 
 # 5. Verify: no undefined symbols (swift_retain etc. are compiled in, but
 #    there is no external runtime), and no SSE in the entry point, which runs
@@ -293,7 +308,7 @@ if llvm-objdump -d --disassemble-symbols="$ENTRY_SYMS" build/kernel.elf | grep -
   echo "error: SSE instructions in $ENTRY_SYMS (runs before SSE is enabled)" >&2; exit 1
 fi
 fi
-say "OK: build/kernel.elf"
+say "OK: build/kernel.elf$kernel_mark"
 stamp build/cache/kernel "$kernel_key"
 fi
 
@@ -428,7 +443,7 @@ for dir in user/*/; do
 done
 for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid"; done
 say "OK: user programs: ${USER_PROGS[*]}"
-[[ "$COMPILER" == swallow ]] && say "OK: made by our compiler alone, without swiftc:${OURS% }"
+[[ "$COMPILER" == swallow ]] && say "OK: made by our compiler alone, without swiftc:$( (( OURS_KERNEL )) && echo " the kernel")${OURS% }"
 
 # 6. Root filesystem (Phase M): rootfs/ as a ustar archive, loaded by Limine as
 #    a module (limine.conf module_path) and unpacked into the RAM fs by
