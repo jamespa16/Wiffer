@@ -585,7 +585,7 @@ extension SwlExprChecker {
         if types.overflowed { failed = true }
         var solutions: [SwlSolution] = []
         if !failed {
-            let m = mark()
+            let m = mark(), fresh = worklist
             solve(&solutions, m)
             undo(to: m)
             // `b ? { $0 += 1 } : nil`: that `$0` isn't `inout` yet keeps the closure from what
@@ -593,6 +593,7 @@ extension SwlExprChecker {
             if solutions.isEmpty, sawOpenInout, !isTooComplex, !isReported, !types.overflowed {
                 analyses.removeAll()
                 newestAnalysed = -1
+                worklist = fresh
                 opensInout = true
                 solve(&solutions, m)
                 opensInout = false
