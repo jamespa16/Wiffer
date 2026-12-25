@@ -364,6 +364,9 @@ public struct SoptOptions {
   public var warnsAboutFileLocations = false
   /// -sil-disable-copy-elimination-of-copyable-closure-capture
   public var keepsClosureCopies = false
+  /// destroy-addr-hoisting as upstream has it, which runs the deinit of what an `inout` argument
+  /// had before calls that could observe it. For upstream's tests.
+  public var hoistsDestroysOverBarriers = false
   /// Mandatory passes also run on functions with @_optimize(none), and always.
   public var isMandatory = false
   /// Names of passes, or "simplify-" and an instruction's name.
