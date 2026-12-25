@@ -159,6 +159,7 @@ func d1_o(_ b: Bool) { let f: (inout Int) -> Void = b ? { $0 += 1 } : { $0 -= 1 
 func d2_o(_ b: Bool) { let f: (inout Int) -> Void = b ? { $0 = 1 } : { $0 = 2 }; _ = f }
 func d3_o(_ b: Bool) { let f: (inout Int) -> Void = b ? { (x: inout Int) in x += 1 } : { (x: inout Int) in x -= 1 }; _ = f }
 func d4_o(_ b: Bool) { let f: ((inout Int) -> Void)? = b ? { $0 = 1 } : nil; _ = f }
+func d4_p(_ b: Bool) { let f: ((inout Int) -> Void)?; f = b ? { $0 += 1 } : nil; _ = f; var g: ((inout Int) -> Void)?; g = b ? nil : { $0 = 2 }; _ = g }
 func d5_o(_ b: Bool) { let f: ((Int) -> Int)? = b ? { $0 + 1 } : nil; _ = f }
 func d6_o(_ b: Bool, _ g: (inout Int) -> Void) { }
 func d7_o(_ b: Bool) { d6_o(b, b ? { $0 += 1 } : { _ in }) }
