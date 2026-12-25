@@ -106,17 +106,17 @@ compiles the library's sources with the program. So with `SoptOptions.isLibrary`
 the library goes through the same passes (`SoptPipelines.library`) before
 `mandatory-performance-optimizations` uses it, and what it calls goes first: a generic function
 just before the first copy of it is made for a program's types, one that isn't generic when the
-pass gets to it or is about to inline it into a global's initialiser. The second kind then goes
+pass gets to it or may inline it. The second kind then goes
 through the program's passes as well, as with swiftc. Without this, `InlineArray(repeating:)`
 still calls a closure when `initialize-static-globals` runs, or an array of a hundred strings has
 a hundred copies of `String`'s unoptimised initialiser, and the global gets an initialiser that
 runs at start-up instead of static data.
 
 A function that isn't generic goes through `mandatory-performance-optimizations` by itself first
-(`optMandatoryOptimize`), with copies made from the generic functions as they were before their
-passes (`SoptLibrary.before`). Only calls of functions that are through are inlined, so the
-result doesn't depend on which one is wanted first; the exception is a copy that both a program
-and the library use. `isLibrary` is asked long after functions have been added: answer from a set
+(`optMandatoryOptimize`), which copies and inlines other functions of the library as they were
+before their passes (`SoptLibrary.before`). These copies are named as those of `[serialized]` functions, so a
+program never gets one instead of its own. Only calls of functions that are through are inlined,
+so the result doesn't depend on which one is wanted first. `isLibrary` is asked long after functions have been added: answer from a set
 made before the first pass.
 
 **Not with -Onone.** swiftc's bodies come out of the module optimised there, too, so a program

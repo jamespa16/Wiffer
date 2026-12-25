@@ -34,7 +34,7 @@ extension BridgedPassContext {
   public func inlineFunction(_ call: BridgedInstruction, _ mandatoryInline: Bool) {
     let apply = call.getAs(Instruction.self).nsilAsFullApplySite!
     guard let callee = apply.referencedFunction else { fatalError("silopt: nothing to inline") }
-    _ = inline(apply, callee, apply.substitutionMap, Array(apply.arguments), mandatoryInline)
+    _ = inline(apply, manager.bodyOfCallee(callee), apply.substitutionMap, Array(apply.arguments), mandatoryInline)
   }
 
   /// Inlines `callee` in place of the call. The call may be one of a closure: then the arguments

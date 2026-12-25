@@ -401,7 +401,7 @@ private func inlineAndDevirtualize(apply: FullApplySite, alreadyInlinedFunctions
   guard let callee = apply.referencedFunction else {
     return
   }
-  if apply.parentFunction.isGlobalInitOnceFunction { context.finishLibraryFunction(callee) }
+  context.finishLibraryFunction(callee)
 
   if !context.loadFunction(function: callee, loadCalleesRecursively: true) {
     // We don't have the function body of the callee.

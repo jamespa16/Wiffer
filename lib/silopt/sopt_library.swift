@@ -10,19 +10,18 @@
 // static data (an array of a hundred strings needs `String`'s initialiser to be small by then).
 //
 // A function that isn't generic goes through "mandatory-performance-optimizations" first, as
-// there. The copies that the library needs for itself are made from the generic functions as they
-// were before their passes, and go through the passes themselves.
+// there. What that pass inlines and copies for the library are the functions as they were before
+// their passes. The copies have names of their own, and go through the passes themselves.
 //
 // Only calls of functions that have been through the passes are inlined, and what a function calls
-// comes first. So the result doesn't depend on which function is wanted first, with one exception:
-// a program and the library can need the same copy, and it is made from what is there then.
+// comes first. So the result doesn't depend on which function is wanted first.
 
 final class SoptLibrary {
   let passes: [SoptPass]
   /// Functions that have been through the passes.
   var done: Set<SwiftObject> = []
-  /// Generic functions as they were before. The library's own copies are made from these: there
-  /// "mandatory-performance-optimizations" comes before the other passes.
+  /// The functions as they were before. "mandatory-performance-optimizations" copies and inlines
+  /// these in the library, where it comes before the other passes.
   var before: [SwiftObject: SwiftObject] = [:]
   /// Until the first "sil-deadfuncelim", which would take what they refer to for needed.
   var keepsCopies = true
@@ -70,8 +69,8 @@ extension SoptPassManager {
     }
   }
 
-  /// What a copy of `f` is made from.
-  func bodyToSpecialize(_ f: Function) -> Function {
+  /// What "mandatory-performance-optimizations" copies and inlines.
+  func bodyOfCallee(_ f: Function) -> Function {
     isMakingLibrary ? library?.before[SwiftObject(f)]?.getAs(Function.self) ?? f : f
   }
 
@@ -92,11 +91,6 @@ extension SoptPassManager {
         // In a circle nobody comes first: in the order of the names.
         for p in component.count == 1 ? component : component.sorted(by: { $0.getAs(Function.self).name.string < $1.getAs(Function.self).name.string }) {
           let g = p.getAs(Function.self)
-          if g.isGeneric && l.keepsCopies {
-            let copy = module.makeCopy(of: g)
-            soptCopyAttributes(g.bridged.node, to: copy.bridged.node)
-            l.before[p] = SwiftObject(copy)
-          }
           g.bridged.node.nsilStage = 1
           let c = SoptContext(self, function: g)
           soptEraseAccessMarkers(g, FunctionPassContext(_bridged: c.bridged), keepsDynamic: options.enforcesDynamicExclusivity)
@@ -128,6 +122,11 @@ extension SoptPassManager {
       // What it calls is only known after its mandatory passes.
       let f = p.getAs(Function.self)
       prepare(f)
+      if l.keepsCopies {
+        let copy = module.makeCopy(of: f)
+        soptCopyAttributes(f.bridged.node, to: copy.bridged.node)
+        l.before[p] = SwiftObject(copy)
+      }
       if !f.isGeneric { specializeInLibrary(f, l) }
       index[p] = index.count
       low[p] = index[p]

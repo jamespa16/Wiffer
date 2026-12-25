@@ -88,7 +88,7 @@ OPTIMIZER_EDITS = {
          '''  guard let callee = apply.referencedFunction else {
     return
   }
-  if apply.parentFunction.isGlobalInitOnceFunction { context.finishLibraryFunction(callee) }
+  context.finishLibraryFunction(callee)
 
 ''', 1),
         ('library-stage', '  }\n}\n\nprivate func removeMetatypeArgumentsInCallees(', '''  }

@@ -139,7 +139,7 @@ extension Function {
 
 // What the vendored passes call.
 extension Context {
-  /// Before `f` is inlined into a global's initialiser.
+  /// Before `f` may be inlined.
   func finishLibraryFunction(_ f: Function) {
     BridgedPassContext(_bridged).manager.optimizeLibrary(f)
   }
