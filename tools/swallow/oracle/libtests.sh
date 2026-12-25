@@ -24,7 +24,8 @@ visit() {
 files() {
   local n
   seen=(); visit "$1"
-  for n in "${seen[@]}"; do ls lib/"$n"/*.swift; [[ ! -f "lib/$n/SRCS" ]] || tr ' ' '\n' < "lib/$n/SRCS"; done
+  # shellcheck disable=SC2046
+  for n in "${seen[@]}"; do ls lib/"$n"/*.swift; [[ ! -f "lib/$n/SRCS" ]] || ls $(cat "lib/$n/SRCS"); done
   ls lib/"$1"/tests/*.swift hosttest/*.swift $T/host.swift
   # shellcheck disable=SC2046
   [[ ! -f "lib/$1/TESTSRCS" ]] || ls $(cat "lib/$1/TESTSRCS")
