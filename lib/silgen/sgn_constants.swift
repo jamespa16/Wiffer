@@ -810,8 +810,8 @@ extension SgnEmitter {
         if c.isForeign, let e = cName(d) {
             if e.isDefined { f.nsilThunkKind = .IsThunk }
             f.nsilOtherAttributes.append(ast.string("[asmname \"" + e.name + "\"]"))
-            // The C header's: lib/sillower has their bodies.
-            if let m = d.module, types.text(m.name) == "SwiftShims" { f.nsilOtherAttributes.append(ast.string("[clang " + e.name + "]")) }
+            // The C headers' (EmbeddedShims.h, bridge.h): lib/sillower has their bodies.
+            if let m = d.module.map({ types.text($0.name) }), m == "SwiftShims" || m == "Bridge" && e.name.hasPrefix("wm_") { f.nsilOtherAttributes.append(ast.string("[clang " + e.name + "]")) }
         }
     }
 

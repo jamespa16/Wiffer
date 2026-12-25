@@ -194,6 +194,14 @@ private func silgenLibrary(_ t: Tests, _ stdlib: [SwlSource]) {
         }
     }
     t.equal(asked.joined(separator: " "), "seven", "variables with a function of their own")
+
+    // bridge.h: lib/sillower makes the functions that say which one of a C header they are.
+    let bridge = "@_extern(c) public func wm_hlt()\n@_extern(c) public func other()", kernel = "import Bridge\nfunc f() { wm_hlt(); other() }"
+    let k = silgenEmit(silgenSema(stdlib, [("Bridge", SwlSource(path: "b.swift", bytes: Array(bridge.utf8))), ("main", SwlSource(path: "t.swift", bytes: Array(kernel.utf8)))]), "main")
+    let text = withExtendedLifetime(k) { SldPrinter(k.module, StxContext(), SldNames()).text() }.split(separator: 10).filter { $0.starts(with: Array("sil [serialized] [asmname".utf8)) }
+    t.equal(text.count, 2, "functions of the bridge")
+    t.equal(text.map { String(decoding: $0.prefix { $0 != 64 }, as: UTF8.self) }.sorted().joined(separator: "/"),
+            "sil [serialized] [asmname \"other\"] /sil [serialized] [asmname \"wm_hlt\"] [clang wm_hlt] ", "their attributes")
 }
 
 /// Programs that ask for a lot: each ends, soon, on a stack of 1 MB.
