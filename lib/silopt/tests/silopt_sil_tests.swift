@@ -43,6 +43,7 @@ func stTestSil(_ t: Tests) {
     stTestBounds(t, library)
     stTestPhiArguments(t, library)
     stTestCounting(t, library)
+    stTestInheritedWitness(t, library)
     t.section("a variable made of one object twice")
     stRun(t, library, """
     import Builtin
@@ -1265,6 +1266,41 @@ private func stTestPhiArguments(_ t: Tests, _ library: StxTypeTable) {
         for n in ["both", "whole"] { t.check(!stHas(f[n], "bb1(%4 : $Builtin.Int64)") && stHas(f[n], " : $Pair):"), "\(n): the struct stays", f[n] ?? "") }
         t.check(stHas(f["endless"], "return"), "a long chain")
         t.check(stCount(f["nested"], "struct_extract") == 2 && !stHas(f["nested"], "bb1(%3 : $Outer)"), "a struct in a struct", f["nested"] ?? "")
+    }
+}
+
+/// The witness that a class inherits takes the superclass's metatype.
+private func stTestInheritedWitness(_ t: Tests, _ library: StxTypeTable) {
+    t.section("inherited witnesses")
+    var sil = """
+    import Builtin
+    import Swift
+    protocol Counts { static func count() -> Builtin.Int64 }
+    class Base : Counts { class func count() -> Builtin.Int64 }
+    class Middle : Base {}
+    class Leaf : Middle {}
+    sil @base_count : $@convention(witness_method: Counts) (@thick Base.Type) -> Builtin.Int64
+    sil_witness_table hidden Base: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self.Type) -> () -> Builtin.Int64 : @base_count
+    }
+
+    """
+    for c in ["Base", "Middle", "Leaf"] {
+        sil += """
+        sil [ossa] @of\(c) : $@convention(thin) (@thick \(c).Type) -> Builtin.Int64 {
+        bb0(%0 : $@thick \(c).Type):
+          %1 = witness_method $\(c), #Counts.count : <Self where Self : Counts> (Self.Type) -> () -> Builtin.Int64 : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts> (@thick τ_0_0.Type) -> Builtin.Int64
+          %2 = apply %1<\(c)>(%0) : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts> (@thick τ_0_0.Type) -> Builtin.Int64
+          return %2 : $Builtin.Int64
+        }
+
+        """
+    }
+    stRun(t, library, sil, ["devirtualizer"]) { f in
+        for c in ["Base", "Middle", "Leaf"] {
+            let b = f["of" + c]
+            t.check(stHas(b, "function_ref @base_count") && !stHas(b, "witness_method $") && stHas(b, "upcast %0 to $@thick Base.Type") == (c != "Base"), c, b ?? "")
+        }
     }
 }
 
