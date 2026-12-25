@@ -1214,9 +1214,11 @@ oracle diff is empty.
   million facts, and 40 files of programs in other people's idioms.
 - **Wrong declarations are errors** by upstream's rules: modifiers, attributes, accessors,
   parameters, overrides, witnesses, access, where `Self` may stand (`swl_sema_placement.swift`,
-  `_attributes`, `_access`, `_self`). Of 3,703 wrong lines in `lib/swallow/tests/decl` 46 are
-  still accepted; the README lists the kinds.
-- **The known wrong trees of part 2 are gone.** Two are left, and both give the right result.
+  `_attributes`, `_access`, `_self`). Of 3,749 wrong lines in `lib/swallow/tests/decl` 3,703
+  get the expected error and 46 are still accepted; the README lists the kinds.
+- **The known wrong trees of part 2 are gone.** Two are left, and both give the right
+  result; a generic signature whose parameters equal their own associated types can say the
+  same with other requirements than `swiftc`'s.
 - **Tools that look for more:** `declare.py` and `pairs.py` (random declarations and
   expressions), `mutate.py` (slips in valid files), `growth.py` (work against `swiftc`'s),
   `libtests.sh` (the libraries' own tests).
