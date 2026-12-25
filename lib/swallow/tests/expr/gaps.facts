@@ -11121,13 +11121,97 @@
 74475-74475	declref	A | x
 7455	pattern_named	Swift.Int?? | r
 7455	pattern_typed	Swift.Int??
+74566	pattern_named	(Swift.Int, Swift.Int) | z
+74566	pattern_named	Swift.Int | y
+74574-74574	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74581-74586	tuple	(Swift.Int, Swift.Int)
+74582-74582	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74585-74585	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74592	pattern_named	Swift.Int | x
+74592	pattern_typed	Swift.Int
+74619-74619	declref	main.YieldCell | self
+74619-74619	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:74570
+74640-74641	inout	inout Swift.Int
+74641-74641	declref	main.YieldCell | self
+74641-74641	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:74570
+74652	pattern_named	(Swift.Int, Swift.Int) | both
+74652	pattern_typed	(Swift.Int, Swift.Int)
+74690-74690	declref	main.YieldCell | self
+74690-74690	member_ref	(Swift.Int, Swift.Int) | lib/swallow/tests/expr/gaps.swift:74577
 7470-7470	declref	(Swift.Int?) -> Swift.Int?? | lib/swallow/tests/expr/gaps.swift:6508<Swift.Int?>
 7470-7479	call	Swift.Int??
+74711-74712	inout	inout (Swift.Int, Swift.Int)
+74712-74712	declref	main.YieldCell | self
+74712-74712	member_ref	(Swift.Int, Swift.Int) | lib/swallow/tests/expr/gaps.swift:74577
+74761-74761	declref	Swift.Int | i
+74761-74766	binary	Swift.Bool
+74763-74763	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+74763-74763	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+74763-74763	type	Swift.Int.Type
+74766-74766	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74776-74776	declref	main.YieldCell | self
+74776-74776	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:74570
 7478-7478	inject_into_optional	Swift.Int?
 7478-7478	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74794-74794	declref	main.YieldCell | self
+74794-74794	member_ref	(Swift.Int, Swift.Int) | lib/swallow/tests/expr/gaps.swift:74577
+74794-74796	tuple_element	Swift.Int | .0
+74794-74800	binary	Swift.Int
+74798-74798	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+74798-74798	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+74798-74798	type	Swift.Int.Type
+74800-74800	declref	Swift.Int | i
+74817-74817	call	()
+74817-74817	declref	() -> () | $defer
 7482-7482	discard_assignment	Swift.Int??
 7482-7486	assign	()
+74825-74825	declref	main.YieldCell | self
+74825-74825	inout	inout Swift.Int
+74825-74825	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:74570
+74825-74830	binary	()
+74827-74827	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+74827-74827	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+74827-74827	type	Swift.Int.Type
+74830-74830	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74841-74844	inout	inout Swift.Int
+74842-74842	declref	main.YieldCell | self
+74842-74842	member_ref	(Swift.Int, Swift.Int) | lib/swallow/tests/expr/gaps.swift:74577
+74842-74844	tuple_element	Swift.Int | .1
 7486-7486	declref	Swift.Int?? | r
+74883-74883	declref	Swift.Int | x
+74932-74932	declref	main.YieldCell | c
+74932-74934	inout	inout Swift.Int
+74932-74934	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:74596
+74932-74939	binary	()
+74936-74936	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+74936-74936	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+74936-74936	type	Swift.Int.Type
+74939-74939	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74942-74942	declref	main.YieldCell | c
+74942-74942	inout	inout main.YieldCell
+74942-74945	subscript	Swift.Int | lib/swallow/tests/expr/gaps.swift:74723
+74942-74949	assign	()
+74944-74944	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74949-74949	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74952-74952	declref	main.YieldCell | c
+74952-74954	member_ref	(Swift.Int, Swift.Int) | lib/swallow/tests/expr/gaps.swift:74656
+74952-74959	tuple_element	Swift.Int | .0
+74952-74963	assign	()
+74963-74963	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+74973-74973	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/gaps.swift:74853
+74973-74982	call	Swift.Int
+74973-74989	binary	Swift.Int
+74979-74979	declref	main.YieldCell | c
+74979-74981	load	Swift.Int
+74979-74981	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:74596
+74984-74984	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+74984-74984	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+74984-74984	type	Swift.Int.Type
+74986-74986	declref	main.YieldCell | c
+74986-74986	inout	inout main.YieldCell
+74986-74989	load	Swift.Int
+74986-74989	subscript	Swift.Int | lib/swallow/tests/expr/gaps.swift:74723
+74988-74988	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 7506	pattern_named	Any? | r
 7506	pattern_typed	Any?
 7520-7520	declref	(Any) -> Any? | lib/swallow/tests/expr/gaps.swift:6508<Any>

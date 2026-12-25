@@ -60,4 +60,4 @@ def main():
     print('compared:', dict(totals), len(bad), 'files differ')
     print('not compared:', dict(skipped))
 
-main()
+if __name__ == '__main__': main()

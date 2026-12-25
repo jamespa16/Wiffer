@@ -317,19 +317,21 @@ def diff(argv):
     # The type's path is in the fact already, and a demangled name has it in many ways.
     bare = lambda t: re.sub(r'\| implicit \S.*?\binit\(', '| implicit init(', t)
     # The demangler writes `(P & AnyObject).Type` without the parentheses, and `any P<T>?` with some.
+    # The type of `any P<...>` itself: `(any P<...>).Type`, where it has requirements, for `any P.Protocol`.
+    own_type = lambda t: re.sub(r'\((any [\w.]+<[^()]*>)\)\.Type', r'\1.Protocol', t)
     plain = lambda t: re.sub(r'\((any [^()?|]*>)\)\?', r'\1?', re.sub(r'\(([^()]* & Swift\.AnyObject)\)\.Type', r'\1.Type', t))
     # In an extension of a protocol it writes the `Self` of `any P<Self.T == Self.T>` as that of the extension.
     own = re.compile(r'(\bany [\w.]+<(?:Self\.\w+ == [^<>]*, )*)A\.(\w+ == )')
     def named(t):
         while own.search(t): t = own.sub(r'\1Self.\2', t)
         return t
-    for v in theirs.values(): v[:] = [named(plain(bare(sugared(t)))) for t in v]
+    for v in theirs.values(): v[:] = [named(own_type(plain(bare(sugared(t))))) for t in v]
     places = {p: shims(p) for p in (SHIMS, BRIDGE)}
     for v in mine.values():
         for i, t in enumerate(v):
             for p in places:
                 if p in t: t = v[i] = re.sub(re.escape(p) + r':(\d+)', lambda m: 'implicit ' + places[p].get(int(m[1]), '?' + m[1]), t)
-        v[:] = [plain(bare(t)) for t in v]
+        v[:] = [own_type(plain(bare(t))) for t in v]
     same, bad, unread, allowed, files = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
     for k in list(theirs) + [k for k in mine if k not in theirs]:
         a, b = collections.Counter(theirs.get(k, [])), collections.Counter(mine.get(k, []))

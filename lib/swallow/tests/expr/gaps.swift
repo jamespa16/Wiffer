@@ -1110,3 +1110,10 @@ enum ParameterSources {
     static func d<T>(_ s: consuming Set<T>, _ d: borrowing [T: Int]) -> Int { s.count + d.count }
     static func e<T>(_ s: inout Set<T>, _ x: T) { s.insert(x) }
 }
+// `yield(x)` in a coroutine is the statement, elsewhere a call.
+struct YieldCell { var y = 1, z = (1, 2)
+    var x: Int { _read { yield(y) } _modify { yield(&y) } }
+    var both: (Int, Int) { _read { yield (z) } _modify { yield(&z) } }
+    subscript(i: Int) -> Int { _read { if i == 0 { yield(y) } else { yield(z.0 + i) } } _modify { defer { y += 1 }; yield(&z.1) } } }
+func yield(_ x: Int) -> Int { x }
+func yieldAll(_ c: inout YieldCell) -> Int { c.x += 1; c[1] = 4; c.both.0 = 3; return yield(c.x) + c[0] }
