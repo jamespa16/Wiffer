@@ -31,15 +31,20 @@ public final class NsilModule {
   public private(set) var functionsWithDeleted: [SwiftObject] = []
   public internal(set) var liveInstructions = 0
 
-  private(set) var functionList: [SwiftObject] = []
+  internal(set) var functionList: [SwiftObject] = []
   private var functionsByName: [swift.Identifier: SwiftObject] = [:]
   /// Without their bodies. Debug scopes of what was inlined still refer to them.
   /// They stay until the module goes, so that no later one gets the address: clients have
   /// tables by it that outlive a pass (SldLoader.defined).
-  private var erasedFunctions: [SwiftObject] = [], erasedGlobals: [SwiftObject] = []
+  var erasedFunctions: [SwiftObject] = []
+  private var erasedGlobals: [SwiftObject] = []
   var hasErasedFunctions = false
+  /// nsil_aside.swift
+  var asideFunctions: [SwiftObject] = [], placesInModule: [SwiftObject] = [], copiedFunctions: [SwiftObject] = []
   private(set) var globalList: [SwiftObject] = []
   private var globalsByName: [swift.Identifier: SwiftObject] = [:]
+  /// How many erased instructions, arguments and blocks wait for `flushDeleted`.
+  public var deletedCount: Int { deleted.count + deletedValues.count }
   /// Something waits for `flushDeleted`.
   public var hasDeleted: Bool { !deleted.isEmpty || !deletedValues.isEmpty || hasErasedFunctions }
   public private(set) var vTables: [NsilVTable] = []
@@ -89,10 +94,10 @@ public final class NsilModule {
 
   deinit {
     forgetDeleted()
-    for f in functionList { dropAll(f) }
+    for f in functionList + asideFunctions + copiedFunctions { dropAll(f) }
     // Initialisers refer to functions.
     for g in globalList { freeGlobal(g) }
-    for f in functionList { nsilFree(f) }
+    for f in functionList + asideFunctions + copiedFunctions { nsilFree(f) }
     for f in erasedFunctions { nsilFree(f) }
     for g in erasedGlobals { nsilFree(g) }
     if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
@@ -123,12 +128,15 @@ public final class NsilModule {
     f.nsilLinkage = linkage
     f.flags.set(.hasOwnership, hasOwnership)
     let p = SwiftObject(f)
-    let i = before.flatMap { b in functionList.lastIndex(of: SwiftObject(b)) } ?? functionList.count
-    if i < functionList.count { f.nextInModule = functionList[i] }
-    if i > 0 { functionList[i - 1].getAs(NsilFunctionNode.self).nextInModule = p }
-    functionList.insert(p, at: i)
+    insertFunction(p, at: before.flatMap { b in functionList.lastIndex(of: SwiftObject(b)) } ?? functionList.count)
     functionsByName[id] = p
     return f
+  }
+
+  func insertFunction(_ p: SwiftObject, at i: Int) {
+    p.getAs(NsilFunctionNode.self).nextInModule = i < functionList.count ? functionList[i] : nil
+    if i > 0 { functionList[i - 1].getAs(NsilFunctionNode.self).nextInModule = p }
+    functionList.insert(p, at: i)
   }
 
   public func function(named name: String) -> Function? {
@@ -213,7 +221,7 @@ public final class NsilModule {
     functionsWithDeleted.removeAll(keepingCapacity: true)
   }
 
-  private func dropAll(_ p: SwiftObject) {
+  func dropAll(_ p: SwiftObject) {
     let f = p.getAs(NsilFunctionNode.self)
     f.clientData = nil      // may refer to the body
     freeBlocks(f.firstBlock)
@@ -464,6 +472,9 @@ public class NsilFunctionNode: NsilObject {
   public final var needBreakInfiniteLoops = false
   public final var needCompleteLifetimes = false
   final var nextInModule: SwiftObject? = nil
+  /// nsil_aside.swift
+  public internal(set) final var isSetAside = false, isCopy = false
+  final var placeInModule = 0
 
   public final var nsilFlags: NsilFunctionFlags { get { flags } set { flags = newValue } }
   final var flags = NsilFunctionFlags()
@@ -489,6 +500,8 @@ public class NsilFunctionNode: NsilObject {
   /// What upstream's comments say about the declaration: its actor isolation and C name.
   public final var nsilIsolation = BridgedStringRef()
   public final var nsilClangName = BridgedStringRef()
+  /// The demangled symbol, if the text says it. Only for naming what a call returns.
+  public final var nsilDemangledName = BridgedStringRef()
   /// `!function_entry_count(n)`
   public final var nsilEntryCount: UInt64? = nil
   /// Only something like a debug scope refers to it; the module doesn't say what it is.
@@ -511,6 +524,7 @@ public class NsilGlobalNode: NsilObject {
   public final var nsilMustBeStatic = false
   public final var nsilOtherAttributes: [BridgedStringRef] = []
   public final var nsilClangName = BridgedStringRef()
+  public final var nsilDemangledName = BridgedStringRef()
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
 

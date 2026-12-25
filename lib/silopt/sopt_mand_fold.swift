@@ -26,7 +26,7 @@ extension Type {
     let n = bridged.ast.node
     return n.kind == .builtinFloat && n.a <= 80 ? n.a : nil
   }
-  fileprivate var soptQuoted: String { "'\(rawType)'" }
+  var soptQuoted: String { "'\(rawType)'" }
 }
 
 extension IntegerLiteralInst {

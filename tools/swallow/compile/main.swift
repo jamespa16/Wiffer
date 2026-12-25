@@ -3,15 +3,41 @@
 // SELF_HOST_ROADMAP.md SH9.
 //   swallow [-Onone] [--kernel] [-D condition] [--sil file] [--verify] -o out.o
 //       [--outline file] --stdlib @list --module name file...
+//   swallow check file.outline program [entry]
+// The exit status is 0 only if nothing at all went wrong; without --sil the first stage with an
+// error is the last. out.o.inlined and out.o.unreached are written too, for `check`, which is
+// silroute's: is all that the program uses in it?
 // The standard library's sources are given like every module's, or as @list, a file with a
 // path in each line; --stdlib: as modules SwiftShims and Swift, with their conditions.
 // --sil: the SIL after `--stop raw|canonical|optimized` (the last one). --outline: what the
-// passes leave, for `silroute check`. SWALLOW_TIMES=1 prints how long each part and pass takes.
+// passes leave, for `silroute check`. SWALLOW_EAGER=1: the library's functions get the mandatory
+// passes whether something needs them or not. SWALLOW_LIBRARY=1: programs get them as they are in
+// their sources, without the library's own passes. SWALLOW_TIMES=1 prints how long each part and
+// pass takes.
 
 private var cmpStart: UInt = 0
 private func cmpLap(_ what: String) {
     if getenv("SWALLOW_TIMES") != nil { var u = rusage(); getrusage(RUSAGE_SELF, &u); print("\(what): \((clock() - cmpStart) / 1000) ms, \(u.ru_maxrss >> 20) MB") }
     fflush(nil); cmpStart = clock()
+}
+
+/// The most memory so far, in bytes.
+private func cmpPeak() -> Int { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Int(u.ru_maxrss) }
+private func cmpInstructions(_ m: NsilModule) -> Int {
+    var n = 0
+    for f in m.functions where f.isDefinition { for b in f.blocks { for _ in b.instructions { n += 1 } } }
+    return n
+}
+
+/// A variable with `@_silgen_name` or `@section` is used without asking whether it has its value
+/// yet, so the passes must have made that static. (Upstream checks it in performance-diagnostics,
+/// which lib/silopt doesn't have.)
+private func cmpCheckStaticGlobals(_ m: NsilModule) {
+    for g in m.globals where g.bridged.mustBeInitializedStatically() && !g.isDefinedExternally && g.staticInitValue == nil {
+        let isSection = g.nsilOtherAttributes.contains { String($0).hasPrefix("[section ") }
+        let at = g.bridged.getDecl().obj.map { $0.getAs(Decl.self).nsilLoc } ?? swift.SourceLoc()
+        m.ast.diagnose(NsilDiagnostic(id: .bad_attr_on_non_const_global, arguments: [isSection ? "@section" : "@_silgen_name"], location: at, fixIts: []))
+    }
 }
 
 struct CmpArguments {
@@ -94,7 +120,11 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     cmpLap("SILGen, the runtime: \(module.functions.count) functions")
     reach.follow(module.functions.filter { $0.isDefinition })
     cmpLap("SILGen, the library: \(module.functions.count) functions")
-    for d in front.diagnostics + sema.diagnostics.prefix(100) { print(front.format(d)) }
+    if getenv("SWALLOW_TIMES") != nil { print("  \(cmpInstructions(module)) instructions") }
+    let messages = front.diagnostics + sema.diagnostics
+    for d in messages.prefix(100) { print(front.format(d)) }
+    // One of these anywhere, and there is no object.
+    var isBroken = !emitter.errors.isEmpty || messages.contains { $0.severity == .error }
     for x in emitter.errors {
         var place = "?"
         if x.file >= 0 {
@@ -122,7 +152,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         if !hostWriteFile(a.sil, SldPrinter(module, StxContext(), SldNames()).text()) { print("can't write \(a.sil)") }
         return a.stop == stage
     }
-    _ = verify("raw")
+    if !verify("raw") { isBroken = true }
     if getenv("SWALLOW_PLACES") != nil {
         // For a comparison with swiftc's `-emit-silgen -Xllvm -sil-print-debuginfo`.
         for f in module.functions where f.isDefinition && own.contains(SwiftObject(f)) {
@@ -135,7 +165,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         }
         return true
     }
-    if write("raw") { return emitter.errors.isEmpty }
+    if write("raw") || isBroken && a.sil.isEmpty { return !isBroken }
 
     // Swift's own passes.
     let layouts = SlwLayouts(module.ast)
@@ -148,8 +178,14 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     o.assertConfiguration = a.isOptimized ? .Release : .Debug
     o.preservesDebugInfo = !a.isOptimized
     o.enableStackProtection = false
-    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string }
+    // Nobody asks for a function that sets a variable without being called.
+    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string } + reach.initializers
     o.disabledPasses = a.disabled
+    // What passes make of the program's functions isn't among these, and stays.
+    let library = Set(module.functions.filter { !own.contains(SwiftObject($0)) }.map { SwiftObject($0) })
+    o.isLibrary = { library.contains(SwiftObject($0)) }
+    o.isOnDemand = getenv("SWALLOW_EAGER") == nil
+    o.optimizesLibrary = getenv("SWALLOW_LIBRARY") == nil
     o.verifyEach = getenv("SWALLOW_VERIFY") != nil
     if let s = getenv("SWALLOW_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
     o.typeLayout = { t in
@@ -200,47 +236,65 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         }
     }
     let isTraced = getenv("SWALLOW_TRACE") != nil
-    var times: [String: (micros: UInt, runs: Int)] = [:], t0: UInt = 0
+    let isTimed = getenv("SWALLOW_TIMES") != nil
+    var times: [String: (micros: UInt, runs: Int, grown: Int)] = [:], started: [UInt] = [], peak = cmpPeak()
     manager.willRun = { n, f in
         isLinked = n != "mandatory-linker"
         running = f.map { "\(n) of " + $0.name.string } ?? n
         if isTraced { print("run " + running); fflush(nil) }
-        t0 = clock()
+        started.append(clock())
     }
-    manager.didRun = { n, _, _ in
-        times[n, default: (0, 0)].micros += clock() - t0
+    manager.didRun = { n, f, _ in
+        // A pass that asks for a function of the library waits for the passes that it gets.
+        let spent = clock() - started.removeLast()
+        for k in started.indices { started[k] += spent }
+        times[n, default: (0, 0, 0)].micros += spent
         times[n]!.runs += 1
+        if isTimed { let p = cmpPeak(); times[n]!.grown += p - peak; peak = p }
+        if isTimed && f == nil && started.isEmpty && n != "mandatory-inlining" { print("  after \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
     }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
+    cmpCheckStaticGlobals(module)
     cmpLap("canonical: \(module.functions.count) functions")
+    if isTimed { print("  \(cmpInstructions(module)) instructions") }
     explain("canonical")
-    _ = verify("canonical")
-    if write("canonical") { return true }
-    if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) + manager.run(pipelines: SoptPipelines.lowering()) }
+    if !verify("canonical") || !manager.errors.isEmpty || !manager.lostCalls.isEmpty || failed > 0 { isBroken = true }
+    if write("canonical") { return !isBroken }
+    if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) }
+    // For -Onone, too, as swiftc does (-Xllvm -sil-print-pass-name).
+    missing += manager.run(pipelines: SoptPipelines.lowering())
     cmpLap("optimized: \(module.functions.count) functions")
     explain("optimized")
     for l in manager.lostCalls.prefix(20) { print("\(l.pass) lost a call of @\(l.callee) in @\(l.caller)") }
     if getenv("SWALLOW_TIMES") != nil {
         for (n, t) in times.sorted(by: { $0.value.micros > $1.value.micros }).prefix(40) { print("  \(t.micros / 1000) ms in \(t.runs) runs of \(n)") }
+        for (n, t) in times.sorted(by: { $0.value.grown > $1.value.grown }).prefix(15) where t.grown >> 20 > 0 { print("  the peak grew by \(t.grown >> 20) MB in \(n)") }
     }
     for e in manager.errors.prefix(20) { print("after \(e.pass): \(e.message) in @\(e.function)") }
     if getenv("SWALLOW_TIMES") != nil && !late.isEmpty { print("missed by CmpReach: " + late.sorted().joined(separator: "\n  ")) }
     if getenv("SWALLOW_TIMES") != nil { print("not here: " + missing.joined(separator: " ")) }
-    if !verify("optimized") || !manager.errors.isEmpty || !manager.lostCalls.isEmpty || failed > 0 { _ = write("optimized"); return false }
+    if !verify("optimized") || !manager.errors.isEmpty || !manager.lostCalls.isEmpty || failed > 0 || isBroken { _ = write("optimized"); return false }
     if !a.outline.isEmpty, !slrWriteOutline(module, to: a.outline) { print("can't write \(a.outline)"); return false }
     if write("optimized") || a.out.isEmpty { return true }
 
     // The object.
-    let m = SlwModule(module, layouts, a.isKernel ? .kernel : SlwOptions())
+    var options = a.isKernel ? SlwOptions.kernel : SlwOptions()
+    options.codegen.inline = a.isOptimized
+    let m = SlwModule(module, layouts, options)
     m.lower(roots: module.functions.filter { $0.isDefinition && m.isRoot($0) })
     for x in m.problems.prefix(400) { print("not lowered: \(x.message) [\(x.item)]") }
     do throws(SlwError) {
         let bytes = try m.finish()
-        guard hostWriteFile(a.out, bytes) else { print("can't write \(a.out)"); return false }
+        if !m.problems.isEmpty { return false }
+        for (path, bytes) in [(a.out, bytes), (a.out + ".unreached", cmpLines(m.unreached)), (a.out + ".inlined", cmpLines(m.inlinedAway))] {
+            guard hostWriteFile(path, bytes) else { print("can't write \(path)"); return false }
+        }
     } catch { print("no object: \(error.message)"); return false }
     cmpLap("object: \(m.functionCount) functions, \(m.module.stats.codeBytes) bytes of code")
-    return m.problems.isEmpty
+    return true
 }
+
+private func cmpLines(_ all: [String]) -> [UInt8] { Array(all.reduce(into: "") { $0 += $1 + "\n" }.utf8) }
 
 /// The name with those of the types around it.
 func cmpPath(_ d: Decl) -> String {
@@ -258,6 +312,9 @@ private var cmpArguments: [String] = [], cmpParsed: CmpArguments? = nil, cmpStat
 @_cdecl("main")
 func cmpMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
     for k in 1 ..< max(1, Int(argc)) { if let p = argv[k] { cmpArguments.append(String(cString: p)) } }
+    if cmpArguments.count == 3 || cmpArguments.count == 4, cmpArguments[0] == "check" {
+        return slrCheck(sil: cmpArguments[1], elf: cmpArguments[2], entry: cmpArguments.count == 4 ? cmpArguments[3] : "main") ? 0 : 1
+    }
     cmpParsed = CmpArguments(cmpArguments)
     guard cmpParsed != nil else {
         print("usage: swallow [-Onone] [--kernel] [--parse-as-library] [-D condition]... [--verify] [--sil file [--stop raw|canonical|optimized]] [--outline file] [-o out.o] [--stdlib @list] --module name file|@list...")

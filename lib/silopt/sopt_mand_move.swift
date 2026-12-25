@@ -5,9 +5,9 @@
 // the others become borrows, and the destroys go where the life of each part really ends.
 // What consumes a value that is still needed is an error.
 
-private typealias SoptMark = MarkUnresolvedNonCopyableValueInst
+typealias SoptMark = MarkUnresolvedNonCopyableValueInst
 
-private final class SoptMoveErrors {
+final class SoptMoveErrors {
   let f: Function
   private(set) var count = 0
   private var marks: Set<SwiftObject> = [], uses: Set<SwiftObject> = []
@@ -15,7 +15,7 @@ private final class SoptMoveErrors {
 
   func name(_ m: SoptMark) -> String {
     for v in [m as Value, m.operand.value] {
-      let n = v.inferredNameAndRoot?.name ?? ""
+      let n = soptVariableName(of: v, throughCalls: false)?.name ?? ""
       if !n.isEmpty { return n }
     }
     return "unknown"
@@ -30,6 +30,8 @@ private final class SoptMoveErrors {
     f.soptDiagnose(id, arguments, at: i.location)
     for (id, arguments, i) in notes { f.soptDiagnose(id, arguments, at: i.location) }
   }
+  /// An earlier pass has reported an error about the variable.
+  func isReported(_ m: SoptMark) { count += 1; marks.insert(SwiftObject(m)) }
   func notUnderstood(_ m: SoptMark) { report(m, .sil_movechecking_not_understand_moveonly, at: m) }
   func consumed(_ m: SoptMark, _ id: NsilDiagID, _ arguments: [String] = [], by i: Instruction) {
     if isFirst(at: i) { report(m, id, [name(m)] + arguments, at: m, [(.sil_movechecking_consuming_use_here, [], i)]) }
@@ -62,16 +64,38 @@ private final class SoptMoveErrors {
     }
   }
 
+  private static func isCapture(_ i: Instruction) -> Bool {
+    if let w = i as? MoveOnlyWrapperToCopyableValueInst { return w.uses.contains { $0.instruction is PartialApplyInst } }
+    return i is PartialApplyInst
+  }
+  /// Something consumes a value that is only borrowed.
+  func borrowed(_ m: SoptMark, _ v: SoptMovedValue) {
+    let captures = v.consuming.filter(Self.isCapture), others = v.consuming.filter { !Self.isCapture($0) }
+    if !captures.isEmpty {
+      report(m, .sil_movechecking_borrowed_parameter_captured_by_closure, [name(m)], at: m, captures.map { (.sil_movechecking_consuming_closure_use_here, [name(m)], $0) })
+    }
+    if others.isEmpty { return }
+    var from = m.operand.value
+    while let x = from as? CopyValueInst { from = x.operand.value }
+    let isCaptured = (from as? FunctionArgument)?.isClosureCapture ?? false
+    report(m, isCaptured ? .sil_movechecking_capture_consumed : .sil_movechecking_guaranteed_value_consumed, [name(m)], at: m,
+           others.map { (.sil_movechecking_consuming_use_here, [], $0) })
+  }
+
   /// The variable can't lose its value: a class's property, a global, a borrowed argument, a capture.
   func cannotConsume(_ m: SoptMark, _ v: SoptMovedValue?) {
     var a: Value = m.operand.value
     while true { if let b = a as? BeginAccessInst { a = b.address } else if let d = a as? MarkDependenceInst { a = d.value } else { break } }
     let notes = (v.map { $0.consuming } ?? []).map { (NsilDiagID.sil_movechecking_consuming_use_here, [String](), $0) }
-    if a is RefElementAddrInst || a is GlobalAddrInst {
-      return report(m, .sil_movechecking_notconsumable_but_assignable_was_consumed, [name(m), a is GlobalAddrInst ? "1" : "0"], at: m)
+    // One that is initialized when it is first used comes from its addressor.
+    let isLazy = ((a as? PointerToAddressInst)?.pointer as? ApplyInst)?.referencedFunction?.isGlobalInitFunction ?? false
+    if a is RefElementAddrInst || a is GlobalAddrInst || isLazy && !(v != nil && m.checkKind == .noConsumeOrAssign) {
+      return report(m, .sil_movechecking_notconsumable_but_assignable_was_consumed, [name(m), a is RefElementAddrInst ? "0" : "1"], at: m)
     }
-    if v != nil && (a is FunctionArgument && !(a as! FunctionArgument).isClosureCapture || a is PointerToAddressInst) {
-      return report(m, .sil_movechecking_guaranteed_value_consumed, [name(m)], at: m, notes)
+    if let v, a.soptIsBorrowAccessorResult { return borrowed(m, v) }
+    if let v, a is FunctionArgument && !(a as! FunctionArgument).isClosureCapture || a is PointerToAddressInst {
+      if !v.consuming.contains(where: Self.isCapture) { return borrowed(m, v) }
+      return report(m, .sil_movechecking_capture_consumed, [name(m)], at: m)
     }
     report(m, .sil_movechecking_capture_consumed, [name(m)], at: m, a is FunctionArgument ? notes : [])
   }
@@ -232,7 +256,8 @@ private struct SoptVariable {
       var work: [Value] = [l], isCopied = false
       while let v = work.popLast(), !isCopied {
         for x in v.uses {
-          if let y = x.instruction as? CopyValueInst { if y.type.isMoveOnly { isCopied = true }; continue }
+          // What a borrow accessor returned is copied for a mark of its own.
+          if let y = x.instruction as? CopyValueInst { if y.type.isMoveOnly && !v.soptIsBorrowAccessorResult { isCopied = true }; continue }
           switch x.ownership {
           case .guaranteedForwarding, .borrow: for r in x.instruction.results where r.ownership == .guaranteed { work.append(r) }
           case .reborrow: return false
@@ -330,7 +355,17 @@ private struct SoptVariable {
       takes.insert(i, parts)
       return true
     }
-    if let p = i as? PartialApplyInst { return needsAtCalls(of: p, parts) }
+    if let p = i as? PartialApplyInst {
+      // Such a closure escapes, and diagnose-invalid-escaping-captures has said so.
+      if let f = p.referencedFunction, f.hasSemanticsAttribute("sil.optimizer.moveonly.diagnostic.ignore"),
+          p.convention(of: u)?.isInout ?? false || (mark.soptSource as? FunctionArgument)?.convention.isInout ?? false {
+        errors.isReported(mark)
+        return true
+      }
+      return needsAtCalls(of: p, parts)
+    }
+    // `copy x`. A take is a consume, above.
+    if i is ExplicitCopyAddrInst { needs.insert(i, parts); return true }
     if i.mayWriteToMemory && i.nsilAsFullApplySite == nil && !(i is YieldInst) && !(i is LoadBorrowInst) && !(i is EndFormalScopeInst) && !(i is FixLifetimeInst)
         && !(i is BeginAccessInst) && !(i is UnconditionalCheckedCastAddrInst) { return false }
     needs.insert(i, parts)
@@ -363,6 +398,9 @@ private struct SoptVariable {
       return true
     }
     if l.uses.contains(where: { $0.instruction is UncheckedBitwiseCastInst }) { return consume(u, parts, isTake: l.loadOwnership == .take) }
+    let known = errors.count
+    if !SoptTakingApart.run(l, mark, errors, c) { return false }
+    if errors.count != known { return true }
     var v = SoptMovedValue(l, c)
     if !v.analyze() { return false }
     if let i = v.consumesTwice { errors.consumed(mark, .sil_movechecking_owned_value_consumed_more_than_once, by: i); return true }
@@ -429,19 +467,19 @@ private struct SoptVariable {
   /// Only the whole value, if a type on the way to the part has a deinit or isn't known in full.
   private func checkApart(_ address: Value, _ i: Instruction, isReinit: Bool, consumedBy: Instruction?) {
     if i is DropDeinitInst { return }
-    var path: [Type] = [], v = address
+    var path: [Type] = [], names: [String] = [], v = address
     while v != mark, let x = v as? SingleValueInstruction {
       switch x {
-      case let s as StructElementAddrInst: path.append(s.struct.type)
-      case let t as TupleElementAddrInst: path.append(t.tuple.type)
-      case let e as UncheckedEnumDataAddrInstBase: path.append(e.enum.type)
+      case let s as StructElementAddrInst: path.append(s.struct.type); names.append((s.struct.type.nominal as? StructDecl)?.nsilFields[s.fieldIndex].userFacingName.string ?? "")
+      case let t as TupleElementAddrInst: path.append(t.tuple.type); names.append(String(t.fieldIndex))
+      case let e as UncheckedEnumDataAddrInstBase: path.append(e.enum.type); names.append((e.enum.type.nominal as? EnumDecl)?.nsilCases[e.caseIndex].userFacingName.string ?? "")
       default: break
       }
       if let s = x as? StoreBorrowInst { v = s.destination } else { v = x.operands[0].value }
     }
     let f = mark.parentFunction, module = f.bridged.node.module.ast
     if path.isEmpty {
-      if !isReinit && hasDroppedDeinit && !(mark.type.nominal is EnumDecl) && !module.features.contains(.ConsumeSelfInDeinit) {
+      if !isReinit && hasDroppedDeinit && !(mark.type.nominal is EnumDecl) && !module.features.contains(.ConsumeSelfInDeinit) && !module.features.contains(.MutateAndConsumeInDeinit) {
         errors.report(mark, .sil_movechecking_consume_during_deinit, at: i)
       }
       return
@@ -451,10 +489,12 @@ private struct SoptVariable {
       errors.report(mark, .sil_movechecking_cannot_partially_reinit, [errors.name(mark)], at: i, notes)
       return
     }
-    for t in path.reversed() {
+    for (k, t) in path.enumerated().reversed() {
       if t.nominal?.valueTypeDestructor == nil { continue }
       if !isReinit && hasDroppedDeinit && t.nominal == mark.type.nominal { continue }
-      errors.report(mark, isReinit ? .sil_movechecking_cannot_partially_reinit_has_deinit : .sil_movechecking_cannot_destructure_has_deinit, [errors.name(mark)], at: i)
+      var n = errors.name(mark)
+      for x in names[(k + 1)...].reversed() { n += "." + x }
+      errors.report(mark, isReinit ? .sil_movechecking_cannot_partially_reinit_has_deinit : .sil_movechecking_cannot_destructure_has_deinit, [n], at: i)
       return
     }
   }
@@ -559,6 +599,10 @@ private struct SoptVariable {
   private func reportUse(_ later: Instruction, after i: Instruction, isConsuming: Bool) {
     if !errors.isFirst(at: i) { return }
     let n = errors.name(mark), here = (NsilDiagID.sil_movechecking_consuming_use_here, [String](), i)
+    // SILGen's `drop_deinit` of a deinit's `self` isn't in the source.
+    if i is DropDeinitInst, later != i, ends[SwiftObject(later)] == nil, mark.parentFunction.name.string.hasSuffix("fD") {
+      return errors.report(mark, isConsuming ? .sil_movechecking_consume_entire_self_in_deinit : .sil_movechecking_mutate_entire_self_in_deinit, [mark.type.soptQuoted], at: later)
+    }
     if later == i { return errors.report(mark, .sil_movechecking_value_consumed_in_a_loop, [n], at: mark, [here]) }
     if let e = ends[SwiftObject(later)] {
       var a = mark.soptSource
@@ -696,6 +740,9 @@ private struct SoptVariable {
 
 /// False if something isn't understood.
 private func soptCheckValue(_ m: SoptMark, _ errors: SoptMoveErrors, _ c: FunctionPassContext) -> Bool {
+  let before = errors.count
+  if !SoptTakingApart.run(m, m, errors, c) { return false }
+  if errors.count != before { return true }
   var v = SoptMovedValue(m, c)
   if !v.analyze() { return false }
   let n = errors.name(m)
@@ -708,10 +755,7 @@ private func soptCheckValue(_ m: SoptMark, _ errors: SoptMoveErrors, _ c: Functi
     return true
   }
   if m.checkKind == .noConsumeOrAssign {
-    if !v.consuming.isEmpty {
-      let notes = v.consuming.map { (NsilDiagID.sil_movechecking_consuming_use_here, [String](), $0) }
-      errors.report(m, .sil_movechecking_guaranteed_value_consumed, [n], at: m, notes)
-    }
+    if !v.consuming.isEmpty { errors.borrowed(m, v) }
   } else {
     errors.needCopy(m, v)
   }
@@ -746,7 +790,7 @@ private func soptRemove(_ m: SoptMark, _ c: FunctionPassContext) {
 
 // MARK: - The pass
 
-private func soptPostOrder(_ f: Function) -> [BasicBlock] {
+func soptPostOrder(_ f: Function) -> [BasicBlock] {
   var r: [BasicBlock] = [], work: [(block: BasicBlock, next: Int)] = [(f.entryBlock, 0)], seen: Set<SwiftObject> = [SwiftObject(f.entryBlock)]
   while let (b, i) = work.last {
     let s = b.successors
@@ -766,6 +810,18 @@ let soptMoveOnlyObjectChecker = FunctionPass(name: "sil-move-only-object-checker
 }
 let soptMoveOnlyAddressChecker = FunctionPass(name: "sil-move-only-address-checker") { (f: Function, c: FunctionPassContext) in
   soptCheckMoves(f, c, checksValues: false, checksAddresses: true)
+}
+
+/// The first step for every marked value, which upstream's tests run by itself.
+let soptMoveOnlyTakingApart = FunctionPass(name: "sil-move-only-borrow-to-destructure") { (f: Function, c: FunctionPassContext) in
+  let errors = SoptMoveErrors(f)
+  for b in f.blocks {
+    for i in Array(b.instructions) {
+      guard let m = i as? SoptMark, m.type.isObject else { continue }
+      if !SoptTakingApart.run(m, m, errors, c, always: true) { errors.notUnderstood(m) }
+    }
+  }
+  if errors.count > 0 { soptCleanUp(f, c) }
 }
 
 private func soptCheckMoves(_ f: Function, _ c: FunctionPassContext, checksValues: Bool, checksAddresses: Bool) {

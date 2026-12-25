@@ -66,6 +66,49 @@ func stTestSil(_ t: Tests) {
     """, ["sil-combine"]) { f in
         t.check(stCount(f["twice"], "strong_re") == 0 && stCount(f["twice"], "struct") == 0, "nothing counts it", f["twice"] ?? "")
     }
+    t.section("an initialiser that is empty but for memory that nobody reads")
+    let initializer = { (last: String) in """
+    import Builtin
+    struct Row { @_hasStorage var a: Builtin.Int64; @_hasStorage var b: Builtin.Int64 }
+    sil_global private @token : $Builtin.Word
+    sil_global @row : $Row
+    sil_global @other : $Builtin.Int64
+    sil [global_init_once_fn] @start : $@convention(c) (Builtin.RawPointer) -> () {
+    bb0(%0 : $Builtin.RawPointer):
+      %1 = alloc_stack $Row
+      %2 = struct_element_addr %1 : $*Row, #Row.a
+      %3 = builtin "prepareInitialization"(%2 : $*Builtin.Int64) : $()
+      %4 = integer_literal $Builtin.Int64, 1
+      store %4 to %2 : $*Builtin.Int64
+      %6 = struct_element_addr %1 : $*Row, #Row.b
+      store %4 to %6 : $*Builtin.Int64
+      \(last)
+      dealloc_stack %1 : $*Row
+      %20 = tuple ()
+      return %20 : $()
+    }
+    sil @get : $@convention(thin) () -> Builtin.Int64 {
+    bb0:
+      %0 = global_addr @token : $*Builtin.Word
+      %1 = address_to_pointer %0 : $*Builtin.Word to $Builtin.RawPointer
+      %2 = function_ref @start : $@convention(c) (Builtin.RawPointer) -> ()
+      %3 = builtin "once"(%1 : $Builtin.RawPointer, %2 : $@convention(c) (Builtin.RawPointer) -> ()) : $Builtin.SILToken
+      %4 = global_addr @row : $*Row depends_on %3
+      %5 = struct_element_addr %4 : $*Row, #Row.b
+      %6 = load %5 : $*Builtin.Int64
+      return %6 : $Builtin.Int64
+    }
+    """ }
+    stRun(t, library, initializer(""), ["sil-combine"]) { f in
+        t.check(!stHas(f["start"], "alloc_stack") && !stHas(f["start"], "store") && !stHas(f["get"], "once") && stHas(f["get"], "global_addr @row"), "nothing is called", (f["start"] ?? "") + (f["get"] ?? ""))
+    }
+    stRun(t, library, initializer("""
+    %8 = load %6 : $*Builtin.Int64
+          %9 = global_addr @other : $*Builtin.Int64
+          store %8 to %9 : $*Builtin.Int64
+    """), ["sil-combine"]) { f in
+        t.check(stHas(f["start"], "alloc_stack") && stHas(f["get"], "once"), "what is read stays, and so does the call", (f["start"] ?? "") + (f["get"] ?? ""))
+    }
     t.section("an argument in parts")
     stRun(t, library, """
     import Builtin
@@ -431,6 +474,30 @@ private func stTestProgram(_ t: Tests, _ library: StxTypeTable) {
         t.check(stCount(f["top"], "apply") == 1 && stHas(f["top"], "@leaf"), "a small function is inlined, [noinline] is not", f["top"] ?? "")
         t.check(f["small"] == nil, "and then is dead")
     }
+    // The value comes later in the list than what uses it, which is used itself.
+    stRun(t, library, """
+    import Builtin
+    sil [ossa] @f : $@convention(thin) (Builtin.Int64) -> () {
+    bb0(%0 : $Builtin.Int64):
+      %1 = integer_literal $Builtin.Int1, -1
+      cond_br %1, bb1, bb4
+    bb1:
+      br bb5
+    bb2:
+      %4 = builtin "add_Int64"(%9 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      %5 = builtin "add_Int64"(%4 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      %6 = builtin "add_Int64"(%5 : $Builtin.Int64, %4 : $Builtin.Int64) : $Builtin.Int64
+      br bb5
+    bb4:
+      %9 = builtin "add_Int64"(%0 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      br bb2
+    bb5:
+      %11 = tuple ()
+      return %11 : $()
+    }
+    """, ["diagnose-unreachable"]) { f in
+        t.check(f["f"] != nil && !stHas(f["f"], "add_Int64"), "blocks that nothing leads to, in any order", f["f"] ?? "")
+    }
 }
 
 /// Details that whole programs showed; the expected text is what sil-opt prints.
@@ -770,9 +837,9 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     }
     class Base {}
     class Derived : Base {}
-    struct Big { var a: Builtin.Int64; var b: Builtin.Int64 }
+    class Big {}
     sil @make : $@convention(thin) () -> @owned Derived
-    sil @makebig : $@convention(thin) () -> Big
+    sil @makebig : $@convention(thin) () -> @owned Big
     sil @cantthrow : $@convention(thin) () -> @owned Optional<Base> {
     bb0:
       %0 = function_ref @make : $@convention(thin) () -> @owned Derived
@@ -783,11 +850,11 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     bb2(%5 : $Error):
       unreachable
     }
-    sil @cantthrowbig : $@convention(thin) () -> Optional<Big> {
+    sil @cantthrowbig : $@convention(thin) () -> @owned Optional<Big> {
     bb0:
-      %0 = function_ref @makebig : $@convention(thin) () -> Big
-      %1 = convert_function %0 : $@convention(thin) () -> Big to $@convention(thin) () -> (Optional<Big>, @error Error)
-      try_apply %1() : $@convention(thin) () -> (Optional<Big>, @error Error), normal bb1, error bb2
+      %0 = function_ref @makebig : $@convention(thin) () -> @owned Big
+      %1 = convert_function %0 : $@convention(thin) () -> @owned Big to $@convention(thin) () -> (@owned Optional<Big>, @error Error)
+      try_apply %1() : $@convention(thin) () -> (@owned Optional<Big>, @error Error), normal bb1, error bb2
     bb1(%3 : $Optional<Big>):
       return %3 : $Optional<Big>
     bb2(%5 : $Error):
@@ -1047,6 +1114,57 @@ private func stTestBounds(_ t: Tests, _ library: StxTypeTable) {
         t.check(stChecks(f["straight"]).before == 3, "the same check again", f["straight"] ?? "")
     }
 
+    // The count of an array that is made in the function.
+    func made(_ name: String, _ make: String, _ uses: String) -> String {
+        """
+        sil [ossa] @\(name) : $@convention(thin) (Int, Int, @inout Array<Int>) -> Int {
+        bb0(%0 : $Int, %1 : $Int, %2 : $*Array<Int>):
+          %c = function_ref @count : $@convention(method) (@guaranteed Array<Int>) -> Int
+          \(make)
+          \(uses)
+          %n = apply %c(%a) : $@convention(method) (@guaranteed Array<Int>) -> Int
+          destroy_value %a : $Array<Int>
+          return %n : $Int
+        }
+
+        """
+    }
+    let room = """
+    %f = function_ref @room : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+      %t = apply %f(%0) : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+      (%a, %p) = destructure_tuple %t : $(Array<Int>, UnsafeMutablePointer<Int>)
+    """
+    let borrow = "%b = begin_borrow %a : $Array<Int>\n  end_borrow %b : $Array<Int>"
+    let repeated = """
+    %m = metatype $@thin Array<Int>.Type
+      %f = function_ref @repeated : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+      %a = apply %f(%1, %0, %m) : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+    """
+    let counts: [(StaticString, Bool, String)] = [
+        ("roomCount", true, made("roomCount", room, borrow)),
+        ("repeatedCount", true, made("repeatedCount", repeated, "")),
+        ("keptCount", false, made("keptCount", room, "%k = function_ref @keep : $@convention(thin) (@guaranteed Array<Int>) -> ()\n  %r = apply %k(%a) : $@convention(thin) (@guaranteed Array<Int>) -> ()")),
+        ("copiedCount", false, made("copiedCount", room, "%k = copy_value %a : $Array<Int>\n  store %k to [assign] %2 : $*Array<Int>")),
+        ("givenCount", false, made("givenCount", "%a = load [copy] %2 : $*Array<Int>", "")),
+    ]
+    var countSIL = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    sil [_semantics "array.get_count"] @count : $@convention(method) (@guaranteed Array<Int>) -> Int
+    sil [_semantics "array.uninitialized"] @room : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+    sil [_semantics "array.init"] @repeated : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+    sil @keep : $@convention(thin) (@guaranteed Array<Int>) -> ()
+
+    """
+    for c in counts { countSIL += c.2 }
+    stRun(t, library, countSIL, ["array-count-propagation"]) { f in
+        for (n, known, _) in counts {
+            let text = f["\(n)"] ?? ""
+            t.check(stHas(text, "return %0") == known && stHas(text, "apply %3") != known, "the count of an array: \(n)", text)
+        }
+    }
+
     // Loops with the test at the start.
     func early(_ name: String, header: String = "", body: String = "", exit: String = "", result: String = "%i") -> String {
         """
@@ -1113,6 +1231,7 @@ private func stTestPhiArguments(_ t: Tests, _ library: StxTypeTable) {
     class C {}
     struct Pair { var c: C; var n: Builtin.Int64 }
     struct Outer { var p: Pair; var m: Builtin.Int64 }
+    struct Twice { var a: Pair; var b: Pair }
     sil @get : $@convention(thin) () -> Builtin.Int64
     sil @use : $@convention(thin) (Builtin.Int64) -> ()
 
@@ -1188,6 +1307,16 @@ private func stTestPhiArguments(_ t: Tests, _ library: StxTypeTable) {
     structs += pairs("both", 2, "%c = struct_extract %p : $Pair, #Pair.c\n  strong_retain %c : $C\n  strong_release %c : $C\n  " + field)
     structs += pairs("whole", 2, "retain_value %p : $Pair\n  release_value %p : $Pair\n  " + field)
     structs += pairs("shown", 2, "debug_value %p : $Pair, let, name \"pair\"\n  " + field)
+    // One debug_value with the argument twice: both operands change at a time.
+    structs += pairs("twice", 2, """
+      debug_value (%p : $Pair, %p : $Pair), let, name "two", type $Twice, transform {
+      bb0(%0 : $Pair, %1 : $Pair):
+        %2 = struct $Twice (%0 : $Pair, %1 : $Pair)
+        return %2 : $Twice
+      }
+      debug_value %p : $Pair, let, name "pair"
+
+    """ + field)
     structs += """
     sil @nested : $@convention(thin) (Builtin.Int1, @guaranteed Outer, @guaranteed Outer) -> Builtin.Int64 {
     bb0(%0 : $Builtin.Int1, %1 : $Outer, %2 : $Outer):
@@ -1203,10 +1332,11 @@ private func stTestPhiArguments(_ t: Tests, _ library: StxTypeTable) {
     }
     """
     stRun(t, library, structs, ["phi-expansion"]) { f in
-        for n in ["one", "three", "shown"] {
+        for n in ["one", "three", "shown", "twice"] {
             t.check(stCount(f[n], "struct_extract") == 2 && !stHas(f[n], ": $Pair):  "), "\(n): only the field is passed on", f[n] ?? "")
         }
         t.check(stHas(f["shown"], "debug_value") && stHas(f["shown"], "name \"pair\"") && stHas(f["shown"], "debug_value (undef : $C, %10 : $Builtin.Int64)") && stHas(f["shown"], "struct $Pair (%0"), "the debugger still sees it", f["shown"] ?? "")
+        t.check(stCount(f["twice"], "debug_value") == 2 && stHas(f["twice"], "name \"two\"") && stHas(f["twice"], "name \"pair\""), "a variable that has it twice", f["twice"] ?? "")
         for n in ["both", "whole"] { t.check(!stHas(f[n], "bb1(%4 : $Builtin.Int64)") && stHas(f[n], " : $Pair):"), "\(n): the struct stays", f[n] ?? "") }
         t.check(stHas(f["endless"], "return"), "a long chain")
         t.check(stCount(f["nested"], "struct_extract") == 2 && !stHas(f["nested"], "bb1(%3 : $Outer)"), "a struct in a struct", f["nested"] ?? "")

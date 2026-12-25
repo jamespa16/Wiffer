@@ -17,6 +17,8 @@ struct BuildModes {
     }
     /// ... and every function's SIL is verified before.
     var silVerify = false
+    /// WIFFER_COMPILER=swallow: the programs in `buildOwnPrograms` are made by our compiler alone.
+    var ownPrograms = false
     /// WIFFER_SILOPT; without `silRoute` it says nothing.
     var silOpt = BuildSilOpt.none
     var optimizesPrograms: Bool { silRoute && silOpt != .none }
@@ -101,6 +103,26 @@ let buildSilOptInputs = [
 let buildSilEarly = ["-Xfrontend", "-disable-sil-perf-optzns"]
 let buildStdlibDecls = "build/silcorpus/Stdlib/Swift.decls"
 
+/// The names of the programs that `BuildModes.ownPrograms` is about.
+let buildOwnPrograms = "tools/swallow/compile/PROGRAMS"
+let buildOwnLibraries = ["asm", "codegen", "nativesil", "silgen", "silload", "sillower", "silopt", "siltext", "swallow"]
+let buildOwnInputs = [
+    "tools/swallow/compile/build.sh", "tools/swallow/silgen/build.sh", "tools/swallow/silroute/load.swift",
+    "tools/swallow/silroute/check.swift", "tools/swallow/silroute/silopt/outline.swift", "tools/swallow/silroute/hostfiles",
+    "vendor/swift-syntax/Sources", "vendor/swift-compiler-sources", "vendor/swift-stdlib", "hosttest/host.h",
+]
+/// Peak memory of our compiler for one of them, measured: it follows what a program uses more
+/// than the size of its sources. One that wasn't measured counts like the largest, fetch.
+func buildOwnMemoryMB(_ program: String) -> Int {
+    switch program {
+    case "alloc", "args", "cat", "clock", "crash", "echo", "gputest", "hello", "hexdump", "host", "iotest", "ls", "nc", "nettest",
+         "ping", "sleep", "spin", "sysmon", "wc", "wintest": return 1450
+    case "bigtest", "vkcompute", "vkinfo", "vkspin", "vktest", "wbuild": return 2350
+    default: return 3000
+    }
+}
+let buildOwnTool = "build/tools/swallowc/swallow", buildOwnStdlib = "build/tools/swallowc/stdlib.list"
+
 struct BuildUpstreamTools {
     var modes: BuildModes
     var paths: BuildUpstream
@@ -117,6 +139,10 @@ struct BuildUpstreamTools {
 
     func silRouteTool() -> [BuildStep] {
         [.run(["tools/swallow/silroute/build-silroute.sh"] + (modes.optimizesPrograms ? ["--silopt"] : []) + ["build/tools/silroute"]), .run(["tools/swallow/silcorpus/stdlib.sh"])]
+    }
+
+    func ownTool() -> [BuildStep] {
+        [.run(["env", "LC_ALL=C", "OUT=build/tools/swallowc", "MIDDLE=-O", "BACK=-O", "LAST=-O", "tools/swallow/compile/build.sh"])]
     }
 
     func asmTool(sources: [String]) -> [BuildStep] {
@@ -191,7 +217,8 @@ struct BuildUpstreamTools {
          assemble(["-c", "user/libwiffer/font.S", "-o", "build/user/font.o"])]
     }
 
-    func program(_ p: BuildProgram) -> [BuildStep] {
+    /// `own`: by our compiler alone.
+    func program(_ p: BuildProgram, own: Bool) -> [BuildStep] {
         let out = "build/user/" + p.name
         var compile = ["swiftc"] + target
         compile += ["-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern", "-wmo", "-Osize",
@@ -205,6 +232,14 @@ struct BuildUpstreamTools {
                     "--build-id=none", "--lto-O2", "-mllvm", "-relocation-model=pic"]
         }
         link += [out + ".o", "build/user/start.o", "build/user/font.o", paths.unicodeTables, "-o", out]
+        if own {
+            return [
+                .run([buildOwnTool, "-o", out + ".o", "--outline", out + ".outline", "--stdlib", "@" + buildOwnStdlib, "--module", p.name] + p.sources),
+                .run(link),
+                .run([buildOwnTool, "check", out + ".outline", out]),
+                .refuseOutput(["llvm-nm", "-u", out], "undefined symbols in \(p.name)"),
+            ]
+        }
         return [
             .run(compile),
         ] + (modes.silRoute ? [

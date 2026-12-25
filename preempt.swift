@@ -241,10 +241,17 @@ func deadlineListTests(_ t: inout SelfTest) {
 func timedParkTests(_ t: inout SelfTest) {
     guard let me = scheduler.current, !me.isMain else { return }
     // A timed park that runs out.
-    var t0 = ticks
-    var expired = false // (a wakeup left over from an earlier test may end the first park early)
-    while !expired && ticks < t0 + 20 { expired = parkUntil(t0 + 5) }
-    let waited = ticks - t0
+    var t0 = ticks, waited: UInt64 = 0, expired = false
+    // Three tries for a late one only, as a loaded host can hold the vCPU back;
+    // one that ends too early, or never, fails at once.
+    for _ in 0..<3 {
+        t0 = ticks
+        expired = false // (a wakeup left over from an earlier test may end the first park early)
+        while !expired && ticks < t0 + 20 { expired = parkUntil(t0 + 5) }
+        waited = ticks - t0
+        if !expired || waited <= 7 { break }
+        print("  parkUntil(+5) took \(waited) ticks")
+    }
     t.check("6D: parkUntil(+5) times out after 5 ticks", expired && waited >= 5 && waited <= 7)
     t.check("6D: the deadline list is empty again", schedLock.withIRQsOff { sleepers.isEmpty }
             && nextSleeperDeadline == .max)
@@ -336,10 +343,16 @@ func preemptionTests(_ t: inout SelfTest) {
         return
     }
     let started = yieldUntil(100) { spin0.thread.map { $0.runs > 0 } ?? false }
-    var t0 = ticks
-    sleepUntil(t0 + 10)
-    let late = ticks - (t0 + 10)
-    if late > 3 { print("  sleeper woke \(late) ticks late") }
+    var t0 = ticks, late: UInt64 = 0
+    // Three tries: a loaded host can hold the vCPU back once, a scheduler that
+    // leaves the CPU to the spin is late every time.
+    for _ in 0..<3 {
+        t0 = ticks
+        sleepUntil(t0 + 10)
+        late = ticks - (t0 + 10)
+        if late <= 3 { break }
+        print("  sleeper woke \(late) ticks late")
+    }
     t.check("6D: a sleeper on cpu 0 wakes on time beside a spin there", started && late <= 3)
     t.check("6D: the spin on cpu 0 was preempted", perCPUEntry(0).pointee.preemptions > pre0
             && spin0.state == .running)

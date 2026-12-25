@@ -347,6 +347,10 @@ func spawn(_ name: String, affinity: Affinity = .cpu(0), stackSize: Int = Task.d
     }
     let frames = (max(stackSize, 4096) + frameSize - 1) / frameSize
     guard let base = pmm.allocate(count: frames + 1) else { return nil }
+    // Nothing of the frames' last owner stays in a kernel stack. And if that was code, QEMU
+    // still has its translation, and each write to such a page is slow (0.5 us) until all of
+    // the page has been written: a loop with a value in its frame took 50 s instead of 2.
+    pmm.identity(base + UInt(frameSize)).initializeMemory(as: UInt8.self, repeating: 0, count: frames * frameSize)
     let task = Task(id: -1, name: name, affinity: affinity, stackBottom: base + UInt(frameSize), stackFrames: frames,
                     body: body)
     if setGuardPage(base, guarded: true) { task.guardPage = base } else { pmm.free(base) }

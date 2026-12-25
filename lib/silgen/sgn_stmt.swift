@@ -70,8 +70,15 @@ extension SgnFunction {
     private func isWhole(_ t: SwlType, _ at: Int) -> Bool {
         // What is captured isn't a parameter that somebody wrote.
         guard at < parameterTypes.count - info.shape.captures.count else { return false }
-        let x = parameterTypes[at].getObjectType()
-        return x.sgnIsTuple && x.getNumTupleElements() == types.tupleElements(t).count
+        return hasShape(parameterTypes[at].getObjectType(), t)
+    }
+    /// Whether a type is the lowered tuple `t` in some abstraction: with `((T, T))` for a pair
+    /// `T`, the first pair isn't all of the parameter, although both have two elements.
+    private func hasShape(_ x: BridgedType, _ t: SwlType) -> Bool {
+        guard isTuple(t), x.sgnIsTuple else { return isTuple(t) == x.sgnIsTuple }
+        let list = types.tupleElements(t)
+        guard x.getNumTupleElements() == list.count else { return false }
+        return list.enumerated().allSatisfy { hasShape(x.getTupleElementType($0.offset).getObjectType(), $0.element.type) }
     }
     /// Whether a tuple that comes in pieces has one that comes whole.
     private func hasWholePart(_ t: SwlType, _ at: inout Int) -> Bool {
@@ -125,10 +132,12 @@ extension SgnFunction {
         argumentCount += 1
         let n = argumentCount, isInOut = p.flags.contains(.inout), t = e.full(p.type, p.flags)
         let isMutable = isInOut || p.flags.contains([.owned, .noImplicitCopy]) || isConsuming(d)
+        // `consuming` or `borrowing`, and not `__owned` or `__shared`.
+        let isNew = p.flags.contains(.noImplicitCopy) || flags(d).contains(.noImplicitCopy)
         // What a `borrow` accessor returns is a part of the parameter itself.
         let isLoaded = info.shape.place == .none
         let name = types.text(d.name), comesWhole = isWhole(t) || !isLoaded
-        let depth = cleanups.count, access = accesses.count
+        let depth = cleanups.count, access = accesses.count, first = parameterNext
         // Pieces that need memory are put together in the variable itself.
         let isMade = !comesWhole && !isInOut && isTuple(t) && !isLoadable(lowered(t)) && !isMutable && name != "_" && !name.isEmpty
         let v: SgnValue
@@ -145,6 +154,12 @@ extension SgnFunction {
         }
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let st = value.bridged.getType()
+        if isNew, !st.isMoveOnly(), let entry = f.blocks.first {
+            for a in Array(entry.arguments).suffix(parameterNext - first) {
+                a.bridged.nsilNoImplicitCopy = true
+                if isMutable { a.bridged.nsilSetLexical(false) }
+            }
+        }
         if isMade {
             variables[d.id] = SgnVarLoc(value: value, box: nil, enforcement: -1)
             push(.endFormalScope(value))
@@ -157,7 +172,7 @@ extension SgnFunction {
             return try popCleanups(to: depth)
         }
         if isMutable, !isInOut {
-            let i = try SgnBoxInit(self, d, nil, argument: st.isMoveOnly() ? 0 : n, isVar: true)
+            let i = try SgnBoxInit(self, d, nil, argument: st.isMoveOnly() || isNew ? 0 : n, isVar: true, isWrapped: isNew && !st.isMoveOnly())
             try i.store(self, try plusOne(v), isInit: true)
             return try i.finish(self)
         }
@@ -169,7 +184,18 @@ extension SgnFunction {
             return
         }
         var held = value, isCopy = false
-        if st.isMoveOnly() {
+        if isNew, !st.isMoveOnly() {
+            held = try wrapped(value)
+            if st.isAddress() {
+                try debugValue(held, name, isLet: true, argument: n)
+                held = try markUnresolved(held, 2)
+            } else {
+                held = try markUnresolved(try single(isTrivial(value) ? builder().createMoveValue(held.bridged, true, false, false) : builder().createCopyValue(held.bridged)), 2)
+                push(.destroy(held))
+                isCopy = true
+                try debugValue(held, name, isLet: true, argument: n)
+            }
+        } else if st.isMoveOnly() {
             if st.isAddress() {
                 try debugValue(value, name, isLet: true, argument: n)
                 held = try markUnresolved(value, p.flags.contains(.owned) ? 1 : 2)
@@ -201,8 +227,17 @@ extension SgnFunction {
     var staticEnforcement: Int { 0 }
     /// `consuming`: the function may change it.
     private func isConsuming(_ d: SwlDecl) -> Bool {
-        guard d.isParameter, let f = d.parent, let i = sema.params(of: f).firstIndex(where: { $0.name == d.name }) else { return false }
-        return sema.params(of: f)[i].flags.contains([.owned, .noImplicitCopy])
+        flags(d).contains([.owned, .noImplicitCopy])
+    }
+    /// `consuming` or `borrowing`, so that nothing copies it implicitly.
+    private func isHeld(_ d: SwlDecl) -> Bool {
+        flags(d).contains(.noImplicitCopy) || d.selfFlags.contains(.noImplicitCopy)
+    }
+    /// As the function's declaration has them.
+    private func flags(_ d: SwlDecl) -> SwlParamFlags {
+        if !d.isParameter, types.text(d.name) == "self", d.binding == nil, let f = d.parent, f.kind == .function { return f.selfFlags }
+        guard d.isParameter, let f = d.parent, let p = sema.params(of: f).first(where: { $0.name == d.name }) else { return [] }
+        return p.flags
     }
     func isInOut(_ d: SwlDecl) -> Bool {
         guard d.isParameter, let f = d.parent, let p = sema.params(of: f).first(where: { $0.name == d.name }) else { return false }
@@ -250,9 +285,11 @@ extension SgnFunction {
                 }
             case .box, .immutableBox:
                 v = try projectBox(a)
+                if isHeld(d), !isTrivial(v), !v.bridged.getType().isMoveOnly() { v = try wrapped(v) }
                 at.box = a
                 if c.kind == .immutableBox { at.enforcement = -1 }
-            case .address: if a.bridged.getType().isMoveOnly() { v = try markUnresolved(a, 1) }
+            case .address:
+                if a.bridged.getType().isMoveOnly() { v = try markUnresolved(a, 1) } else if isHeld(d), !isTrivial(a) { v = try markUnresolved(try wrapped(a), 1) }
             case .immutable: at.enforcement = -1
             case .consuming:
                 if !a.bridged.getType().isAddress() {
@@ -264,6 +301,7 @@ extension SgnFunction {
                 v = try markUnresolved(v, 1)
             }
             at.value = v
+            at.isHeldCapture = c.kind == .address && isConsuming(d) && (isTrivial(a) || isWrapped(v))
             variables[d.id] = at
             push(.endFormalScope(v))
             try debugValue(v, name, isLet: isLet, argument: argumentCount)
@@ -418,6 +456,25 @@ extension SgnFunction {
                 let own = a.bridged.getType().getObjectType()
                 return own == lowered(t).getObjectType() ? place(a) : SgnConvertedInit(place(a), own)
             }
+            // `() -> (T, Int)` for a pair `T`: a tuple is split only as far as the type says.
+            if isTuple(t), let slots = resultSlots(t) {
+                var held: [SgnResultInit] = [], next = 0, address = 0
+                func make(_ t: SwlType) -> SgnInit {
+                    guard next < slots.count, !isTuple(t) || hasShape(slots[next].type, t) else { return SgnTupleInit(types.tupleElements(t).map { make($0.type) }) }
+                    next += 1
+                    if slots[next - 1].isIndirect { address += 1; return place(returnAddresses[address - 1], t) }
+                    held.append(SgnResultInit())
+                    return held[held.count - 1]
+                }
+                try emit(id, into: make(t))
+                for c in made { try set(c, .dead) }
+                guard block != nil else { return }
+                for (h, w) in zip(held, directResultTypes()) {
+                    guard let v = h.value else { throw error("internal error: a result without a value", id) }
+                    direct.append(try forward(try converted(v, w)))
+                }
+                return
+            }
             // A tuple for a generic result.
             if returnAddresses.count == 1, i.results.count == 1, isTuple(t) {
                 let to = place(returnAddresses[0])
@@ -463,6 +520,18 @@ extension SgnFunction {
             }
         }
         if block != nil { try branchThroughCleanups(d, direct) }
+    }
+    /// The results' types if one of them is a tuple that is only a part of `t`. Nil: all of `t`, or its leaves.
+    private func resultSlots(_ t: SwlType) -> [(type: BridgedType, isIndirect: Bool)]? {
+        var addresses = returnAddresses[...], direct = directResultTypes()[...]
+        var out: [(type: BridgedType, isIndirect: Bool)] = []
+        for r in info.type.node.function!.results {
+            let isIndirect = r.convention == .Indirect
+            guard let x = isIndirect ? addresses.popFirst()?.bridged.getType() : direct.popFirst() else { return nil }
+            out.append((x.getObjectType(), isIndirect))
+        }
+        guard out.contains(where: { $0.type.sgnIsTuple }), !(out.count == 1 && hasShape(out[0].type, t)) else { return nil }
+        return out
     }
     /// emitBorrowOrMutateAccessorResult
     private func returnedPlace(_ id: Int32) throws(SgnError) -> Value {

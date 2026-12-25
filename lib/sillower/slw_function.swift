@@ -437,6 +437,7 @@ final class SlwFunctionLowering {
             f.jump(x.id, try prepare(x, args, i.operands.map { $0.value }))
         case .condBranchInst: try conditional(i)
         case .switchEnumInst, .switchEnumAddrInst: try switchEnum(i)
+        case .switchValueInst: try switchValue(i)
         case .yieldInst:
             guard signature.isCoroutine, i.operands.count == signature.yields.count else { throw SlwError("another number of values than the coroutine yields") }
             var out: [Int32] = []
@@ -520,6 +521,35 @@ final class SlwFunctionLowering {
             f.start(e)
             f.jump(b.id, try prepare(b, [try payload(x, l, c, b.layouts[0])]))
         }
+    }
+
+    /// (value, a literal for each case); the blocks of the cases, and the default's if there is one.
+    private func switchValue(_ i: TermInst) throws(SlwError) {
+        let all = i.successors, n = i.operands.count - 1
+        guard n >= 0, all.count == n || all.count == n + 1, let any = all.last else { throw SlwError("as many cases as blocks were expected") }
+        let v = try scalar(i, 0)
+        guard f.type(v).isInt else { throw SlwError("not an integer") }
+        func target(_ b: BasicBlock) throws(SlwError) -> CgBlockID {
+            let b = try block(b)
+            guard b.layouts.isEmpty else { throw SlwError("a block with arguments") }
+            return b.id
+        }
+        var cases: [(Int64, CgBlockID)] = [], seen: Set<Int64> = []
+        for k in 0 ..< n {
+            let o = try operand(i, k + 1)
+            guard let l = o as? IntegerLiteralInst, o.type.bridged.ast.node.kind == .builtinInteger, let w = slwLiteralWords(l).first else { throw SlwError("a case that isn't an integer literal") }
+            let width = o.type.bridged.ast.node.a
+            let x = Int64(bitPattern: width < 64 ? w & (1 << UInt64(width) - 1) : w)
+            let to = try target(all[k])
+            // The first of two that are equal counts.
+            if seen.insert(x).inserted { cases.append((x, to)) }
+        }
+        // Without a default every value has a case: the last one is what is left.
+        let last = try target(any)
+        if all.count == n { cases.removeAll { $0.1 == last } }
+        if cases.isEmpty { f.jump(last) } else if cases.count == 1 {
+            f.br(f.icmp(.eq, v, f.iconst(f.type(v), cases[0].0)), cases[0].1, [], last)
+        } else { f.switch_(v, cases, default: last) }
     }
 
     private func tryApply(_ i: TermInst) throws(SlwError) {

@@ -256,7 +256,8 @@ CHECKS = [
     ("ls /bin", "  hello\r\n"),
     ("hello", "\r\nHello from ring 3!\r\n"),
     ("args one two", "argc=3\r\nargv[0]=args\r\nargv[1]=one\r\nargv[2]=two\r\n"),
-    ("alloc", "alloc: checksum 67415360436"),
+    # The text line: "\u00e9" and "e" with a combining accent are equal and one key.
+    ("alloc", "alloc: text true false 2 27 27 2 true\r\nalloc: checksum 67415360436\r\n"),
     ("crash null", "(crash): page fault at 0x8, rip 0x100_0000_"),
     ("crash ud", "(crash): invalid opcode, rip 0x100_0000_"),
     ("crash hlt", "(crash): general protection fault, rip 0x100_0000_"),
@@ -2802,11 +2803,17 @@ def web_checks(s: Session, timeout: float) -> int:
         return re.findall(r"^\s*(\d+)\s+\d+\s+running\s+\d+\s+browse", s.command("ps", timeout), re.M)
 
     def kill_all():
-        for pid in browsers():
-            s.command(f"kill {pid}", timeout)
+        # `ps` says "killing" once a kill has arrived, so one that says "running"
+        # was missed: kill it, too. A line of a browser's log in the middle of its
+        # row hides it from us, so only two empty lists in a row count.
+        empty = 0
         for _ in range(20):
-            if not browsers():
+            left = browsers()
+            empty = 0 if left else empty + 1
+            if empty == 2:
                 break
+            for pid in left:
+                s.command(f"kill {pid}", timeout)
             time.sleep(0.25)
 
     boot = s.read_prompt(boot_timeout(timeout))

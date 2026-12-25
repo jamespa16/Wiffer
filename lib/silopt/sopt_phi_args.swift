@@ -119,13 +119,18 @@ private func expand(_ start: Argument, _ c: FunctionPassContext) -> Bool {
 
   for old in phis {
     let new = old.parentBlock.replacePhiArgumentAndReplaceAllUses(at: old.index, type: type, ownership: old.ownership, c)
-    for u in Array(new.uses) {
-      switch u.instruction {
+    var described: Set<SwiftObject> = []
+    let users = Array(new.uses.map { $0.instruction })
+    for user in users {
+      switch user {
       case let d as DebugValueInst:
+        if !described.insert(d.bridged.obj).inserted { break }
         // The debugger gets the field, and nothing for the others.
         let values = (0 ..< fields.count).map { $0 == field ? new as Value : Undef.get(type: fields[$0], c) }
         let s = Builder(before: d, c).createStruct(type: whole, elements: values)
-        u.set(to: s, c)
+        // One that describes a variable by several values can have this one twice. Both change
+        // now: salvaging makes new operands, and `u` of the second would be gone.
+        for o in d.operands where o.value == new { o.set(to: s, c) }
         c.erase(instruction: s, salvageDebugInfo: true)
       case let e as StructExtractInst:
         e.uses.replaceAll(with: new, c)

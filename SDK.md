@@ -1624,7 +1624,7 @@ wbuild jobs <file>            run a job list: `name [after a,b] : command args`
 wbuild install                put build/kernel.elf and build/rootfs.tar into /boot, keep the running pair
 wbuild install --previous     exchange the installed pair and the kept one
 -j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
---compiler upstream|sil-route|sil-route-verified  --silopt 0|1|all (our optimizer passes, with sil-route only)
+--compiler upstream|sil-route|sil-route-verified|swallow  --silopt 0|1|all (our optimizer passes, with sil-route only)
 ```
 
 ```swift
@@ -1644,13 +1644,16 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   in every mode. **Change a command in both** `build.sh` and
   `lib/build/build_toolset.swift`. Both take files in byte order
   (build.sh sets `LC_ALL=C`), whatever your locale.
+- **`--compiler swallow`** (`WIFFER_COMPILER=swallow`): the programs in
+  `tools/swallow/compile/PROGRAMS` are made by our compiler alone (`BuildModes.ownPrograms`);
+  everything else is the default build's. Only those programs' keys cover the compiler.
 - **Keys.** Upstream: build.sh's own, so the two share `build/cache`.
   Swallow: the commands, the tools' contents
   and the inputs' contents, without permission bits, so a tree has the same
   keys in Wiffer and on the host.
 - **Jobs** start in order as soon as their needs are done, within `-j`
   (default 4) and `-m` (a guess at each compile's peak memory, from its
-  source size). After a failure nothing new starts and running jobs finish.
+  source size; for our compiler's programs measured, `buildOwnMemoryMB`). After a failure nothing new starts and running jobs finish.
   Each job's output is printed in one piece, in job order.
 - **`rootfs.tar`** (`buildTar`): entries in byte order, all times 0, owner
   root, mode 0755 for directories and `bin/`, else 0644. Same files, same
@@ -1880,8 +1883,14 @@ Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
 - `silroute layouts|object|missing|ops|check`. `object` takes `kernel`, `--verify`
   (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`) or `--silgen
   <Swift.sil>` (the -Onone passes, for `-emit-silgen` text), `--outline <file>`,
-  `--inline` (the back end's inliner), `--separate` and `--decls <module.sil>`. `check <sil>
-  <program> [entry]` looks for functions the program uses that aren't in it.
+  `--no-inline` (without the back end's inliner, for a program that isn't optimized), `--separate`
+  and `--decls <module.sil>`. `check <sil> <program> [entry]` looks for functions the program
+  uses that aren't in it; it reads the lists `out.o.inlined` and `out.o.unreached`.
+- The whole compiler is another tool, `tools/swallow/compile/` (`build.sh`, output in `$OUT`):
+  `swallow [-Onone] [--kernel] [-D condition] [--verify] [--sil file [--stop raw|canonical|optimized]]
+  [--outline file] -o out.o --stdlib @<$OUT/stdlib.list> --module name file...`, run from the
+  repo's root. Exit status 0 only without any error. `swallow check <outline> <program>` is
+  `silroute check`.
 - `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program
   in the x86 interpreter; `--profile <file>` counts instructions, and `run/profile.py` compares
   the counts of two builds by function.
@@ -1932,8 +1941,9 @@ try m.compile(f); let elf = try m.finish()      // m.trapSites, m.stats; throws(
   register allocation. No debug or unwind info.
 - **Optimiser:** on by default. `CgOptions`: `optimize` (values, branches, slots, loads and
   stores), `mergeTails` (equal ends of blocks), `mergeFunctions` (equal functions share one
-  address), `frameBaseUses`; `inline` with `inlineLimits` is off, and compiles nothing
-  before `finish()`. `m.unreached` lists the references that were proved unreachable.
+  address), `frameBaseUses`; `inline` with `inlineLimits`, which compiles nothing before
+  `finish()`: off here, on in `SlwOptions(optimized: true)`, the default there. Checks for
+  overflow and comparisons that ranges prove needless go (`ranges.swift`). `m.unreached` lists the references that were proved unreachable.
 - Hints for it: `f.store(..., padding: n)` may also write the `n` bytes behind (nobody may
   read them until they are written again), `f.assumeNonNegative(v)`,
   `f.slot(..., temporary: true)`.

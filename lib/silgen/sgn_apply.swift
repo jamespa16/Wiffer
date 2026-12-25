@@ -205,7 +205,7 @@ extension SgnFunction {
         case .declRef:
             let d = sema.decls[Int(n.decl)]
             // What isn't in memory is a value, which is lent as others are.
-            return d.kind == .variable && (isLoaded || isForced || isPart || e.isGlobal(d)) && isMoveOnly(type(at))
+            return d.kind == .variable && (isLoaded || isForced || isPart || e.isGlobal(d)) && (isMoveOnly(type(at)) || !isPart && isOfWrapped(at) && !isTrivial(lowered(type(at))))
         default: return false
         }
     }
@@ -213,13 +213,13 @@ extension SgnFunction {
     /// A noncopyable variable that is given up (tryEmitConsumedMoveOnly).
     private func isConsumedPlace(_ id: Int32) -> Bool {
         let n = body[stripped(id)]
-        return n.kind == .load && isMoveOnly(type(stripped(id)))
+        return n.kind == .load && (isMoveOnly(type(stripped(id))) || isOfWrapped(id))
     }
 
     private func delayedArgument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
         if case .node(let id) = a, isConsumed(c), isConsumedPlace(id) {
             let v = try addressOf(try lvalue(stripped(id), .addressConsume))
-            return t.isAddress() ? v : managed(try load(v.value!, take: true))
+            return t.isAddress() ? v : managed(try unwrapped(try loadAsIs(v.value!, take: true)))
         }
         if case .place(let l) = a {
             let here = location
@@ -232,7 +232,7 @@ extension SgnFunction {
             // The move checker turns the copy into a borrow.
             // Memory for a value that is only lent: for as long as the access.
             if !v.isAddress, t.isAddress(), !v.hasCleanup, v.type.isMoveOnly() { return try adjusted(try inMemory(v, untilThen: true), t, c) }
-            if v.isAddress, !t.isAddress(), [.load, .forceValue].contains(body[stripped(id)].kind) { return try formal(managed(try load(v.value!))) }
+            if v.isAddress, !t.isAddress(), [.load, .forceValue].contains(body[stripped(id)].kind) { return try formal(managed(try loadAsIs(v.value!))) }
             return try adjusted(v, t, c)
         }
         // A pointer's access lasts until the call is over.
@@ -343,6 +343,7 @@ extension SgnFunction {
         var v = try converted(v, t)
         if isConsumed(c) { v = try plusOne(v) }
         if t.isAddress() { return try materialize(v) }
+        if let x = v.value, isWrapped(x), !x.bridged.getType().isAddress() { return v }
         guard let value = v.value, value.bridged.getType().isAddress() else { return v }
         if isConsumed(c) { return managed(try load(try forward(v), take: v.hasCleanup)) }
         return try load(value, .guaranteed, isGuaranteed: true)
@@ -427,7 +428,9 @@ extension SgnFunction {
         let info = t.node.function!
         var operands = [f] + indirect
         for (i, v) in values.enumerated() {
-            operands.append(isConsumed(info.parameters[i].convention) ? try forward(v) : v.value!)
+            let isGiven = isConsumed(info.parameters[i].convention)
+            let x = !isGiven && v.hasCleanup && isWrapped(v.value!) ? try borrowed(v) : v
+            operands.append(try unwrapped(isGiven ? try forward(x) : x.value!))
         }
         var s = NsilInstSpec(isCoroutine ? .beginApplyInst : .applyInst)
         s.substitutions = c.substitutions
@@ -542,10 +545,9 @@ extension SgnFunction {
     /// The bare call, with arguments as the function takes them and memory for its results.
     func apply(_ c: SgnCallee, _ values: [SgnValue], _ indirect: [Value], function given: Value? = nil) throws(SgnError) -> [Value] {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
-        let f: Value
-        if let given { f = given } else { f = try function(c, values.last) }
         var rooms = indirect
         if let r = info.errorResult, r.convention == .Indirect { rooms.append(try errorAddress(nsilArgumentTypes(t, module.hasLoweredAddresses)[indirect.count])) }
+        let f = if let given { given } else { try function(c, values.last) }
         return try raw(f, c, t, rooms, values)
     }
     func beginApply(_ c: SgnCallee, _ values: [SgnValue]) throws(SgnError) -> ([SgnValue], SgnCleanupHandle) {
@@ -638,7 +640,11 @@ extension SgnFunction {
         if let to = throwAddress {
             if to === v { return try branchThroughCleanups(d, [], isUnwind: true) }
             var value = v
-            if t.getObjectType() != to.bridged.getType().getObjectType() { value = try erased(t.isAddress() ? try load(v, take: true) : v, to.bridged.getType().getObjectType()) }
+            if t.getObjectType() != to.bridged.getType().getObjectType() {
+                let isThunk = f.nsilThunkKind != .IsNotThunk
+                value = try erased(v, to.bridged.getType().getObjectType(), into: isThunk ? to : nil)
+                if isThunk { return try branchThroughCleanups(d, [], isUnwind: true) }
+            }
             if value.bridged.getType().isAddress() {
                 // A thunk loads it first, which for this one means another copy (emitApplyWithRethrow).
                 if f.nsilThunkKind != .IsNotThunk {
@@ -666,13 +672,12 @@ extension SgnFunction {
             return try branchThroughCleanups(d, [], isUnwind: true)
         }
         // A temporary's room is freed on the way.
-        var value = t.isAddress() ? try load(v, take: true) : v
         let want = d.block.arguments.first?.bridged.getType()
-        if let want, want != value.bridged.getType() { value = try erased(value, want) }
+        let value = if let want, want != t.getObjectType() { try erased(v, want) } else if t.isAddress() { try load(v, take: true) } else { v }
         try branchThroughCleanups(d, d.block.arguments.isEmpty ? [] : [value], isUnwind: true)
     }
-    /// An error as an `any Error`.
-    func erased(_ v: Value, _ to: BridgedType) throws(SgnError) -> Value {
+    /// An error as an `any Error`; one in memory is taken from there. `place`: where it is stored.
+    func erased(_ v: Value, _ to: BridgedType, into place: Value? = nil) throws(SgnError) -> Value {
         guard to.ast.isExistential(), !v.bridged.getType().ast.isExistential() else { throw error("internal error: an error of another type") }
         var s = NsilInstSpec(.allocExistentialBoxInst)
         let concrete = v.bridged.getType().ast
@@ -680,11 +685,21 @@ extension SgnFunction {
         s.conformances = concrete.canonical.collectExistentialConformances(to.getCanType()).conformances
         return try scope { () throws(SgnError) in
             let a = try self.temporary(to)
+            var v = v
+            if v.bridged.getType().isAddress() {
+                if !self.isLoadable(v.bridged.getType()) {
+                    let own = try self.temporary(v.bridged.getType().getObjectType())
+                    try self.copyAddr(v, own, take: true, initialize: true)
+                    v = own
+                } else { v = try self.load(v, take: true) }
+            }
             let box = try self.value(s)
             let p = try self.simple(.projectExistentialBoxInst, [box], v.bridged.getType().getAddressType())
             try self.store(box, a)
-            try self.store(v, p)
-            return try self.load(a, take: true)
+            if v.bridged.getType().isAddress() { try self.copyAddr(v, p, take: true, initialize: true) } else { try self.store(v, p) }
+            let made = try self.load(a, take: true)
+            if let place { try self.store(made, place) }
+            return made
         }
     }
 

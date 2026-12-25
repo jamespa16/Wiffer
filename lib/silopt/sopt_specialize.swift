@@ -4,13 +4,12 @@
 // stay generic), and the prespecialised functions of libraries (@_specialize, @specialized).
 
 extension BridgedPassContext {
-  /// Needs the projections of key paths, which are not here yet: the caller copes.
-  public func tryOptimizeKeypath(_ apply: BridgedInstruction) -> Bool { false }
-
   /// The callee's conventions stay as they are without `convertIndirectToDirect`.
   public func specializeFunction(_ function: BridgedFunction, _ substitutions: BridgedSubstitutionMap,
                                  _ convertIndirectToDirect: Bool, _ isMandatory: Bool) -> OptionalBridgedFunction {
     let f = function.function
+    manager.prepare(f)
+    manager.optimizeLibrary(f)
     guard f.isDefinition,
           let info = SoptReabstraction(f, substitutions, site: nil, converts: convertIndirectToDirect, dropsUnused: false,
                                        isMandatory: isMandatory, self),
@@ -32,6 +31,8 @@ extension BridgedPassContext {
       for i in sites where !i.isDeleted {
         guard let site = i.nsilAsApplySite, let callee = site.referencedFunction else { continue }
         if !isMandatory && !callee.shouldOptimize { continue }
+        manager.prepare(callee)
+        manager.optimizeLibrary(callee)
         guard let (dead, new) = specialize(site, callee, isMandatory: isMandatory, c) else { continue }
         for d in dead.reversed() { soptEraseWithOperands(d, c) }
         changed = true
@@ -54,6 +55,7 @@ extension BridgedPassContext {
     let type = target == nil ? info.specialized : info.thunkType(), old = f.bridged.node
     var unique = name, n = 0
     while let g = module.function(named: unique) ?? manager.load(unique, recursively: true) {
+      manager.prepare(g)
       let node = g.bridged.node
       // Two types can print the same.
       let isSame = node.specialization.map { $0.parent == old.nameIdentifier && $0.substitutions.map == info.substitutions.map } ?? true
@@ -189,7 +191,9 @@ func soptNativePasses() -> [SoptPass] {
    SoptPass(soptDefiniteInitialization), SoptPass(soptNoReturnFolding), SoptPass(soptDiagnoseUnreachable),
    SoptPass(soptDiagnosticConstantPropagation), SoptPass(soptPerformanceConstantPropagation), SoptPass(soptMissingReturn),
    SoptPass(soptAccessEnforcementSelection), SoptPass(soptMandatoryARC), SoptPass(soptTypeEliminator),
-   SoptPass(soptMoveOnlyChecker), SoptPass(soptMoveOnlyObjectChecker), SoptPass(soptMoveOnlyAddressChecker), SoptPass(soptCapturePromotion),
+   SoptPass(soptMoveOnlyChecker), SoptPass(soptMoveOnlyObjectChecker), SoptPass(soptMoveOnlyAddressChecker), SoptPass(soptMoveOnlyTakingApart),
+   SoptPass(soptInvalidEscapingCaptures), SoptPass(soptStaticExclusivity), SoptPass(soptYieldOnceCheck),
+   SoptPass(soptCapturePromotion),
    SoptPass(soptClosureLifetimeFixup)]
 }
 

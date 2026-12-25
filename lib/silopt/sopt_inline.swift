@@ -43,6 +43,7 @@ extension BridgedPassContext {
   func inline(_ apply: FullApplySite, _ callee: Function, _ substitutions: SubstitutionMap, _ arguments: [Value],
               _ mandatoryInline: Bool) -> BasicBlock {
     guard callee.isDefinition else { fatalError("silopt: nothing to inline") }
+    precondition(!callee.isSetAside || manager.onDemand!.inlined.contains(SwiftObject(callee)), "silopt: inlined before its own calls")
     let call = apply.bridged
     let caller = apply.parentFunction, m = module, c = FunctionPassContext(_bridged: context.bridged)
     precondition(!caller.hasOwnership || callee.hasOwnership, "silopt: the callee has lost its ownership")
@@ -65,6 +66,7 @@ extension BridgedPassContext {
                                      inlinedAt: parent.inlinedCallSite)
     }
 
+    cloner.trivialTakesAreCopies = !mandatoryInline
     if !caller.isAsync { cloner.leavesOut.append(.hopToExecutorInst) }
 
     // The arguments.

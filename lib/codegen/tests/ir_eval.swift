@@ -40,6 +40,8 @@ final class Evaluator {
     var trace: [(UInt64, Int, UInt64, Int32, Int)] = []
     private var current: (Int32, Int) = (0, 0)
     var steps = 0, limit = 2_000_000
+    /// A claim of the optimizer that turned out wrong, and how many were looked at.
+    var broken: String? = nil, claims = 0
     private var coroutines: [EvFrame] = []
 
     init(size: Int) {
@@ -109,6 +111,13 @@ final class Evaluator {
         fr.pc = Int(blk.first)
     }
 
+    /// The optimizer says that this sum doesn't overflow (ranges.swift): `r` and `u` are what
+    /// it comes to. If it does, only a trap may follow, with no effect before it.
+    private func claim(_ i: CgInst, _ r: (partialValue: Int64, overflow: Bool), _ u: (partialValue: UInt64, overflow: Bool), _ t: CgType, _ m: UInt64) {
+        claims += 1
+        let isOut = r.overflow || Evaluator.sext(UInt64(bitPattern: r.partialValue), t) != r.partialValue, isOutPlain = u.overflow || u.partialValue & ~m != 0
+        if i.aux & 1 != 0 && isOut || i.aux & 2 != 0 && isOutPlain { if broken == nil { broken = "a sum that can't overflow does, in \(current.0) at \(current.1)" } }
+    }
     private func resume(_ fr: EvFrame, _ depth: Int) -> EvOutcome {
         let f = fr.f
         if depth > 200 { fail("evaluator: too deep"); return .stopped }
@@ -132,14 +141,15 @@ final class Evaluator {
                 }
             }
             let bits = UInt64(t.bits)
+            if broken != nil && i.op != .trapif && i.op != .trap && (i.resultCount == 0 || CgSelector.hasEffect(i)) && !(i.op == .jump || i.op == .br) { fail("evaluator: \(broken!)"); break }
             switch i.op {
             case .iconst, .fconst: set(UInt64(bitPattern: i.imm))
             case .vzero: fr.vals[Int(i.result)] = EvValue()
             case .symaddr, .symabs: set((symbolAddress[i.sym] ?? 0) &+ UInt64(bitPattern: i.imm))
             case .slotaddr: set(fr.slots[Int(i.a)] &+ UInt64(bitPattern: i.imm))
-            case .add: set(v(i.a) &+ v(i.b))
-            case .sub: set(v(i.a) &- v(i.b))
-            case .mul: set(v(i.a) &* v(i.b))
+            case .add: set(v(i.a) &+ v(i.b)); if i.aux != 0 { claim(i, sx(i.a).addingReportingOverflow(sx(i.b)), v(i.a).addingReportingOverflow(v(i.b)), t, m) }
+            case .sub: set(v(i.a) &- v(i.b)); if i.aux != 0 { claim(i, sx(i.a).subtractingReportingOverflow(sx(i.b)), v(i.a).subtractingReportingOverflow(v(i.b)), t, m) }
+            case .mul: set(v(i.a) &* v(i.b)); if i.aux != 0 { claim(i, sx(i.a).multipliedReportingOverflow(by: sx(i.b)), v(i.a).multipliedReportingOverflow(by: v(i.b)), t, m) }
             case .and, .or, .xor:
                 let a = fr.vals[Int(i.a)], b = fr.vals[Int(i.b)]
                 let r = i.op == .and ? EvValue(lo: a.lo & b.lo, hi: a.hi & b.hi) : i.op == .or ? EvValue(lo: a.lo | b.lo, hi: a.hi | b.hi)

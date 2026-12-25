@@ -27,7 +27,8 @@ struct SlwOptions {
     var separate = false
     /// Fill `SlwModule.boxes`.
     var listsBoxes = false
-    init() { codegen.check = true }
+    /// Without `optimized`, functions stay as they are in the source: nothing is inlined.
+    init(optimized: Bool = true) { codegen.check = true; codegen.inline = optimized }
 
     /// What Wiffer's kernel needs. Its entry points are build.sh's.
     static var kernel: SlwOptions {

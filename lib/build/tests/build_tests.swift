@@ -371,7 +371,9 @@ func buildKeyTests(_ t: Tests) {
         let h = buildSmallTree()
         for f in ["cpu.S", "font.S", "linker.ld", "user/user.ld", "fonts/f", "lib/wld/w.swift", "lib/asm/a.swift", "tools/asm/m.swift", "lib/sillower/s.swift",
                   "lib/codegen/s.swift", "lib/nativesil/s.swift", "lib/siltext/s.swift", "lib/silload/s.swift", "lib/silopt/s.swift", "tools/swallow/silroute/m.swift", "tools/swallow/silroute/silopt/o.swift",
+                  "lib/silgen/s.swift", "lib/swallow/s.swift", "tools/swallow/compile/m.swift",
                   "build.sh", "user/libwiffer/start.S"] { h.files[f] = [] }
+        h.files[buildOwnPrograms] = Array("hi\n".utf8)
         for (p, c) in change { h.files[p] = c.map { Array($0.utf8) } }
         var up = BuildUpstream()
         up.versions = versions
@@ -425,6 +427,21 @@ func buildKeyTests(_ t: Tests) {
     t.check(keys(.upstream, all, changing: [("lib/silopt/tests/other.swift", "x")])["hi"] == keys(.upstream, all)["hi"], "but not the rest")
     t.check(keys(.upstream, route, changing: [("lib/silopt/s.swift", "x")])["hi"] == keys(.upstream, route)["hi"], "which the route alone doesn't need")
     t.check(keys(.upstream, all)["hi"] == keys(.upstream, ours)["hi"], "the programs are the same with 1 and all")
+
+    // Our compiler's programs: its sources are in their keys only, and the rest is the default build's.
+    var own = BuildModes(); own.ownPrograms = true
+    let ownKeys = keys(.upstream, own)
+    t.check(ownKeys["hi"] != nil && ownKeys["hi"] != base["hi"], "a program of our compiler has another key")
+    t.check(ownKeys["kernel"] != nil && ownKeys["kernel"] == base["kernel"], "the kernel has the same")
+    t.check(keys(.upstream, own, changing: [(buildOwnPrograms, "")])["hi"] == base["hi"], "and a program that isn't listed, too")
+    for f in ["lib/silgen/s.swift", "lib/swallow/s.swift", "lib/silopt/s.swift", "tools/swallow/compile/m.swift", "vendor/swift-stdlib/core/A.swift"] {
+        let k = keys(.upstream, own, changing: [(f, "x")])
+        t.check(k["hi"] != ownKeys["hi"] && k["kernel"] == ownKeys["kernel"], "our compiler's sources", f)
+    }
+    t.check(keys(.upstream, own, changing: [(buildOwnPrograms, "hi nope")]).isEmpty, "a listed program that isn't there is an error")
+    t.check(buildOwnMemoryMB("cat") < buildOwnMemoryMB("fetch") && buildOwnMemoryMB("new") >= buildOwnMemoryMB("fetch"), "a program without a figure counts like the largest")
+    var both = own; both.wld = true
+    t.check(keys(.upstream, both)["hi"] != ownKeys["hi"] && keys(.upstream, both)["kernel"] == keys(.upstream, wld)["kernel"], "with either linker")
 
     // Against tools/build-key.py itself: links, modes, order, missing files.
     let host = BuildFixtureHost()
@@ -635,7 +652,18 @@ func buildFixtureTests(_ t: Tests) {
     t.equal(host.command(["-j", "1"]), 1, "a failing compiler")
     t.check(has("swiftc: stand-in failure\nin: swiftc ") && has("FAILED: user/p_y: exit status 3\n") && !has("user/uses-all")
             && has("wbuild: failed: user/p_y"), "is reported, and stops the build", host.text)
+    // An error of our compiler: no program, and nobody else makes one.
+    setenv("FAIL_ON", "build/user/plain.o", 1)
+    _ = host.write("user/plain/main.swift", [0x20])
+    let failed = script("WIFFER_COMPILER=swallow")
+    t.check(buildFind("swallow: stand-in failure", in: failed.utf8) != nil && failed.hasSuffix("status 3")
+            && buildFind("OK: user/plain", in: failed.utf8) == nil && buildFind("OK: made by", in: failed.utf8) == nil, "build.sh stops when our compiler fails", failed)
+    t.equal(host.command(["--compiler", "swallow", "-j", "1"]), 1, "and so does wbuild")
+    t.check(has("in: build/tools/swallowc/swallow ") && has("FAILED: user/plain (swallow): exit status 3\n") && !has("in: swiftc"), "with our compiler's error", host.text)
     unsetenv("FAIL_ON")
+    let made = script("WIFFER_COMPILER=swallow")
+    t.check(buildFind("OK: user/plain (swallow)", in: made.utf8) != nil && buildFind("\nOK: made by our compiler alone, without swiftc: plain p_y\n", in: made.utf8) != nil
+            && made.hasSuffix("status 0"), "build.sh says which programs our compiler made", made)
     t.check(host.command([]) == 0 && has("OK: user/p_y"), "and run again", host.text)
     t.equal(host.command(["manifest"]), 0, "manifest")
     t.equal(host.command(["verify"]), 0, "verify")
@@ -650,6 +678,8 @@ let buildModeList: [(String, [String])] = [
     ("WIFFER_COMPILER=sil-route-verified", ["--compiler", "sil-route-verified"]),
     ("WIFFER_COMPILER=sil-route WIFFER_SILOPT=1", ["--compiler", "sil-route", "--silopt", "1"]),
     ("WIFFER_COMPILER=sil-route-verified WIFFER_SILOPT=all", ["--compiler", "sil-route-verified", "--silopt", "all"]),
+    ("WIFFER_COMPILER=swallow", ["--compiler", "swallow"]),
+    ("WIFFER_COMPILER=swallow WIFFER_LINKER=wld", ["--compiler", "swallow", "--linker", "wld"]),
     ("WIFFER_SILOPT=all", ["--silopt", "all"]), // Without the SIL route it says nothing.
 ]
 

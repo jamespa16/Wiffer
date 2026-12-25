@@ -278,6 +278,7 @@ public struct BridgedPassContext {
     return options.simplifyOnly.isEmpty || options.simplifyOnly.contains(name)
   }
   public func enableWMORequiredDiagnostics() -> Bool { options.enableWMORequiredDiagnostics }
+  func enforcesStaticExclusivity() -> Bool { options.enforcesStaticExclusivity }
   func expandsAllAggregates() -> Bool { options.expandsAllAggregates }
   public func noAllocations() -> Bool { options.noAllocations }
 
@@ -328,6 +329,8 @@ public struct SoptOptions {
   public var useAggressiveReg2MemForCodeSize = true
   public var enableMergeableTraps = false
   public var removeRuntimeAsserts = false
+  /// SILOptions::EnforceExclusivityStatic: overlapping accesses are errors.
+  public var enforcesStaticExclusivity = true
   /// Nobody reads debug info from what is made: debug_values are erased as soon as a body is there,
   /// which is not to change any code.
   public var dropsDebugInfo = false
@@ -348,6 +351,12 @@ public struct SoptOptions {
   /// With `isEmbedded`: what mandatory-linker brings from other modules although no SIL refers
   /// to it: the runtime's functions, and functions that are @used.
   public var linkedFunctions: [String] = []
+  /// With `isEmbedded`, for a module with raw SIL of all that it could reach: whether a function
+  /// is another module's and is only wanted if something needs it (sopt_ondemand.swift).
+  public var isLibrary: ((Function) -> Bool)? = nil
+  /// With `isLibrary`: its functions get the mandatory passes only if something needs them; and
+  /// they go into others as the library's own passes leave them (sopt_library.swift).
+  public var isOnDemand = true, optimizesLibrary = true
   /// -Onone: a debug_value counts as a use (SILOptions::OptMode).
   public var preservesDebugInfo = false
   /// Warn about unreachable code whose place is a file's name, as in modules from SIL text.

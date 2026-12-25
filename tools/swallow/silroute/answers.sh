@@ -31,7 +31,7 @@ for p in "${PROGRAMS[@]}"; do
   mkdir -p "$W/$n"; cp "$p" "$W/$n/main.swift"
   for o in ${OPTS:-Osize Onone}; do
     b="$W/$n/$o"; H=(${HEAVY:-}); c=-Os; [[ $o == Onone || $o == Silgen ]] && H=() c=-O0
-    level="-$o" early=() ours=() from="$b.sil" s="$b.sil"
+    level="-$o" early=() ours=() plain=() from="$b.sil" s="$b.sil"
     if [[ $o == Silgen ]]; then
       level=-Onone from="$b.raw.sil" s="$b.outline" ours=(--silgen "${STDLIB_SIL:?}" --outline "$b.outline")
       # The text of a call of `BinaryInteger.init` leaves open which: positions tell.
@@ -45,7 +45,8 @@ for p in "${PROGRAMS[@]}"; do
        ! clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.up.ll" -o "$b.up.o" 2>> "$b.log"; then
       echo "BAD  $n -$o: swiftc failed"; grep -m3 'error:' "$b.log"; bad=$((bad + 1)); continue
     fi
-    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$from" "$b.our.o" --verify ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
+    [[ $o == Onone || $o == Silgen ]] && plain=(--no-inline)
+    if ! "$W/silroute" object "$DECLS" "$from" "$b.our.o" --verify ${plain[@]+"${plain[@]}"} ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
     ok=1
@@ -58,7 +59,10 @@ for p in "${PROGRAMS[@]}"; do
     if ! "$W/silroute" check "$s" "$b.our.elf" > "$b.check" 2>&1; then
       echo "BAD  $n -$o: check failed"; head -5 "$b.check"; ok=0
     fi
-    if ! tools/swallow/silroute/boxes.py "$b.boxes" "$b.our.o" > "$b.boxcheck" 2>&1; then
+    # What a destroyer frees, and how much, is only to be seen before the back end inlines
+    # swift_deallocClassInstance: the same program without that.
+    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$from" "$b.box.o" --no-inline ${ours[@]+"${ours[@]}"} > "$b.box.log" 2>&1 ||
+       ! tools/swallow/silroute/boxes.py "$b.boxes" "$b.box.o" > "$b.boxcheck" 2>&1; then
       echo "BAD  $n -$o: what closures and boxes release"; head -5 "$b.boxcheck" | cut -c1-400; ok=0
     fi
     if grep -q '^@keypath' "$b.up.ll" && ! tools/swallow/silroute/keypaths.py "$b.up.ll" "$b.our.o" > "$b.keypaths" 2>&1; then
@@ -88,8 +92,9 @@ EOF
 # And `check` must see what is wrong: the last program's SIL against a program in which one
 # function has another name, and one whose body became a trap.
 if [[ $bad == 0 ]]; then
-  # Not in a function that `main` inlines: one it refers to.
-  called() { sed -n '/^sil .*@main /,/^}/s/.*function_ref @\([^ ]*\) .*/\1/p' "$1" | head -1; }
+  # Not in a function that `main` inlines: one it refers to, and that the program has.
+  called() { sed -n '/^sil .*@main /,/^}/s/.*function_ref @\([^ ]*\) .*/\1/p' "$1" |
+    while IFS= read -r f; do llvm-nm --defined-only "$b.our.elf" | awk '{print $NF}' | grep -qxF "$f" && echo "$f" && break; done; }
   g="$(called "$s")" f="$(called "$b.sil")"
   F="$g" perl -pe 's/\@\Q$ENV{F}\E(?![\w\$])/\@$ENV{F}renamed/g' "$s" > "$b.bad1.sil"
   F="$f" perl -ne 'if ($in) { if (/^}/) { $in = 0; print "  unreachable\n}\n" } elsif (/^bb0/) { print } next } print; $in = 1 if /^sil .*\@\Q$ENV{F}\E :.*\{/' "$b.sil" > "$b.bad2.sil"
@@ -97,7 +102,8 @@ if [[ $bad == 0 ]]; then
     # The passes would move or inline the trap: ud2 goes into the finished program.
     f="$g"; trap_in "$b.our.elf" "$f" "$b.bad2.elf"
   else
-    "$W/silroute" object "$DECLS" "$b.bad2.sil" "$b.bad2.o" > "$b.bad2.log" 2>&1 &&
+    # (With --no-inline, or the trap is.)
+    "$W/silroute" object "$DECLS" "$b.bad2.sil" "$b.bad2.o" --no-inline > "$b.bad2.log" 2>&1 &&
       "$W/wld" "${LINK[@]}" "$b.bad2.o" "$W/start.o" "$W/font.o" "$W/extra.o" "$TABLES" -o "$b.bad2.elf" 2>&1
   fi
   for k in "$g $b.bad1.sil $b.our.elf and isn't there" "$f $s $b.bad2.elf no more than a trap"; do
@@ -125,7 +131,7 @@ c="$W/classes/$o" s="$W/classes/$o.sil" ours=()
 if [[ $bad == 0 && -f "$c.our.elf" ]]; then
   # The functions that went away, with the lists of them.
   if "$W/silroute" check "$s" "$c.our.elf" | grep -q '; [1-9][0-9]* uses in code that is never reached;'; then
-    cp "$c.our.elf" "$c.lost.elf"; : > "$c.lost.o.unreached"
+    cp "$c.our.elf" "$c.lost.elf"; cp "$c.our.o.inlined" "$c.lost.o.inlined"; : > "$c.lost.o.unreached"
     gone="$(comm -23 <(cut -f2 "$c.our.o.unreached" | sort -u) <(llvm-nm --defined-only "$c.our.elf" | awk '{print $NF}' | sort -u) |
       while IFS= read -r f; do grep -qF "@$f : " "$s" && echo "$f" && break; done)"
     lost "-$o: no list of what is unreachable" "$s" "$c.lost.elf" "$gone"
@@ -152,11 +158,31 @@ for o in ${OPTS:-Osize Onone}; do
   c="$W/classes/$o"; [[ $bad == 0 && -s "$c.boxes" ]] || continue
   for k in size reference; do
     K="$k" perl -pe 'if (!$done && /swift_release/) { $done = 1; $ENV{K} eq "size" ? s/\t(\d+)\t/"\t" . ($1 + 8) . "\t"/e : s/(\d+):swift_release/($1 + 8) . ":swift_release"/e }' "$c.boxes" > "$c.bad.boxes"
-    if ! cmp -s "$c.boxes" "$c.bad.boxes" && ! tools/swallow/silroute/boxes.py "$c.bad.boxes" "$c.our.o" > "$c.bad.check" 2>&1 && grep -q ' 1 WRONG' "$c.bad.check"; then
+    if ! cmp -s "$c.boxes" "$c.bad.boxes" && ! tools/swallow/silroute/boxes.py "$c.bad.boxes" "$c.box.o" > "$c.bad.check" 2>&1 && grep -q ' 1 WRONG' "$c.bad.check"; then
       echo "same check: -$o: a box's destroyer with another $k: found"; same=$((same + 1))
     else echo "BAD  check: -$o: a box's destroyer with another $k: not found"; tail -2 "$c.bad.check" | cut -c1-300; bad=$((bad + 1)); fi
   done
   rm -f "$c".bad.*
 done
+# A function that is only a trap after what it uses was inlined is no mistake, but one that
+# branches, or uses something that does more, is.
+trap_only() { # <what> <the lines of f in SIL> <found?>
+  local d="$W/trap" said=0
+  printf 'sil @main : {\n  %%1 = function_ref @f // user\n  return \n}\nsil @f : {\n%b  return \n}\nsil @stop : {\n}\nsil @works : {\n  return \n}\n' "$2" > "$d.sil"
+  "$W/silroute" check "$d.sil" "$d.elf" > "$d.check" 2>&1 || said=1
+  if [[ $said == "$3" && ($3 == 0 || "$(grep -c 'no more than a trap.*@f$' "$d.check")" == 1) ]] && grep -q 'functions of the SIL' "$d.check"; then echo "same check: a trap $1"; same=$((same + 1))
+  else echo "BAD  check: a trap $1"; head -4 "$d.check"; bad=$((bad + 1)); fi
+}
+printf '.globl main,wiffer_init,wiffer_exit\n.type main,@function\nmain: call f\nwiffer_init: wiffer_exit: ret\n.size main,6\n.type f,@function\nf: ud2\n.size f,2\n' |
+  clang -target x86_64-unknown-none-elf -x assembler -c - -o "$W/trap.o"
+"$W/wld" "${LINK[@]}" "$W/trap.o" "$W/start.o" "$W/font.o" "$TABLES" -o "$W/trap.elf"
+printf 'stop\nworks\n' > "$W/trap.o.inlined"
+u='  %1 = function_ref @'
+trap_only "that was inlined" "${u}stop // user\n" 0
+trap_only "behind a branch" "bb1:\n${u}stop // user\n" 1
+trap_only "after another call" "${u}works // user\n${u}stop // user\n" 1
+trap_only "in place of a call" "${u}works // user\n" 1
+trap_only "in place of a value" "" 1
+rm -f "$W"/trap.*
 echo "$same the same, $bad bad"
 [[ $bad == 0 ]]

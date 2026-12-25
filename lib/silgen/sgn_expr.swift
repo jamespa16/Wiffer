@@ -149,7 +149,11 @@ extension SgnFunction {
                 return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted))))
             }
             if wanted.ast.node.function?.representation == .CFunctionPointer, body[inner].kind == .functionConversion { return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted)))) }
-            return SgnRValue(t, try converted(try single(try emit(child(), .none)), lowered(t)))
+            var v = try single(try emit(child(), .none))
+            let to = lowered(t)
+            // Another signature first, then no escaping.
+            if let f = v.type.ast.node.function, let g = to.ast.node.function, !f.isNoEscape, g.isNoEscape, f.representation == .Thick, g.representation == .Thick, !isCompatible(v.type.ast, to.ast) { v = try converted(v, lowered(types.sgnEscaping(t))) }
+            return SgnRValue(t, try converted(v, to))
         case .metatypeConversion:
             let v = try single(try emit(child(), .none)), to = lowered(t)
             // `Self` as the class, or a class as one above it.
@@ -217,8 +221,32 @@ extension SgnFunction {
             m.definingInstruction?.flags[NsilBit.allowDiagnostics] = true
             return try rvalue(t, managed(v.type.isMoveOnly() ? try markUnresolved(m, 1) : m))
         case .copy:
-            let v = try single(try emit(child(), .guaranteed))
-            return try rvalue(t, try plusOne(SgnValue(v.value!)))
+            var from = stripped(child())
+            while body[from].kind == .load || body[from].kind == .paren { from = stripped(body.child(from, 0)) }
+            var isNew = false
+            if body[from].decl >= 0, let at = variables[body[from].decl] { isNew = isWrapped(at.value) }
+            guard isNew, body[from].kind == .declRef else { return try rvalue(t, try plusOne(SgnValue(try single(try emit(child(), .guaranteed)).value!))) }
+            // `copy x` is how one that isn't copied implicitly is.
+            if let at = variables[body[from].decl], !at.value.bridged.getType().isAddress(), !isTrivial(at.value) {
+                let v = try unwrapped(try readLet(at.value, .guaranteed).value!)
+                return try rvalue(t, isTrivial(v) ? SgnValue(v) : managed(try single(builder().createExplicitCopyValue(v.bridged))))
+            }
+            return try evaluation { () throws(SgnError) in
+                var v = try self.borrowedValue(try self.lvalue(from, .borrowedAddress)).value!
+                let own = BridgedType(v.bridged.getType().ast.node.children[0])
+                if v.bridged.getType().isAddress() {
+                    if !self.isLoadable(own) {
+                        let to = try self.temporary(own)
+                        _ = try self.builder().createExplicitCopyAddr(try self.unwrapped(v).bridged, to.bridged, false, true)
+                        return try self.rvalue(t, SgnValue(to, self.push(.destroy(to))))
+                    }
+                    if self.isTrivial(own) { return try self.rvalue(t, SgnValue(try self.load(v))) }
+                    v = try self.loadBorrow(v)
+                    self.access(.endBorrow(v))
+                }
+                v = try self.unwrapped(v)
+                return try self.rvalue(t, self.managed(self.isTrivial(v) ? v : try self.single(self.builder().createExplicitCopyValue(v.bridged))))
+            }
         case .borrow:
             return try rvalue(t, try borrowedValue(try lvalue(child(), isLoadable(lowered(t)) ? .borrowedObject : .borrowedAddress)))
         case .unreachable:
@@ -478,7 +506,12 @@ extension SgnFunction {
             x = try beginBorrow(v)
             push(.endBorrow(x))
         }
-        if want.zero != .none || v.bridged.getType().isMoveOnly() { return SgnValue(x) }
+        if want.zero == .none, isWrapped(x) {
+            if isTrivial(x) { return SgnValue(try unwrapped(try single(builder().createCopyValue(x.bridged)))) }
+            // A copy of all of it is a move or an error for the move checker.
+            return managed(try unwrapped(try single(builder().createCopyValue(x.bridged))))
+        }
+        if want.zero != .none || x.bridged.getType().isMoveOnly() { return SgnValue(x) }
         return managed(try copy(x))
     }
 
@@ -572,7 +605,10 @@ extension SgnFunction {
     /// What `consume` of something in memory gives: the checker for noncopyable values makes a move of the copy.
     private func moved(_ a: Value, _ given: SgnAddressInit? = nil) throws(SgnError) -> SgnValue {
         let to: SgnAddressInit
-        if let given { to = given } else { to = try temporaryInit(a.bridged.getType().getObjectType()) }
+        if let given { to = given } else {
+            let t = a.bridged.getType()
+            to = try temporaryInit(isWrapped(a) ? BridgedType(t.ast.node.children[0]) : t.getObjectType())
+        }
         if a.bridged.getType().isMoveOnly() { try copyAddr(a, to.to, take: false, initialize: true) } else { try ends(.markUnresolvedMoveAddrInst, [a, to.to]) }
         try to.finish(self)
         return to.managed
@@ -1124,8 +1160,8 @@ extension SgnFunction {
         if node.kind == .forcedCast {
             let v = try plusOne(try single(try emit(child, .none)))
             var s = NsilInstSpec(.unconditionalCheckedCastInst)
-            s.operands = [try forward(v)]; s.types = [lt]; s.formalTypes = [formal(from), formal(to)]
-            return SgnRValue(t, managed(try value(s)))
+            s.operands = [try forward(try converted(v, general(from)))]; s.types = [general(to)]; s.formalTypes = [formal(from), formal(to)]
+            return SgnRValue(t, try converted(managed(try value(s)), lt))
         }
         // emitIsa
         let next = makeBlock(), one = ast.builtinInteger(width: 1)
@@ -1172,19 +1208,21 @@ extension SgnFunction {
     func isScalarCast(_ from: SwlType, _ to: SwlType) -> Bool {
         let a = lowered(from), b = lowered(to)
         func isReference(_ t: BridgedType) -> Bool { t.ast.sgnIsReference || t.ast.archetypeRequiresClass() }
-        return isLoadable(a) && isLoadable(b) && isReference(a) && isReference(b)
+        func isMetatype(_ t: SwlType) -> Bool { [.metatype, .existentialMetatype].contains(types.kind(t)) }
+        return isLoadable(a) && isLoadable(b) && isReference(a) && isReference(b) || isMetatype(from) && isMetatype(to)
     }
     /// CheckedCastEmitter::emitConditional. `into`: where the result goes if it is in memory.
     /// Both ways have to leave the block.
-    func castBranch(_ v: SgnMatched, _ from: SwlType, _ to: SwlType, _ into: SgnInit?, _ yes: (SgnValue) throws(SgnError) -> Void, _ no: () throws(SgnError) -> Void) throws(SgnError) {
-        let lf = v.value.type.getObjectType(), lt = lowered(to), bad = makeBlock(), good = makeBlock(), isScalar = isScalarCast(from, to), gt = general(to)
-        var buffer: Value?, isInPlace = false
+    func castBranch(_ given: SgnMatched, _ from: SwlType, _ to: SwlType, _ into: SgnInit?, _ yes: (SgnValue) throws(SgnError) -> Void, _ no: () throws(SgnError) -> Void) throws(SgnError) {
+        let lt = lowered(to), bad = makeBlock(), good = makeBlock(), isScalar = isScalarCast(from, to), gt = general(to)
+        var v = given, buffer: Value?, isInPlace = false
         if isScalar {
+            v.value = try converted(v.value, general(from))   // a thin metatype
             var s = NsilInstSpec(.checkedCastBranchInst)
             s.operands = [v.how == .takeAlways ? try forward(v.value) : v.value.value!]
-            s.formalTypes = [formal(from), formal(to)]; s.loweredTypes = [lt]
+            s.formalTypes = [formal(from), formal(to)]; s.loweredTypes = [gt]
             s.successors = [good, bad]
-            s.forwardingOwnership = forwarded(v.value.value!, lt)
+            s.forwardingOwnership = forwarded(v.value.value!, gt)
             try add(s)
         } else {
             if gt == lt.getObjectType(), let into, let a = try into.address(self, of: lt) { buffer = a; isInPlace = true } else { buffer = try temporary(gt) }
@@ -1201,8 +1239,8 @@ extension SgnFunction {
                 else if self.isLoadable(lt) { x = try self.converted(self.managed(try self.load(buffer, take: true)), lt) }
                 else { x = SgnValue(buffer, self.push(.destroy(buffer))) }
             } else {
-                let a = self.forwardingArgument(good, lt, owned)
-                x = v.how == .takeAlways ? self.managed(a) : try self.plusOne(SgnValue(a))
+                let a = self.forwardingArgument(good, gt, owned)
+                x = try self.converted(v.how == .takeAlways ? self.managed(a) : try self.plusOne(SgnValue(a)), lt)
             }
             try yes(x)
             if self.block != nil { throw self.error("internal error: a cast that goes on") }
@@ -1210,7 +1248,7 @@ extension SgnFunction {
         block = bad
         try scope { () throws(SgnError) in
             if isScalar {
-                let a = self.forwardingArgument(bad, lf, owned)
+                let a = self.forwardingArgument(bad, v.value.type.getObjectType(), owned)
                 if v.how == .takeAlways { try self.destroy(a) }
             }
             try no()
@@ -1320,6 +1358,17 @@ extension SgnFunction {
 
     // MARK: `self` of an initialiser
 
+    /// What another failable initialiser gave; if that is nil, this one gives nil as well.
+    func orFail(_ v: SgnValue) throws(SgnError) -> SgnValue {
+        guard let failure = failDest else { throw error("internal error: a failable initialiser in one that isn't") }
+        let x = v.value!, yes = makeBlock()
+        try condBranch(try isSome(x), yes, try block(for: failure))
+        block = yes
+        guard v.isAddress else { return managed(try enumPayload(.uncheckedEnumDataInst, try forward(v), someIndex)) }
+        try forward(v.cleanup)
+        let p = try enumPayload(.uncheckedTakeEnumDataAddrInst, x, someIndex)
+        return isTrivial(p) ? SgnValue(p) : SgnValue(p, push(.destroy(p)))
+    }
     /// visitRebindSelfInConstructorExpr
     private func rebindSelf(_ id: Int32) throws(SgnError) -> SgnRValue {
         guard let me = selfDecl, let at = variables[me.id] else { throw error("internal error: no `self` to make", id) }
@@ -1328,18 +1377,7 @@ extension SgnFunction {
         delegatedSelf = nil
         var v = try single(try emit(c, .none))
         if v.isAddress, isLoadable(v.type) { v = managed(try load(try forward(v), take: true)) }
-        if object(type(c)) != nil {
-            guard let failure = failDest else { throw error("internal error: a failable initialiser in one that isn't", id) }
-            // The value may be missing: then this one gives nil as well.
-            let x = v.value!, yes = makeBlock()
-            try condBranch(try isSome(x), yes, try block(for: failure))
-            block = yes
-            if v.isAddress {
-                try forward(v.cleanup)
-                let p = try enumPayload(.uncheckedTakeEnumDataAddrInst, x, someIndex)
-                v = isTrivial(p) ? SgnValue(p) : SgnValue(p, push(.destroy(p)))
-            } else { v = managed(try enumPayload(.uncheckedEnumDataInst, try forward(v), someIndex)) }
-        }
+        if object(type(c)) != nil { v = try orFail(v) }
         let to = at.value, want = to.bridged.getType().getObjectType()
         if !v.isAddress, v.type != want { v = managed(try simple(.uncheckedRefCastInst, [try forward(v)], want)) }
         if initSelfState == 3 { try initialize(to, v, isInit: true) } else { try assign(v, to) }

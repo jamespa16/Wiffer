@@ -474,7 +474,9 @@ extension SgnFunction {
                     args.append(.node(n))
                 }
             }
-            let r = try self.single(try self.call(self.callee(.constant(k), k, self.e.contextArguments(of: to, for: up)), .value(SgnRValue(up, SgnValue(v, self.push(.destroy(v))))), args, self.mapped(up), .none))
+            let t = self.object(sema.resultType(of: to)) != nil ? sema.optional(up) : up
+            var r = try self.single(try self.call(self.callee(.constant(k), k, self.e.contextArguments(of: to, for: up)), .value(SgnRValue(up, SgnValue(v, self.push(.destroy(v))))), args, self.mapped(t), .none))
+            if t != up { r = try self.orFail(r) }
             try self.store(try self.simple(.uncheckedRefCastInst, [try self.forward(r)], a.bridged.getType().getObjectType()), a)
         }
     }
@@ -747,7 +749,7 @@ extension SgnFunction {
         var parts: [(offset: Int32, body: SwlBody?, node: Int32, variable: SwlDecl?, names: SgnBodyNames)] = []
         if body.root >= 0 { for c in body.children(body.root) { parts.append((body[c].start, body, c, nil, SgnBodyNames())) } }
         var seen: Set<Int32> = []
-        for d in e.mainModule.members where d.kind == .variable && d.file == e.mainFile && sema.isStored(d) && !e.isLazyGlobal(d) && !seen.contains(d.id) {
+        for d in e.mainModule.members where d.kind == .variable && d.file == e.mainFile && sema.isStored(d) && !e.isLazyGlobal(d) && e.externName(d) == nil && !seen.contains(d.id) {
             let all = sema.siblings(of: d)
             for x in all { seen.insert(x.id) }
             if let own = sema.checkInitializer(of: all.first ?? d), own.root >= 0 {

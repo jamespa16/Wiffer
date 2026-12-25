@@ -34,8 +34,10 @@ unstamp() { (( PRINT )) || rm -f "$1"; } # forget a cached stage before rebuildi
 stamp() { (( PRINT )) || printf '%s\n' "$2" > "$1"; }
 
 (( PRINT )) || mkdir -p build
-# WIFFER_JOBS bounds simultaneous whole-module Swift compilations (memory heavy).
-JOBS="${WIFFER_JOBS:-4}"
+# WIFFER_JOBS bounds simultaneous whole-module Swift compilations (memory heavy). Our own
+# compiler takes up to 3 GB for a program (buildOwnMemoryMB in lib/build), so fewer with it.
+JOBS=4; [[ "${WIFFER_COMPILER:-}" == swallow ]] && JOBS=2
+JOBS="${WIFFER_JOBS:-$JOBS}"
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "invalid WIFFER_JOBS: $JOBS" >&2; exit 1; }
 (( PRINT )) || mkdir -p build/cache
 # Include tool versions/locations and this script in every compilation key.
@@ -48,9 +50,13 @@ TOOLCHAIN=""
 # swiftc and makes objects of it with lib/sillower and lib/codegen, through the host
 # tool build/tools/silroute, which then looks at each program again: is all that it uses
 # in it? WIFFER_COMPILER=sil-route-verified: every function's SIL is verified, too.
+# SH9: WIFFER_COMPILER=swallow: the programs that tools/swallow/compile/PROGRAMS names are made
+# from source by our own compiler alone, the host tool build/tools/swallowc/swallow. An error of
+# it fails the build: swiftc never steps in. The other programs and the kernel, every link
+# and all of their cache keys are as without it. The listed programs get silroute's check, too.
 COMPILER="${WIFFER_COMPILER:-upstream}" SIL_VERIFY=()
 [[ "$COMPILER" == sil-route-verified ]] && COMPILER=sil-route SIL_VERIFY=(--verify)
-[[ "$COMPILER" == upstream || "$COMPILER" == sil-route ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
+[[ "$COMPILER" == upstream || "$COMPILER" == sil-route || "$COMPILER" == swallow ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
 # SH5: WIFFER_SILOPT=1 with sil-route: swiftc stops before its performance pipeline, for
 # which lib/silopt's passes run in silroute. 1: /bin's programs, all: the kernel as well.
@@ -146,6 +152,23 @@ if [[ "$COMPILER" == sil-route ]]; then
     stamp build/cache/silroute "$silroute_key"
   fi
   TOOLCHAIN+=$'\n'"compiler=sil-route${SIL_VERIFY[*]+ ${SIL_VERIFY[*]}} $silroute_key"
+fi
+
+OURS=" " OURS_KEY=""
+if [[ "$COMPILER" == swallow ]]; then
+  for prog in $(cat tools/swallow/compile/PROGRAMS); do
+    [[ -f "user/$prog/main.swift" ]] || { echo "error: tools/swallow/compile/PROGRAMS: no such program: $prog" >&2; exit 1; }
+    OURS+="$prog "
+  done
+  OURS_KEY="$(cache_key lib/{asm,codegen,nativesil,silgen,silload,sillower,silopt,siltext,swallow}/*.swift \
+    lib/{nativesil,silopt,swallow}/SRCS lib/swallow/shims tools/swallow/compile/*.swift tools/swallow/compile/build.sh \
+    tools/swallow/silgen/build.sh tools/swallow/silroute/{load,check}.swift tools/swallow/silroute/silopt/outline.swift \
+    tools/swallow/silroute/hostfiles vendor/swift-syntax/Sources vendor/swift-compiler-sources vendor/swift-stdlib hosttest/host.h)"
+  if ! cache_hit build/cache/swallowc "$OURS_KEY" build/tools/swallowc/swallow build/tools/swallowc/stdlib.list; then
+    unstamp build/cache/swallowc
+    run env LC_ALL=C OUT=build/tools/swallowc MIDDLE=-O BACK=-O LAST=-O tools/swallow/compile/build.sh
+    stamp build/cache/swallowc "$OURS_KEY"
+  fi
 fi
 
 # 1. Swift -> LLVM IR.
@@ -308,8 +331,14 @@ build_user() {
   unstamp "build/cache/user-$prog"
   local emit=(-emit-ir) mid="build/user/$prog.ll"
   [[ "$COMPILER" == sil-route ]] && emit=(-emit-sil) mid="build/user/$prog.sil"
-  local check="$mid" optimize=()
+  local check="$mid" optimize=() ours=0
+  [[ "$OURS" == *" $prog "* ]] && ours=1
   [[ "$SILOPT" != 0 ]] && check="build/user/$prog.outline" optimize=(--optimize --outline "build/user/$prog.outline")
+  if (( ours )); then
+  # The whole compiler: sources (the standard library's, too) to an object.
+  run build/tools/swallowc/swallow -o "build/user/$prog.o" --outline "build/user/$prog.outline" \
+    --stdlib @build/tools/swallowc/stdlib.list --module "$prog" "${SRCS[@]}"
+  else
   run swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
     ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$prog" \
@@ -320,6 +349,7 @@ build_user() {
   local -a ulto=(-flto); [[ "$NOLTO" == 1 ]] && ulto=("${NOLTO_CG[@]}")
   run clang -target x86_64-unknown-none-elf "${ulto[@]}" -fPIC -Wno-override-module \
     -c "build/user/$prog.ll" -o "build/user/$prog.o"
+  fi
   fi
   if [[ "$LINKER" == wld ]]; then
     run build/tools/wld -T user/user.ld --gc-sections -z max-page-size=0x1000 \
@@ -333,13 +363,14 @@ build_user() {
     run build/tools/silroute check "$check" "build/user/$prog"
     run rm "$mid" # browse's is 770 MB
   fi
+  (( ours )) && run build/tools/swallowc/swallow check "build/user/$prog.outline" "build/user/$prog"
   if (( PRINT )); then
     print_cmd llvm-nm -u "build/user/$prog"
   elif [[ -n "$(llvm-nm -u "build/user/$prog")" ]]; then
     echo "error: undefined symbols in $prog:" >&2; llvm-nm -u "build/user/$prog" >&2; exit 1
   fi
   stamp "build/cache/user-$prog" "$key"
-  say "OK: user/$prog"
+  if (( ours )); then say "OK: user/$prog (swallow)"; else say "OK: user/$prog"; fi
 }
 for dir in user/*/; do
   prog="$(basename "$dir")"
@@ -377,11 +408,14 @@ for dir in user/*/; do
       (( dup )) || SRCS+=("$f")
     done
   fi
-  key="$(cache_key "${SRCS[@]}" "${MANIFESTS[@]}" "$dir/LIBS" "$dir/SRCS" \
+  mark=""
+  [[ "$OURS" == *" $prog "* ]] && mark=" (swallow)"
+  key="$([[ -n "$mark" ]] && TOOLCHAIN+=$'\n'"compiler=swallow $OURS_KEY"
+    cache_key "${SRCS[@]}" "${MANIFESTS[@]}" "$dir/LIBS" "$dir/SRCS" \
     user/libwiffer/start.S user/libwiffer/font.S \
     fonts user/user.ld "$UNICODE_TABLES" ${FLAG_FILES[@]+"${FLAG_FILES[@]}"})"
   if cache_hit "build/cache/user-$prog" "$key" "build/user/$prog"; then
-    echo "CACHED: user/$prog"
+    echo "CACHED: user/$prog$mark"
   elif (( PRINT )); then
     build_user "$prog" "" "${SRCS[@]}" # not in the background: in order
   else
@@ -396,6 +430,7 @@ for dir in user/*/; do
 done
 for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid"; done
 say "OK: user programs: ${USER_PROGS[*]}"
+[[ "$COMPILER" == swallow ]] && say "OK: made by our compiler alone, without swiftc:${OURS% }"
 
 # 6. Root filesystem (Phase M): rootfs/ as a ustar archive, loaded by Limine as
 #    a module (limine.conf module_path) and unpacked into the RAM fs by

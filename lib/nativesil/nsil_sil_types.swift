@@ -222,7 +222,8 @@ public struct BridgedType: Equatable, Hashable {
     return same(node.context.rebuild(ast) { $0.node.kind == .moveOnlyWrapped ? $0.node.children[0] : $0 })
   }
 
-  public func getCanType() -> BridgedCanType { ast.canonical }
+  /// Without `@moveOnly`, as SILType::getASTType.
+  public func getCanType() -> BridgedCanType { (opaqueValue != nil && isWrapped ? node.children[0] : ast).canonical }
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
   public func isNull() -> Bool { opaqueValue == nil }
   public func isAddress() -> Bool { UInt(bitPattern: opaqueValue) & 1 != 0 }
@@ -424,7 +425,7 @@ public struct BridgedType: Equatable, Hashable {
     return n.kind == .tuple ? n : nil
   }
   public func getTupleElementLabel(_ i: Int) -> swift.Identifier {
-    let l = node.labels
+    let l = (tuple ?? node).labels
     return i < l.count ? l[i] : swift.Identifier()
   }
   public func getTupleElementLabelName(_ i: Int) -> BridgedStringRef { getTupleElementLabel(i).str() }
