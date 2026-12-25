@@ -123,8 +123,14 @@ func consoleTests(_ t: inout SelfTest) {
         t.check("HHDM pointer in enum payload", enumOK)
     }
 
-    // The live display: a full redraw, and the back buffer matches the model.
+    // The live display: a full redraw, and the back buffer matches the model. With a window
+    // manager the taskbar has the status, and the console is in a window of its own
+    // (startDesktop) or in none (startBootDesktop): then nothing draws it.
     if let con = console, let d = display {
+        let wm = windowManager
+        var consoleWindow: ConsoleWindow? = nil
+        if let wm { for w in wm.windows { if let c = w as? ConsoleWindow, c.console === con { consoleWindow = c } } }
+        let isShown = wm == nil || consoleWindow != nil
         t.check("display: console fills the viewport", con.cols == d.viewCols && con.rows == d.viewRows
                 && d.originCol + con.cols <= d.cols && d.originRow + con.rows <= d.rows)
         t.check("display: status bar on row 0, frame around the console",
@@ -134,8 +140,14 @@ func consoleTests(_ t: inout SelfTest) {
         statusNextTick = 0
         statusBarRefresh()
         var status: [UInt8] = []
-        for col in 0..<d.cols { status.append(UInt8(truncatingIfNeeded: d.chrome[col].ch)) }
-        let free = Array(" free \((pmm.freeFrames * frameSize) >> 20) of \((pmm.totalFrames * frameSize) >> 20) MiB".utf8)
+        let free: [UInt8]
+        if let wm {
+            status = Array((wm.taskbar?.status ?? "").utf8)
+            free = Array(" free \((pmm.freeFrames * frameSize) >> 20) MiB".utf8)
+        } else {
+            for col in 0..<d.cols { status.append(UInt8(truncatingIfNeeded: d.chrome[col].ch)) }
+            free = Array(" free \((pmm.freeFrames * frameSize) >> 20) of \((pmm.totalFrames * frameSize) >> 20) MiB".utf8)
+        }
         var found = false
         for i in 0..<max(status.count - free.count, 0) where status[i..<(i + free.count)].elementsEqual(free) { found = true }
         t.check("display: status bar shows free memory", found && d.chrome[0].bg == d.statusBG)
@@ -143,7 +155,7 @@ func consoleTests(_ t: inout SelfTest) {
         let start = ticks
         d.flush(con)
         var clean = true
-        for r in 0..<con.rows where con.dirty[r] { clean = false }
+        for r in 0..<con.rows where con.dirty[r] == isShown { clean = false }
         for _ in 0..<9 {
             for r in 0..<con.rows { con.dirty[r] = true }
             d.flush(con)
@@ -151,15 +163,17 @@ func consoleTests(_ t: inout SelfTest) {
         let elapsed = ticks - start
         puts("  10 full redraws: "); printDec(elapsed * 1000 / timerHz); puts(" ms\n")
         t.check("display: flush clears dirty rows", clean)
-        // Cell (0, 0) holds a known glyph; its pixels in the back buffer must match.
+        guard isShown else { return }
+        // Cell (0, 0) holds a known glyph; its pixels in the back buffer (or the console's
+        // window) must match.
         let cell = con.cell(0, 0)
         let bits = d.font.bitmap(d.font.glyph(cell.ch))
         var match = true
         for y in 0..<16 {
             for x in 0..<8 {
                 let on = bits[y] & (0x80 >> UInt8(x)) != 0
-                let px = d.back.pixel(d.originCol * 8 + x, d.originRow * 16 + y)
-                let inverted = con.row == 0 && min(con.col, con.cols - 1) == 0
+                let px = consoleWindow.map { $0.content.pixel(x, y) } ?? d.back.pixel(d.originCol * 8 + x, d.originRow * 16 + y)
+                let inverted = consoleWindow?.view.showCursor != false && con.row == 0 && min(con.col, con.cols - 1) == 0
                 if px != d.palette[Int(on != inverted ? cell.fg : cell.bg)] { match = false }
             }
         }

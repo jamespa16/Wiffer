@@ -1250,13 +1250,18 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   hands on.
 - **First programs by our compiler alone:** 18 small programs, from source to a linked file
   without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments.
-- **27 programs in Wiffer by our compiler alone (2026-12-24):** `WIFFER_COMPILER=swallow`
-  builds those in `tools/swallow/compile/PROGRAMS`, all of `/bin` but js and browse, and
-  `./run.sh --test` passes with them (628 PASS, 0 FAIL), as do the gpu, venus and selfhost
-  sections. `wbuild --compiler swallow` makes the same files byte for byte, and the same
-  compiler tool. js and browse compile, but aren't linked or run yet.
-  In the system the kernel is still `swiftc`'s: from source it compiles (1.8 GB) and links with
-  nothing missing, and hasn't been booted.
+- **28 programs in Wiffer by our compiler alone (2026-12-25):** `WIFFER_COMPILER=swallow`
+  builds those in `tools/swallow/compile/PROGRAMS`, all of `/bin` but browse, and
+  `./run.sh --test` passes with them (628 PASS, 0 FAIL). With 27, before js, the gpu, venus and
+  selfhost sections did, too, and `wbuild --compiler swallow` made the same files byte for byte,
+  and the same compiler tool. browse compiles, but isn't linked or run yet.
+- **js by our compiler** gives the answers of `swiftc`'s, also in a sample of test262 (every
+  64th test, inside Wiffer). Executed instructions against `swiftc`'s build through LLVM: json
+  +20 %, regex +30 %, richards +13 %, strings +5 %.
+- **The kernel by our compiler (2026-12-25)** boots, and with 27 programs of ours the whole
+  harness passes, BIOS and UEFI. The builds don't make it yet: `WIFFER_COMPILER=swallow` still
+  takes `swiftc`'s. It is slower in places: from selftest's FAT32 checks to the 1 GiB mount it
+  takes 1.74 s against 0.96 s.
 - **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
   an override that throws another type than its method, get thunks. Before, the caller would
   have misread the error, and the verifier in `lib/silload` accepted it.
