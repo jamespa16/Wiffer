@@ -476,6 +476,30 @@ private func stTestProgram(_ t: Tests, _ library: StxTypeTable) {
         t.check(stCount(f["top"], "apply") == 1 && stHas(f["top"], "@leaf"), "a small function is inlined, [noinline] is not", f["top"] ?? "")
         t.check(f["small"] == nil, "and then is dead")
     }
+    // The value comes later in the list than what uses it, which is used itself.
+    stRun(t, library, """
+    import Builtin
+    sil [ossa] @f : $@convention(thin) (Builtin.Int64) -> () {
+    bb0(%0 : $Builtin.Int64):
+      %1 = integer_literal $Builtin.Int1, -1
+      cond_br %1, bb1, bb4
+    bb1:
+      br bb5
+    bb2:
+      %4 = builtin "add_Int64"(%9 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      %5 = builtin "add_Int64"(%4 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      %6 = builtin "add_Int64"(%5 : $Builtin.Int64, %4 : $Builtin.Int64) : $Builtin.Int64
+      br bb5
+    bb4:
+      %9 = builtin "add_Int64"(%0 : $Builtin.Int64, %0 : $Builtin.Int64) : $Builtin.Int64
+      br bb2
+    bb5:
+      %11 = tuple ()
+      return %11 : $()
+    }
+    """, ["diagnose-unreachable"]) { f in
+        t.check(f["f"] != nil && !stHas(f["f"], "add_Int64"), "blocks that nothing leads to, in any order", f["f"] ?? "")
+    }
 }
 
 /// Details that whole programs showed; the expected text is what sil-opt prints.
@@ -1090,6 +1114,57 @@ private func stTestBounds(_ t: Tests, _ library: StxTypeTable) {
             t.check(stChecks(f[n]) == (0, inside), "not done in every round: \(n)", f[n] ?? "")
         }
         t.check(stChecks(f["straight"]).before == 3, "the same check again", f["straight"] ?? "")
+    }
+
+    // The count of an array that is made in the function.
+    func made(_ name: String, _ make: String, _ uses: String) -> String {
+        """
+        sil [ossa] @\(name) : $@convention(thin) (Int, Int, @inout Array<Int>) -> Int {
+        bb0(%0 : $Int, %1 : $Int, %2 : $*Array<Int>):
+          %c = function_ref @count : $@convention(method) (@guaranteed Array<Int>) -> Int
+          \(make)
+          \(uses)
+          %n = apply %c(%a) : $@convention(method) (@guaranteed Array<Int>) -> Int
+          destroy_value %a : $Array<Int>
+          return %n : $Int
+        }
+
+        """
+    }
+    let room = """
+    %f = function_ref @room : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+      %t = apply %f(%0) : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+      (%a, %p) = destructure_tuple %t : $(Array<Int>, UnsafeMutablePointer<Int>)
+    """
+    let borrow = "%b = begin_borrow %a : $Array<Int>\n  end_borrow %b : $Array<Int>"
+    let repeated = """
+    %m = metatype $@thin Array<Int>.Type
+      %f = function_ref @repeated : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+      %a = apply %f(%1, %0, %m) : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+    """
+    let counts: [(StaticString, Bool, String)] = [
+        ("roomCount", true, made("roomCount", room, borrow)),
+        ("repeatedCount", true, made("repeatedCount", repeated, "")),
+        ("keptCount", false, made("keptCount", room, "%k = function_ref @keep : $@convention(thin) (@guaranteed Array<Int>) -> ()\n  %r = apply %k(%a) : $@convention(thin) (@guaranteed Array<Int>) -> ()")),
+        ("copiedCount", false, made("copiedCount", room, "%k = copy_value %a : $Array<Int>\n  store %k to [assign] %2 : $*Array<Int>")),
+        ("givenCount", false, made("givenCount", "%a = load [copy] %2 : $*Array<Int>", "")),
+    ]
+    var countSIL = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    sil [_semantics "array.get_count"] @count : $@convention(method) (@guaranteed Array<Int>) -> Int
+    sil [_semantics "array.uninitialized"] @room : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>)
+    sil [_semantics "array.init"] @repeated : $@convention(method) (Int, Int, @thin Array<Int>.Type) -> @owned Array<Int>
+    sil @keep : $@convention(thin) (@guaranteed Array<Int>) -> ()
+
+    """
+    for c in counts { countSIL += c.2 }
+    stRun(t, library, countSIL, ["array-count-propagation"]) { f in
+        for (n, known, _) in counts {
+            let text = f["\(n)"] ?? ""
+            t.check(stHas(text, "return %0") == known && stHas(text, "apply %3") != known, "the count of an array: \(n)", text)
+        }
     }
 
     // Loops with the test at the start.

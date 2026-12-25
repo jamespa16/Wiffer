@@ -9,6 +9,7 @@ extension BridgedPassContext {
                                  _ convertIndirectToDirect: Bool, _ isMandatory: Bool) -> OptionalBridgedFunction {
     let f = function.function
     manager.prepare(f)
+    manager.optimizeLibrary(f)
     guard f.isDefinition,
           let info = SoptReabstraction(f, substitutions, site: nil, converts: convertIndirectToDirect, dropsUnused: false,
                                        isMandatory: isMandatory, self),
@@ -31,6 +32,7 @@ extension BridgedPassContext {
         guard let site = i.nsilAsApplySite, let callee = site.referencedFunction else { continue }
         if !isMandatory && !callee.shouldOptimize { continue }
         manager.prepare(callee)
+        manager.optimizeLibrary(callee)
         guard let (dead, new) = specialize(site, callee, isMandatory: isMandatory, c) else { continue }
         for d in dead.reversed() { soptEraseWithOperands(d, c) }
         changed = true

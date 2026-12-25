@@ -67,6 +67,10 @@ public final class SoptPassManager {
   private var subpassesRun = 0
   private var shouldRestart = false
   var dependsOnCalleeBodies = false
+  /// sopt_library.swift
+  var library: SoptLibrary? = nil
+  var transparentPasses: [SoptPass]? = nil
+  var isOptimizingLibrary = false, isFinishingTransparent = false
   private var effectsGeneration = 0
   private var droppedAliasCaches: [SoptAliasCache] = []
   private var calleeCache: SoptCallees? = nil
@@ -210,7 +214,7 @@ public final class SoptPassManager {
   func load(_ name: String, recursively: Bool) -> Function? {
     if let f = module.function(named: name), f.isSetAside {
       // Only what the body does, or the function for the module.
-      if recursively { prepare(f) } else if !onDemand!.inlined.contains(SwiftObject(f)) { nested { ensureInlined(f) } }
+      if recursively { prepare(f) } else if !isFinishingTransparent, !onDemand!.inlined.contains(SwiftObject(f)) { nested { ensureInlined(f) } }
       return f
     }
     if let f = module.function(named: name), f.isDefinition, !recursively { return f }
@@ -448,7 +452,8 @@ public final class SoptPassManager {
     if module.callLog != nil { checkCalls() }
     if !currentPassChanged && module.deletedCount != deletedBefore { invalidateAll() }
     flushDeleted()
-    if options.verifyEach && currentPassChanged { verifyModule() }
+    // In a nested run the pass outside is in the middle of a function.
+    if options.verifyEach && currentPassChanged && nesting == 0 { verifyModule() }
     finish(nil)
   }
 
@@ -517,6 +522,13 @@ public final class SoptPassManager {
       for e in lost {
         // The initialiser of a global has effects once: another call of it will do.
         if let f = e.callee?.getAs(Function.self), f.isGlobalInitFunction,
+           e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
+        // How many elements an array has that was made here.
+        if let f = e.callee?.getAs(Function.self), currentPass == "array-count-propagation", f.hasSemanticsAttribute("array.get_count") { continue }
+        // The same question about an array twice, whose answer the first call gives. (In the library's
+        // own passes the effects of what the callee calls aren't known yet.)
+        if let f = e.callee?.getAs(Function.self), currentPass == "high-level-common-subexpression-elimination",
+           f.bridged.node.nsilSemanticsAttrs.contains(where: { $0.hasPrefix("array.") }),
            e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
         // A key path that is written down, and the access that takes the call's place.
         if l.takesCopy(of: e) || e.asksForOffset && l.takesEnum(of: e) { continue }

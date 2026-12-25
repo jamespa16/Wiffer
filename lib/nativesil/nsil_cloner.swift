@@ -56,6 +56,10 @@ final class NsilInstCloner {
   var leavesOut: [NsilInstKind] = []
   /// The memory of variables loses their names (mandatory inlining).
   var dropsVariables = false
+  /// Inlining after the diagnostics: a copy_addr [take] of a type that has become trivial only
+  /// copies. The call only read that memory, so a loop may have been allowed to initialise it
+  /// once for all its rounds. (Upstream leaves the take, and its lifetime check objects to that.)
+  var trivialTakesAreCopies = false
   /// The clone will be in debug reconstruction blocks or globals: no archetype definitions.
   var definesArchetypes = true
   /// Specialising: the function that is cloned. A call of itself with the same substitutions
@@ -273,6 +277,12 @@ final class NsilInstCloner {
       if n.flags[NsilBit.ownership] != 0, isTrivial(operand) {
         let c = clone(p)
         nsilInst(c).flags[NsilBit.ownership] = 3
+        return c
+      }
+    case .copyAddrInst:
+      if trivialTakesAreCopies, n.flags[NsilBit.take], BridgedType(type(operand).ast).isTrivial(f) {
+        let c = clone(p)
+        nsilInst(c).flags[NsilBit.take] = false
         return c
       }
     case .storeBorrowInst:
