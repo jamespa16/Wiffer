@@ -145,7 +145,6 @@ struct StUpstreamRun {
     init(_ command: String, line: Int, _ known: Set<String>, _ features: String?) {
         self.line = line
         options.verifyEach = true
-        options.hoistsDestroysOverBarriers = true
         let all = StUpstreamRun.words(command)
         var parts: [[String]] = [[]]
         for w in all { if w == "|" { parts.append([]) } else { parts[parts.count - 1].append(w) } }
@@ -285,7 +284,11 @@ struct StUpstreamRun {
             }
             commands = [(command, 0)]
         }
-        return commands.map { StUpstreamRun($0.0, line: $0.1, known, features) }
+        return commands.map {
+            var r = StUpstreamRun($0.0, line: $0.1, known, features)
+            r.options.hoistsDestroysOverBarriers = true
+            return r
+        }
     }
 }
 
