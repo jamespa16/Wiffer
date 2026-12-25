@@ -3,7 +3,7 @@
 // SELF_HOST_ROADMAP.md SH9.
 //   swallow [-Onone] [--kernel] [-D condition] [--sil file] [--verify] -o out.o
 //       [--outline file] --stdlib @list --module name file...
-//   swallow check file.outline program
+//   swallow check file.outline program [entry]
 // The exit status is 0 only if nothing at all went wrong; without --sil the first stage with an
 // error is the last. out.o.inlined and out.o.unreached are written too, for `check`, which is
 // silroute's: is all that the program uses in it?
@@ -25,6 +25,17 @@ private func cmpInstructions(_ m: NsilModule) -> Int {
     var n = 0
     for f in m.functions where f.isDefinition { for b in f.blocks { for _ in b.instructions { n += 1 } } }
     return n
+}
+
+/// A variable with `@_silgen_name` or `@section` is used without asking whether it has its value
+/// yet, so the passes must have made that static. (Upstream checks it in performance-diagnostics,
+/// which lib/silopt doesn't have.)
+private func cmpCheckStaticGlobals(_ m: NsilModule) {
+    for g in m.globals where g.bridged.mustBeInitializedStatically() && !g.isDefinedExternally && g.staticInitValue == nil {
+        let isSection = g.nsilOtherAttributes.contains { String($0).hasPrefix("[section ") }
+        let at = g.bridged.getDecl().obj.map { $0.getAs(Decl.self).nsilLoc } ?? swift.SourceLoc()
+        m.ast.diagnose(NsilDiagnostic(id: .bad_attr_on_non_const_global, arguments: [isSection ? "@section" : "@_silgen_name"], location: at, fixIts: []))
+    }
 }
 
 struct CmpArguments {
@@ -165,7 +176,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     o.assertConfiguration = a.isOptimized ? .Release : .Debug
     o.preservesDebugInfo = !a.isOptimized
     o.enableStackProtection = false
-    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string }
+    // Nobody asks for a function that sets a variable without being called.
+    o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string } + reach.initializers
     o.disabledPasses = a.disabled
     // What passes make of the program's functions isn't among these, and stays.
     if getenv("SWALLOW_EAGER") == nil {
@@ -240,6 +252,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         if isTimed && f == nil && started.isEmpty && n != "mandatory-inlining" { print("  after \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
     }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
+    cmpCheckStaticGlobals(module)
     cmpLap("canonical: \(module.functions.count) functions")
     if isTimed { print("  \(cmpInstructions(module)) instructions") }
     explain("canonical")
@@ -297,7 +310,9 @@ private var cmpArguments: [String] = [], cmpParsed: CmpArguments? = nil, cmpStat
 @_cdecl("main")
 func cmpMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
     for k in 1 ..< max(1, Int(argc)) { if let p = argv[k] { cmpArguments.append(String(cString: p)) } }
-    if cmpArguments.count == 3, cmpArguments[0] == "check" { return slrCheck(sil: cmpArguments[1], elf: cmpArguments[2], entry: "main") ? 0 : 1 }
+    if cmpArguments.count == 3 || cmpArguments.count == 4, cmpArguments[0] == "check" {
+        return slrCheck(sil: cmpArguments[1], elf: cmpArguments[2], entry: cmpArguments.count == 4 ? cmpArguments[3] : "main") ? 0 : 1
+    }
     cmpParsed = CmpArguments(cmpArguments)
     guard cmpParsed != nil else {
         print("usage: swallow [-Onone] [--kernel] [--parse-as-library] [-D condition]... [--verify] [--sil file [--stop raw|canonical|optimized]] [--outline file] [-o out.o] [--stdlib @list] --module name file|@list...")

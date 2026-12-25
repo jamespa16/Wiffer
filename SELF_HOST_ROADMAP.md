@@ -912,9 +912,12 @@ upstream and our own verifier:
   specialised `InlineArray(repeating:)` is still a call when initialize-static-globals runs.
 - **Open:** `destroy-addr-hoisting`. Without it variables at the end of a scope are destroyed
   in another order than `swiftc`'s, each once.
-- **Open: memory from source.** wc peaks at 1,075 MB: mandatory-inlining makes 2.4 million
-  instructions of 141,681, most in library functions that nothing needs (6,820 made, 289 in
-  the object). Library functions should go through the mandatory passes only when needed.
+- **Memory from source, done (2026-12-24):** library functions go through the mandatory passes
+  only when something needs them (`lib/silopt/sopt_ondemand.swift`; `SWALLOW_EAGER=1` turns it
+  off). wc's peak went from 1,076 to 307 MB, fetch's from 2,383 to 541. js (2.1 GB) and browse
+  (4.9 GB) compile to objects now; nobody has linked or run them yet. browse's peak is after
+  inlining: 8.2 million instructions. Errors in library functions that nothing needs aren't
+  reported.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 
@@ -1245,8 +1248,9 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   builds those in `tools/swallow/compile/PROGRAMS`, all of `/bin` but js and browse, and
   `./run.sh --test` passes with them (628 PASS, 0 FAIL), as do the gpu, venus and selfhost
   sections. `wbuild --compiler swallow` makes the same files byte for byte, and the same
-  compiler tool. The kernel is still `swiftc`'s. browse gets through the checker and SILGen
-  (1.2 GB) and was stopped at 8 GB in the passes; js needed more than 3.9 GB there.
+  compiler tool. js and browse compile, but aren't linked or run yet.
+  In the system the kernel is still `swiftc`'s: from source it compiles (2.1 GB) and links with
+  nothing missing, and hasn't been booted.
 - **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
   an override that throws another type than its method, get thunks. Before, the caller would
   have misread the error, and the verifier in `lib/silload` accepted it.

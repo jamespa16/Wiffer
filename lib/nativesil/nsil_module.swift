@@ -43,9 +43,9 @@ public final class NsilModule {
   var asideFunctions: [SwiftObject] = [], placesInModule: [SwiftObject] = [], copiedFunctions: [SwiftObject] = []
   private(set) var globalList: [SwiftObject] = []
   private var globalsByName: [swift.Identifier: SwiftObject] = [:]
-  /// Something waits for `flushDeleted`.
-  /// How many erased instructions, arguments and blocks wait for it.
+  /// How many erased instructions, arguments and blocks wait for `flushDeleted`.
   public var deletedCount: Int { deleted.count + deletedValues.count }
+  /// Something waits for `flushDeleted`.
   public var hasDeleted: Bool { !deleted.isEmpty || !deletedValues.isEmpty || hasErasedFunctions }
   public private(set) var vTables: [NsilVTable] = []
   private var vTableByClass: [SwiftObject: Int] = [:]

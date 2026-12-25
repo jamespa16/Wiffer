@@ -1,0 +1,57 @@
+= 2 invalid, 10 errors
+= 19424 of 19541 made, 17949 equal
+# spelling: the conformance of an associated type by the parameter's name, `(Bound: Comparable)` for `(τ_0_0: Comparable)`
+d5e7376e5e4db9e4 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : Comparable> ClosedRange<τ_0_0>: RangeExpression module Swift
+ec45a9de4db1a6ee sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : IteratorProtocol> _ClosureBasedSequence<τ_0_0>: Sequence module Swift
+d5e7376e5e4db9e4 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : Comparable> Range<τ_0_0>: RangeExpression module Swift
+d5e7376e5e4db9e4 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : Comparable> PartialRangeUpTo<τ_0_0>: RangeExpression module Swift
+d5e7376e5e4db9e4 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : Comparable> PartialRangeThrough<τ_0_0>: RangeExpression module Swift
+d5e7376e5e4db9e4 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : Comparable> PartialRangeFrom<τ_0_0>: RangeExpression module Swift
+807c3fc6c6c44f94 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : SIMDScalar> SIMD2<τ_0_0>: SIMDStorage module Swift
+807c3fc6c6c44f94 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : SIMDScalar> SIMD4<τ_0_0>: SIMDStorage module Swift
+807c3fc6c6c44f94 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : SIMDScalar> SIMD8<τ_0_0>: SIMDStorage module Swift
+807c3fc6c6c44f94 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : SIMDScalar> SIMD16<τ_0_0>: SIMDStorage module Swift
+807c3fc6c6c44f94 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : SIMDScalar> SIMD32<τ_0_0>: SIMDStorage module Swift
+807c3fc6c6c44f94 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : SIMDScalar> SIMD64<τ_0_0>: SIMDStorage module Swift
+807c3fc6c6c44f94 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : SIMDScalar> SIMD3<τ_0_0>: SIMDStorage module Swift
+# spelling: a requirement's type without `Self.Element : ~Copyable` and `@lifetime`; the same method
+feca34442b121d65 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : ~Copyable> Span<τ_0_0>.BorrowingIterator: BorrowingIteratorProtocol module Swift
+e72a47b5d01354d3 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : IteratorProtocol> BorrowingIteratorAdapter<τ_0_0>: BorrowingIteratorProtocol module Swift
+9936c48e35b07e56 sil_witness_table shared [serialized] MutableRawSpan: Iterable module Swift
+aed452d1d27ac9f9 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : ~Copyable> MutableSpan<τ_0_0>: Iterable module Swift
+0eab5f0070d901ce sil_witness_table shared [serialized] OutputRawSpan: Iterable module Swift
+3e3ba029751af12b sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : ~Copyable> OutputSpan<τ_0_0>: Iterable module Swift
+fe67bafc17eb39e8 sil_witness_table shared [serialized] RawSpan: Iterable module Swift
+b6d9ab16d579fed3 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : ~Copyable> Span<τ_0_0>: Iterable module Swift
+758b0c1c4c87364d sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : ~Copyable> UniqueArray<τ_0_0>: Iterable module Swift
+# spelling: the parameters of InlineArray as τ_0_0 and τ_0_1 in the title, the same table (each is here twice, as theirs and as ours)
+51fbf29ae730b40c sil_witness_table shared [serialized] <let count : Int, Element where Element : Equatable, Element : ~Copyable> InlineArray<count, Element>: Equatable module Swift
+0022fcdf53b7b41b sil_witness_table shared [serialized] <let count : Int, Element where Element : Hashable, Element : ~Copyable> InlineArray<count, Element>: Hashable module Swift
+da7b5f2e99cce838 sil_witness_table shared <let count : Int, Element where Element : Equatable, Element : ~Copyable> _InlineArray<count, Element>: Equatable module Swift
+a4030bb6c2d8d2db sil_witness_table shared <let count : Int, Element where Element : Hashable, Element : ~Copyable> _InlineArray<count, Element>: Hashable module Swift
+1c62945723090c59 sil_witness_table shared [serialized] <let τ_0_0 : Int, τ_0_1 where τ_0_1 : Equatable, τ_0_1 : ~Copyable> InlineArray<τ_0_0, τ_0_1>: Equatable module Swift
+e7524cbb027643f9 sil_witness_table shared [serialized] <let τ_0_0 : Int, τ_0_1 where τ_0_1 : Hashable, τ_0_1 : ~Copyable> InlineArray<τ_0_0, τ_0_1>: Hashable module Swift
+bcaa6b3a5dd4d0ad sil_witness_table shared <let τ_0_0 : Int, τ_0_1 where τ_0_1 : Equatable, τ_0_1 : ~Copyable> _InlineArray<τ_0_0, τ_0_1>: Equatable module Swift
+03eef927951ebf74 sil_witness_table shared <let τ_0_0 : Int, τ_0_1 where τ_0_1 : Hashable, τ_0_1 : ~Copyable> _InlineArray<τ_0_0, τ_0_1>: Hashable module Swift
+300bad6cfd2c78eb sil_witness_table shared [serialized] <let count : Int, Element where Element : ~Copyable> InlineArray<count, Element>: Iterable module Swift
+5121b1491d8a2401 sil_witness_table shared <let count : Int, Element where Element : ~Copyable> _InlineArray<count, Element>: Iterable module Swift
+7412ca54da2e5c0a sil_witness_table shared [serialized] <let τ_0_0 : Int, τ_0_1 where τ_0_1 : ~Copyable> InlineArray<τ_0_0, τ_0_1>: Iterable module Swift
+9d1349b24b4b2ca0 sil_witness_table shared <let τ_0_0 : Int, τ_0_1 where τ_0_1 : ~Copyable> _InlineArray<τ_0_0, τ_0_1>: Iterable module Swift
+# more than swiftc makes: a vtable entry for a method marked unavailable, which nobody can call
+3a614ca10181a849 sil_vtable [serialized] __EmptyArrayStorage
+6efcb693946161fa sil_vtable [serialized] __StaticArrayStorage
+164f474673db9df5 sil_vtable [serialized] _ContiguousArrayStorage
+02255a05ee4c96a9 sil_vtable [serialized] __ContiguousArrayStorageBase
+03c8df1bc6145f6e sil_vtable [serialized] AnyKeyPath
+15b7467ca3c52fb6 sil_vtable [serialized] PartialKeyPath
+15b7467ca3c52fb6 sil_vtable [serialized] KeyPath
+15b7467ca3c52fb6 sil_vtable [serialized] WritableKeyPath
+15b7467ca3c52fb6 sil_vtable [serialized] ReferenceWritableKeyPath
+# more than swiftc makes: conformances marked `@available(*, unavailable)`
+0135b8d77c2c174f sil_witness_table shared [serialized] Mirror.DisplayStyle: Equatable module Swift
+73117056cdd16e19 sil_witness_table shared [serialized] Mirror.DisplayStyle: Hashable module Swift
+eeb03babee8dbe6d sil_witness_table shared [serialized] Int: MirrorPath module Swift
+eeb03babee8dbe6d sil_witness_table shared [serialized] String: MirrorPath module Swift
+# another name: the type comes from the C header there and from lib/swallow/shims here (theirs and ours)
+91d798f1a672a928 sil_global @$es32_swift_stdlib_Hashing_parametersSo06_SwiftC10ParametersVvp : $_SwiftHashingParameters
+eeb03babee8dbe6d sil_global @$es32_swift_stdlib_Hashing_parameters10SwiftShims01_eC10ParametersVvp : $_SwiftHashingParameters

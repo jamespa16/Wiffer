@@ -271,7 +271,7 @@ func processTests(_ t: inout SelfTest) {
     t.check("6C: args sees argc and argv", args.output == "argc=3\nargv[0]=args\nargv[1]=one\nargv[2]=two words\n")
     let alloc = runProgramForTest(["alloc"])
     t.check("6C: alloc: Array, String, Dictionary in ring 3", alloc.status == .exited(0)
-            && alloc.output == "alloc: checksum 67415360436\n")
+            && alloc.output == "alloc: text true false 2 27 27 2 true\nalloc: checksum 67415360436\n")
 
     let kinds: [(String, ExitStatus, String)] = [
         ("null", .faulted(14), "page fault at 0x8,"), ("write", .faulted(14), "page fault at 0x100_0000_"),

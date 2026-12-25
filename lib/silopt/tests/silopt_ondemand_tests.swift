@@ -242,6 +242,23 @@ func stTestOnDemand(_ t: Tests, _ library: StxTypeTable) {
     """
     stSameOnDemand(t, library, classes, ["user", "lib_used_method", "lib_used_deinit", "lib_dog"], without: ["lib_unused_method", "lib_cat"], "tables")
 
+    // A generic function of the program, whose callees in the library are only declared afterwards.
+    // The second question to the array goes, which is no lost call (stMandatory looks for them).
+    let twice = stOnDemandStart + """
+    sil [_semantics "array.get_count"] @lib_count : $@convention(method) <T> (@guaranteed Array<T>) -> Int
+    sil [ossa] @user : $@convention(thin) <T> (@guaranteed Array<T>) -> (Int, Int) {
+    bb0(%0 : @guaranteed $Array<T>):
+      %1 = function_ref @lib_count : $@convention(method) <T> (@guaranteed Array<T>) -> Int
+      %2 = apply %1<T>(%0) : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int
+      %3 = apply %1<T>(%0) : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int
+      %4 = tuple (%2, %3)
+      return %4
+    }
+    """
+    stMandatory(t, library, twice, ["high-level-common-subexpression-elimination"]) { l in
+        t.equal(stShape(stBodies(l, ["user"]), "user"), "| function_ref apply tuple return", "the array is asked once")
+    }
+
     // Errors: all of the program's, also in what nobody calls; a library function's only if it is needed.
     func overflow(_ name: String) -> String {
         """

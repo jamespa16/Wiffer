@@ -1160,8 +1160,8 @@ extension SgnFunction {
         if node.kind == .forcedCast {
             let v = try plusOne(try single(try emit(child, .none)))
             var s = NsilInstSpec(.unconditionalCheckedCastInst)
-            s.operands = [try forward(v)]; s.types = [lt]; s.formalTypes = [formal(from), formal(to)]
-            return SgnRValue(t, managed(try value(s)))
+            s.operands = [try forward(try converted(v, general(from)))]; s.types = [general(to)]; s.formalTypes = [formal(from), formal(to)]
+            return SgnRValue(t, try converted(managed(try value(s)), lt))
         }
         // emitIsa
         let next = makeBlock(), one = ast.builtinInteger(width: 1)
@@ -1208,19 +1208,21 @@ extension SgnFunction {
     func isScalarCast(_ from: SwlType, _ to: SwlType) -> Bool {
         let a = lowered(from), b = lowered(to)
         func isReference(_ t: BridgedType) -> Bool { t.ast.sgnIsReference || t.ast.archetypeRequiresClass() }
-        return isLoadable(a) && isLoadable(b) && isReference(a) && isReference(b)
+        func isMetatype(_ t: SwlType) -> Bool { [.metatype, .existentialMetatype].contains(types.kind(t)) }
+        return isLoadable(a) && isLoadable(b) && isReference(a) && isReference(b) || isMetatype(from) && isMetatype(to)
     }
     /// CheckedCastEmitter::emitConditional. `into`: where the result goes if it is in memory.
     /// Both ways have to leave the block.
-    func castBranch(_ v: SgnMatched, _ from: SwlType, _ to: SwlType, _ into: SgnInit?, _ yes: (SgnValue) throws(SgnError) -> Void, _ no: () throws(SgnError) -> Void) throws(SgnError) {
-        let lf = v.value.type.getObjectType(), lt = lowered(to), bad = makeBlock(), good = makeBlock(), isScalar = isScalarCast(from, to), gt = general(to)
-        var buffer: Value?, isInPlace = false
+    func castBranch(_ given: SgnMatched, _ from: SwlType, _ to: SwlType, _ into: SgnInit?, _ yes: (SgnValue) throws(SgnError) -> Void, _ no: () throws(SgnError) -> Void) throws(SgnError) {
+        let lt = lowered(to), bad = makeBlock(), good = makeBlock(), isScalar = isScalarCast(from, to), gt = general(to)
+        var v = given, buffer: Value?, isInPlace = false
         if isScalar {
+            v.value = try converted(v.value, general(from))   // a thin metatype
             var s = NsilInstSpec(.checkedCastBranchInst)
             s.operands = [v.how == .takeAlways ? try forward(v.value) : v.value.value!]
-            s.formalTypes = [formal(from), formal(to)]; s.loweredTypes = [lt]
+            s.formalTypes = [formal(from), formal(to)]; s.loweredTypes = [gt]
             s.successors = [good, bad]
-            s.forwardingOwnership = forwarded(v.value.value!, lt)
+            s.forwardingOwnership = forwarded(v.value.value!, gt)
             try add(s)
         } else {
             if gt == lt.getObjectType(), let into, let a = try into.address(self, of: lt) { buffer = a; isInPlace = true } else { buffer = try temporary(gt) }
@@ -1237,8 +1239,8 @@ extension SgnFunction {
                 else if self.isLoadable(lt) { x = try self.converted(self.managed(try self.load(buffer, take: true)), lt) }
                 else { x = SgnValue(buffer, self.push(.destroy(buffer))) }
             } else {
-                let a = self.forwardingArgument(good, lt, owned)
-                x = v.how == .takeAlways ? self.managed(a) : try self.plusOne(SgnValue(a))
+                let a = self.forwardingArgument(good, gt, owned)
+                x = try self.converted(v.how == .takeAlways ? self.managed(a) : try self.plusOne(SgnValue(a)), lt)
             }
             try yes(x)
             if self.block != nil { throw self.error("internal error: a cast that goes on") }
@@ -1246,7 +1248,7 @@ extension SgnFunction {
         block = bad
         try scope { () throws(SgnError) in
             if isScalar {
-                let a = self.forwardingArgument(bad, lf, owned)
+                let a = self.forwardingArgument(bad, v.value.type.getObjectType(), owned)
                 if v.how == .takeAlways { try self.destroy(a) }
             }
             try no()

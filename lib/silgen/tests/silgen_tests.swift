@@ -38,7 +38,7 @@ func libTests(_ t: Tests) {
                  "storedfunctions", "functionresults", "nonmutatingsetters", "randomfunctions", "returnedhooks", "throwingpairs", "keptinlists", "nonmutatingmodify", "genericoverrides", "observeroverrides", "emptyvalues", "optionalassociated", "tupleoverrides", "functionwitnesses", "throwingtuples", "randomcleanups",
                  "memberbases", "closureerrors", "genericmetatypes", "abstractinout", "returnedtuples", "keptresults", "tuplepayloads", "methodresults", "tupleparameters", "ignoredmembers",
                  "storedtuples", "ignoredforces", "optionalclosures", "voidparameters", "calledmembers", "calledelements", "ignoredelements", "chainedcalls", "randomgenerics",
-                 "abstractfields", "genericerrors", "keypathuses", "spans", "superclasses", "splittuples", "plaincatches", "selfplaces", "tupleparts", "thrownboxes", "errorthunks", "errorfunctions", "erroroverrides", "wrappedparams", "wrappeduses", "wrappedcaptures"]
+                 "abstractfields", "genericerrors", "keypathuses", "spans", "superclasses", "splittuples", "plaincatches", "selfplaces", "tupleparts", "thrownboxes", "errorthunks", "errorfunctions", "erroroverrides", "wrappedparams", "wrappeduses", "wrappedcaptures", "externglobals", "externmain", "switchcasts", "switchsubjects", "metatypecasts", "inheritedtables"]
     // Each case that is there is in the list.
     let files = hostLines("git ls-files -co --exclude-standard 'lib/silgen/tests/cases/*.swift'")
     t.equal(files.count, Set(cases).count, "cases in the list")
@@ -47,6 +47,8 @@ func libTests(_ t: Tests) {
     print("silgen: \(total) functions as swiftc's")
     t.section("errors")
     silgenErrors(t, stdlib)
+    t.section("library")
+    silgenLibrary(t, stdlib)
     t.section("hostile")
     silgenHostile(t, stdlib)
     t.section("doubling")
@@ -170,6 +172,36 @@ private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
         t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid")
         t.equal(e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }, p.made, p.name + ": functions")
     }
+}
+
+/// A library's variable that is used without asking for its value: nothing refers to the function
+/// that sets it, so whoever loads the library asks for that by the variable.
+private func silgenLibrary(_ t: Tests, _ stdlib: [SwlSource]) {
+    let library = "@_silgen_name(\"seven\") var a: Int = 7\nvar b = 8\npublic func seven() -> Int { a }\npublic func eight() -> Int { b }"
+    let program = "import Library\nfunc f() -> Int { seven() + eight() }"
+    let sema = silgenSema(stdlib, [("Library", SwlSource(path: "l.swift", bytes: Array(library.utf8))), ("main", SwlSource(path: "t.swift", bytes: Array(program.utf8)))])
+    let e = silgenEmit(sema, "main")
+    t.equal(sema.diagnostics.count + e.errors.count, 0, "messages")
+    e.beginLibrary()
+    var asked: [String] = []
+    for name in e.module.functions.filter({ !$0.isDefinition }).map({ $0.name.string }) where name.hasPrefix("$e7Library") {
+        guard let f = e.load(name) else { t.check(false, name + ": loaded"); continue }
+        for i in f.instructions {
+            guard let g = i as? GlobalAccessInstruction, let n = e.initializer(of: g.global) else { continue }
+            asked.append(g.global.name.string)
+            t.check(e.load(n)?.isDefinition == true, "the function that sets it")
+            t.equal(e.initializer(of: g.global) ?? "", "", "once")
+        }
+    }
+    t.equal(asked.joined(separator: " "), "seven", "variables with a function of their own")
+
+    // bridge.h: lib/sillower makes the functions that say which one of a C header they are.
+    let bridge = "@_extern(c) public func wm_hlt()\n@_extern(c) public func other()", kernel = "import Bridge\nfunc f() { wm_hlt(); other() }"
+    let k = silgenEmit(silgenSema(stdlib, [("Bridge", SwlSource(path: "b.swift", bytes: Array(bridge.utf8))), ("main", SwlSource(path: "t.swift", bytes: Array(kernel.utf8)))]), "main")
+    let text = withExtendedLifetime(k) { SldPrinter(k.module, StxContext(), SldNames()).text() }.split(separator: 10).filter { $0.starts(with: Array("sil [serialized] [asmname".utf8)) }
+    t.equal(text.count, 2, "functions of the bridge")
+    t.equal(text.map { String(decoding: $0.prefix { $0 != 64 }, as: UTF8.self) }.sorted().joined(separator: "/"),
+            "sil [serialized] [asmname \"other\"] /sil [serialized] [asmname \"wm_hlt\"] [clang wm_hlt] ", "their attributes")
 }
 
 /// Programs that ask for a lot: each ends, soon, on a stack of 1 MB.
