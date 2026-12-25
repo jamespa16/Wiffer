@@ -70,7 +70,9 @@ public final class SoptPassManager {
   /// sopt_library.swift
   var library: SoptLibrary? = nil
   var transparentPasses: [SoptPass]? = nil
-  var isOptimizingLibrary = false, isFinishingTransparent = false
+  var isOptimizingLibrary = false, isMakingLibrary = false, isFinishingTransparent = false
+  /// The function that "mandatory-performance-optimizations" works on, outside of a nested run.
+  var beingOptimized: SwiftObject? = nil
   private var effectsGeneration = 0
   private var droppedAliasCaches: [SoptAliasCache] = []
   private var calleeCache: SoptCallees? = nil

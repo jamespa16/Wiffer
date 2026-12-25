@@ -81,7 +81,7 @@ extension BridgedPassContext {
       soptBuildThunk(new, calling: target, info, self)
     } else {
       if old.flags.contains(.hasOptimizeNone) { node.flags.insert(.hasOptimizeNone) }
-      SoptGenericCloner.run(f, into: new, info, self)
+      SoptGenericCloner.run(manager.bodyToSpecialize(f), into: new, info, self)
       _ = soptEffectFunctions.copy(new.bridged, f.bridged)
     }
     return (new, true)

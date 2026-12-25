@@ -57,7 +57,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_mand_return.swift` | `dataflow-diagnostics`: a missing `return` |
 | `sopt_mand_move.swift`, `sopt_mand_move_uses.swift`, `sopt_mand_move_values.swift`, `sopt_mand_move_liveness.swift` | `sil-move-only-checker`: the pass and its messages; what is done to a variable's parts; copies of one owned value; where each part of a type is alive |
 | `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
-| `sopt_library.swift` | the standard library's own passes for its generic functions, before a program's copies of them |
+| `sopt_library.swift` | the standard library's own passes for its functions, before a program sees them |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
 ## Using it
@@ -101,14 +101,22 @@ for e in manager.errors { ... }                     // with options.verifyEach
 
 swiftc finds the standard library's functions in `Swift.swiftmodule` as SIL that has been
 through the library's own build: -O with `-sil-inline-generics`, up to `serialize-sil`. Swallow
-compiles the library's sources with the program. So with `SoptOptions.isLibrary` a generic
-function of the library goes through the same passes (`SoptPipelines.library`) just before the
-first copy of it is made for a program's types, and what it calls goes first. Without this,
-`InlineArray(repeating:)` still calls a closure when `initialize-static-globals` runs, and the
-global gets an initialiser that runs at start-up instead of static data. Only calls of generic
-functions of the library are inlined there, so the result doesn't depend on which program
-asks first. `isLibrary` is asked long after functions have been added: answer from a set made
-before the first pass. Not with -Onone, where swiftc's bodies are optimised, too.
+compiles the library's sources with the program. So with `SoptOptions.isLibrary` a function of
+the library goes through the same passes (`SoptPipelines.library`) before
+`mandatory-performance-optimizations` uses it, and what it calls goes first: a generic function
+just before the first copy of it is made for a program's types, one that isn't generic when the
+pass gets to it or is about to inline it into a global's initialiser. The second kind then goes
+through the program's passes as well, as with swiftc. Without this, `InlineArray(repeating:)`
+still calls a closure when `initialize-static-globals` runs, or an array of a hundred strings has
+a hundred copies of `String`'s unoptimised initialiser, and the global gets an initialiser that
+runs at start-up instead of static data.
+
+A function that isn't generic goes through `mandatory-performance-optimizations` by itself first
+(`optMandatoryOptimize`), with copies made from the generic functions as they were before their
+passes (`SoptLibrary.before`). Only calls of functions that are through are inlined, so the
+result doesn't depend on which one is wanted first; the exception is a copy that both a program
+and the library use. `isLibrary` is asked long after functions have been added: answer from a set
+made before the first pass. Not with -Onone, where swiftc's bodies are optimised, too.
 
 A transparent function of the library goes into others as the library's own mandatory passes
 leave it (`finishTransparent`), as swiftc's serialised bodies do. That is also done with -Onone. These passes don't look into

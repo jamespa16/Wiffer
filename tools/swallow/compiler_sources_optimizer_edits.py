@@ -80,9 +80,30 @@ OPTIMIZER_EDITS = {
       for f in needed { worklist.pushIfNotVisited(f) }
       continue
     }
+    moduleContext.finishLibraryFunction(f)
     moduleContext.transform(function: f) { context in
 ''', 1),
         ('on-demand', '    worklist.addCallees(of: f, moduleContext)\n  }\n}\n\n/// Creates', '    worklist.addCallees(of: f, moduleContext)\n    moduleContext.endOfFunction(f)\n  }\n}\n\n/// Creates', 1),
+        ('library-stage', '  guard let callee = apply.referencedFunction else {\n    return\n  }\n\n',
+         '''  guard let callee = apply.referencedFunction else {
+    return
+  }
+  if apply.parentFunction.isGlobalInitOnceFunction { context.finishLibraryFunction(callee) }
+
+''', 1),
+        ('library-stage', '  }\n}\n\nprivate func removeMetatypeArgumentsInCallees(', '''  }
+}
+
+/// For the library's own build (sopt_library.swift): `f` alone.
+func optMandatoryOptimize(libraryFunction f: Function, _ worklist: inout FunctionWorklist, _ handledDeinitTypes: inout Set<Type>,
+                          _ specializationHistory: inout SpecializationHistory, _ moduleContext: ModulePassContext) {
+  moduleContext.transform(function: f) { context in
+    optimize(function: f, context, moduleContext, &worklist, &handledDeinitTypes, &specializationHistory)
+  }
+  removeMetatypeArgumentsInCallees(of: f, moduleContext)
+}
+
+private func removeMetatypeArgumentsInCallees(''', 1),
     ],
     'Optimizer/DataStructures/FunctionUses.swift': [
         ('reflection', '    \n    var customMirror: Mirror { Mirror(self, children: []) }\n', '', 1),

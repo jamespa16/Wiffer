@@ -476,4 +476,74 @@ private func stTestLibraryPasses(_ t: Tests, _ library: StxTypeTable) {
             t.check(stContains(f["lib_a"], "@lib_known"), "a call that programs are to see stays", f["lib_a"] ?? "")
         }
     }
+
+    t.section("functions of the library that aren't generic")
+    // lib_plain calls lib_step, which calls a copy of lib_twice: made for the library, or one that
+    // the program has asked for before. The results are the same in every order.
+    let calls = [
+        "%2 = function_ref @lib_plain : $@convention(thin) (Int) -> Int\n  %3 = apply %2(%0) : $@convention(thin) (Int) -> Int",
+        "%4 = function_ref @lib_step : $@convention(thin) (Int) -> Int\n  %5 = apply %4(%0) : $@convention(thin) (Int) -> Int",
+        "%6 = alloc_stack $Int\n  %7 = function_ref @lib_twice : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0\n"
+            + "  %8 = apply %7<Int>(%6, %1) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0\n  dealloc_stack %6 : $*Int",
+    ]
+    let plain = { (order: [Int]) in """
+    import Builtin
+    import Swift
+    sil [serialized] [ossa] @lib_copy : $@convention(thin) <T> (@in_guaranteed T) -> @out T {
+    bb0(%0 : $*T, %1 : $*T):
+      copy_addr %1 to [init] %0 : $*T
+      %3 = tuple ()
+      return %3 : $()
+    }
+    sil [serialized] [ossa] @lib_twice : $@convention(thin) <T> (@in_guaranteed T) -> @out T {
+    bb0(%0 : $*T, %1 : $*T):
+      %2 = alloc_stack $T
+      %3 = function_ref @lib_copy : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+      %4 = apply %3<T>(%2, %1) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+      %5 = apply %3<T>(%0, %2) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+      destroy_addr %2 : $*T
+      dealloc_stack %2 : $*T
+      %8 = tuple ()
+      return %8 : $()
+    }
+    sil [serialized] [ossa] @lib_step : $@convention(thin) (Int) -> Int {
+    bb0(%0 : $Int):
+      %1 = alloc_stack $Int
+      %2 = alloc_stack $Int
+      store %0 to [trivial] %2 : $*Int
+      %4 = function_ref @lib_twice : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+      %5 = apply %4<Int>(%1, %2) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+      %6 = load [trivial] %1 : $*Int
+      dealloc_stack %2 : $*Int
+      dealloc_stack %1 : $*Int
+      return %6 : $Int
+    }
+    sil [serialized] [ossa] @lib_plain : $@convention(thin) (Int) -> Int {
+    bb0(%0 : $Int):
+      %1 = function_ref @lib_step : $@convention(thin) (Int) -> Int
+      %2 = apply %1(%0) : $@convention(thin) (Int) -> Int
+      %3 = apply %1(%2) : $@convention(thin) (Int) -> Int
+      return %3 : $Int
+    }
+    sil [ossa] @use : $@convention(thin) (Int, @in_guaranteed Int) -> () {
+    bb0(%0 : $Int, %1 : $*Int):
+      \(order.map { calls[$0] }.joined(separator: "\n  "))
+      %9 = tuple ()
+      return %9 : $()
+    }
+    """ }
+    before = ""
+    for order in [[0, 1, 2], [2, 1, 0], [1, 2, 0], [2, 0, 1]] {
+        stSpecialize(t, library, plain(order), ["mandatory-performance-optimizations"], embedded: true, libraryHas: "lib_") { f, _ in
+            let now = ["lib_plain", "lib_step"].map { f[$0] ?? "?" }.joined(separator: "\n")
+            if before.isEmpty { before = now } else { t.equal(now, before, "the same functions") }
+            for n in ["lib_plain", "lib_step"] {
+                t.check(f[n] != nil && !stContains(f[n], "apply") && !stContains(f[n], "alloc_stack"), n + " has been through the library's passes", f[n] ?? "")
+            }
+            t.check(stContains(f["use"], "@lib_plain"), "and doesn't go into the program yet", f["use"] ?? "")
+        }
+    }
+    stSpecialize(t, library, plain([0, 1, 2]), ["mandatory-performance-optimizations"], embedded: true) { f, _ in
+        t.check(stContains(f["lib_plain"], "@lib_step"), "a program's own function stays as it is", f["lib_plain"] ?? "")
+    }
 }

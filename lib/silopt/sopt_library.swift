@@ -1,20 +1,31 @@
 // What the standard library's own build does before a program sees it. Upstream, a program gets
 // the library's functions out of Swift.swiftmodule: SIL that has been through the library's
 // pipeline, up to "serialize-sil", at -O and with `-Xllvm -sil-inline-generics`
-// (stdlib/public/core/CMakeLists.txt). "mandatory-performance-optimizations" specialises those
-// bodies. Swallow makes the library from source with the program, so a generic function of the
-// library goes through the same passes just before the first copy of it is made
-// (`SoptOptions.isLibrary`). A closure in it, say, is part of it then, and a global that is
-// initialised with such a function can become static data.
+// (stdlib/public/core/CMakeLists.txt). "mandatory-performance-optimizations" specialises and
+// inlines those bodies, and then they go through the program's passes. Swallow makes the library
+// from source with the program (`SoptOptions.isLibrary`), so its functions go through the same
+// passes before the program's part of "mandatory-performance-optimizations" sees them: a generic
+// one before the first copy of it is made, and one that isn't when the pass gets to it. A closure
+// in it, say, is part of it then, and a global that is initialised with such functions can become
+// static data (an array of a hundred strings needs `String`'s initialiser to be small by then).
 //
-// Only generic functions: one that isn't goes through the program's pipeline itself. And only
-// calls of other generic functions of the library are inlined here, which have been through the
-// passes before. So the result doesn't depend on which function is wanted first.
+// A function that isn't generic goes through "mandatory-performance-optimizations" first, as
+// there. The copies that the library needs for itself are made from the generic functions as they
+// were before their passes, and go through the passes themselves.
+//
+// Only calls of functions that have been through the passes are inlined, and what a function calls
+// comes first. So the result doesn't depend on which function is wanted first, with one exception:
+// a program and the library can need the same copy, and it is made from what is there then.
 
 final class SoptLibrary {
   let passes: [SoptPass]
   /// Functions that have been through the passes.
   var done: Set<SwiftObject> = []
+  /// Generic functions as they were before. The library's own copies are made from these: there
+  /// "mandatory-performance-optimizations" comes before the other passes.
+  var before: [SwiftObject: SwiftObject] = [:]
+  /// What that pass knows about functions of the library, and what it found for later.
+  var worklist = FunctionWorklist(), handledDeinitTypes = Set<Type>(), history = SpecializationHistory()
   init(_ p: [SoptPass]) { passes = p }
 }
 
@@ -38,11 +49,33 @@ extension SoptPassManager {
     }
   }
 
-  private func isOfLibrary(_ f: Function) -> Bool { f.isDefinition && f.isGeneric && options.isLibrary?(f) ?? false }
+  /// A copy that something of the library uses is the library's own.
+  private func isOfLibrary(_ f: Function, isUsedByLibrary: Bool = false) -> Bool {
+    // "mandatory-performance-optimizations" is in the middle of the body.
+    if !f.isDefinition || beingOptimized == SwiftObject(f) { return false }
+    return options.isLibrary?(f) ?? false || isUsedByLibrary && !f.isGeneric && f.bridged.node.specialization != nil
+  }
+
+  /// "mandatory-performance-optimizations" on a function of the library that isn't generic.
+  private func specializeInLibrary(_ f: Function, _ l: SoptLibrary) {
+    nested {
+      onDemand?.isPreparing = false
+      isMakingLibrary = true
+      runModulePass(ModulePass(name: "mandatory-performance-optimizations") { c in
+        optMandatoryOptimize(libraryFunction: f, &l.worklist, &l.handledDeinitTypes, &l.history, c)
+      })
+      isMakingLibrary = false
+    }
+  }
+
+  /// What a copy of `f` is made from.
+  func bodyToSpecialize(_ f: Function) -> Function {
+    isMakingLibrary ? library?.before[SwiftObject(f)]?.getAs(Function.self) ?? f : f
+  }
 
   /// Before a copy of `f` is made. What it calls comes first.
   func optimizeLibrary(_ f: Function) {
-    if options.isLibrary == nil || !options.optimizesLibrary || !options.isEmbedded || options.preservesDebugInfo || isOptimizingLibrary { return }
+    if options.isLibrary == nil || !options.optimizesLibrary || !options.isEmbedded || options.preservesDebugInfo || isOptimizingLibrary || isMakingLibrary { return }
     if library == nil {
       let all = soptAllPasses()
       library = SoptLibrary(SoptPipelines.library.compactMap { n in all.first { $0.name == n } })
@@ -57,6 +90,11 @@ extension SoptPassManager {
         // In a circle nobody comes first: in the order of the names.
         for p in component.count == 1 ? component : component.sorted(by: { $0.getAs(Function.self).name.string < $1.getAs(Function.self).name.string }) {
           let g = p.getAs(Function.self)
+          if g.isGeneric {
+            let copy = module.makeCopy(of: g)
+            soptCopyAttributes(g.bridged.node, to: copy.bridged.node)
+            l.before[p] = SwiftObject(copy)
+          }
           g.bridged.node.nsilStage = 1
           let c = SoptContext(self, function: g)
           soptEraseAccessMarkers(g, FunctionPassContext(_bridged: c.bridged), keepsDynamic: options.enforcesDynamicExclusivity)
@@ -77,7 +115,7 @@ extension SoptPassManager {
       for i in p.getAs(Function.self).instructions {
         guard let x = i as? FunctionRefInst else { continue }
         let g = x.referencedFunction, q = SwiftObject(g)
-        if q != p, !l.done.contains(q), isOfLibrary(g), !r.contains(q) { r.append(q) }
+        if q != p, !l.done.contains(q), isOfLibrary(g, isUsedByLibrary: true), !r.contains(q) { r.append(q) }
       }
       return r
     }
@@ -86,7 +124,9 @@ extension SoptPassManager {
     var frames: [(f: SwiftObject, callees: [SwiftObject], next: Int)] = []
     func enter(_ p: SwiftObject) {
       // What it calls is only known after its mandatory passes.
-      prepare(p.getAs(Function.self))
+      let f = p.getAs(Function.self)
+      prepare(f)
+      if !f.isGeneric { specializeInLibrary(f, l) }
       index[p] = index.count
       low[p] = index[p]
       open.append(p)

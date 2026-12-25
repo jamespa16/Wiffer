@@ -115,7 +115,9 @@ extension SoptPassManager {
     var linker = SoptLinker(self, findsNeeded: true)
     for f in module.functions where f.isDefinition && !d.isUnvisited(f) { linker.link(f) }
     for f in linker.needed { prepare(f) }
-    return linker.needed
+    var r = linker.needed
+    while let f = library?.worklist.pop() { r.append(f) }
+    return r
   }
 
   /// From here on, what is still set aside is only declared, and so is what came back only to be
@@ -136,14 +138,25 @@ extension Function {
 
 // What the vendored passes call.
 extension Context {
+  /// Before `f` is inlined into a global's initialiser.
+  func finishLibraryFunction(_ f: Function) {
+    BridgedPassContext(_bridged).manager.optimizeLibrary(f)
+  }
   func readableBody(of f: Function) -> Function? { BridgedPassContext(_bridged).manager.readableBody(of: f) }
 }
 extension ModulePassContext {
   /// The pass is through with `f`, and nothing holds an instruction, block or value.
   func endOfFunction(_ f: Function) {
     let manager = bridgedPassContext.manager
+    manager.beingOptimized = nil
     manager.onDemand?.visited.insert(SwiftObject(f))
     manager.flushInModulePass()
+  }
+  /// Before the pass looks at `f`: a function of the library has the library's own passes behind it.
+  func finishLibraryFunction(_ f: Function) {
+    let manager = bridgedPassContext.manager
+    manager.optimizeLibrary(f)
+    manager.beingOptimized = SwiftObject(f)
   }
   func neededFunctions() -> [Function] { bridgedPassContext.manager.neededFunctions() }
 }

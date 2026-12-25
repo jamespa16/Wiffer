@@ -99,6 +99,7 @@ private func optimizeFunctionsTopDown(using worklist: inout FunctionWorklist,
       for f in needed { worklist.pushIfNotVisited(f) }
       continue
     }
+    moduleContext.finishLibraryFunction(f)
     moduleContext.transform(function: f) { context in
       if context.loadFunction(function: f, loadCalleesRecursively: true) {
         optimize(function: f, context, moduleContext, &worklist, &handledDeinitTypes,
@@ -400,6 +401,7 @@ private func inlineAndDevirtualize(apply: FullApplySite, alreadyInlinedFunctions
   guard let callee = apply.referencedFunction else {
     return
   }
+  if apply.parentFunction.isGlobalInitOnceFunction { context.finishLibraryFunction(callee) }
 
   if !context.loadFunction(function: callee, loadCalleesRecursively: true) {
     // We don't have the function body of the callee.
@@ -414,6 +416,15 @@ private func inlineAndDevirtualize(apply: FullApplySite, alreadyInlinedFunctions
 
     simplifyCtxt.inlineFunction(apply: apply, mandatoryInline: true)
   }
+}
+
+/// For the library's own build (sopt_library.swift): `f` alone.
+func optMandatoryOptimize(libraryFunction f: Function, _ worklist: inout FunctionWorklist, _ handledDeinitTypes: inout Set<Type>,
+                          _ specializationHistory: inout SpecializationHistory, _ moduleContext: ModulePassContext) {
+  moduleContext.transform(function: f) { context in
+    optimize(function: f, context, moduleContext, &worklist, &handledDeinitTypes, &specializationHistory)
+  }
+  removeMetatypeArgumentsInCallees(of: f, moduleContext)
 }
 
 private func removeMetatypeArgumentsInCallees(of function: Function, _ context: ModulePassContext) {
