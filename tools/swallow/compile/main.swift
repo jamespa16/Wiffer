@@ -237,11 +237,14 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     }
     let isTraced = getenv("SWALLOW_TRACE") != nil
     let isTimed = getenv("SWALLOW_TIMES") != nil
-    var times: [String: (micros: UInt, runs: Int, grown: Int)] = [:], started: [UInt] = [], peak = cmpPeak()
+    var times: [String: (micros: UInt, runs: Int, grown: Int)] = [:], started: [UInt] = [], peak = cmpPeak(), ranOnFunctions = false
     manager.willRun = { n, f in
         isLinked = n != "mandatory-linker"
         running = f.map { "\(n) of " + $0.name.string } ?? n
         if isTraced { print("run " + running); fflush(nil) }
+        // What the function passes have left, before the next module pass throws any of it away.
+        if isTimed && f == nil && ranOnFunctions && n != "mandatory-inlining" { print("  before \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
+        ranOnFunctions = f != nil
         started.append(clock())
     }
     manager.didRun = { n, f, _ in

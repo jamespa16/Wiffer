@@ -191,6 +191,19 @@ public final class SoptPassManager {
     }
   }
 
+  /// Of a function that has all passes of a pipeline behind it: most functions never need them
+  /// again. What the passes have found out stays.
+  private func dropAnalyses(_ f: Function) {
+    guard let i = existingInfo(f) else { return }
+    dropAliasCache(i)
+    i.dominators = nil
+    i.postDominators = nil
+    i.loops = nil
+    i.deadEnds = nil
+    i.coldBlocks = nil
+    i.shortestPaths = nil
+  }
+
   /// The cached analyses that say something else than new ones.
   func staleAnalyses(_ f: Function) -> [String] {
     guard let i = existingInfo(f) else { return [] }
@@ -355,7 +368,7 @@ public final class SoptPassManager {
     worklist = functions.reversed().map { (SwiftObject($0), 0, 0) }
     isRunningFunctionPasses = true
     while let entry = worklist.last, passesRun < options.maxPasses {
-      if entry.index >= passes.count { worklist.removeLast(); continue }
+      if entry.index >= passes.count { worklist.removeLast(); dropAnalyses(entry.function.getAs(Function.self)); continue }
       if case .function(let p) = passes[entry.index].kind { runPass(p, on: entry.function.getAs(Function.self)) }
       // The pass may have pushed functions and erased others.
       var at = worklist.count - 1
