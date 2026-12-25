@@ -164,6 +164,7 @@ extension SgnEmitter {
     }
 
     func visit(_ d: SwlDecl) {
+        if has(d, "_unavailableInEmbedded") { return }
         guard visited.insert(d.id).inserted else { return }
         switch d.kind {
         case .function:
@@ -320,12 +321,12 @@ extension SgnEmitter {
     func isGlobal(_ d: SwlDecl) -> Bool { d.kind == .variable && !d.isLocal && !d.isParameter && (d.parent?.kind == .module || d.isStatic) }
     /// Whether it gets its value when it is first used, not from the statements of the
     /// main file.
-    func isLazyGlobal(_ d: SwlDecl) -> Bool { isGlobal(d) && (d.isStatic || d.file != mainFile || d.module !== mainModule || has(d, "section") || has(d, "_section")) }
+    func isLazyGlobal(_ d: SwlDecl) -> Bool { isGlobal(d) && externName(d) == nil && (d.isStatic || d.file != mainFile || d.module !== mainModule || has(d, "section") || has(d, "_section")) }
     func global(_ d: SwlDecl) -> GlobalVariable? {
         if let g = globals[d.id] { return g }
         guard isGlobal(d) else { return nil }
-        let name = names.mangle(d) { $0.entity(d) }
-        let isOurs = d.module === mainModule
+        let name = givenName(d) ?? names.mangle(d) { $0.entity(d) }
+        let external = externName(d), isOurs = d.module === mainModule && external == nil
         let made = module.makeGlobal(name, BridgedType(lowered(sema.referenceType(of: d), BridgedGenericSignature())),
                                      linkage: isOurs ? .Public : .PublicExternal, isLet: d.modifiers.contains(.let))
         globals[d.id] = made
@@ -335,9 +336,12 @@ extension SgnEmitter {
             let v = ast.makeVar(types.text(d.name), in: ast.makeModule(types.text(d.module?.name ?? mainModule.name)), type: type(sema.valueType(of: d)), isLet: d.modifiers.contains(.let))
             describe(v, d)
             made.bridged.nsilSetDecl(v)
+            if let external { g.nsilOtherAttributes.append(ast.string("[asmname \"" + external + "\"]")) }
+            if givenName(d) != nil { g.nsilMustBeStatic = true }
             for a in d.attributes where ["section", "_section"].contains(types.text(a.name)) {
-                if let q = quoted(a) { g.nsilOtherAttributes.append(ast.string("[section \"" + q + "\"]")) }
+                if let q = quoted(a) { g.nsilMustBeStatic = true; g.nsilOtherAttributes.append(ast.string("[section \"" + q + "\"]")) }
             }
+            if g.nsilMustBeStatic, d.module !== programModule { staticGlobals[SwiftObject(made)] = d }
         }
         return made
     }
@@ -358,7 +362,7 @@ extension SgnEmitter {
         return uses(of: c) { captured.contains($0.id) || self.isOfMain($0) }
     }
     func ownUses(in b: SwlBody, _ root: Int32) -> [SwlDecl] { uses(in: b, root) { self.isOfMain($0) } }
-    private func isOfMain(_ d: SwlDecl) -> Bool { isGlobal(d) && !isLazyGlobal(d) || localsOfMain.contains(d.id) }
+    private func isOfMain(_ d: SwlDecl) -> Bool { isGlobal(d) && !isLazyGlobal(d) && externName(d) == nil || localsOfMain.contains(d.id) }
     private func uses(of c: SgnConstant, _ isWanted: (SwlDecl) -> Bool) -> [SwlDecl] {
         if let b = localBodies[c.decl], c.kind == .function { return uses(in: b, b.root, isWanted) }
         guard c.kind == .closure else { return [] }

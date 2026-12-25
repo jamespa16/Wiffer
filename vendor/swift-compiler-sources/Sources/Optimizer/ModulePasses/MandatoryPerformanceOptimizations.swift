@@ -92,7 +92,13 @@ private func optimizeFunctionsTopDown(using worklist: inout FunctionWorklist,
                                       _ handledDeinitTypes: inout Set<Type>,
                                       _ specializationHistory: inout SpecializationHistory,
                                       _ moduleContext: ModulePassContext) {
-  while let f = worklist.pop() {
+  while true {
+    guard let f = worklist.pop() else {
+      let needed = moduleContext.neededFunctions()
+      if needed.isEmpty { break }
+      for f in needed { worklist.pushIfNotVisited(f) }
+      continue
+    }
     moduleContext.transform(function: f) { context in
       if context.loadFunction(function: f, loadCalleesRecursively: true) {
         optimize(function: f, context, moduleContext, &worklist, &handledDeinitTypes,
@@ -106,6 +112,7 @@ private func optimizeFunctionsTopDown(using worklist: inout FunctionWorklist,
     removeMetatypeArgumentsInCallees(of: f, moduleContext)
 
     worklist.addCallees(of: f, moduleContext)
+    moduleContext.endOfFunction(f)
   }
 }
 

@@ -56,6 +56,10 @@ final class NsilInstCloner {
   var leavesOut: [NsilInstKind] = []
   /// The memory of variables loses their names (mandatory inlining).
   var dropsVariables = false
+  /// Inlining after the diagnostics: a copy_addr [take] of a type that has become trivial only
+  /// copies. The call only read that memory, so a loop may have been allowed to initialise it
+  /// once for all its rounds. (Upstream leaves the take, and its lifetime check objects to that.)
+  var trivialTakesAreCopies = false
   /// The clone will be in debug reconstruction blocks or globals: no archetype definitions.
   var definesArchetypes = true
   /// Specialising: the function that is cloned. A call of itself with the same substitutions
@@ -275,6 +279,12 @@ final class NsilInstCloner {
         nsilInst(c).flags[NsilBit.ownership] = 3
         return c
       }
+    case .copyAddrInst:
+      if trivialTakesAreCopies, n.flags[NsilBit.take], BridgedType(type(operand).ast).isTrivial(f) {
+        let c = clone(p)
+        nsilInst(c).flags[NsilBit.take] = false
+        return c
+      }
     case .storeBorrowInst:
       if isTrivial(operand) {
         let to = mapped(n.nsilOperands![1].value!)
@@ -382,10 +392,11 @@ final class NsilInstCloner {
     }
   }
 
-  /// SILCloner::cloneFunction: makes the entry block and its arguments if there are none.
-  func cloneFunction(_ from: NsilFunctionNode, into to: NsilFunctionNode) {
+  /// SILCloner::cloneFunction: makes the entry block and its arguments if there are none. A
+  /// function that refers to itself refers to its clone there, unless that is only a copy.
+  func cloneFunction(_ from: NsilFunctionNode, into to: NsilFunctionNode, isCopy: Bool = false) {
     function = to
-    if from !== to { recursive = from }
+    if from !== to && !isCopy { recursive = from }
     guard let entry = from.firstBlock else { return }
     let f = SwiftObject(to)
     if to.firstBlock == nil {

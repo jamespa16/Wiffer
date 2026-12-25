@@ -351,6 +351,12 @@ public struct SoptOptions {
   /// With `isEmbedded`: what mandatory-linker brings from other modules although no SIL refers
   /// to it: the runtime's functions, and functions that are @used.
   public var linkedFunctions: [String] = []
+  /// With `isEmbedded`, for a module with raw SIL of all that it could reach: whether a function
+  /// is another module's and is only wanted if something needs it (sopt_ondemand.swift).
+  public var isLibrary: ((Function) -> Bool)? = nil
+  /// With `isLibrary`: its functions get the mandatory passes only if something needs them; and
+  /// they go into others as the library's own passes leave them (sopt_library.swift).
+  public var isOnDemand = true, optimizesLibrary = true
   /// -Onone: a debug_value counts as a use (SILOptions::OptMode).
   public var preservesDebugInfo = false
   /// Warn about unreachable code whose place is a file's name, as in modules from SIL text.

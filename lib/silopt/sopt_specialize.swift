@@ -8,6 +8,8 @@ extension BridgedPassContext {
   public func specializeFunction(_ function: BridgedFunction, _ substitutions: BridgedSubstitutionMap,
                                  _ convertIndirectToDirect: Bool, _ isMandatory: Bool) -> OptionalBridgedFunction {
     let f = function.function
+    manager.prepare(f)
+    manager.optimizeLibrary(f)
     guard f.isDefinition,
           let info = SoptReabstraction(f, substitutions, site: nil, converts: convertIndirectToDirect, dropsUnused: false,
                                        isMandatory: isMandatory, self),
@@ -29,6 +31,8 @@ extension BridgedPassContext {
       for i in sites where !i.isDeleted {
         guard let site = i.nsilAsApplySite, let callee = site.referencedFunction else { continue }
         if !isMandatory && !callee.shouldOptimize { continue }
+        manager.prepare(callee)
+        manager.optimizeLibrary(callee)
         guard let (dead, new) = specialize(site, callee, isMandatory: isMandatory, c) else { continue }
         for d in dead.reversed() { soptEraseWithOperands(d, c) }
         changed = true
@@ -51,6 +55,7 @@ extension BridgedPassContext {
     let type = target == nil ? info.specialized : info.thunkType(), old = f.bridged.node
     var unique = name, n = 0
     while let g = module.function(named: unique) ?? manager.load(unique, recursively: true) {
+      manager.prepare(g)
       let node = g.bridged.node
       // Two types can print the same.
       let isSame = node.specialization.map { $0.parent == old.nameIdentifier && $0.substitutions.map == info.substitutions.map } ?? true

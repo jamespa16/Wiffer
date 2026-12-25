@@ -814,7 +814,9 @@ final class SgnMatch {
             var operand = arg
             if s.isScalarCast(from, to) {
                 if arg.value.isAddress { operand.value = try s.load(arg.value.value!, .guaranteed, isGuaranteed: true) }
-                operand = SgnMatched(value: try s.scopeBorrowed(SgnValue(operand.value.value!)), how: .borrow)
+                var x = operand.value.value!
+                if x.bridged.getOwnership() == .Owned { x = try s.beginBorrow(x); s.push(.endBorrow(x)) }
+                operand = SgnMatched(value: SgnValue(x), how: .borrow)
             } else {
                 if !arg.value.isAddress {
                     let gf = s.general(from), t = try s.temporaryInit(gf)
@@ -1044,8 +1046,16 @@ extension SgnFunction {
         subject.value.isLValue = false
         jumps.append((node: id, breakDest: SgnJumpDest(block: next, depth: depth), continueDest: nil))
         matches.append(m)
-        let failure: SgnMatch.Failure = { () throws(SgnError) in try self.unconditionalFail("unexpected enum case") }
+        // The type is taken before the value is matched, and goes if nothing can fail.
+        let mt = types.metatype(t), kind = try simple(.valueMetatypeInst, [subject.value.value!], general(mt))
+        var isUsed = false
+        let failure: SgnMatch.Failure = { () throws(SgnError) in
+            isUsed = true
+            _ = try self.callLibrary("_diagnoseUnexpectedEnumCase", [t], [SgnValue(kind)], [mt], self.types.never)
+            if self.block != nil { try self.unreachable() }
+        }
         try m.dispatch(rows, [subject], failure)
+        if !isUsed, let i = kind.definingInstruction { module.eraseInst(SwiftObject(i)) }
         try endAccesses(to: access)
         try popCleanups(to: depth)
         try m.emitShared()

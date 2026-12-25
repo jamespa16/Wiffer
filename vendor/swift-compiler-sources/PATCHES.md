@@ -107,4 +107,9 @@ within a module.
   every load that goes in a block with many predecessors is an argument from each of them.
 - **call-log** (OptUtils): erasing the instructions of a block that nothing reaches is no loss of
   calls (lib/nativesil/nsil_calls.swift).
+- **on-demand** (MandatoryPerformanceOptimizations, DeadObjectElimination, SimplifyBuiltin,
+  ContextCommon, ModulePassContext): functions of the library that are set aside until something
+  needs them (lib/silopt/sopt_ondemand.swift). They are definitions, so `loadFunction` has to ask
+  for them, too; who reads another function's body says so, and may be refused; and when its worklist is empty, the
+  pass asks what the module needs besides. Without such functions nothing changes.
 - **reflection**, **short-description**, **print**, **test-registry**: as above.

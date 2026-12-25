@@ -114,7 +114,7 @@ private extension BuiltinInst {
     // because memory effects are not computed in the Onone pipeline, yet.
     // This is no problem because the callee (usually a global init function )is mostly very small,
     // or contains the side-effect instruction `alloc_global` right at the beginning.
-    if callee.instructions.contains(where: hasSideEffectForBuiltinOnce) {
+    guard let body = context.readableBody(of: callee), !body.instructions.contains(where: hasSideEffectForBuiltinOnce) else {
       return
     }
     for use in uses {

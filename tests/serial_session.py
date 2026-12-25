@@ -256,7 +256,8 @@ CHECKS = [
     ("ls /bin", "  hello\r\n"),
     ("hello", "\r\nHello from ring 3!\r\n"),
     ("args one two", "argc=3\r\nargv[0]=args\r\nargv[1]=one\r\nargv[2]=two\r\n"),
-    ("alloc", "alloc: checksum 67415360436"),
+    # The text line: "\u00e9" and "e" with a combining accent are equal and one key.
+    ("alloc", "alloc: text true false 2 27 27 2 true\r\nalloc: checksum 67415360436\r\n"),
     ("crash null", "(crash): page fault at 0x8, rip 0x100_0000_"),
     ("crash ud", "(crash): invalid opcode, rip 0x100_0000_"),
     ("crash hlt", "(crash): general protection fault, rip 0x100_0000_"),
@@ -1050,6 +1051,8 @@ def main():
         if SELFHOST:
             failures += selfhost_section(opts.timeout)
             failures += install_section(opts.timeout)
+
+        failures += desktop_selftests(opts.timeout)
 
         # The boot mounted the scratch image (or, with --nodisk, there was none).
         mounted = b"vda: FAT32 'WIFFER' mounted at /disk" in s.log
@@ -4487,6 +4490,31 @@ def install_section(timeout: float) -> int:
                 os.unlink(img)
             os.rmdir(d)
         print(f"{name}: {time.time() - started:.0f} s")
+    return failures
+
+
+def desktop_selftests(timeout: float) -> int:
+    """`selftest` with a window manager: in the desktop that boots, and after
+    `desktop` in the full-screen shell, whose console is then a window."""
+    failures = 0
+    for name, iso, first in [("the boot desktop", ISO, []), ("the `desktop` command's", NODESKTOP_ISO, ["desktop"])]:
+        s = Session(iso=iso)
+        try:
+            ready = PROMPT_RE.search(s.read_prompt(boot_timeout(timeout)))
+            for cmd in first:
+                s.send(cmd)
+                s.read_prompt(timeout)
+            on = b"desktop: on" in s.log
+            s.send("selftest")
+            status, rest = wait_exit(s, max(timeout, 60.0))
+        finally:
+            if s.p.poll() is None:
+                s.p.kill()
+        ok = bool(ready) and on and status == 1
+        failures += not ok
+        text = rest.decode(errors="replace")
+        print(f"{'PASS' if ok else 'FAIL'}: selftest in {name}" + ("" if ok else
+              f"\n  exit {status} (want 1), desktop on: {on}, {[l for l in text.splitlines() if '  FAIL' in l][:10]}\n" + text[-1500:]))
     return failures
 
 

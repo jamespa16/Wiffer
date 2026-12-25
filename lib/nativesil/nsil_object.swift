@@ -33,11 +33,24 @@ func nsilHeader(_ object: AnyObject) -> UnsafeMutablePointer<BridgedSwiftObject>
   unsafeBitCast(object, to: UnsafeMutablePointer<BridgedSwiftObject>.self)
 }
 
+/// The count of an object with one reference: 1 in the Embedded runtime. The other one, which
+/// tools/swallow/compile is linked with, has another, and after a release from 1 it runs the
+/// deinit but keeps the memory.
+let nsilFreshCount: Int = {
+  let p = nsilFreshObject()
+  defer { Unmanaged<NsilFresh>.fromOpaque(p).release() }
+  return p.assumingMemoryBound(to: BridgedSwiftObject.self).pointee.refcount
+}()
+private final class NsilFresh {}
+/// An object that has only the reference in the result: not inlined, so that whatever else the
+/// compiler retains for a moment is over when it returns.
+@inline(never) private func nsilFreshObject() -> UnsafeMutableRawPointer { Unmanaged.passRetained(NsilFresh()).toOpaque() }
+
 /// Runs the object's deinit (which releases its stored Swift arrays and strings)
 /// and frees it. The caller must hold no reference to it, only raw pointers.
 @inline(never)
 func nsilFree(_ object: UnsafeMutablePointer<BridgedSwiftObject>) {
-  object.pointee.refcount = 1
+  object.pointee.refcount = nsilFreshCount
   Unmanaged<NsilObject>.fromOpaque(UnsafeRawPointer(object)).release()
 }
 

@@ -113,7 +113,7 @@ private struct SoptMandatoryInliner {
       v = p.callee.lookThoughOwnershipInstructions
     } else if let t = v as? ThinToThickFunctionInst { v = t.operand.value.lookThoughOwnershipInstructions }
     guard let r = soptStripConversions(v) as? FunctionRefInst else { return nil }
-    let callee = r.referencedFunction
+    var callee = r.referencedFunction
     switch callee.bridged.getLoweredFunctionTypeInContext().getRawType().node.function!.representation {
     case .CFunctionPointer, .COMMethod, .CXXMethod, .ObjCMethod, .Block: return nil
     default: break
@@ -123,6 +123,7 @@ private struct SoptMandatoryInliner {
     case .always: if callee.inlineStrategy != .always && !(callee.isTransparent && callee.thunkKind != .noThunk) { return nil }
     }
     if !callee.isDefinition && !c.loadFunction(function: callee, loadCalleesRecursively: false) { return nil }
+    if what == .transparent, let c = c.bridgedPassContext.manager.onDemand?.copies[SwiftObject(callee)] { callee = c.getAs(Function.self) }
     if !callee.canBeInlinedIntoCaller(withSerializedKind: f.serializedKind) { return nil }
     return SoptInlineTarget(callee: callee, arguments: arguments, substitutions: closure?.substitutionMap ?? a.substitutionMap, closure: closure)
   }
@@ -311,7 +312,7 @@ private final class SoptClosureCleaner {
 // MARK: All functions
 
 /// mergeBasicBlocks: the inliner splits blocks at calls.
-private func soptMergeStraightBlocks(in f: Function, _ c: FunctionPassContext) {
+func soptMergeStraightBlocks(in f: Function, _ c: FunctionPassContext) {
   // No loop is made or lost here, though blocks are erased.
   let breakLoops = c.needBreakInfiniteLoops
   defer { c.setNeedBreakInfiniteLoops(to: breakLoops) }
@@ -364,9 +365,14 @@ private final class SoptInlineFrame {
   }
 }
 
-private func soptInlineMandatory(_ what: SoptMandatoryInline, _ m: ModulePassContext) {
-  let c = m.bridgedPassContext
+private func soptInlineMandatory(_ what: SoptMandatoryInline, _ m: ModulePassContext, only: Function? = nil) {
+  let c = m.bridgedPassContext, onDemand = what == .transparent ? c.manager.onDemand : nil
   var done: Set<SwiftObject> = []
+  func isDone(_ f: SwiftObject) -> Bool {
+    if done.contains(f) { return true }
+    // A copy is of a function that was done.
+    return onDemand.map { $0.inlined.contains(f) || $0.copies[f] == nil && f.getAs(Function.self).isCopy } ?? false
+  }
 
   /// All calls in `f`, and before that those in the functions that go into it.
   func run(_ f: Function) {
@@ -377,8 +383,10 @@ private func soptInlineMandatory(_ what: SoptMandatoryInline, _ m: ModulePassCon
         if let b = frame.block { frame.enter(b.previous); continue }
         frame.finish()
         done.insert(SwiftObject(frame.f))
+        onDemand?.inlined.insert(SwiftObject(frame.f))
         active.remove(SwiftObject(frame.f))
         frames.removeLast()
+        if what == .transparent { c.context.manager.finishTransparent(frame.f) }
         continue
       }
       guard let call = i.nsilAsFullApplySite else { frame.next = i.previous; continue }
@@ -393,7 +401,7 @@ private func soptInlineMandatory(_ what: SoptMandatoryInline, _ m: ModulePassCon
         for x in frames.reversed() { x.finish() }
         return
       }
-      if !done.contains(callee) {
+      if !isDone(callee) {
         active.insert(callee)
         frames.append(SoptInlineFrame(target.callee, what, caller: site, c))
         continue
@@ -402,12 +410,17 @@ private func soptInlineMandatory(_ what: SoptMandatoryInline, _ m: ModulePassCon
     }
   }
 
-  for f in m.functions {
+  func isWanted(_ f: Function) -> Bool {
     switch f.thunkKind {
-    case .noThunk, .backDeployedThunk, .distributedProxyAdapterThunk: break
-    default: continue
+    case .noThunk, .backDeployedThunk, .distributedProxyAdapterThunk: return !f.wasDeserializedCanonical
+    default: return false
     }
-    if f.wasDeserializedCanonical { continue }
+  }
+  if let only {
+    if isWanted(only) { run(only) }
+    return
+  }
+  for f in m.functions where isWanted(f) {
     run(f)
     if f.isDefinition { m.transform(function: f) { soptMergeStraightBlocks(in: f, $0) } }
     // Most of the standard library goes through here: 600 MB for hello if it all waits.
@@ -416,4 +429,8 @@ private func soptInlineMandatory(_ what: SoptMandatoryInline, _ m: ModulePassCon
 }
 
 let soptMandatoryInlining = ModulePass(name: "mandatory-inlining") { (c: ModulePassContext) in soptInlineMandatory(.transparent, c) }
+/// Only for the calls in `f`, and in what goes into it.
+func soptMandatoryInlining(of f: Function) -> ModulePass {
+  ModulePass(name: "mandatory-inlining") { (c: ModulePassContext) in soptInlineMandatory(.transparent, c, only: f) }
+}
 let soptInlineAlwaysInlining = ModulePass(name: "inline-always-inlining") { (c: ModulePassContext) in soptInlineMandatory(.always, c) }

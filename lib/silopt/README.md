@@ -31,6 +31,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_cow.swift` | `cow-opts`: a buffer that nobody can have retained since its last mutation is unique without a check |
 | `sopt_loop_rotate.swift`, `sopt_loop_unroll.swift` | `loop-rotate`: the test that ends a loop goes to its end, and each loop gets one way in and one way back; `loop-unroll`: short loops between two literals |
 | `sopt_bounds.swift` | `bcopts`: checks of indices of arrays, spans and inline arrays that an earlier check covers, or that one check in front of the loop can stand for |
+| `sopt_array_count.swift` | `array-count-propagation`: the count of an array that the function has just made |
 | `sopt_phi_args.swift` | `redundant-phi-elimination`: two arguments of a block with the same value, also around a loop; `phi-expansion`: a struct of which only one field is read is passed on as that field |
 | `sopt_access_markers.swift` | `access-marker-elim` |
 | `sopt_fast.swift` | quick answers to what passes ask about most instructions |
@@ -46,6 +47,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_specialize_keypaths.swift` | reads and writes through known key paths (upstream's `KeyPathProjector`), for the simplification of applies |
 | `sopt_specialize_methods.swift` | class methods, witness methods and key paths with concrete types, for Embedded |
 | `sopt_mand_inline.swift`, `sopt_mand_link.swift` | `mandatory-inlining`, `inline-always-inlining`; `mandatory-linker` |
+| `sopt_ondemand.swift` | the mandatory passes on functions of the library when something needs them |
 | `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
 | `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
 | `sopt_mand_init.swift`, `sopt_mand_init_memory.swift`, `sopt_mand_init_diagnose.swift` | `definite-init`: the pass; the elements of the memory and what uses them; the diagnostics |
@@ -55,6 +57,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_mand_return.swift` | `dataflow-diagnostics`: a missing `return` |
 | `sopt_mand_move.swift`, `sopt_mand_move_uses.swift`, `sopt_mand_move_values.swift`, `sopt_mand_move_liveness.swift` | `sil-move-only-checker`: the pass and its messages; what is done to a variable's parts; copies of one owned value; where each part of a type is alive |
 | `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
+| `sopt_library.swift` | the standard library's own passes for its generic functions, before a program's copies of them |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
 ## Using it
@@ -93,6 +96,25 @@ for e in manager.errors { ... }                     // with options.verifyEach
 - `willRun` and `didRun` are told about each run. A closure there that uses the manager needs
   `[unowned(unsafe) manager]`, or it keeps the whole module alive.
 - No variable may hold an instruction while a pass can erase it (lib/nativesil/README.md).
+
+## The library's functions
+
+swiftc finds the standard library's functions in `Swift.swiftmodule` as SIL that has been
+through the library's own build: -O with `-sil-inline-generics`, up to `serialize-sil`. Swallow
+compiles the library's sources with the program. So with `SoptOptions.isLibrary` a generic
+function of the library goes through the same passes (`SoptPipelines.library`) just before the
+first copy of it is made for a program's types, and what it calls goes first. Without this,
+`InlineArray(repeating:)` still calls a closure when `initialize-static-globals` runs, and the
+global gets an initialiser that runs at start-up instead of static data. Only calls of generic
+functions of the library are inlined there, so the result doesn't depend on which program
+asks first. `isLibrary` is asked long after functions have been added: answer from a set made
+before the first pass. Not with -Onone, where swiftc's bodies are optimised, too.
+
+A transparent function of the library goes into others as the library's own mandatory passes
+leave it (`finishTransparent`), as swiftc's serialised bodies do. That is also done with -Onone. These passes don't look into
+other functions there (`readableBody` is nil): a deinit that calls the transparent function would
+make the result depend on which of them is wanted first. `SoptOptions.optimizesLibrary = false`
+(`SWALLOW_LIBRARY=1` in `tools/swallow/compile`) turns both stages off.
 
 ## Which passes need ownership SSA
 
@@ -140,6 +162,23 @@ them the general form of the message comes out:
 asks the compiler for the runtime's functions (`RuntimeFunctions.def`) and for those that are
 `@used`, and here the client says which they are. `functionLoader` has to be set.
 
+A module may also have raw SIL of everything that it could reach, as Swallow's has, which makes the
+standard library from source. Then `SoptOptions.isLibrary` says which functions are another
+module's (`sopt_ondemand.swift`), and the passes from `mandatory-inlining` up to
+`mandatory-performance-optimizations` run
+
+- on the program's own functions, always, also on those that nothing calls: each error in them is
+  reported;
+- on the library's only when something needs the body: a call from a function that is needed, a
+  specialisation, the vtable or deinit of a class of which there is an object, the witness table of
+  a value in an existential, a key path, a global's initialiser, a name in `linkedFunctions`.
+  **Errors in library functions that nothing needs are not reported.** They have no bodies after
+  `sil-deadfuncelim`.
+
+The result doesn't depend on who asks first. Mandatory inlining only takes bodies as they are after
+their own mandatory inlining, and a function comes back into the module's list at its old place. To
+see whether a difference comes from this, `SWALLOW_EAGER=1` turns it off in `tools/swallow/compile`.
+
 A body from another module makes a function external (`BridgedLinkage.withExternal`), so that it
 goes again when nobody uses it any more, and destroys in it stay where they are.
 
@@ -153,8 +192,8 @@ goes again when nobody uses it any more, and destroys in it stay where they are.
 199 of the 321 runs in swiftc's performance pipeline are passes in C++. `sil-deadfuncelim`,
 `serialize-sil`, the inliner (`early-inline`, `inline`), `devirtualizer`, `sil-combine`, the
 `simplify-cfg` family, SROA, `dce`, `copy-propagation`, `arc-sequence-opts`, the motion of retains
-and releases, `loop-rotate`, `loop-unroll`, `bcopts`, `redundant-phi-elimination` and `phi-expansion`
-are written (`soptPerformancePasses` in `sopt_registry.swift`); `manager.run` returns the others as
+and releases, `loop-rotate`, `loop-unroll`, `array-count-propagation`, `bcopts`, `redundant-phi-elimination`
+and `phi-expansion` are written (`soptPerformancePasses` in `sopt_registry.swift`); `manager.run` returns the others as
 missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
@@ -197,8 +236,7 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 
 Missing, in the pipeline's order:
 
-- **loops and arrays:** `for-each-loop-unroll`, `array-count-propagation`, `cowarray-opt`,
-  `array-property-opt`
+- **loops and arrays:** `for-each-loop-unroll`, `cowarray-opt`, `array-property-opt`
 - **values and code:** `outliner`, `performance-constant-propagation`, `condition-forwarding`,
   `early-codemotion`, `late-codemotion`, `string-optimization`, `code-sinking`
 - **memory and objects:** `destroy-addr-hoisting`, `access-enforcement-release`,
@@ -247,6 +285,9 @@ Missing, in the pipeline's order:
   back (`!labels.truncatingIfNeeded`, lib/silload); a program's own calls have none.
 - Specialisations that the standard library already contains are not reused: they are found by
   their mangled names. Ours are made again from the generic body.
+- Inlining after the diagnostics turns `copy_addr [take]` of a type that has become trivial
+  into a copy. Upstream keeps the take, although the memory may be initialised only once in front
+  of a loop with the call.
 - Names of specialised functions spell identifiers out and use a type's printed form where
   upstream has a mangled type. They are unique and stable, but not upstream's.
 - `sil-combine` leaves out existentials, key paths, Objective-C, `select_enum_addr` and casts of

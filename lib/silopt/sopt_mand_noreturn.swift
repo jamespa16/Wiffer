@@ -47,7 +47,13 @@ func soptDeleteAll(_ all: [Instruction], areUnreachable: Bool = false, _ c: Func
     for i in now where !i.isDeleted {
       nsilSalvageDebugInfo(i.bridged)
       for o in i.operands { if let d = o.value.definingInstruction, !known.contains(SwiftObject(d)) { operands.append(d) } }
-      for r in i.results { while let u = r.uses.first { c.erase(instruction: u.instruction, salvageDebugInfo: false) } }
+      for r in i.results {
+        while let u = r.uses.first {
+          // Blocks that nothing leads to are in any order: the user may come later, and have users itself.
+          if known.contains(SwiftObject(u.instruction)) { u.set(to: Undef.get(type: r.type, c), c) }
+          else { c.erase(instruction: u.instruction, salvageDebugInfo: false) }
+        }
+      }
       c.erase(instruction: i, salvageDebugInfo: false)
     }
     if areUnreachable { c._bridged.erasesUnreachable(false) }

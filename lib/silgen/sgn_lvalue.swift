@@ -1024,7 +1024,7 @@ extension SgnFunction {
     // MARK: Globals
 
     func globalAddress(_ d: SwlDecl) throws(SgnError) -> Value {
-        if e.isLazyGlobal(d) {
+        if e.isLazyGlobal(d), e.givenName(d) == nil {
             let g = e.function(e.constant(.globalAccessor, d))
             let p = try single(builder().createApply(try functionRef(g).bridged, BridgedSubstitutionMap(), BridgedValueArray(base: nil, count: 0), false, false, BridgedGenericSpecializationInformation(), OptionalBridgedInstruction()))
             return try single(builder().createPointerToAddress(p.bridged, lowered(sema.referenceType(of: d)).getAddressType(), true, false, 0))

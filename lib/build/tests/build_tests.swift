@@ -439,7 +439,7 @@ func buildKeyTests(_ t: Tests) {
         t.check(k["hi"] != ownKeys["hi"] && k["kernel"] == ownKeys["kernel"], "our compiler's sources", f)
     }
     t.check(keys(.upstream, own, changing: [(buildOwnPrograms, "hi nope")]).isEmpty, "a listed program that isn't there is an error")
-    t.check(buildOwnMemoryMB("cat") < buildOwnMemoryMB("fetch") && buildOwnMemoryMB("new") >= buildOwnMemoryMB("fetch"), "a program without a figure counts like the largest")
+    t.check(buildOwnMemoryMB("cat") < buildOwnMemoryMB("fetch") && buildOwnMemoryMB("new") >= buildOwnMemoryMB("js"), "a program without a figure counts like the largest")
     var both = own; both.wld = true
     t.check(keys(.upstream, both)["hi"] != ownKeys["hi"] && keys(.upstream, both)["kernel"] == keys(.upstream, wld)["kernel"], "with either linker")
 

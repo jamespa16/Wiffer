@@ -125,6 +125,14 @@ public enum SoptPipelines {
     ]
   }
 
+  /// For a function of the standard library: what its own build has done by "serialize-sil", as far
+  /// as these are passes on one function (sopt_library.swift).
+  static var library: [String] {
+    var r: [String] = []
+    for p in performance().prefix(4) { r += p.passes }
+    return r.filter { !["access-marker-elim", "sil-deadfuncelim", "serialize-sil"].contains($0) }
+  }
+
   /// Just before IRGen (getLoweringPassPipeline and getIRGenPreparePassPipeline).
   public static func lowering() -> [SoptPipeline] {
     [SoptPipeline("Lowering", ["sil-thunk-lowering", "lower-hop-to-actor", "kill-invalid-debug-values", "ownership-model-eliminator",

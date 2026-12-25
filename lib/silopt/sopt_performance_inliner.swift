@@ -331,6 +331,7 @@ private struct SoptInliner {
   private static var refCount: Int { call + 20 }
   private static var fastPath: Int { call + 40 }
   private static var devirtualized: Int { call + 300 }
+  private static var specialized: Int { call + 300 }
   private static var classMethodForSize: Int { 5 }
   private static var globalInit: Int { 100 }
   private static var trivial: Int { 18 }
@@ -345,7 +346,8 @@ private struct SoptInliner {
     function = f; manager = m
     isEarly = early
     let a = f.bridged.node.nsilOtherAttributes
-    forSize = soptAttribute("[Osize", of: a) != nil || m.options.optimizeForSize && soptAttribute("[Ospeed", of: a) == nil
+    // The library is built for speed.
+    forSize = soptAttribute("[Osize", of: a) != nil || m.options.optimizeForSize && !m.isOptimizingLibrary && soptAttribute("[Ospeed", of: a) == nil
   }
 
   /// The calls to inline, in the order in which they were found.
@@ -447,6 +449,7 @@ private struct SoptInliner {
   private func eligible(_ site: FullApplySite) -> Function? {
     guard let f = site.referencedFunction, f.isDefinition, f != function, f.inlineStrategy != .never else { return nil }
     if let b = site as? BeginApplyInst, !b.canInline { return nil }
+    if let l = manager.library, manager.isOptimizingLibrary, !l.done.contains(SwiftObject(f)) { return nil }
     let node = f.bridged.node
     if !node.nsilSemanticsAttrs.isEmpty || node.nsilEffectAttribute != .Unspecified {
       if isEarly {
@@ -479,12 +482,23 @@ private struct SoptInliner {
 
   /// Nil: the cost model has to decide.
   private func decideGeneric(_ site: FullApplySite, _ f: Function, _ blockCount: Int) -> Bool? {
+    // Programs are to see these calls.
+    if manager.isOptimizingLibrary, f.bridged.node.nsilSemanticsAttrs.contains(where: { $0.hasPrefix("array.") || $0.hasPrefix("fixed_storage.") }) { return false }
     if function.thunkKind != .noThunk { return false }
     if isAlwaysInlined(f, blockCount) { return true }
     // Specialising is better than inlining what is generic.
     if !hasArchetype(site.substitutionMap) { return false }
     if site is BeginApplyInst { return nil }
-    return f.thunkKind != .noThunk && f.returnInstruction?.operands[0].value is PartialApplyInst
+    if f.thunkKind != .noThunk && f.returnInstruction?.operands[0].value is PartialApplyInst { return true }
+    // -sil-inline-generics
+    return manager.isOptimizingLibrary ? nil : false
+  }
+
+  /// ReabstractionInfo::canBeSpecialized, for some of the types with -sil-partial-specialization.
+  private func canSpecialize(_ s: BridgedSubstitutionMap) -> Bool {
+    let r = s.replacements
+    if !r.contains(where: { $0.hasArchetype() }) { return true }
+    return manager.isOptimizingLibrary && r.contains { !$0.isArchetype() }
   }
 
   private func decide(_ site: FullApplySite, _ f: Function, _ w: SoptWeight, _ constants: SoptConstants, _ blockCount: inout Int) -> Bool {
@@ -515,7 +529,7 @@ private struct SoptInliner {
     if isPureCall(site) { return true }
     if f.hasSemanticsAttribute("optimize.sil.inline.constant.arguments") && hasConstantArguments(site) { return true }
     if f.hasSemanticsAttribute("derived_enum_equals") && site.arguments.contains(where: { $0 is EnumInst }) { return true }
-    if site.hasSubstitutions && !hasArchetype(site.substitutionMap) { return false }
+    if site.hasSubstitutions && canSpecialize(site.substitutionMap.bridged) { return false }
 
     let paths = manager.shortestPaths(f), dom = manager.dominators(f)
     let constants = SoptConstants(f, caller: callerConstants, call: site.bridged)
@@ -540,6 +554,13 @@ private struct SoptInliner {
           let callee = i.operand(0).obj
           if let d = constants.definitionInCaller(callee), d.kind == .functionRefInst || d.kind == .partialApplyInst {
             bw.update(&benefit, SoptInliner.closure)
+          }
+          if manager.isOptimizingLibrary, let a = i.getAs(Instruction.self).nsilAsFullApplySite, a.hasSubstitutions {
+            // The call could be specialised or devirtualised in the caller.
+            let kind = a.callee.definingInstruction?.bridged.kind
+            if kind == .functionRefInst, a.referencedFunction!.isDefinition,
+               canSpecialize(a.substitutionMap.bridged.subst(site.substitutionMap.bridged)) { bw.update(&benefit, SoptInliner.specialized) }
+            if kind == .witnessMethodInst, !hasArchetype(a.substitutionMap) { bw.update(&benefit, SoptInliner.devirtualized) }
           }
         case .loadInst: if constants.isStackInCaller(i.operand(0).obj) { bw.update(&benefit, SoptInliner.load) }
         case .storeInst: if constants.isStackInCaller(i.operand(1).obj) { bw.update(&benefit, SoptInliner.store) }

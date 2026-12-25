@@ -164,8 +164,14 @@ extension BridgedPassContext {
     let types = nsilArgumentTypes(callee, lowered)
     let arguments = Array(site.arguments)
     if types.count != arguments.count || info.yields.count != old.yields.count { return nil }
+    /// A class's metatype as that of one of its superclasses, whose witness it inherits.
+    func isMetatypeUpcast(_ from: BridgedType, _ to: BridgedType) -> Bool {
+      let from = from.type, to = to.type
+      guard from.isObject, to.isObject, from.isMetatype, to.isMetatype, from.representationOfMetatype == to.representationOfMetatype else { return false }
+      return to.loweredInstanceTypeOfMetatype(in: caller).isExactSuperclass(of: from.loweredInstanceTypeOfMetatype(in: caller))
+    }
     func canCast(_ from: BridgedType, _ to: BridgedType) -> Bool {
-      if from == to { return true }
+      if from == to || isMetatypeUpcast(from, to) { return true }
       if from.isAddress() != to.isAddress() { return false }
       return from.isAddress() || from.ast.getClassOrBoundClass() != nil && to.ast.getClassOrBoundClass() != nil
     }
@@ -180,6 +186,7 @@ extension BridgedPassContext {
     func cast(_ v: Value, _ t: BridgedType, _ b: Builder) -> Value {
       if v.type.bridged == t { return v }
       if v.type.isAddress { return b.createUncheckedAddrCast(from: v, to: t.type) }
+      if isMetatypeUpcast(v.type.bridged, t) { return b.createUpcast(from: v, to: t.type) }
       if let from = v.type.bridged.ast.getClassOrBoundClass(), let to = t.ast.getClassOrBoundClass() {
         var x: SwiftObject? = SwiftObject(from), steps = 0
         while let d = x, steps < 1000 {
