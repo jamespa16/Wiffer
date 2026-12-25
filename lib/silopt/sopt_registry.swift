@@ -112,6 +112,7 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptRedundantPhis),
     SoptPass(soptPhiExpansion),
     SoptPass(soptAccessMarkerElimination),
+    SoptPass(soptDestroyAddrHoisting),
   ]
 }
 

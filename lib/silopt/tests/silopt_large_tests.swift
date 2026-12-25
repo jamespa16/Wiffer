@@ -74,6 +74,21 @@ private func stMakeNested(_ w: NtWorld, _ name: String, _ n: Int) -> Int {
 /// They do nothing before ownership is lowered.
 private let stAfterOwnership = ["arc-sequence-opts", "retain-sinking", "release-hoisting", "late-release-hoisting"]
 
+/// Many variables that all live to the end of a block without a call.
+private func stMakeVariables(_ w: NtWorld, _ name: String, _ n: Int) -> Int {
+    let f = w.function(name, [(w.c, .Direct_Guaranteed), (w.int, .Direct_Unowned)], [(w.int, .Unowned)])
+    var stacks: [AllocStackInst] = []
+    for _ in 0 ..< n {
+        let s = f.b.createAllocStack(w.c)
+        f.b.createStore(source: f.b.createCopyValue(operand: f.args(0)), destination: s, ownership: .initialize)
+        stacks.append(s)
+    }
+    for s in stacks { f.b.createDestroyAddr(address: s) }
+    for s in stacks.reversed() { f.b.createDeallocStack(s) }
+    _ = f.b.createReturn(of: f.args(1))
+    return f.f.instructions.count(where: { _ in true })
+}
+
 func stTestLarge(_ t: Tests) {
     t.section("large functions")
     var report = ""
@@ -100,5 +115,24 @@ func stTestLarge(_ t: Tests) {
         if large.ms > 40 || isLate { report += "  \(p.name): \(Int(small.ms)) ms, \(Int(large.ms)) ms for \(large.instructions) instructions\n" }
         t.check(large.ms < 60 || large.ms < 9 * max(small.ms, 1), p.name + " takes too long on large functions", "\(small.ms) ms, then \(large.ms) ms")
     }
+    func hoist(_ n: Int) -> (ms: Double, instructions: Int, first: Bool) {
+        var r = (ms: 0.0, instructions: 0, first: false)
+        ntRun(t) { t, w in
+            r.instructions = stMakeVariables(w, "variables", n)
+            let m = SoptPassManager(w.module), f = w.module.function(named: "variables")!
+            let start = clock()
+            _ = m.run(named: ["destroy-addr-hoisting"])
+            r.ms = Double(clock() - start) / 1000
+            for e in soptVerify(f, m, limit: 3) { t.check(false, "destroy-addr-hoisting with many variables", e) }
+            var i = f.instructions.first { $0 is StoreInst }
+            i = i?.next
+            r.first = i is DestroyAddrInst
+        }
+        return r
+    }
+    let few = hoist(3000), many = hoist(12000)
+    report += "  destroy-addr-hoisting, many variables: \(Int(few.ms)) ms, \(Int(many.ms)) ms for \(many.instructions) instructions\n"
+    t.check(few.first && many.first, "the first variable's destroy goes up to its store")
+    t.check(many.ms < 9 * max(few.ms, 1), "destroy-addr-hoisting takes too long with many variables", "\(few.ms) ms, then \(many.ms) ms")
     if !report.isEmpty { print("silopt: the slowest passes\n" + report) }
 }

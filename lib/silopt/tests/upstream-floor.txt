@@ -197,6 +197,11 @@ generalized_accessors.sil:1 ok
 globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
+hoist_destroy_addr.sil:1 ok
+hoist_destroy_addr.sil:2 ok
+hoist_destroy_addr_loop.sil:1 ok
+hoist_destroy_addr_loop.sil:2 ok
+hoist_destroy_addr_resilient.sil:6 ok
 ignore-always-inline.sil:1 ok
 immortal-arc-elimination.sil:1 -loader
 implicit_destroy_checker.sil:1 -deinitable
