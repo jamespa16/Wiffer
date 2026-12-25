@@ -34,10 +34,8 @@ unstamp() { (( PRINT )) || rm -f "$1"; } # forget a cached stage before rebuildi
 stamp() { (( PRINT )) || printf '%s\n' "$2" > "$1"; }
 
 (( PRINT )) || mkdir -p build
-# WIFFER_JOBS bounds simultaneous whole-module Swift compilations (memory heavy). Our own
-# compiler takes up to 3 GB for a program (buildOwnMemoryMB in lib/build), so fewer with it.
-JOBS=4; [[ "${WIFFER_COMPILER:-}" == swallow ]] && JOBS=2
-JOBS="${WIFFER_JOBS:-$JOBS}"
+# WIFFER_JOBS bounds simultaneous whole-module Swift compilations (memory heavy).
+JOBS="${WIFFER_JOBS:-4}"
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "invalid WIFFER_JOBS: $JOBS" >&2; exit 1; }
 (( PRINT )) || mkdir -p build/cache
 # Include tool versions/locations and this script in every compilation key.
