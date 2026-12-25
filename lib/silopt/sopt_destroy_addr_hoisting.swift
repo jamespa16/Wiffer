@@ -23,6 +23,9 @@ private struct SoptDestroyAddrHoisting {
   private var barriers: [SwiftObject: Bool] = [:]
   private let preservesDebugInfo: Bool
   private var hasAccesses = false
+  /// Instructions that may still be looked at, all storages together: thousands of variables that
+  /// live through a long function would take the square of its size. What is left stays as it is.
+  fileprivate var steps = 0
 
   init(_ f: Function, _ c: FunctionPassContext) {
     self.f = f
@@ -32,8 +35,9 @@ private struct SoptDestroyAddrHoisting {
 
   mutating func run() {
     var stacks: [AllocStackInst] = [], accesses: [BeginAccessInst] = []
-    var stores: [StoreInst] = [], copies: [CopyAddrInst] = [], hasDestroys = false
+    var stores: [StoreInst] = [], copies: [CopyAddrInst] = [], hasDestroys = false, count = 0
     for i in f.instructions {
+      count += 1
       switch i {
       case let a as AllocStackInst: stacks.append(a)
       case let a as BeginAccessInst:
@@ -46,6 +50,7 @@ private struct SoptDestroyAddrHoisting {
       }
     }
     if !hasDestroys && stores.isEmpty && copies.isEmpty { return }
+    steps = max(2_000_000, 100 * count)
 
     // An assignment destroys what was there: that part may go up by itself.
     var split: [(destroy: DestroyAddrInst, write: Instruction)] = []
@@ -91,7 +96,7 @@ private struct SoptDestroyAddrHoisting {
 
   private mutating func hoist(_ root: Value, ignoresBarriers: Bool) {
     // The language fixes the lifetimes of noncopyable values.
-    if root.type.isMoveOnly || root.type.isTrivial(in: f) { return }
+    if root.type.isMoveOnly || root.type.isTrivial(in: f) || steps <= 0 { return }
     if let a = root as? FunctionArgument {
       // isExclusiveIndirectParameter
       switch a.convention {
@@ -370,6 +375,7 @@ private struct SoptDestroyFlow {
   }
 
   func isBarrier(_ i: Instruction, _ h: inout SoptDestroyAddrHoisting) -> Bool {
+    h.steps -= 1
     let o = SwiftObject(i)
     if uses.debugUsers.contains(o) { return false }
     if let definition, i == definition { return true }
