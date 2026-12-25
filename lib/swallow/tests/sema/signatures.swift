@@ -216,3 +216,15 @@ func sh9_e3<T: Sh9U>(_: T) where T: Sh9B { }
 func sh9_e4<T: Sh9V & Sh9B, U>(_: T, _: U) where U == T.F { }
 func sh9_e5<T, U>(_: T, _: U) where T == [U], T.Element == Int { }
 func sh9_e6<T, U, V>(_: T, _: U, _: V) where T == Dictionary<U, V>, T.Index: Hashable, T.Value: Sequence, V.Element == U { }
+
+// What a type made of members asks for to conform: `Slice<A.Element>` as the Indices of a RandomAccessCollection.
+func slices_a<A: RandomAccessCollection>(_: A) where A.Indices == Slice<A.Element> {}
+func slices_b<A: RandomAccessCollection, B: Sequence>(_: A, _: B) where A.Indices == Slice<B.Element> {}
+func slices_c<A: RandomAccessCollection, B: Sequence>(_: A, _: B) where A.Indices == Slice<B.Element>, B.Element: Collection {}
+func slices_d<A: Sequence, B: Sequence>(_: A, _: B) where A.Element: Equatable, A.Element == [B.Element] {}
+func slices_e<A: Sequence>(_: A) where A.Element: Equatable, A.Element == [A.Iterator] {}
+func slices_f<A: Collection>(_: A) where A.Element: Equatable, A.Element == [A.SubSequence] {}
+func slices_g<A: BidirectionalCollection>(_: A) where A.Indices == Slice<A.Element> {}
+func slices_h<A: BidirectionalCollection>(_: A) where A.Indices == Slice<A.SubSequence> {}
+func slices_i<A: MutableCollection>(_: A) where A.SubSequence == Slice<A.Element>, A.Element: Collection {}
+func slices_j<A: RandomAccessCollection, B: Sequence>(_: A, _: B) where A.Element: RandomAccessCollection, A.Element == Slice<B.Element> {}

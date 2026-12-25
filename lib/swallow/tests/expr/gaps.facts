@@ -11214,13 +11214,82 @@
 74988-74988	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 7506	pattern_named	Any? | r
 7506	pattern_typed	Any?
+75125	pattern_named	() | v1
+75134-75195	single_value_stmt	()
+75141-75141	declref	Swift.Int | n
+75145	pattern_expr	Swift.Int
+75150-75150	binary	Swift.Bool
+75150-75150	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+75150-75150	declref	Swift.Int | $match
+75150-75150	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75159-75159	type	main.NoValue.Type
+75159-75167	dot_syntax_call	main.NoValue
+75159-75167	erasure	Swift.Error
+75167-75167	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
+75170	pattern_any	Swift.Int
+75185-75185	type	main.NoValue.Type
+75185-75193	dot_syntax_call	main.NoValue
+75185-75193	erasure	Swift.Error
+75193-75193	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
+75198	pattern_named	() | v2
 7520-7520	declref	(Any) -> Any? | lib/swallow/tests/expr/gaps.swift:6508<Any>
 7520-7529	call	Any?
+75207-75255	single_value_stmt	()
+75210-75210	declref	Swift.Bool | b
+75220-75220	type	main.NoValue.Type
+75220-75228	dot_syntax_call	main.NoValue
+75220-75228	erasure	Swift.Error
+75228-75228	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
+75245-75245	type	main.NoValue.Type
+75245-75253	dot_syntax_call	main.NoValue
+75245-75253	erasure	Swift.Error
+75253-75253	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
+75258	pattern_named	() | v3
+75258	pattern_typed	()
+75273-75321	single_value_stmt	()
+75276-75276	declref	Swift.Bool | b
 7528-7528	erasure	Any
 7528-7528	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75286-75286	type	main.NoValue.Type
+75286-75294	dot_syntax_call	main.NoValue
+75286-75294	erasure	Swift.Error
+75294-75294	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
+75311-75311	type	main.NoValue.Type
+75311-75319	dot_syntax_call	main.NoValue
+75311-75319	erasure	Swift.Error
+75319-75319	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
 7532-7532	discard_assignment	Any?
 7532-7536	assign	()
+75324-75324	discard_assignment	()
+75324-75328	assign	()
+75328-75328	declref	() | v1
+75332-75332	discard_assignment	((), ())
+75332-75343	assign	()
+75336-75343	tuple	((), ())
+75337-75337	declref	() | v2
+75341-75341	declref	() | v3
 7536-7536	declref	Any? | r
+75400	pattern_named	Swift.Int | v
+75408-75489	single_value_stmt	Swift.Int
+75411-75411	declref	Swift.Bool | b
+75415-75462	single_value_stmt	Swift.Int
+75422-75422	declref	Swift.Int | n
+75426	pattern_expr	Swift.Int
+75431-75431	binary	Swift.Bool
+75431-75431	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+75431-75431	declref	Swift.Int | $match
+75431-75431	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75440-75440	type	main.NoValue.Type
+75440-75448	dot_syntax_call	main.NoValue
+75440-75448	erasure	Swift.Error
+75448-75448	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
+75451	pattern_any	Swift.Int
+75460-75460	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+75479-75479	type	main.NoValue.Type
+75479-75487	dot_syntax_call	main.NoValue
+75479-75487	erasure	Swift.Error
+75487-75487	declref	(main.NoValue.Type) -> main.NoValue | lib/swallow/tests/expr/gaps.swift:75077
+75499-75499	declref	Swift.Int | v
 7582-7582	declref	main.Link? | c
 7582-7583	bind_optional	main.Link
 7582-7585	inject_into_optional	Swift.Int?

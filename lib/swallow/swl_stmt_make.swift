@@ -604,6 +604,10 @@ extension SwlExprChecker {
             }
         }
     }
+    /// Whether no branch of an `if` or `switch` expression ends with a value.
+    func hasNoValue(_ statement: Int32) -> Bool {
+        branches(statement).allSatisfy { block in block >= 0 && body.children(block).last.map { body[$0].kind != .thenStmt } ?? true }
+    }
     /// An `if` or `switch` statement as an expression.
     func whole(_ statement: Int32, _ range: SwlRange) -> Int32 {
         let kind: SwlNodeKind = body[statement].kind == .ifStmt ? .ifExpr : .switchExpr

@@ -859,7 +859,9 @@ extension SwlSema {
         if system.gaveUp { return [] }
         var out: [SwlRequirement] = []
         for (_, term) in system.propertyTerms.sorted(by: { $0.key < $1.key }) {
-            let type = properties(of: term, in: system).concrete
+            var type = properties(of: term, in: system).concrete
+            // `T.A == [U.B]` is written with names, which the system knows by now.
+            if !type.isNone, types.flags(type).contains(.hasNameMember) { type = reduce(type, in: system) }
             if type.isNone || !types.flags(type).contains(.hasParam) || !types.flags(type).isDisjoint(with: [.hasError, .hasNameMember]) { continue }
             for proto in protocols(of: term, in: system) where !isInvertible(proto) {
                 guard let conformance = conformance(of: type, to: proto, allowMissing: true) else { continue }

@@ -474,7 +474,7 @@ extension SwlSema {
 
     private func checkParams(_ decl: SwlDecl) {
         guard decl.kind == .function || decl.kind == .initializer || decl.kind == .subscript, !decl.modifiers.contains(.implicit), let copyable = known(names.Copyable) else { return }
-        for p in params(of: decl) where !saysOwner(p.flags) && !satisfies(p.type, copyable, signature(of: decl)) {
+        for p in params(of: decl) where !saysOwner(p.flags) && !types.flags(p.type).contains(.hasError) && !satisfies(p.type, copyable, signature(of: decl)) {
             report("parameter of noncopyable type '\(shown(p.type))' must specify ownership", decl, id: "ownership")
         }
     }

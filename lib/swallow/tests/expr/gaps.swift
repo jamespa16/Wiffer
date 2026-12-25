@@ -1117,3 +1117,7 @@ struct YieldCell { var y = 1, z = (1, 2)
     subscript(i: Int) -> Int { _read { if i == 0 { yield(y) } else { yield(z.0 + i) } } _modify { defer { y += 1 }; yield(&z.1) } } }
 func yield(_ x: Int) -> Int { x }
 func yieldAll(_ c: inout YieldCell) -> Int { c.x += 1; c[1] = 4; c.both.0 = 3; return yield(c.x) + c[0] }
+// An `if` or `switch` whose branches all throw is `()`.
+enum NoValue: Error { case x }
+func noValues(_ n: Int, _ b: Bool) throws { let v1 = switch n { case 1: throw NoValue.x; default: throw NoValue.x }; let v2 = if b { throw NoValue.x } else { throw NoValue.x }; let v3: Void = if b { throw NoValue.x } else { throw NoValue.x }; _ = v1; _ = (v2, v3) }
+func someValues(_ n: Int, _ b: Bool) throws -> Int { let v = if b { switch n { case 1: throw NoValue.x; default: 3 } } else { throw NoValue.x }; return v }
