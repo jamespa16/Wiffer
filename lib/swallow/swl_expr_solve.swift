@@ -403,7 +403,8 @@ extension SwlExprChecker {
         work += (typed.count - base.typed + overloads.count - base.overloads) / 4
         // Only while looking for what is wrong is there anything unknown left.
         func settled(_ t: SwlType) -> SwlType {
-            let t = simplify(t)
+            // Both ways to write an `inout` parameter come up then, and are the same solution.
+            let t = opensInout ? flagged(simplify(t)) : simplify(t)
             guard allowsFree, hasVariables(t) else { return t }
             return types.transform(t, only: .hasVariable) { self.types.kind($0) == .variable && self.index($0) >= base.vars ? .error : nil }
         }

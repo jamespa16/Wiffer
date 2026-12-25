@@ -264,3 +264,8 @@ is less optional, which is only a warning in `swiftc`, and `.A.A()` for a nested
 Also refused though right: `() throws(_) -> Void` as a type; a closure whose returns are `[i, 1]` for an
 `Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`; and
 `Array([1])` in a module that has its own `func Array`; `f(a, b)` with one `T` for two functions of which only one's type says `borrowing`.
+
+`swiftc` tries a failed expression once more to find a good message, and takes what that
+finds without an error. Swallow does this only for closures with an `inout` parameter
+(`b ? { $0 += 1 } : nil`). `let r: Any = b ? s : (double ?? int)`, whose `??` becomes one of
+`Any` that way, is refused.
