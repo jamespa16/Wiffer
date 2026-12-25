@@ -126,6 +126,11 @@ private func swlTestRules(_ t: Tests, _ stdlib: [SwlSource]) {
     t.check(marked > 350, "declarations with messages")
     print("checker: \(marked) wrong declarations have messages, \(open) that swiftc refuses have none")
 }
+/// Whether a line's `// ! message | message` names this one.
+func swlIsMarked(_ line: String, _ message: String) -> Bool {
+    let all = Array((" | " + (swlMark(line, "// ! ") ?? "") + " | ").utf8), one = Array((" | " + message + " | ").utf8)
+    return all.indices.contains { all[$0...].starts(with: one) }
+}
 private func swlMark(_ line: String, _ mark: String) -> String? {
     let line = Array(line.utf8), mark = Array(mark.utf8)
     return line.indices.first { line[$0...].starts(with: mark) }.map { String(decoding: line[($0 + mark.count)...], as: UTF8.self) }
