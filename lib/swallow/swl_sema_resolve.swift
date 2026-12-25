@@ -640,7 +640,7 @@ extension SwlSema {
             let type = underlyingType(of: own)
             return type.isError ? nil : type
         }
-        let all = conformances(of: nominal).list.map(\.proto).filter { written($0) != nil }
+        let all = conformances(of: nominal).list.map { $0.proto }.filter { written($0) != nil }
         for (i, a) in all.enumerated() {
             for b in all[(i + 1)...] where a !== b && written(a) != written(b) && !inherits(a, from: b) && !inherits(b, from: a) {
                 fail("'\(types.text(assoc.name))' has different defaults in '\(types.text(a.name))' and '\(types.text(b.name))', and which one counts here is not supported; add a typealias to '\(types.text(nominal.name))'", syntax, scope, id: "associatedType")
