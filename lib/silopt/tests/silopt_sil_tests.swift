@@ -1300,7 +1300,7 @@ private func stTestInheritedWitness(_ t: Tests, _ library: StxTypeTable) {
     stRun(t, library, sil, ["devirtualizer"]) { f in
         for c in ["Base", "Middle", "Leaf"] {
             let b = f["of" + c]
-            t.check(stHas(b, "function_ref @base_count") && !stHas(b, "witness_method $") && stHas(b, "upcast %0 to $@thick Base.Type") == (c != "Base"), c, b ?? "")
+            t.check(stHas(b, "function_ref @base_count") && !stHas(b, "witness_method $") && stHas(b, "upcast %0 : $@thick \(c).Type to $@thick Base.Type") == (c != "Base"), c, b ?? "")
         }
     }
 }
@@ -1413,6 +1413,19 @@ private func stTestDestroyAddr(_ t: Tests, _ library: StxTypeTable) {
       return %13 : $()
     }
 
+    // What the call returns is still in the memory, and so is a part of it.
+    sil @borrows : $@convention(thin) (@in_guaranteed Pair) -> @guaranteed Pair
+    sil [ossa] @borrowed : $@convention(thin) (@in Pair) -> () {
+    bb0(%0 : $*Pair):
+      %1 = function_ref @borrows : $@convention(thin) (@in_guaranteed Pair) -> @guaranteed Pair
+      %2 = apply %1(%0) : $@convention(thin) (@in_guaranteed Pair) -> @guaranteed Pair
+      %3 = struct_extract %2 : $Pair, #Pair.a
+      fix_lifetime %3 : $C
+      destroy_addr %0 : $*Pair
+      %6 = tuple ()
+      return %6 : $()
+    }
+
     """
     // A long way up, and many variables.
     sil += "sil [ossa] @long : $@convention(thin) (@in C, Builtin.Int1) -> () {\nbb0(%0 : $*C, %1 : $Builtin.Int1):\n  br bb1\n"
@@ -1429,6 +1442,7 @@ private func stTestDestroyAddr(_ t: Tests, _ library: StxTypeTable) {
         t.check(stHas(f["half"], "load [copy]") && before(f["half"], "load [copy]", "destroy_addr"), "a load of one half takes nothing", f["half"] ?? "")
         t.check(stCount(f["branch"], "destroy_addr") == 1 && before(f["branch"], "destroy_addr", "cond_br") && before(f["branch"], "apply", "destroy_addr"), "before the branch, once", f["branch"] ?? "")
         t.check(stCount(f["oneside"], "destroy_addr") == 2 && before(f["oneside"], "cond_br", "destroy_addr"), "on both sides", f["oneside"] ?? "")
+        t.check(before(f["borrowed"], "fix_lifetime", "destroy_addr"), "not over a use of what a call borrowed from it", f["borrowed"] ?? "")
         t.check(before(f["long"], "destroy_addr", "bb1:"), "a long way", String((f["long"] ?? "").prefix(300)))
     }
 }

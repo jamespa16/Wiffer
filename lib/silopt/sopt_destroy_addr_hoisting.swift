@@ -4,6 +4,10 @@
 // become takes. It never goes over what could observe it: a use of the memory, a call or an access
 // that is a barrier for deinits (`isDeinitBarrier`), or into an access scope with one of these.
 //
+// Upstream lets destroys of `inout` arguments, `begin_access [modify]` scopes and @_eagerMove
+// arguments go over barriers: `unknown(); x = y` runs the old value's deinit before unknown(). Here
+// they stay behind them, unless `SoptOptions.hoistsDestroysOverBarriers`.
+//
 // Backwards from the destroys, one storage at a time. All uses have to be known; an address that
 // becomes a pointer, or an unknown instruction, ends it for this storage.
 
@@ -55,14 +59,13 @@ private struct SoptDestroyAddrHoisting {
     }
 
     // Inner accesses first; stack locations are around their accesses, arguments around everything.
-    // A variable's lifetime that is modified in the middle belongs to the start of its scope, not
-    // to the end: no barriers there.
-    for a in accesses.reversed() { if !c.continueWithNextSubpassRun(for: a) { break }; hoist(a, ignoresBarriers: true) }
+    let goesOver = c.bridgedPassContext.context.manager.options.hoistsDestroysOverBarriers
+    for a in accesses.reversed() { if !c.continueWithNextSubpassRun(for: a) { break }; hoist(a, ignoresBarriers: goesOver) }
     for a in stacks { if !c.continueWithNextSubpassRun(for: a) { break }; hoist(a, ignoresBarriers: false) }
     for a in f.arguments where a.type.isAddress {
       guard let a = a as? FunctionArgument else { continue }
       // Not lexical: `@_eagerMove`, which ends as early as it can. (Trivial ones don't get that far.)
-      hoist(a, ignoresBarriers: a.convention == .indirectInout || !a.isLexical)
+      hoist(a, ignoresBarriers: goesOver && (a.convention == .indirectInout || !a.isLexical))
     }
 
     // What didn't move is an assignment again.
@@ -121,7 +124,9 @@ private struct SoptDestroyAddrHoisting {
     // A variable has no value any more where its memory is gone.
     for u in uses.debugUses where !u.instruction.isDeleted && flow.deadUsers.contains(SwiftObject(u.instruction)) {
       c.notifyInstructionsChanged()
-      (u.instruction as! DebugValueInst).killOperand(index: u.index)
+      // An opened type may not be there any more where the variable is; `()` always is.
+      let isLocal = u.value.type.bridged.ast.hasLocalArchetype()
+      (u.instruction as! DebugValueInst).killOperand(index: u.index, withType: isLocal ? c.getTupleType(elements: [] as [Type]).loweredType(in: f) : nil)
     }
     for d in uses.destroys where !reused.contains(SwiftObject(d)) { c.erase(instruction: d) }
     for m in merges { merge(m, root) }
@@ -267,6 +272,23 @@ private struct SoptStorageUses {
 
   private mutating func use(_ i: Instruction) { users.insert(SwiftObject(i)) }
 
+  /// What a call returns that is still in the storage: also the uses of what is made of it (upstream
+  /// only counts the direct ones). False if one isn't known.
+  private mutating func useBorrowed(_ v: Value) -> Bool {
+    var work = [v], seen: Set<HashableValue> = []
+    while let v = work.popLast() {
+      for o in v.uses where !o.isTypeDependent {
+        let i = o.instruction
+        use(i)
+        if i is TermInst || i is AddressToPointerInst || i is RefToRawPointerInst { return false }
+        for r in i.results where r.type.isAddress || r.ownership == .guaranteed || r is BeginAccessInst {
+          if seen.insert(r.hashable).inserted { work.append(r) }
+        }
+      }
+    }
+    return true
+  }
+
   /// False if there is one that isn't known.
   mutating func find(preservesDebugInfo: Bool) -> Bool {
     // Of a cast or an enum's payload, a destroy isn't one of the whole.
@@ -307,8 +329,7 @@ private struct SoptStorageUses {
           if let b = i as? BeginApplyInst {
             for u in b.token.uses { if u.instruction is EndApplyInst || u.instruction is AbortApplyInst { use(u.instruction) } }
           } else if let x = i as? ApplyInst {
-            if x.type.isAddress { return false }
-            if x.ownership == .guaranteed { for u in x.uses { use(u.instruction) } }
+            if (x.type.isAddress || x.ownership == .guaranteed) && !useBorrowed(x) { return false }
           }
         }
       }
