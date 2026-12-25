@@ -32,6 +32,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_loop_rotate.swift`, `sopt_loop_unroll.swift` | `loop-rotate`: the test that ends a loop goes to its end, and each loop gets one way in and one way back; `loop-unroll`: short loops between two literals |
 | `sopt_bounds.swift` | `bcopts`: checks of indices of arrays, spans and inline arrays that an earlier check covers, or that one check in front of the loop can stand for |
 | `sopt_array_count.swift` | `array-count-propagation`: the count of an array that the function has just made |
+| `sopt_dead_object.swift` | `deadobject-elim`: objects and stack memory that are only written to, on lowered SIL; not if a value with a destructor is stored in them |
 | `sopt_phi_args.swift` | `redundant-phi-elimination`: two arguments of a block with the same value, also around a loop; `phi-expansion`: a struct of which only one field is read is passed on as that field |
 | `sopt_access_markers.swift` | `access-marker-elim` |
 | `sopt_fast.swift` | quick answers to what passes ask about most instructions |
@@ -248,7 +249,7 @@ Missing, in the pipeline's order:
 - **values and code:** `outliner`, `performance-constant-propagation`, `condition-forwarding`,
   `early-codemotion`, `late-codemotion`, `string-optimization`, `code-sinking`
 - **memory and objects:** `destroy-addr-hoisting`, `access-enforcement-release`,
-  `access-enforcement-opts`, `access-enforcement-dom`, `access-enforcement-wmo`, `deadobject-elim`,
+  `access-enforcement-opts`, `access-enforcement-dom`, `access-enforcement-wmo`,
   `global-property-opt`, `let-properties-opt`, `alloc-stack-hoisting`
 - **functions and modules:** `differentiability-witness-devirtualizer`, `performance-linker`, `cmo`,
   `dead-arg-signature-opt`, `function-signature-opts`

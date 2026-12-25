@@ -8,7 +8,7 @@ private let stOnDemandPasses = [
 ]
 
 /// What is left of the module: its definitions, in their order, and their bodies; and the diagnostics.
-private func stOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, onDemand: Bool, linked: [String] = []) -> (names: [String], bodies: [String: String], diagnostics: [String]) {
+private func stOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, onDemand: Bool, linked: [String] = [], librarysPasses: Bool = false) -> (names: [String], bodies: [String: String], diagnostics: [String]) {
     var r: (names: [String], bodies: [String: String], diagnostics: [String]) = ([], [:], [])
     var said: [String] = []
     stMandatory(t, library, sil, stOnDemandPasses, { o in
@@ -16,6 +16,7 @@ private func stOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, onDe
         o.linkedFunctions = linked
         o.isLibrary = { $0.name.string.hasPrefix("lib_") }
         o.isOnDemand = onDemand
+        o.optimizesLibrary = librarysPasses
     }, prepare: { l in l.module.ast.diagnosticHandler = { said.append("\($0.location.position): \($0.message)") } }) { l in
         l.module.ast.diagnosticHandler = nil
         r.names = l.module.functions.filter { $0.isDefinition }.map { $0.name.string }
@@ -33,6 +34,12 @@ private func stSameOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, 
     for n in without { t.check(!some.names.contains(n), what, "@\(n) isn't needed") }
     t.equal(some.names, all.names.filter { some.names.contains($0) }, what + ": the order")
     for n in some.names { t.equal(some.bodies[n], all.bodies[n], what + ": @" + n) }
+    // After the library's own passes less is needed: what it calls has gone into the callers.
+    let small = stOnDemand(t, library, sil, onDemand: true, linked: linked, librarysPasses: true)
+    let others = stOnDemand(t, library, sil, onDemand: false, linked: linked, librarysPasses: true)
+    for n in without + small.names.filter({ !some.names.contains($0) }) { t.check(!small.names.contains(n), what, "@\(n) isn't needed after the library's own passes") }
+    for n in linked { t.check(small.names.contains(n), what, "@\(n) stays") }
+    for n in small.names { t.equal(small.bodies[n], others.bodies[n], what + " after the library's own passes: @" + n) }
 }
 
 private let stOnDemandStart = """

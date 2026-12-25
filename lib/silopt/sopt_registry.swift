@@ -108,6 +108,7 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptLoopRotate),
     SoptPass(soptLoopUnroll),
     SoptPass(soptArrayCountPropagation),
+    SoptPass(soptDeadObjects),
     SoptPass(soptBoundsChecks),
     SoptPass(soptRedundantPhis),
     SoptPass(soptPhiExpansion),

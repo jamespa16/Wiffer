@@ -72,7 +72,7 @@ private func stMakeNested(_ w: NtWorld, _ name: String, _ n: Int) -> Int {
 }
 
 /// They do nothing before ownership is lowered.
-private let stAfterOwnership = ["arc-sequence-opts", "retain-sinking", "release-hoisting", "late-release-hoisting"]
+private let stAfterOwnership = ["arc-sequence-opts", "retain-sinking", "release-hoisting", "late-release-hoisting", "deadobject-elim"]
 
 func stTestLarge(_ t: Tests) {
     t.section("large functions")

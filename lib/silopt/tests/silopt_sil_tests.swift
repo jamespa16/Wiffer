@@ -1165,6 +1165,51 @@ private func stTestBounds(_ t: Tests, _ library: StxTypeTable) {
         }
     }
 
+    // Objects that are only written to.
+    func dead(_ name: String, _ make: String, _ uses: String) -> String {
+        """
+        sil @\(name) : $@convention(thin) (Int, @guaranteed C, @inout Int) -> () {
+        bb0(%0 : $Int, %1 : $C, %2 : $*Int):
+          \(make)
+          store %0 to %a : $*Int
+          \(uses)
+          %r = tuple ()
+          return %r : $()
+        }
+
+        """
+    }
+    let object = "%o = alloc_ref [stack] $D\n  %u = upcast %o : $D to $C\n  %a = ref_element_addr %u : $C, #C.n"
+    let gone = "%d = begin_dealloc_ref %o : $D of %o : $D\n  dealloc_ref %d : $D\n  dealloc_stack_ref %o : $D"
+    let memory = "%s = alloc_stack $Int\n  %a = begin_access [modify] [static] %s : $*Int"
+    let gone2 = "end_access %a : $*Int\n  dealloc_stack %s : $*Int"
+    let objects: [(StaticString, Bool, String)] = [
+        ("writtenObject", true, dead("writtenObject", object, "%c = end_cow_mutation %u : $C\n  fix_lifetime %c : $C\n  " + gone)),
+        ("readObject", false, dead("readObject", object, "%l = load %a : $*Int\n  store %l to %2 : $*Int\n  " + gone)),
+        ("holdingObject", false, dead("holdingObject", object, "%k = ref_element_addr %o : $D, #D.c\n  strong_retain %1 : $C\n  store %1 to %k : $*C\n  " + gone)),
+        ("passedObject", false, dead("passedObject", object, "%f = function_ref @look : $@convention(thin) (@guaranteed C) -> ()\n  %x = apply %f(%u) : $@convention(thin) (@guaranteed C) -> ()\n  " + gone)),
+        ("releasedObject", false, dead("releasedObject", "%o = alloc_ref $D\n  %u = upcast %o : $D to $C\n  %a = ref_element_addr %u : $C, #C.n", "strong_release %o : $D")),
+        ("writtenMemory", true, dead("writtenMemory", memory, gone2)),
+        ("copiedMemory", false, dead("copiedMemory", memory, "copy_addr %a to %2 : $*Int\n  " + gone2)),
+        ("escapingMemory", false, dead("escapingMemory", memory, "%p = address_to_pointer %a : $*Int to $Builtin.RawPointer\n  %q = alloc_stack $Builtin.RawPointer\n  store %p to %q : $*Builtin.RawPointer\n  %l = load %q : $*Builtin.RawPointer\n  fix_lifetime %l : $Builtin.RawPointer\n  dealloc_stack %q : $*Builtin.RawPointer\n  " + gone2)),
+    ]
+    var objectSIL = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    class C { var n: Int }
+    class D : C { var c: C }
+    sil @look : $@convention(thin) (@guaranteed C) -> ()
+
+    """
+    for o in objects { objectSIL += o.2 }
+    stRun(t, library, objectSIL, ["deadobject-elim"]) { f in
+        for (n, isDead, _) in objects {
+            let text = f["\(n)"] ?? ""
+            t.check(text != "" && (stHas(text, "alloc_") || stHas(text, "store")) != isDead, "\(n): \(isDead ? "goes" : "stays")", text)
+        }
+    }
+
     // Loops with the test at the start.
     func early(_ name: String, header: String = "", body: String = "", exit: String = "", result: String = "%i") -> String {
         """
