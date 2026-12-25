@@ -3,7 +3,7 @@
 // SELF_HOST_ROADMAP.md SH9.
 //   swallow [-Onone] [--kernel] [-D condition] [--sil file] [--verify] -o out.o
 //       [--outline file] --stdlib @list --module name file...
-//   swallow check file.outline program
+//   swallow check file.outline program [entry]
 // The exit status is 0 only if nothing at all went wrong; without --sil the first stage with an
 // error is the last. out.o.inlined and out.o.unreached are written too, for `check`, which is
 // silroute's: is all that the program uses in it?
@@ -300,7 +300,9 @@ private var cmpArguments: [String] = [], cmpParsed: CmpArguments? = nil, cmpStat
 @_cdecl("main")
 func cmpMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
     for k in 1 ..< max(1, Int(argc)) { if let p = argv[k] { cmpArguments.append(String(cString: p)) } }
-    if cmpArguments.count == 3, cmpArguments[0] == "check" { return slrCheck(sil: cmpArguments[1], elf: cmpArguments[2], entry: "main") ? 0 : 1 }
+    if cmpArguments.count == 3 || cmpArguments.count == 4, cmpArguments[0] == "check" {
+        return slrCheck(sil: cmpArguments[1], elf: cmpArguments[2], entry: cmpArguments.count == 4 ? cmpArguments[3] : "main") ? 0 : 1
+    }
     cmpParsed = CmpArguments(cmpArguments)
     guard cmpParsed != nil else {
         print("usage: swallow [-Onone] [--kernel] [--parse-as-library] [-D condition]... [--verify] [--sil file [--stop raw|canonical|optimized]] [--outline file] [-o out.o] [--stdlib @list] --module name file|@list...")
