@@ -916,8 +916,10 @@ upstream and our own verifier:
 - **Open:** the same for library functions that aren't generic. Without it two long arrays of
   strings in js are built at start-up (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`). And at
   -Onone upstream's library bodies are optimised as well.
-- **Open:** `destroy-addr-hoisting`. Without it variables at the end of a scope are destroyed
-  in another order than `swiftc`'s, each once.
+- **`destroy-addr-hoisting`, done (2026-12-25):** memory is destroyed right after its last use, or
+  the last `load [copy]` or `copy_addr` takes it. js runs 0.9 % fewer instructions, the Vulkan
+  programs are up to 3.4 % smaller. Variables at the end of a scope are still destroyed in a
+  slightly different order than `swiftc`'s, each once; Swift doesn't promise an order.
 - **Memory from source, done (2026-12-24):** library functions go through the mandatory passes
   only when something needs them (`lib/silopt/sopt_ondemand.swift`; `SWALLOW_EAGER=1` turns it
   off). wc's peak went from 1,076 to 307 MB, fetch's from 2,383 to 541. js (2.1 GB) and browse
