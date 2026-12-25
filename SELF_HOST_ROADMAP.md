@@ -908,8 +908,14 @@ upstream and our own verifier:
 - **Speed of js with our passes (2026-12-24):** executed instructions in `slwrun` against
   `swiftc`'s passes, same back end: json +1.5 %, regex -1.6 %, richards -0.9 %, strings
   -0.5 %, 119 tests of test262 +1.8 %. loop-rotate and bcopts save up to 4.8 % and stay.
-- **Open:** from source, the kernel's `heap` and `pmm` don't become static globals: the
-  specialised `InlineArray(repeating:)` is still a call when initialize-static-globals runs.
+- **The library's own passes, done (2026-12-24):** upstream's library bodies have been through
+  the library's -O pipeline before a program sees them; ours were raw. A generic library
+  function now goes through it before its first specialised copy (`lib/silopt/sopt_library.swift`;
+  `SWALLOW_LIBRARY=1` turns it off), and `array-count-propagation` is written. The kernel's
+  `heap` and `pmm` are static data from source, too.
+- **Open:** the same for library functions that aren't generic. Without it two long arrays of
+  strings in js are built at start-up (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`). And at
+  -Onone upstream's library bodies are optimised as well.
 - **Open:** `destroy-addr-hoisting`. Without it variables at the end of a scope are destroyed
   in another order than `swiftc`'s, each once.
 - **Memory from source, done (2026-12-24):** library functions go through the mandatory passes
@@ -1249,7 +1255,7 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   `./run.sh --test` passes with them (628 PASS, 0 FAIL), as do the gpu, venus and selfhost
   sections. `wbuild --compiler swallow` makes the same files byte for byte, and the same
   compiler tool. js and browse compile, but aren't linked or run yet.
-  In the system the kernel is still `swiftc`'s: from source it compiles (2.1 GB) and links with
+  In the system the kernel is still `swiftc`'s: from source it compiles (1.8 GB) and links with
   nothing missing, and hasn't been booted.
 - **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
   an override that throws another type than its method, get thunks. Before, the caller would

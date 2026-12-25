@@ -40,7 +40,7 @@ extension SoptPassManager {
   /// In place of the passes from "mandatory-inlining" up to "mandatory-performance-optimizations",
   /// if they are at the start of `passes`. Returns how many of them these are, or 0.
   func runOnDemand(_ passes: ArraySlice<SoptPass>) -> Int {
-    guard let isLibrary = options.isLibrary, options.isEmbedded, onDemand == nil, passes.first?.name == "mandatory-inlining",
+    guard let isLibrary = options.isLibrary, options.isOnDemand, options.isEmbedded, onDemand == nil, passes.first?.name == "mandatory-inlining",
           let end = passes.firstIndex(where: { $0.name == "mandatory-performance-optimizations" }) else { return 0 }
     let between = passes[(passes.startIndex + 1) ..< end], functionPasses = between.filter { $0.isFunctionPass }
     for p in between where !p.isFunctionPass && p.name != "mandatory-linker" { return 0 }
@@ -66,6 +66,7 @@ extension SoptPassManager {
   func ensureInlined(_ f: Function) {
     guard let d = onDemand, f.isDefinition, !d.inlined.contains(SwiftObject(f)) else { return }
     runModulePass(soptMandatoryInlining(of: f))
+    if options.verifyEach { verify(f) }
     d.inlined.insert(SwiftObject(f))
   }
 
@@ -92,8 +93,9 @@ extension SoptPassManager {
     }
   }
 
-  /// The function with the body that passes on other functions may read.
-  func readableBody(of f: Function) -> Function {
+  /// The function with the body that passes on other functions may read. Nil: none may be read now.
+  func readableBody(of f: Function) -> Function? {
+    if isFinishingTransparent { return nil }
     guard let d = onDemand else { return f }
     if !d.isPreparing {
       // "mandatory-performance-optimizations" has an order of its own.
@@ -134,7 +136,7 @@ extension Function {
 
 // What the vendored passes call.
 extension Context {
-  func readableBody(of f: Function) -> Function { BridgedPassContext(_bridged).manager.readableBody(of: f) }
+  func readableBody(of f: Function) -> Function? { BridgedPassContext(_bridged).manager.readableBody(of: f) }
 }
 extension ModulePassContext {
   /// The pass is through with `f`, and nothing holds an instruction, block or value.

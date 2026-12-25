@@ -11,7 +11,9 @@
 // path in each line; --stdlib: as modules SwiftShims and Swift, with their conditions.
 // --sil: the SIL after `--stop raw|canonical|optimized` (the last one). --outline: what the
 // passes leave, for `silroute check`. SWALLOW_EAGER=1: the library's functions get the mandatory
-// passes whether something needs them or not. SWALLOW_TIMES=1 prints how long each part and pass takes.
+// passes whether something needs them or not. SWALLOW_LIBRARY=1: programs get them as they are in
+// their sources, without the library's own passes. SWALLOW_TIMES=1 prints how long each part and
+// pass takes.
 
 private var cmpStart: UInt = 0
 private func cmpLap(_ what: String) {
@@ -180,10 +182,10 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     o.linkedFunctions = runtime.compactMap { emitter.load($0)?.name.string } + reach.initializers
     o.disabledPasses = a.disabled
     // What passes make of the program's functions isn't among these, and stays.
-    if getenv("SWALLOW_EAGER") == nil {
-        let library = Set(module.functions.filter { !own.contains(SwiftObject($0)) }.map { SwiftObject($0) })
-        o.isLibrary = { library.contains(SwiftObject($0)) }
-    }
+    let library = Set(module.functions.filter { !own.contains(SwiftObject($0)) }.map { SwiftObject($0) })
+    o.isLibrary = { library.contains(SwiftObject($0)) }
+    o.isOnDemand = getenv("SWALLOW_EAGER") == nil
+    o.optimizesLibrary = getenv("SWALLOW_LIBRARY") == nil
     o.verifyEach = getenv("SWALLOW_VERIFY") != nil
     if let s = getenv("SWALLOW_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
     o.typeLayout = { t in
