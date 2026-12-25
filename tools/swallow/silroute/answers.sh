@@ -181,6 +181,7 @@ u='  %1 = function_ref @'
 trap_only "that was inlined" "${u}stop // user\n" 0
 trap_only "behind a branch" "bb1:\n${u}stop // user\n" 1
 trap_only "after another call" "${u}works // user\n${u}stop // user\n" 1
+trap_only "after a store" "  store %0 to %1\n${u}stop // user\n" 1
 trap_only "in place of a call" "${u}works // user\n" 1
 trap_only "in place of a value" "" 1
 rm -f "$W"/trap.*

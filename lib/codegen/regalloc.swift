@@ -16,12 +16,16 @@
 //
 // The result: `loc` in every operand, and `moves`, parallel within each gap.
 //
+// The blocks on the way out of a loop stand among the loop's own, and cut the values that only
+// the loop wants in pieces. A piece without a use keeps its register if that costs nothing
+// (`stay`); else the back edge would load what is still there, every time round.
+//
 // Open: nothing here knows about loops. A loop's parameter is defined every time round, so if
 // it loses its register anywhere, also after the loop, its store runs every time; and the next
-// use that is furthest away says nothing of how often it comes. Example: VFSFile.tryWrite
-// (fileobject.swift), `append(contentsOf: repeatElement(0, ...))`: 14 instructions a byte, two
-// of them stores of the counter and the pointer to the frame and one the pointer's load, with
-// registers to spare. Wanted: the store on the way out of the loop, and a choice by depth.
+// use that is furthest away says nothing of how often it comes. Counting the next time round as
+// near and what comes after the loop as far was tried: js runs as many instructions as before
+// (within 0.003% on json, regex, richards and strings). What moving stores and loads out of
+// their loops could save there is at most 0.3 to 2.7%, most of it in long loops (`execute`).
 
 struct CgMove {
     /// The gap: 2 * instruction, + 1 for the one after it.
@@ -501,8 +505,8 @@ final class CgAllocator {
     private func allocate(_ c: Int32, _ order: [Int8]) {
         let g = segs[c], s = g.start, e = g.end, v = g.vreg
         let must = firstMust(c)
-        // Nothing here wants it: no register.
-        if must == never && !hasUse(c, from: s) { segs[c].reg = -1; return }
+        // Nothing here wants it: no register, or the one it is in.
+        if must == never && !hasUse(c, from: s) { segs[c].reg = -1; stay(c, order); return }
 
         let (h1, h2) = preferred(v)
         var best = -1, bestFree = s, chosen = -1, rank = 100
@@ -557,6 +561,24 @@ final class CgAllocator {
         // Needed right now: any register that can be taken.
         if best >= 0 { assign(c, best); cut(c, at: bestFree); return }
         failed = true
+    }
+    /// `c` has no use, but the value may come in a register and be wanted in one again behind it.
+    /// It stays there if that is free all along; a block's parameter may have any that is. No
+    /// register is saved in the prologue for this.
+    private func stay(_ c: Int32, _ order: [Int8]) {
+        let g = segs[c], v = g.vreg, isNew = g.start == defPos[v]
+        let (h1, h2) = preferred(v)
+        var chosen = -1, rank = 100
+        for k in 0..<order.count {
+            let r = Int(order[k]), bit = UInt32(1) << UInt32(r)
+            if !isNew && Int32(r) != lastReg[v] { continue }
+            if allowed & bit == 0 || (CgReg.calleeSaved & bit != 0 && usedCalleeSaved & bit == 0) { continue }
+            if regSeg[r] >= 0 && segs[regSeg[r]].end > g.start { continue }
+            if nextBusy(r, g.start, v) < g.end { continue }
+            let q = Int32(r) == h2 ? 0 : Int32(r) == h1 ? 1 : k + 10
+            if q < rank { rank = q; chosen = r }
+        }
+        if chosen >= 0 { assign(c, chosen) }
     }
     private func nextUseAfter(_ i: Int32, _ s: Int32) -> Int32 {
         let g = segs[i]
