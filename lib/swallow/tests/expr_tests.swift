@@ -86,28 +86,6 @@ private func swlTestShownTypes(_ t: Tests, _ stdlib: [SwlSource]) {
     t.equal(deep, start + String(repeating: "[", count: 100) + "..." + String(repeating: "]", count: 100) + end, "a deep type in a message")
 }
 
-/// Where a body mentions the type of what is in an existential without a value that has it:
-/// swiftc's dump doesn't tell two of these apart, and SILGen can't use such a call.
-private func swlStrayOpened(_ sema: SwlSema, _ body: SwlBody) -> Int32? {
-    func collect(_ type: SwlType, _ into: inout Set<SwlType>) {
-        if type.isNone { return }
-        _ = sema.types.contains(type) { if sema.types.kind($0) == .opened { into.insert($0) }; return false }
-    }
-    var known: Set<SwlType> = []
-    var used: [(type: SwlType, at: Int32)] = []
-    var stack = body.root < 0 ? [] : [body.root]
-    while let id = stack.popLast() {
-        let n = body[id]
-        var own: Set<SwlType> = []
-        if n.kind == .openedValue { collect(n.type, &known) } else { collect(n.type, &own); collect(n.subs, &own) }
-        used += own.map { ($0, n.start) }
-        stack += body.children(id)
-        if n.kind == .closure || n.kind == .autoclosure, n.value >= 0 { stack += body.closures[Int(n.value)].captureList.map(\.value) }
-    }
-    for inner in body.nested { if let at = swlStrayOpened(sema, inner) { return at } }
-    return used.first { !known.contains($0.type) }?.at
-}
-
 /// A file of small functions, node by node.
 private func swlTestBodies(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     let path = swlExprCases + name + ".swift"
@@ -117,7 +95,7 @@ private func swlTestBodies(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     var got: [String] = []
     var stray: [String] = []
     sema.expressionFacts(of: sema.modules[2], { got.append(String($0.dropFirst(path.count + 1))) }) { d, body in
-        if let at = swlStrayOpened(sema, body) { stray.append("\(sema.types.text(d.name)) at \(at)") }
+        if let at = sema.strayOpened(in: body) { stray.append("\(sema.types.text(d.name)) at \(at)") }
     }
     let took = hostMillis() - start
     t.equal(swlErrors(sema), "", name + ": no errors")

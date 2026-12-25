@@ -90,14 +90,16 @@ func megabytes() -> Int {
             sema.checkAll(module)
             lap("check \(sema.types.text(module.name))")
         }
+        var isStray = false
         if expressions {
-            var nodes = 0, bodies = 0, slowest = 0.0, worst = "", last = seconds(), most = 0, hardest = ""
+            var nodes = 0, bodies = 0, slowest = 0.0, worst = "", last = seconds(), most = 0, hardest = "", stray: [String] = []
             for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
                 sema.types.sizeLimit = sizeLimit
                 sema.workLimit = workLimit
                 let note = { (d: SwlDecl, body: SwlBody) in
                     nodes += body.nodes.count
                     bodies += 1
+                    if let at = sema.strayOpened(in: body) { stray.append("\(sema.key(d)) \(sema.describe(d)) at \(at)") }
                     if sema.mostExprWork > most { most = sema.mostExprWork; hardest = sema.key(d) + " " + sema.describe(d) }
                     let now = seconds()
                     if now - last > slowest { slowest = now - last; worst = sema.key(d) + " " + sema.describe(d) }
@@ -106,6 +108,10 @@ func megabytes() -> Int {
                 if quiet { sema.checkBodies(of: module, body: note) } else { sema.expressionFacts(of: module, { print($0) }, body: note) }
             }
             lap("expressions: \(bodies) bodies, \(nodes) nodes, solver work \(sema.exprWork), at most \(most) for one expression in \(hardest); slowest \(Int(slowest * 1000)) ms \(worst)")
+            // The facts can't show it, and SILGen has no value for such a type.
+            for one in stray.prefix(20) { fputs("\(one): error: a type is opened here that nothing opens\n", stderr) }
+            isStray = !stray.isEmpty
+            if isStray { fputs("\(stray.count) errors, bodies with an opened type that nothing opens\n", stderr) }
         } else if !quiet {
             for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
                 if tables { sema.conformanceList(of: module) { print($0) } } else { sema.facts(of: module) { print($0) } }
@@ -115,5 +121,6 @@ func megabytes() -> Int {
         for d in sema.needsExpressionChecker { fputs("needs-SH8 \(sema.key(d)) \(sema.describe(d))\n", stderr) }
         fputs("\(front.diagnostics.count + sema.diagnostics.count) errors, \(sema.needsExpressionChecker.count) types need the expression checker, \(sema.types.count) types, \(sema.decls.count) declarations, \(sema.protocolRules.rules.count) protocol rules, request depth \(sema.deepestRequest), rule work \(sema.ruleWork) (at most \(sema.mostMinimizing))\n", stderr)
         lap("facts")
+        if isStray { exit(1) }
     }
 }

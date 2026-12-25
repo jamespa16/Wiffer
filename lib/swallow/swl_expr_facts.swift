@@ -48,6 +48,32 @@ extension SwlSema {
         reportUnchecked(in: module, count)
     }
 
+    /// Where a body has an opened type that no `openedValue` in it opens, if it does. The facts
+    /// write it as the existential, so they can't tell.
+    public func strayOpened(in body: SwlBody) -> Int32? {
+        func collect(_ type: SwlType, _ into: inout Set<SwlType>) {
+            if type.isNone { return }
+            _ = types.contains(type) { if types.kind($0) == .opened { into.insert($0) }; return false }
+        }
+        var bodies = [body]
+        while let body = bodies.popLast() {
+            var known: Set<SwlType> = []
+            var used: [(type: SwlType, at: Int32)] = []
+            var stack = body.root < 0 ? [] : [body.root]
+            while let id = stack.popLast() {
+                let n = body[id]
+                var own: Set<SwlType> = []
+                if n.kind == .openedValue { collect(n.type, &known) } else { collect(n.type, &own); collect(n.subs, &own) }
+                used += own.map { ($0, n.start) }
+                stack += body.children(id)
+                if n.kind == .closure || n.kind == .autoclosure, n.value >= 0 { stack += body.closures[Int(n.value)].captureList.map(\.value) }
+            }
+            if let first = used.first(where: { !known.contains($0.type) }) { return first.at }
+            bodies += body.nested
+        }
+        return nil
+    }
+
     /// An error for each function and closure in a module's source that isn't in one of the
     /// bodies that were checked: it would be accepted unseen. A program with other errors
     /// has such; there it says nothing.
