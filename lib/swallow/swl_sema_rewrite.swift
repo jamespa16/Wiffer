@@ -72,7 +72,7 @@ final class SwlRewriteSystem {
     fileprivate(set) var conformances: [Int32: [Int32]] = [:]
     /// By node.
     fileprivate(set) var properties: [Int32: SwlProperties] = [:]
-    fileprivate var propertyTerms: [Int32: SwlTerm] = [:]
+    var propertyTerms: [Int32: SwlTerm] = [:]
     /// Rules and property words by their first symbol, for finding overlaps.
     fileprivate var byFirst: [Int32: [Int]] = [:]
     fileprivate var propertiesByFirst: [Int32: [Int32]] = [:]
@@ -199,6 +199,14 @@ final class SwlRewriteSystem {
             if let term = other.propertyTerms[node] { setProperties(term, properties) }
         }
     }
+    /// A rule can say that a word conforms by way of others: of `B.P -> B, B.Q -> B` and
+    /// `B -> A` can come `A.P -> A.Q, A.Q -> A`.
+    fileprivate func noteConformances(_ symbols: SwlSymbolTable) {
+        for rule in rules where !rule.isDeleted && rule.left.count > 1 && rule.right.count == rule.left.count && symbols.entries[Int(rule.left.last!)].kind == .proto {
+            let word = reduce(Array(rule.left.dropLast()))
+            if reduce(rule.right) == word { noteConformance(Rule(left: word + [rule.left.last!], right: word), symbols) }
+        }
+    }
     fileprivate func noteConformance(_ rule: Rule, _ symbols: SwlSymbolTable) {
         guard rule.left.count == rule.right.count + 1, let last = rule.left.last, symbols.entries[Int(last)].kind == .proto,
               Array(rule.left.dropLast()) == rule.right else { return }
@@ -214,7 +222,7 @@ extension SwlSema {
     /// together take 6 million, a function with 100 parameters that are sequences 22.
     static let maxRuleWork = 30_000_000
     /// Of all completions to find a declaration's minimal requirements;
-    /// the most in the stdlib and our programs is 0.4 million, 100 parameters take 22.
+    /// the most in the stdlib and our programs is 0.4 million.
     static let maxMinimizing = 30_000_000
     static let maxTermLength = 24
 
@@ -528,6 +536,11 @@ extension SwlSema {
             return found
         }
         var concretized: Set<UInt64> = []
+        /// `T == Derived<U>, T: Base<Int>` says what U is.
+        func meet(_ p: SwlProperties, _ term: SwlTerm, _ conflict: inout (SwlType, SwlType)?) {
+            if p.concrete.isNone || p.superclass.isNone { return }
+            if let up = asSuperclass(p.concrete, of: p.superclass) { unify(up, p.superclass, root: root(term), &queue, &conflict) }
+        }
 
         repeat {
             while next < queue.count {
@@ -537,19 +550,33 @@ extension SwlSema {
                 if ruleWork > limit || system.rules.count > SwlSema.maxRules || system.gaveUp { system.gaveUp = true; break }
                 switch work {
                 case .equal(let a, let b): addRule(a, b)
-                case .anyObject(let term): addProperty(term) { $0.anyObject = true }
+                case .anyObject(let term):
+                    // What the end of a word says already would go on for ever: of `B: AnyObject`
+                    // and `B.A == A.B` come `A.B`, `A.A.B` and so on.
+                    if properties(of: system.reduce(term), in: system).anyObject { continue }
+                    addProperty(term) { $0.anyObject = true }
                 case .concrete(let term, let type):
                     addProperty(term) { p in
-                        if p.concrete.isNone { p.concrete = type; return }
                         var conflict: (SwlType, SwlType)?
+                        if p.concrete.isNone {
+                            p.concrete = type
+                            meet(p, term, &conflict)
+                            if let conflict { system.conflict = conflict }
+                            return
+                        }
                         unify(p.concrete, type, root: root(term), &queue, &conflict)
                         if let conflict { system.conflict = conflict }
                     }
                 case .superclass(let term, let type):
                     addProperty(term) { p in
-                        if p.superclass.isNone { p.superclass = type; return }
-                        // Of two, one inherits from the other, and is kept.
                         var conflict: (SwlType, SwlType)?
+                        if p.superclass.isNone {
+                            p.superclass = type
+                            meet(p, term, &conflict)
+                            if let conflict { system.conflict = conflict }
+                            return
+                        }
+                        // Of two, one inherits from the other, and is kept.
                         if let up = asSuperclass(p.superclass, of: type) { unify(up, type, root: root(term), &queue, &conflict) }
                         else if let up = asSuperclass(type, of: p.superclass) { unify(up, p.superclass, root: root(term), &queue, &conflict); p.superclass = type }
                         else { conflict = (p.superclass, type) }
@@ -558,6 +585,7 @@ extension SwlSema {
                 }
                 if next > 4096 { queue.removeFirst(next); next = 0 }
             }
+            system.noteConformances(rewriteSymbols)
         } while !system.gaveUp && concretize()
         system.isComplete = true
     }
@@ -674,7 +702,9 @@ extension SwlSema {
                         work.append(.equal([me, name], [symbol(assoc: member.name, proto)]))
                     } else if member.kind == .typealias, member.genericClause == nil, associatedType(member.name, in: proto) == nil {
                         // A typealias in a protocol says the same as `Self.Name == X`.
-                        let type = underlyingType(of: member)
+                        // `= C.D` can't be looked up before there are rules for these protocols.
+                        let isNew = member.typeState == .none && group.contains { $0 === p }
+                        let type = isNew && member.typeSyntax != nil ? resolve(member.typeSyntax!, SwlTypeScope(decl: member, stage: .structural, allowsUnbound: true, isSilent: true)) : underlyingType(of: member)
                         if type.isError { continue }
                         if types.isTypeParameter(type) { work.append(.equal([me, name], term(for: type, root: proto))) }
                         else { work.append(.concrete([me, name], type)) }

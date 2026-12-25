@@ -11,17 +11,12 @@ extension SwlExprChecker {
     func behavior(_ t: SwlType) -> SwlBehavior {
         switch types.kind(t) {
         case .nominal:
-            let id = types.payload(t)
-            if let d = optionalDecl, d.id == id { return .optional }
-            if let d = arrayDecl, d.id == id { return .array }
-            if let d = dictionaryDecl, d.id == id { return .dictionary }
-            if let d = setDecl, d.id == id { return .set }
-            if let d = anyHashableDecl, d.id == id { return .anyHashable }
-            if t == stringType { return .string }
-            // Upstream converts it to CGFloat and back, so it is never the only type there is.
-            if let d = doubleDecl, d.id == id { return .double }
-            if pointerKind(t) != nil { return .pointer }
-            return decl(t).kind == .class ? .class : .none
+            let i = Int(types.payload(t))
+            if i < sema.behaviors.count, let known = sema.behaviors[i] { return known }
+            sema.behaviors.append(contentsOf: repeatElement(nil, count: max(0, sema.decls.count - sema.behaviors.count)))
+            let out = behavior(ofNominal: t)
+            sema.behaviors[i] = out
+            return out
         case .dynamicSelf: return .class
         case .metatype: return .metatype
         case .existentialMetatype: return .existentialMetatype
@@ -34,6 +29,20 @@ extension SwlExprChecker {
         case .member: return hasVariables(t) ? .unknown : .none
         default: return .unknown
         }
+    }
+
+    private func behavior(ofNominal t: SwlType) -> SwlBehavior {
+        let id = types.payload(t)
+        if let d = optionalDecl, d.id == id { return .optional }
+        if let d = arrayDecl, d.id == id { return .array }
+        if let d = dictionaryDecl, d.id == id { return .dictionary }
+        if let d = setDecl, d.id == id { return .set }
+        if let d = anyHashableDecl, d.id == id { return .anyHashable }
+        if t == stringType { return .string }
+        // Upstream converts it to CGFloat and back, so it is never the only type there is.
+        if let d = doubleDecl, d.id == id { return .double }
+        if pointerDecls.contains(where: { isNominal(t, $0) }) { return .pointer }
+        return decl(t).kind == .class ? .class : .none
     }
 
     func hasProperSubtypes(_ t: SwlType) -> Bool {
@@ -59,6 +68,7 @@ extension SwlExprChecker {
     func isLikelyExact(_ a: SwlType, _ b: SwlType) -> Bool? {
         if !hasVariables(a), !hasVariables(b) { return a == b }
         if types.kind(a) == .nominal, !isVariableOrMember(b) { return types.kind(b) == .nominal && types.payload(a) == types.payload(b) }
+        if types.kind(a) == .opaque, !isVariableOrMember(b) { return types.kind(b) == .opaque && types.payload(a) == types.payload(b) && types.operand(a, 0) == types.operand(b, 0) }
         return nil
     }
 
@@ -73,13 +83,18 @@ extension SwlExprChecker {
 
     func superclass(_ t: SwlType) -> SwlType {
         switch types.kind(t) {
-        case .nominal: return decl(t).kind == .class ? sema.superclassType(of: t) : .none
+        case .nominal:
+            guard decl(t).kind == .class else { return .none }
+            let up = sema.superclassType(of: t)
+            return types.flags(up).contains(.hasParam) ? reduce(up) : up
         case .dynamicSelf: return types.typeOperand(t, 0)
         case .param, .member, .opaque:
             if types.isTypeParameter(t) { return signature?.superclass(of: t) ?? .none }
-            return sema.opaqueSignature(t).map { $0.signature.superclass(of: $0.type) } ?? .none
+            return sema.superclass(ofOpaque: t)
         case .existential: return sema.superclass(ofExistential: t)
-        case .opened: return superclass(types.typeOperand(t, 0))
+        case .opened:
+            let whole = types.typeOperand(t, 0), up = superclass(whole)
+            return up.isNone || types.kind(whole) != .existential || types.operand(whole, 0) != SwlType.none.id ? up : sema.superclass(ofOpaque: t)
         default: return .none
         }
     }
@@ -114,13 +129,38 @@ extension SwlExprChecker {
             }
             if !conforms(a, proto) { return false }
         }
-        if let copyable = sema.known(sema.names.Copyable), !flags.contains(.noncopyable), types.kind(a) != .existential, !conforms(a, copyable) { return false }
+        if types.kind(a) == .existential { return SwlExistentialFlags(rawValue: types.payload(a)).intersection([.noncopyable, .nonescapable]).isSubset(of: flags) }
+        if let copyable = sema.known(sema.names.Copyable), !flags.contains(.noncopyable), !conforms(a, copyable) { return false }
+        if let escapable = sema.known(sema.names.Escapable), !flags.contains(.nonescapable), !conforms(a, escapable) { return false }
         return true
     }
     func isClass(_ t: SwlType) -> Bool {
         types.isTypeParameter(t) ? signature?.isClass(t) == true : sema.isClassType(t)
     }
 
+    /// A class, or what stands for one: `T.self` is also a `C.Type` where T inherits from C.
+    func mayHaveSuperclass(_ t: SwlType) -> Bool {
+        switch types.kind(t) {
+        case .param, .member, .opaque, .opened: return !hasVariables(t) && !superclass(t).isNone
+        default: return behavior(t) == .class
+        }
+    }
+
+    /// The type of a closure's parameter that isn't written can turn out to be an `inout T`,
+    /// which is a flag of a parameter otherwise.
+    func plain(_ p: SwlParam) -> SwlParam {
+        let t = resolved(p.type)
+        return !p.flags.contains(.inout) && isInout(t) ? SwlParam(type: argument(t, 0), flags: p.flags.union(.inout)) : p
+    }
+    /// A type with such parameters as others see it, also where the function is a part of it.
+    func flagged(_ t: SwlType) -> SwlType {
+        types.transform(t) { f in
+            guard types.kind(f) == .function else { return nil }
+            let params = types.functionParams(f)
+            guard params.contains(where: { !$0.flags.contains(.inout) && isInout($0.type) }) else { return nil }
+            return flagged(types.function(params.map(plain), result(f), throwing: throwsOperand(f), functionFlags(f)))
+        }
+    }
     /// Whether there is anything that keeps `a` from converting to `b`, up to the arguments of
     /// types. With a pattern one of them is the type of a parameter or result of an overload.
     func canConvert(_ a: SwlType, _ b: SwlType, _ pattern: SwlPattern? = nil) -> Bool {
@@ -145,7 +185,7 @@ extension SwlExprChecker {
             case .dictionary: return canConvert(argument(a, 0), argument(b, 0), pattern) && canConvert(argument(a, 1), argument(b, 1), pattern)
             case .metatype:
                 let x = argument(a, 0), y = argument(b, 0)
-                if behavior(x) == .class, behavior(y) == .class { return canConvert(x, y, pattern) }
+                if behavior(y) == .class, mayHaveSuperclass(x) { return canConvert(x, y, pattern) }
                 return isLikelyExact(x, y, pattern) ?? true
             case .function:
                 let fa = functionFlags(a), fb = functionFlags(b)
@@ -158,6 +198,11 @@ extension SwlExprChecker {
                 let x = types.functionParams(a), y = types.functionParams(b)
                 if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && (isVariableOrMember(y[0].type) || pattern?.isSource == false && types.isTypeParameter(y[0].type)) }
                 for (p, q) in zip(x, y) {
+                    let p = plain(p), q = plain(q)
+                    if q.flags.contains(.inout), !p.flags.contains(.inout), isVariableOrMember(p.type) {
+                        if opensInout { continue }
+                        sawOpenInout = true
+                    }
                     if p.flags.contains(.inout) != q.flags.contains(.inout) || p.flags.contains(.variadic) != q.flags.contains(.variadic) { return false }
                     if p.flags.contains(.inout) { if isLikelyExact(p.type, q.type, pattern) == false { return false } }
                     else if !canConvert(q.type, p.type, pattern?.flipped) { return false }

@@ -112,7 +112,7 @@ extension SwlExprChecker {
         case .tuple: return tuple(a, b, kind, loc)
         case .metatype, .existentialMetatype:
             let x = argument(a, 0), y = argument(b, 0)
-            let isClass = kind.strength > 0 && behavior(resolved(x)) == .class && behavior(resolved(y)) == .class
+            let isClass = kind.strength > 0 && mayHaveSuperclass(resolved(x)) && behavior(resolved(y)) == .class
             return later(isClass ? .subtype : .bind, x, y, loc)
         default: break
         }
@@ -121,6 +121,14 @@ extension SwlExprChecker {
         switch k {
         case .nominal, .pack, .packExpansion, .reference, .dynamicSelf, .member:
             for i in 0..<types.operandCount(a) {
+                require(.bind, types.typeOperand(a, i), types.typeOperand(b, i), loc)
+                if failed { return .failed }
+            }
+            return .solved
+        case .opaque:
+            // What one function gives is one type where its parameters are the same.
+            guard types.operand(a, 0) == types.operand(b, 0) else { return .failed }
+            for i in 1..<types.operandCount(a) {
                 require(.bind, types.typeOperand(a, i), types.typeOperand(b, i), loc)
                 if failed { return .failed }
             }
@@ -144,7 +152,7 @@ extension SwlExprChecker {
         // `(a, a)` of one again and again has few types and very many elements, and each takes
         // as long as several other steps. (Many such conversions go over `maxWork`, one doesn't.)
         work += 8 * x.count
-        if work > SwlExprChecker.maxWork { isTooComplex = true; return .failed }
+        if work > sema.workLimit { isTooComplex = true; return .failed }
         for (p, q) in zip(x, y) {
             if p.label != q.label {
                 // Labels can be left out or added, not changed, except in subtypes.
@@ -170,7 +178,8 @@ extension SwlExprChecker {
             if fa.contains(.async) != fb.contains(.async) || fa.contains(.conventionC) != fb.contains(.conventionC) { return .failed }
         }
         // Where a type is written the same representation is better.
-        if fa.contains(.conventionC) != fb.contains(.conventionC), [.contextual, .branch, .optionalPayload].contains(loc.part) { score.add(.functionConversion) }
+        // (Not for the only expression of a closure, which isn't said to be wanted there.)
+        if fa.contains(.conventionC) != fb.contains(.conventionC), [.contextual, .branch, .optionalPayload].contains(loc.part), !isSingleResult(loc.node) { score.add(.functionConversion) }
         // What they throw: nothing is `Never`.
         var ta = throwsType(a), tb = throwsType(b)
         if ta.isNone { ta = types.never }
@@ -193,7 +202,7 @@ extension SwlExprChecker {
             // `{ (a, b) in }` for a function of one pair, `{ }` for one of a `Void`: only as
             // an argument itself.
             guard kind.strength >= 3 else { return .failed }
-            if y.count == 1, y[0].flags.rawValue == 0, x.count != 1 {
+            if y.count == 1, y[0].flags.isDisjoint(with: [.inout, .variadic]), x.count != 1 {
                 let whole = resolved(y[0].type)
                 if isVariableOrMember(whole) {
                     // Whatever it will be, the parameters are its elements.
@@ -204,17 +213,18 @@ extension SwlExprChecker {
                     y = types.tupleElements(whole).map { SwlParam(type: $0.type) }
                 }
                 score.add(.functionConversion)
-            } else if x.count == 1, y.count == 0, resolved(x[0].type) == .void {
-                x = []
-                score.add(.functionConversion)
             } else { return .failed }
         }
         for (p, q) in zip(x, y) {
             if p.flags.contains(.variadic) != q.flags.contains(.variadic) { return .failed }
             if p.flags.contains(.autoclosure) != q.flags.contains(.autoclosure), types.kind(p.flags.contains(.autoclosure) ? q.type : p.type) == .function { score.add(.functionToAutoclosure) }
-            if p.flags.contains(.inout) != q.flags.contains(.inout), !isVariable(resolved(p.type)) || !isVariable(resolved(q.type)) {
-                // A closure's parameter without a type takes the flag from here.
-                return .failed
+            let p = plain(p), q = plain(q)
+            if p.flags.contains(.inout) != q.flags.contains(.inout) {
+                let open = resolved(p.flags.contains(.inout) ? q.type : p.type)
+                guard isVariable(open) else { return .failed }
+                require(.bind, open, inout_(p.flags.contains(.inout) ? p.type : q.type), loc)
+                if failed { return .failed }
+                continue
             }
             if p.flags.contains(.inout) { require(.bind, p.type, q.type, loc) }
             else { require(isConversion ? .subtype : .bind, q.type, p.type, loc.function()) }
@@ -243,6 +253,8 @@ extension SwlExprChecker {
             case .tuple: return tuple(a, b, kind, loc)
             case .metatype: return structure(a, b, kind, loc)
             case .nominal where types.payload(a) == types.payload(b): list.append(.deepEquality)
+            case .opaque where types.payload(a) == types.payload(b) && types.operand(a, 0) == types.operand(b, 0): list.append(.deepEquality)
+            case .member where types.payload(a) == types.payload(b) && (hasVariables(a) || hasVariables(b)): list.append(.deepEquality)
             case .existential, .existentialMetatype: break
             case .builtin: return structure(a, b, .bind, loc)
             default: if a == b { return .solved }
@@ -457,8 +469,7 @@ extension SwlExprChecker {
     }
     /// Whether what says that a type conforms can't be used here.
     func isUnavailable(_ type: SwlType, _ proto: SwlDecl) -> Bool {
-        guard let nominal = nominal(type), nominal.kind != .protocol, let entry = sema.conformances(of: nominal).entries[proto.id], entry.context.kind == .extension else { return false }
-        return sema.isUnavailable(entry.context, from: context)
+        sema.isUnavailable(type, proto, from: context)
     }
     private func simplify(conformance c: SwlConstraint) -> SwlMatchResult {
         let type = resolved(c.a)
@@ -512,10 +523,12 @@ extension SwlExprChecker {
         switch r.kind {
         case .conformance: requireConformance(subject, r.proto!, loc)
         case .sameType: require(.bind, subject, reduce(sema.substitute(r.type, params, args)), loc)
-        case .superclass: require(.subtype, subject, reduce(sema.substitute(r.type, params, args)), loc)
-        case .layout:
-            let c = SwlConstraint(kind: .classLayout, a: subject, b: .none, loc: loc)
-            add(c, active: true)
+        case .superclass:
+            require(.subtype, subject, reduce(sema.substitute(r.type, params, args)), loc)
+            // An `any P` can have that superclass and still be more than one reference: then it
+            // is the class that is taken.
+            add(SwlConstraint(kind: .classLayout, a: subject, b: .none, loc: loc), active: true)
+        case .layout: add(SwlConstraint(kind: .classLayout, a: subject, b: .none, loc: loc), active: true)
         }
     }
 
@@ -530,8 +543,25 @@ extension SwlExprChecker {
 
     /// Whether a value of one type can ever be one of another.
     func simplifyCast(_ c: SwlConstraint) -> SwlMatchResult {
-        let a = resolvedValue(c.a), b = resolved(c.b)
-        if isVariableOrMember(a) || isVariableOrMember(b) { return .unsolved }
+        var a = resolvedValue(c.a), b = resolved(c.b)
+        // Through optionals and metatypes, which one can cast through.
+        while true {
+            if isVariableOrMember(a) || isVariableOrMember(b) { return .unsolved }
+            let before = (a, b)
+            while let inner = object(a) { a = resolved(inner) }
+            while let inner = object(b) { b = resolved(inner) }
+            while types.kind(a) == .metatype, types.kind(b) == .metatype { a = resolved(types.typeOperand(a, 0)); b = resolved(types.typeOperand(b, 0)) }
+            if before == (a, b) { break }
+        }
+        if !hasVariables(a), !hasVariables(b) { return .solved }
+        // `x as? C<_>` and `list as? [_]`: what is cast says something of the type.
+        let known = [arrayDecl, dictionaryDecl, sema.known("Set")]
+        if let from = nominal(a), from === nominal(b), known.contains(where: { $0 === from }) {
+            for i in 0..<types.operandCount(a) { add(SwlConstraint(kind: .checkedCast, a: types.typeOperand(a, i), b: types.typeOperand(b, i), loc: c.loc), active: true) }
+            return .solved
+        }
+        func isClass(_ t: SwlType) -> Bool { nominal(t)?.kind == .class || types.kind(t) == .existential && types.operand(t, 0) >= 0 }
+        if isClass(a), isClass(b) { require(.subtype, b, a, c.loc) }
         return .solved
     }
 

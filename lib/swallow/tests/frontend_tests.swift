@@ -260,7 +260,8 @@ func swlTreeFiles() -> [String] {
     }
 }
 
-/// Every Swift file in the tree: no diagnostics, prints back exactly, folds.
+/// Every Swift file in the tree: no diagnostics, prints back exactly, folds. In the checker's
+/// files of wrong declarations (tests/decl) only those that a line's `// ! ` names.
 private func swlTestTreeFiles(_ t: Tests) {
     t.section("front end: the whole tree")
     let paths = swlTreeFiles()
@@ -278,9 +279,13 @@ private func swlTestTreeFiles(_ t: Tests) {
         milliseconds += hostMillis() - start
         for file in module.files {
             t.check(file.roundTrips && file.tree.syntaxTextBytes == file.source, "round trip: \(file.path)")
-            t.check(file.diagnostics.isEmpty && !file.isOverLimit, "no diagnostics: \(file.path)",
-                    file.diagnostics.first.map { front.format($0) } ?? "")
-            t.check(!file.resolved.hasSequenceExpr, "folded: \(file.path)")
+            let isWrong = file.path.hasPrefix("lib/swallow/tests/decl/")
+            let unexpected = file.diagnostics.first { d in
+                !isWrong || !swlIsMarked(String(decoding: file.line(file.location(d.range.start).line), as: UTF8.self), d.message)
+            }
+            t.check(unexpected == nil && !file.isOverLimit, "no diagnostics: \(file.path)", unexpected.map { front.format($0) } ?? "")
+            // An operator that doesn't exist is one of the errors.
+            t.check(!file.resolved.hasSequenceExpr || isWrong && !file.diagnostics.isEmpty, "folded: \(file.path)")
             t.check(swlMapIsRight(file), "positions: \(file.path)")
             if file.treeHeight > tallest.0 { tallest = (file.treeHeight, file.path) }
             steps += 1
@@ -296,12 +301,20 @@ private func swlTestTreeFiles(_ t: Tests) {
         return t.readFile(path).map { SwlSource(path: path, bytes: $0) }
     }
     t.check(declaring.count == 2, "the stdlib's operators")
-    var next = 0
-    while next < others.count {
-        let end = min(next + 40, others.count)
+    func addProgram(_ paths: [String]) {
         let program = SwlFrontEnd()
         program.addModule("Swift", declaring)
-        add(program, "main", Array(others[next..<end]))
+        add(program, "main", paths)
+    }
+    // The checker's test files are a program each: two may declare the same operator.
+    let isOwn = { (path: String) in ["decl/", "expr/", "sema/"].contains { path.hasPrefix("lib/swallow/tests/" + $0) } }
+    let own = others.filter(isOwn), rest = others.filter { !isOwn($0) }
+    t.check(own.count > 150, "the checker's test files", "\(own.count)")
+    for path in own { addProgram([path]) }
+    var next = 0
+    while next < rest.count {
+        let end = min(next + 40, rest.count)
+        addProgram(Array(rest[next..<end]))
         next = end
     }
     print("front end: \(steps) files, \(bytes) bytes in \(milliseconds) ms (stdlib \(stdlibTime) ms), tallest tree \(tallest.0) (\(tallest.1))")

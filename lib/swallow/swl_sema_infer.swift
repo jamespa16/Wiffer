@@ -19,13 +19,6 @@ extension SwlSema {
         if c.isSolving { return .error }
         return enter(c.context, .error) {
             if let found = self.writtenWitness(name, c) { self.record(name, found, c); return found }
-            // A protocol that refines this one and repeats the associated type says more.
-            for other in self.conformances(of: c.nominal).list where other.context === c.context && other !== c && !other.isSolving && self.inherits(other.proto, from: c.proto) {
-                guard other.proto.memberTable[name]?.contains(where: { $0.kind == .associatedType }) ?? false else { continue }
-                self.solve(other)
-                if let known = c.typeWitnesses[name] { return known }
-                break
-            }
             self.solve(c)
             return c.typeWitnesses[name] ?? .error
         }
@@ -37,7 +30,7 @@ extension SwlSema {
         var root = base
         while types.kind(root) == .member { root = types.typeOperand(root, 0) }
         var out = member(base, assoc)
-        if base != root, let o = opaqueSignature(out) {
+        if let o = opaqueSignature(out) {
             let me = types.param(0, 0), short = o.signature.reduce(o.type)
             if short.isError { return out }
             out = types.transform(short) { $0 == me ? root : nil }
@@ -56,6 +49,15 @@ extension SwlSema {
             }
         }
         return out
+    }
+
+    /// `makeIterator() -> some IteratorProtocol<Int>` says what a sequence's Element is.
+    private func memberOfOpaque(_ base: SwlType, named name: SwlName) -> SwlType? {
+        guard let known = opaqueSignature(base) else { return nil }
+        for proto in known.signature.protocols(of: known.type) {
+            if let found = proto.memberTable[name]?.first(where: { $0.kind == .associatedType }) { return memberOfOpaque(base, found) }
+        }
+        return nil
     }
 
     func typeWitness(_ assoc: SwlDecl, in ref: SwlConformanceRef) -> SwlType {
@@ -120,7 +122,18 @@ extension SwlSema {
         var base = me
         while !base.isNone {
             let nominal = decls[Int(types.payload(base))]
-            for decl in nominal.memberTable[name] ?? [] { if let type = use(decl, base) { return type } }
+            var found: [SwlType] = []
+            for decl in nominal.memberTable[name] ?? [] { if let type = use(decl, base), !found.contains(type) { found.append(type) } }
+            if found.count > 1 {
+                // Extensions can each have their own: the one that fits is meant.
+                let fitting = found.filter { fits(Binding(name: name, type: $0), c) }
+                if fitting.count > 1 {
+                    report("type '\(shown(me))' does not conform to protocol '\(types.text(c.proto.name))': '\(types.text(name))' could be more than one type", c.context, id: "associatedType")
+                    return .error
+                }
+                return fitting.first ?? found[0]
+            }
+            if let type = found.first { return type }
             base = superclassType(of: base)
         }
         // A typealias in a protocol or its extension, unless it depends on Self.
@@ -128,10 +141,9 @@ extension SwlSema {
             for decl in entry.proto.memberTable[name] ?? [] where decl.kind == .typealias && decl.genericClause == nil && decl.typeState != .running {
                 let type = underlyingType(of: decl)
                 if type.isError || types.flags(type).contains(.hasParam) { continue }
-                if let type = use(decl, me) { return type }
+                if let type = use(decl, me), fits(Binding(name: name, type: type), c) { return type }
             }
         }
-        for param in contextParams(of: c.nominal) where param.name == name && !param.modifiers.contains(.pack) { return type(of: param) }
         // `RawValue` and `AllCases` of an enum.
         if c.proto.module === swift, c.nominal.kind == .enum {
             if name == names.RawValue, types.text(c.proto.name) == "RawRepresentable" { let raw = rawType(of: c.nominal); return raw.isNone ? nil : raw }
@@ -141,12 +153,42 @@ extension SwlSema {
         return nil
     }
 
+    private func associatedType(_ name: SwlName, _ proto: SwlDecl) -> SwlDecl? { proto.memberTable[name]?.first { $0.kind == .associatedType } }
+
+    /// What was inferred for an associated type of the same name of another protocol, if it
+    /// holds where `c` does. If it doesn't fit, the conformance is wrong.
+    private func inferredWitness(_ assoc: SwlDecl, _ c: SwlConformance) -> SwlType? {
+        for other in conformances(of: c.nominal).order where other !== c && other.source != .inherited && other.context.module === c.context.module {
+            guard let type = other.typeWitnesses[assoc.name], !type.isError, associatedType(assoc.name, other.proto) != nil else { continue }
+            let context = signature(of: c.context)
+            if other.context !== c.context, let conditions = signature(of: other.context), conditions !== context, !conditions.requirements.allSatisfy({ isSatisfied($0, context) }) { continue }
+            let type_ = context?.reduce(type) ?? type
+            let mine = types.member(types.param(0, 0), assoc)
+            for r in c.proto.requirementSignature where r.subject == mine && r.kind != .sameType {
+                if r.kind == .conformance ? roughlyConforms(type_, r.proto!, context) : isSatisfied(r.with(type_, r.type), context) { continue }
+                report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': its '\(types.text(assoc.name))' is '\(shown(type_))' for '\(types.text(other.proto.name))', which doesn't fit", c.context, id: "associatedType")
+                return .error
+            }
+            return type_
+        }
+        return nil
+    }
+
+    /// `struct S<Element>: P`: where nothing else says what `Element` is.
+    private func genericWitness(_ name: SwlName, _ c: SwlConformance) -> SwlType? {
+        let params = contextParams(of: c.nominal)
+        guard let last = params.last else { return nil }
+        let depth = types.payload(type(of: last)) >> 16
+        for param in params where param.name == name && !param.modifiers.contains(.pack) && types.payload(type(of: param)) >> 16 == depth { return type(of: param) }
+        return nil
+    }
+
     // MARK: The search
 
     private struct Binding { var name: SwlName; var type: SwlType }
     /// One way to witness a requirement. `decl` is nil for "some witness that says
     /// nothing new".
-    private struct Choice { var decl: SwlDecl?; var bindings: [Binding] = [] }
+    private struct Choice { var decl: SwlDecl?; var bindings: [Binding] = []; var isViable = true }
     private struct Solution { var types: [SwlName: SwlType]; var witnesses: [SwlDecl?]; var fromExtensions: Int }
 
     private struct Search {
@@ -154,6 +196,10 @@ extension SwlSema {
         var unknown: [SwlName]
         var choices: [[Choice]] = []
         var solutions: [Solution] = []
+        /// For each requirement whether it is an associated type.
+        var areTypes: [Bool] = []
+        /// Those that a default was taken for.
+        var defaults: Set<SwlName> = []
         var steps = 0
     }
 
@@ -161,31 +207,73 @@ extension SwlSema {
 
     func solve(_ c: SwlConformance) {
         if c.isSolving { return }
+        // A protocol that refines this one and repeats an associated type says more.
+        let names = c.proto.members.filter { $0.kind == .associatedType && c.typeWitnesses[$0.name] == nil }.map(\.name)
+        func shares(_ other: SwlConformance) -> SwlDecl? {
+            names.lazy.compactMap { name in c.typeWitnesses[name] == nil ? self.associatedType(name, other.proto) : nil }.first
+        }
+        if !c.isWaiting {
+            c.isWaiting = true
+            defer { c.isWaiting = false }
+            // What is inferred is a member of the type from then on, so for another protocol
+            // with an associated type of that name it's as if it were written: the first one
+            // decides, in the order of the source.
+            var isFirst = false
+            for other in conformances(of: c.nominal).order {
+                if other === c { isFirst = c.source == .explicit; break }
+                if other.isSolving || other.isWaiting || other.source == .inherited || other.context.module !== c.context.module { continue }
+                guard let assoc = shares(other), other.typeWitnesses[assoc.name] == nil else { continue }
+                solve(other)
+                if c.isSolving { return }
+            }
+            for other in conformances(of: c.nominal).list where other.context === c.context && other !== c && !other.isSolving && !other.isWaiting && inherits(other.proto, from: c.proto) {
+                guard shares(other) != nil else { continue }
+                if isFirst, other.source == .explicit, names.contains(where: { self.associatedType($0, c.proto)?.typeSyntax != nil && self.associatedType($0, other.proto) != nil }) { continue }
+                solve(other)
+                if c.isSolving { return }
+            }
+        }
         c.isSolving = true
         defer { c.isSolving = false }
         var unknown: [SwlName] = []
         for assoc in c.proto.members where assoc.kind == .associatedType && c.typeWitnesses[assoc.name] == nil {
-            if let found = writtenWitness(assoc.name, c) { record(assoc.name, found, c) } else { unknown.append(assoc.name) }
+            if let found = writtenWitness(assoc.name, c) ?? inferredWitness(assoc, c) { record(assoc.name, found, c) } else { unknown.append(assoc.name) }
         }
         if unknown.isEmpty { return }
         var search = Search(c: c, unknown: unknown)
+        // Where the protocol says `A == E` and E is asked for, its own rules call it A.
+        var aliases: [SwlName: SwlName] = [:]
+        if let theirs = signature(of: c.proto) {
+            for name in unknown {
+                guard let short = simpleMember(theirs.reduce(types.nameMember(types.param(0, 0), name))), !unknown.contains(short), aliases[short] == nil else { continue }
+                aliases[short] = name
+            }
+        }
         for member in c.proto.members {
-            let choices = member.kind == .associatedType ? choices(forType: member, c, unknown) : choices(forValue: member, c, unknown)
-            if !choices.isEmpty { search.choices.append(choices) }
+            let choices = member.kind == .associatedType ? choices(forType: member, c, unknown) : choices(forValue: member, c, unknown, aliases)
+            if !choices.isEmpty { search.choices.append(choices); search.areTypes.append(member.kind == .associatedType) }
         }
         let saved = c.nominal.tentativeWitnesses
         find(&search, 0, [:], [], 0)
         c.nominal.tentativeWitnesses = saved
+        // Another protocol's were inferred meanwhile.
+        if unknown.contains(where: { name in self.associatedType(name, c.proto).map { self.inferredWitness($0, c) != nil } ?? false }) {
+            c.isSolving = false
+            return solve(c)
+        }
         guard var best = search.solutions.first else {
             for name in unknown { c.typeWitnesses[name] = .error }
             report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': can't infer '\(types.text(unknown[0]))'", c.context, id: "associatedType")
             return
         }
-        for next in search.solutions.dropFirst() where isBetter(next, best, c) { best = next }
-        // Only between the type's own members; with extensions of protocols swiftc has
-        // more ways to prefer one.
-        func isOwn(_ s: Solution) -> Bool { s.witnesses.allSatisfy { $0 != nil && $0!.nominalParent?.kind != .protocol } }
-        if let name = unknown.first(where: { name in search.solutions.contains { isOwn($0) && isOwn(best) && !isBetter(best, $0, c) && $0.types[name] != best.types[name] } }) {
+        var solutions = search.solutions
+        while solutions.count > 1, unknown.allSatisfy({ solutions[0].types[$0] == solutions[solutions.count - 1].types[$0] }) { solutions.removeLast() }
+        solutions.removeAll { $0.fromExtensions > best.fromExtensions }
+        var at = 0
+        for i in solutions.indices.dropFirst() where isBetter(solutions[i], solutions[at], c) { at = i }
+        best = solutions[at]
+        if solutions.indices.contains(where: { $0 != at && !isBetter(best, solutions[$0], c) }) {
+            let name = unknown.first { name in solutions.contains { $0.types[name] != best.types[name] } } ?? unknown[0]
             report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(types.text(name))' could be more than one type", c.context, id: "associatedType")
         }
         for name in unknown { record(name, best.types[name] ?? .error, c) }
@@ -270,15 +358,16 @@ extension SwlSema {
         return has(shape.result) || shape.params.contains { has($0.type) } || (!shape.thrown.isNone && has(shape.thrown))
     }
 
-    private func choices(forValue requirement: SwlDecl, _ c: SwlConformance, _ unknown: [SwlName]) -> [Choice] {
+    private func choices(forValue requirement: SwlDecl, _ c: SwlConformance, _ unknown: [SwlName], _ aliases: [SwlName: SwlName]) -> [Choice] {
         guard requirement.kind == .function || requirement.kind == .initializer || requirement.kind.isStorage, !isOperatorName(requirement.name),
-              mentions(requirement, unknown) else { return [] }
+              mentions(requirement, unknown + aliases.keys) else { return [] }
         var out: [Choice] = []
-        var hadSilent = false
+        var hadSilent = false, hadUnfit = false
         let wanted = shape(requirement).mapped { self.abstract($0, c, keeping: true) }
         let context = signature(of: c.context)
         for decl in witnessCandidates(requirement, c) {
-            guard decl.isInTypeContext, structureMatches(decl, requirement), decl.typeState != .running else { continue }
+            guard decl.isInTypeContext, decl.typeState != .running else { continue }
+            if !structureMatches(decl, requirement) { hadSilent = true; continue }
             let ext = decl.parent!.kind == .extension ? decl.parent! : nil
             let isProtocol = decl.nominalParent?.kind == .protocol
             if let ext, ext !== c.context {
@@ -288,7 +377,7 @@ extension SwlSema {
             }
             if !isProtocol, decl.typeState == .none, wouldCycle(decl, unknown, c) { hadSilent = true; continue }
             var bindings: [Binding] = []
-            var have = shape(decl)
+            var have = isProtocol && ext != nil ? writtenShape(decl, ext!) : shape(decl)
             if isProtocol { have = have.mapped { self.abstract($0, c) } }
             else {
                 let (params, args) = contextSubstitution(of: decl.parent!, for: selfType(of: c.nominal))
@@ -303,7 +392,7 @@ extension SwlSema {
             }
             guard match(wanted, have, requirement, c, &bindings) else { hadSilent = true; continue }
             var kept: [Binding] = []
-            var isUsable = true
+            var isUsable = true, isFit = true
             for var binding in bindings {
                 if binding.type.isError || kept.contains(where: { $0.name == binding.name && $0.type == binding.type }) { continue }
                 if isProtocol, let ext {
@@ -314,22 +403,46 @@ extension SwlSema {
                     }
                     if !isUsable { break }
                 }
+                if let name = aliases[binding.name] { binding.name = name }
                 if !unknown.contains(binding.name) {
                     // Against one that is written: only a match is of use.
-                    if !types.flags(binding.type).contains(.hasVariable), let known = c.typeWitnesses[binding.name], known != (context?.reduce(binding.type) ?? binding.type) { isUsable = false; break }
-                    continue
+                    guard let known = c.typeWitnesses[binding.name] else { continue }
+                    if !types.flags(binding.type).contains(.hasVariable), known != (context?.reduce(binding.type) ?? binding.type) { isUsable = false; break }
                 }
-                if !types.flags(binding.type).contains(.hasVariable), !fits(binding, c) { isUsable = false; kept = [Binding(name: .empty, type: .error)]; break }
+                if !fits(binding, c) { isFit = false; continue }
                 kept.append(binding)
             }
             if !isUsable { continue }
-            if kept.isEmpty { hadSilent = true } else { out.append(Choice(decl: decl, bindings: kept)) }
+            if !isFit { hadUnfit = true } else if kept.isEmpty { hadSilent = true } else { out.append(Choice(decl: decl, bindings: kept)) }
         }
+        // None of them can be: then nothing can, unless one that says nothing is taken.
+        if hadUnfit, out.isEmpty { return hadSilent ? [Choice()] : [Choice(isViable: false)] }
         // Where every choice binds the same, there is nothing to choose.
-        if let first = out.first, out.allSatisfy({ o in
+        if !hadUnfit, let first = out.first, out.allSatisfy({ o in
             o.decl?.nominalParent?.kind != .protocol && o.bindings.count == first.bindings.count && zip(o.bindings, first.bindings).allSatisfy { $0.name == $1.name && $0.type == $1.type }
         }) { out = [first] }
         if hadSilent, !out.isEmpty { out.append(Choice()) }
+        return out
+    }
+
+    /// With the types as they are written: in `extension P where B == Int`, B is Int to all
+    /// but the inference, which learns nothing from a function there that names B. (A
+    /// variable's type goes through the extension's context, where it becomes Int.)
+    private func writtenShape(_ decl: SwlDecl, _ ext: SwlDecl) -> Shape {
+        var out = shape(decl)
+        guard let signature = signature(of: ext), signature.requirements.contains(where: { $0.kind == .sameType && !types.isTypeParameter($0.type) }) else { return out }
+        let scope = SwlTypeScope(decl: decl, stage: .structural, isSilent: true)
+        func written(_ syntax: TypeSyntax?, _ type: SwlType) -> SwlType {
+            guard let syntax else { return type }
+            let raw = settingEscaping(resolve(syntax, scope), true)
+            return !raw.isError && signature.reduce(raw) == signature.reduce(settingEscaping(type, true)) ? raw : type
+        }
+        for i in out.params.indices { out.params[i].type = written(out.params[i].syntax?.as(FunctionParameterSyntax.self)?.type, out.params[i].type) }
+        switch decl.kind {
+        case .function: out.result = written(decl.syntax?.as(FunctionDeclSyntax.self)?.signature.returnClause?.type, out.result)
+        case .subscript: out.result = written(decl.syntax?.as(SubscriptDeclSyntax.self)?.returnClause.type, out.result)
+        default: break
+        }
         return out
     }
 
@@ -387,7 +500,19 @@ extension SwlSema {
 
     /// Whether a type meets what the protocol asks of the associated type itself.
     private func fits(_ binding: Binding, _ c: SwlConformance) -> Bool {
+        // `Self` of a class is no type that a witness can be.
+        if types.flags(binding.type).contains(.hasDynamicSelf) { return false }
         let signature = signature(of: c.context)
+        if types.flags(binding.type).contains(.hasVariable) {
+            guard [.nominal, .tuple, .function].contains(types.kind(binding.type)) else { return true }
+        }
+        // Also what the protocols it inherits ask.
+        if let theirs = self.signature(of: c.proto) {
+            let member = theirs.reduce(types.nameMember(types.param(0, 0), binding.name))
+            if types.isTypeParameter(member) {
+                for p in theirs.protocols(of: member) where !roughlyConforms(binding.type, p, signature) { return false }
+            }
+        }
         for r in c.proto.requirementSignature where simpleMember(r.subject) == binding.name {
             switch r.kind {
             case .conformance: if !roughlyConforms(binding.type, r.proto!, signature) { return false }
@@ -401,7 +526,7 @@ extension SwlSema {
         return true
     }
     private func roughlyConforms(_ type: SwlType, _ proto: SwlDecl, _ signature: SwlSignature?) -> Bool {
-        types.isTypeParameter(type) ? satisfies(type, proto, signature) : conformance(of: type, to: proto) != nil
+        types.isTypeParameter(type) || !types.flags(type).contains(.hasVariable) ? satisfies(type, proto, signature) : conformance(of: type, to: proto) != nil
     }
 
     // MARK: Matching
@@ -426,11 +551,11 @@ extension SwlSema {
             if types.contains(w, { self.types.kind($0) == .variable && self.types.payload($0) >= SwlSema.firstOwnVariable }) { return false }
             if types.typeOperand(r, 0) == selfVariable {
                 let name = types.kind(r) == .nameMember ? SwlName(id: types.payload(r)) : decls[Int(types.payload(r))].name
-                out.append(Binding(name: name, type: settingEscaping(types.kind(w) == .dynamicSelf ? types.typeOperand(w, 0) : w, true)))
+                out.append(Binding(name: name, type: settingEscaping(w, true)))
             }
             return true
         }
-        if r == w || r.isError || w.isError { return true }
+        if r == w && !types.flags(r).contains(.hasVariable) || r.isError || w.isError { return true }
         if types.kind(r) == .variable { return types.kind(w) == .variable }
         if types.kind(w) == .variable { return true }
         if types.kind(w) == .dynamicSelf { return match(r, types.typeOperand(w, 0), c, &out) }
@@ -461,23 +586,30 @@ extension SwlSema {
         if s.steps > SwlSema.maxSteps { return }
         if let first = s.solutions.first, first.fromExtensions < fromExtensions { return }
         guard at < s.choices.count else { finish(&s, bound, witnesses, fromExtensions); return }
-        for choice in s.choices[at] {
+        for choice in s.choices[at] where choice.isViable {
             var bound = bound
             var fails = false
-            for b in choice.bindings {
+            // What a default says goes before all that comes later.
+            let isType = choice.decl.map { $0.kind == .associatedType || $0.kind == .typealias } ?? false
+            if isType, let b = choice.bindings.first {
+                if bound[b.name] != nil { continue }
+                s.defaults.insert(b.name)
+            }
+            defer { if isType, let b = choice.bindings.first { s.defaults.remove(b.name) } }
+            for b in choice.bindings where s.unknown.contains(b.name) {
                 guard let old = bound[b.name] else { bound[b.name] = b.type; continue }
-                if old == b.type { continue }
+                if old == b.type || s.defaults.contains(b.name) { continue }
                 let isOldOpen = types.flags(old).contains(.hasVariable), isNewOpen = types.flags(b.type).contains(.hasVariable)
                 if isOldOpen == isNewOpen {
                     let x = simplified(old, bound, s.c), y = simplified(b.type, bound, s.c)
-                    if x == y || isOldOpen { continue }
+                    if x == y { continue }
                     fails = true
                     break
                 }
                 if isOldOpen { bound[b.name] = b.type }
             }
             if fails { continue }
-            let isExtension = choice.decl.map { $0.kind != .associatedType && $0.nominalParent?.kind == .protocol } ?? false
+            let isExtension = choice.decl.map { !isType && $0.nominalParent?.kind == .protocol } ?? !s.areTypes[at]
             find(&s, at + 1, bound, witnesses + [choice.decl], fromExtensions + (isExtension ? 1 : 0))
         }
     }
@@ -494,6 +626,7 @@ extension SwlSema {
             if self.types.isTypeParameter(base) {
                 return self.memberType(named: name, ofParameter: base, self.signature(of: c.context), from: nil) ?? .error
             }
+            if [.opaque, .member].contains(self.types.kind(base)) { return self.memberOfOpaque(base, named: name) ?? .error }
             if base == self.selfType(of: c.nominal), let own = self.ownMember(name, c) { return own }
             return self.memberType(named: name, of: base, from: nil) ?? .error
         }
@@ -524,7 +657,7 @@ extension SwlSema {
             // Same-type requirements of the protocols stated together with this one.
             var protos = [c.proto]
             for entry in conformances(of: c.nominal).list where entry.context === c.context && entry !== c { protos.append(entry.proto) }
-            for _ in 0..<left.count + 1 {
+            while true {
                 var changed = false
                 for proto in protos where proto.protocolState == .done {
                     for r in proto.requirementSignature where r.kind == .sameType {
@@ -542,11 +675,13 @@ extension SwlSema {
                         }
                     }
                 }
-                if !changed { break }
-            }
-            for name in left where bound[name] == nil {
-                guard let type = defaultType(name, c) else { return }
-                bound[name] = type
+                if changed { continue }
+                // One that has a default can say what others are.
+                guard left.contains(where: { bound[$0] == nil }) else { break }
+                for name in left where bound[name] == nil && !changed {
+                    if let type = genericWitness(name, c) ?? defaultType(name, c) { bound[name] = type; changed = true }
+                }
+                if !changed { return }
             }
         }
         for _ in 0..<16 {
@@ -571,16 +706,26 @@ extension SwlSema {
         func holds(_ r: SwlRequirement) -> Bool {
             let subject = substitute(r.subject) { $0 == zero ? me : nil }
             let other = r.type.isNone ? r.type : substitute(r.type) { $0 == zero ? me : nil }
+            if subject.isError || (!other.isNone && other.isError) { return true }
             if r.kind == .conformance { return subject.isError ? false : roughlyConforms(subject, r.proto!, signature) }
             return isSatisfied(r.with(subject, other), signature)
         }
-        for r in c.proto.requirementSignature where r.subject != zero && !holds(r) { return }
+        // One about an associated type of another protocol isn't asked here: that would infer
+        // the other's first.
+        func isOwn(_ type: SwlType) -> Bool {
+            type.isNone || !types.contains(type) { m in
+                self.types.kind(m) == .member && self.types.typeOperand(m, 0) == zero && self.associatedType(self.decls[Int(self.types.payload(m))].name, c.proto) == nil
+            }
+        }
+        for r in c.proto.requirementSignature where r.subject != zero && isOwn(r.subject) && isOwn(r.type) && !holds(r) { return }
         var seen: [SwlDecl] = []
         for witness in witnesses {
-            guard let ext = witness?.parent, ext.kind == .extension, witness?.nominalParent?.kind == .protocol, !seen.contains(where: { $0 === ext }) else { continue }
+            guard let witness, let ext = witness.parent, ext.kind == .extension, witness.nominalParent?.kind == .protocol, !seen.contains(where: { $0 === ext }) else { continue }
+            // Whether a value's witness can be used is asked once its requirement is matched.
+            if witness.kind != .typealias { continue }
             seen.append(ext)
             guard let conditions = self.signature(of: ext) else { continue }
-            for r in conditions.requirements where !(r.subject == zero && r.kind == .conformance) && !holds(r) { return }
+            for r in conditions.requirements where !holds(r) { return }
         }
         let new = Solution(types: bound, witnesses: witnesses, fromExtensions: fromExtensions)
         if s.solutions.contains(where: { isBetter($0, new, c) }) { return }
@@ -628,7 +773,14 @@ extension SwlSema {
         if !pa { return compareDecls(a, b) }
         guard let sa = signature(of: a.parent!), let sb = signature(of: b.parent!) else { return compareDecls(a, b) }
         let zero = types.param(0, 0)
-        let mine = Set(sa.protocols(of: zero).map(\.id)), theirs = Set(sb.protocols(of: zero).map(\.id))
+        // Only what is asked of Self itself, not what `Self.A == Self` passes on.
+        func asked(_ s: SwlSignature) -> Set<Int32> {
+            var out: Set<Int32> = []
+            let direct = s.requirements.compactMap { $0.kind == .conformance && $0.subject == zero ? $0.proto : nil }
+            for p in s.protocols(of: zero) where direct.contains(where: { $0 === p || inherits($0, from: p) }) { out.insert(Int32(p.id)) }
+            return out
+        }
+        let mine = asked(sa), theirs = asked(sb)
         let less = mine.isSubset(of: theirs), more = theirs.isSubset(of: mine)
         if less != more { return more ? -1 : 1 }
         return compareDecls(a, b)

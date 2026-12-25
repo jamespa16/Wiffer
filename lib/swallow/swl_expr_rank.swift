@@ -38,10 +38,52 @@ extension SwlExprChecker {
         if minimize { list.removeAll { bestScore < $0.score } }
     }
 
+    /// How much a choice at `node` counts: as much as the node is deep in the whole
+    /// expression. A list of arguments is a level of its own and statements are none, as in
+    /// swiftc's `extendDepthMap`.
     private func weight(_ node: Int32) -> Int {
-        var at = parent(node), n = 1
-        while at >= 0 { at = parent(at); n += 1 }
-        return n
+        if levels.isEmpty, outermost >= 0 { measureLevels() }
+        // What the checker has made since then is as deep as what it is in.
+        var at = node, n = 0
+        while at >= 0 {
+            let i = Int(at) - firstLevel
+            if i >= 0, i < levels.count, levels[i] > 0 { return n + Int(levels[i]) }
+            at = parent(at)
+            n += 1
+        }
+        return max(n, 1)
+    }
+    private func measureLevels() {
+        // Only from its first node to its last: a body can have many expressions.
+        var open: [(id: Int32, level: Int32)] = [(outermost, 1)], found = open
+        var low = outermost, high = outermost
+        while let (id, level) = open.popLast() {
+            let kind = body[id].kind
+            var at = body[id].first, isFirst = true
+            while at >= 0 {
+                let step: Int32
+                switch kind {
+                case _ where kind.isStatement: step = 0
+                // What a pattern compares with is an expression of its own.
+                case .exprPattern: step = 1 - level
+                case .call, .binary, .prefixUnary, .postfixUnary, .subscriptRef, .keyPathApplication: step = isFirst ? 1 : 2
+                case .dictionary: step = 2
+                // What a key path goes through is the key path itself; with subscripts' arguments.
+                case .keyPath: step = 0
+                case .keyPathMember, .keyPathSubscript, .keyPathChain, .keyPathForce, .keyPathTuple, .keyPathWrap, .keyPathSelf: step = 2
+                default: step = 1
+                }
+                open.append((at, level + step))
+                found.append((at, level + step))
+                low = min(low, at)
+                high = max(high, at)
+                at = body[at].next
+                isFirst = false
+            }
+        }
+        firstLevel = Int(low)
+        levels = [Int32](repeating: 0, count: Int(high - low) + 1)
+        for (id, level) in found { levels[Int(id - low)] = level }
     }
 
     private func compare(_ list: [SwlSolution], _ i: Int, _ j: Int, _ common: [SwlLoc: Int]) -> Order {
@@ -128,7 +170,9 @@ extension SwlExprChecker {
                 continue
             }
             isSame = false
-            let ga = types.isTypeParameter(ta), gb = types.isTypeParameter(tb)
+            // An archetype, whatever it stands for: also of `some P` and of what was in `any P`.
+            func isArchetype(_ t: SwlType) -> Bool { [.param, .member, .opaque, .opened].contains(types.kind(t)) }
+            let ga = isArchetype(ta), gb = isArchetype(tb)
             if ga != gb { if ga { y += 1 } else { x += 1 }; continue }
             if x == 0, y == 0 {
                 if nominal(tb).map({ types.text($0.name) == "_OptionalNilComparisonType" }) == true { y += 1 }
@@ -156,6 +200,11 @@ extension SwlExprChecker {
             let x = types.tupleElements(a), y = types.tupleElements(b)
             return x.count == y.count && zip(x, y).allSatisfy { ($0.label == $1.label || $0.label.isEmpty) && isSubtype($0.type, $1.type) }
         }
+        // `T?` for `U?` and for `U??`, `T` for `U?`: as `T` for `U`.
+        var x = a, y = b, added = 0
+        while let inner = object(y) { y = inner; added += 1 }
+        while let inner = object(x) { x = inner; added -= 1 }
+        if y != b, added >= 0 { return isSubtype(x, y) }
         if behavior(a) == .array, pointerKind(b) != nil { return false }
         if types.kind(a) == .function, types.kind(b) == .function {
             // canConvert only looks for what can't be; which of two is better has to be exact.
@@ -182,8 +231,19 @@ extension SwlExprChecker {
         }
         return canConvert(a, b)
     }
+    /// A type without its labels and without what its functions say of who owns their
+    /// parameters. (getStrippedType: a parameter that says so keeps its own type)
     private func unlabelled(_ t: SwlType) -> SwlType {
-        types.transform(t) { types.kind($0) == .tuple ? types.tuple(types.tupleElements($0).map { (unlabelled($0.type), .empty) }) : nil }
+        types.transform(t) { t in
+            if types.kind(t) == .tuple { return types.tuple(types.tupleElements(t).map { (unlabelled($0.type), .empty) }) }
+            guard types.kind(t) == .function else { return nil }
+            var flags = functionFlags(t)
+            if flags.contains(.conventionC) { flags = flags.subtracting(.conventionC).union(.thin) }
+            return types.function(types.functionParams(t).map { p in
+                p.flags.isDisjoint(with: [.owned, .noImplicitCopy]) ? SwlParam(type: unlabelled(p.type), flags: p.flags, label: p.label)
+                    : SwlParam(type: p.type, flags: p.flags.subtracting([.owned, .noImplicitCopy]), label: p.label)
+            }, unlabelled(result(t)), throwing: throwsOperand(t), flags)
+        }
     }
 
     /// Whether a function's type parameters have to conform to more.

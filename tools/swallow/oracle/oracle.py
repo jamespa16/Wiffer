@@ -102,10 +102,10 @@ def normal(s, modules=('Swift',)):
         i = s.find('< where ')
         if i < 0: break
         s = s[:i] + s[balanced(s, i):]
-    s = s.replace('_: ', '')
+    s = re.sub(r'(?<!\w)_: ', '', s)
     # A local type of a function that a variable's initial value calls first: the same name.
     s = s.replace('variable initialization expression of ', '')
-    s = re.sub(r'<<opaque return type of ([\w.]+)(?:(?!>>\.\d).)*>>(?=\.\d)', r'<<opaque return type of \1>>', s)
+    s = re.sub(r'<<opaque return type of (?:static )?([\w.]+)(?:(?!>>\.\d).)*>>(?=\.\d)', r'<<opaque return type of \1>>', s)
     # `(<<...>>.0).Type` where a parameter's type has them, `<<...>>.0.Type` elsewhere.
     s = re.sub(r'\((<<opaque return type of [\w.]+>>\.\d+(?:\.\w+)*)\)(?=[.?])', r'\1', s)
     # The protocol in the name of an associated type of it.
@@ -226,8 +226,8 @@ class AST:
         kind = KINDS.get(d.get('_kind'))
         if not kind or d.get('implicit') or 'range' not in d or not d['range']: return
         start = d['range']['start']
-        if kind == 'func':  # `static` before it counts as part of the range
-            start = re.compile(rb'\bfunc\b').search(self.source, start).start()
+        if kind in ('func', 'subscript'):  # `static` before it counts as part of the range
+            start = re.compile(rb'\b%s\b' % kind.encode()).search(self.source, start).start()
         key = '%s:%d %s' % (path, start, kind)
         if 'usr' in d: self.usrs[d['usr']] = key.rsplit(' ', 1)[0]
         if kind in ('struct', 'class', 'enum', 'extension', 'protocol'):

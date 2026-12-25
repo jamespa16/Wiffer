@@ -152,15 +152,17 @@ extension SwlSema {
     func lookupInModules(_ name: SwlName, from context: SwlDecl, all: Bool = false) -> [SwlDecl] {
         var out: [SwlDecl] = []
         let own = context.kind == .module ? context : context.module
+        // Functions don't hide those that another module has of the same name (lookupInModule).
+        func isEnough() -> Bool { !all && out.contains { $0.kind != .function } }
         if let own {
             for decl in own.memberTable[name] ?? [] where isVisible(decl, from: context) { out.append(decl) }
-            if !out.isEmpty, !all { return out }
+            if isEnough() { return out }
         }
         // The stdlib uses its C shims, and those the stdlib's integers.
         for module in modules.reversed() where module !== own {
             if let own, module.id > own.id, !(own === swift && module.name == names.SwiftShims), !(module === swift && own.name == names.SwiftShims) { continue }
             for decl in module.memberTable[name] ?? [] where isVisible(decl, from: context) { out.append(decl) }
-            if !out.isEmpty, !all { return out }
+            if isEnough() { return out }
         }
         return out
     }
@@ -190,7 +192,7 @@ extension SwlSema {
     }
 
     /// Without asking for other types' access.
-    private func writtenAccess(orOf decl: SwlDecl) -> SwlAccess {
+    func writtenAccess(orOf decl: SwlDecl) -> SwlAccess {
         decl.modifiers.contains(.implicit) && decl.kind == .initializer ? access(of: decl) : decl.writtenAccess ?? .internal
     }
     /// `private` members are for their type, and its extensions in the same file.
@@ -295,7 +297,51 @@ extension SwlSema {
             }
             for p in inheritedProtocols(of: proto) where seen.insert(p.id).inserted { queue.append(p) }
         }
+        if alias == nil, inProtocols, nominal.kind == .protocol || ext != nil {
+            for scope in [ext, nominal].compactMap({ $0 }) where scope.kind != .class {
+                let base = selfSuperclass(of: scope)
+                if types.kind(base) == .nominal, let found = lookupMemberType(name, in: decls[Int(types.payload(base))], from: context) {
+                    return (found.decl, found.via ?? decls[Int(types.payload(base))])
+                }
+            }
+        }
         return alias
+    }
+
+    /// The class that a protocol's types inherit from, as it is written: `protocol P: C`,
+    /// `where Self: C`, also of what it inherits; and the same for an extension.
+    func selfSuperclass(of decl: SwlDecl) -> SwlType {
+        guard decl.kind == .extension || decl.kind == .protocol, decl.selfNominal?.kind == .protocol else { return .none }
+        if let known = writtenSelfSuperclasses[decl.id] { return known }
+        writtenSelfSuperclasses[decl.id] = SwlType.none
+        var out = SwlType.none
+        func note(_ type: SwlType) {
+            guard out.isNone else { return }
+            let type = types.kind(type) == .existential ? SwlType(id: types.operand(type, 0)) : type
+            if !type.isNone, types.kind(type) == .nominal, decls[Int(types.payload(type))].kind == .class { out = type }
+        }
+        func bounds(_ d: SwlDecl) {
+            for r in d.whereClause?.requirements ?? [] {
+                guard case .conformanceRequirement(let r) = r.requirement, let left = r.leftType.as(IdentifierTypeSyntax.self), name(left.name) == names.bigSelf,
+                      !r.rightType.is(SuppressedTypeSyntax.self) else { continue }
+                var scope = SwlTypeScope(decl: d, stage: .structural, isClause: true)
+                scope.isSilent = true
+                note(resolve(r.rightType, scope))
+            }
+        }
+        bounds(decl)
+        if let nominal = decl.selfNominal {
+            var isWhole = true
+            for p in [nominal] + allInheritedProtocols(of: nominal) where out.isNone {
+                if p.inheritedState == .running { isWhole = false }
+                for entry in inherited(by: p) where entry.suppressed == nil { note(entry.type) }
+                if p !== decl { bounds(p) }
+            }
+            // Asked while its own clause is looked at: what it says isn't known yet.
+            if !isWhole || nominal.allInheritedState != .done { writtenSelfSuperclasses[decl.id] = nil; return out }
+        }
+        writtenSelfSuperclasses[decl.id] = out
+        return out
     }
 
     /// Protocols that an extension's or protocol's `where Self: P` clause names.
@@ -330,11 +376,19 @@ extension SwlSema {
         decl.inherited = enter(decl, []) {
             var out: [SwlInherited] = []
             let scope = SwlTypeScope(decl: decl, stage: .structural, isClause: true)
+            let allowed = ["unchecked", "retroactive", "preconcurrency", "unsafe", "safe", "reparented"]
             for entry in clause.inheritedTypes {
                 var syntax = entry.type
                 var isUnchecked = false
                 while let attributed = syntax.as(AttributedTypeSyntax.self) {
                     for case .attribute(let attribute) in attributed.attributes where attribute.attributeName.trimmedDescription == "unchecked" { isUnchecked = true }
+                    if decl.kind != .extension, let bad = attributed.attributes.first(where: { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "retroactive" }) {
+                        report("'@retroactive' only applies in inheritance clauses in extensions", bad, in: decl)
+                    }
+                    for word in attributed.specifiers { report("'\(word.trimmedDescription)' may only be used on parameters", word, in: decl) }
+                    for case .attribute(let attribute) in attributed.attributes where !allowed.contains(attribute.attributeName.trimmedDescription) {
+                        report("'@\(attribute.attributeName.trimmedDescription)' cannot be used in an inheritance clause", attribute, in: decl)
+                    }
                     syntax = attributed.baseType
                 }
                 if let suppressed = syntax.as(SuppressedTypeSyntax.self) {
@@ -479,7 +533,9 @@ extension SwlSema {
             decl.superclassState = .running
             var found = SwlType.none
             for entry in inherited(by: decl) {
-                if types.kind(entry.type) == .nominal, decls[Int(types.payload(entry.type))].kind == .class { found = entry.type; break }
+                // `: Base & P`, by an alias
+                let type = types.kind(entry.type) == .existential ? SwlType(id: types.operand(entry.type, 0)) : entry.type
+                if !type.isNone, types.kind(type) == .nominal, decls[Int(types.payload(type))].kind == .class { found = type; break }
             }
             decl.superclass = found
             decl.superclassState = .done
@@ -489,7 +545,14 @@ extension SwlSema {
             while !at.isNone, steps < 1000 {
                 let next = decls[Int(types.payload(at))]
                 if next === decl {
-                    report("'\(types.text(decl.name))' inherits from itself", decl, id: "circular")
+                    // At the first one that is written.
+                    var first = decl, other = decls[Int(types.payload(found))]
+                    for _ in 0..<steps where other !== decl {
+                        if other.id < first.id { first = other }
+                        guard !other.superclass.isNone else { break }
+                        other = decls[Int(types.payload(other.superclass))]
+                    }
+                    report("'\(types.text(first.name))' inherits from itself", first, id: "circular")
                     decl.superclass = .none
                     break
                 }
