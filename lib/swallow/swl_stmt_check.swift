@@ -50,8 +50,8 @@ extension SwlSema {
         if let home = localHome(of: d) { return home.checker.localValue(of: d, home.node)?.body }
         if let done = initializers.removeValue(forKey: d.id) { return done }
         guard initializing.insert(d.id).inserted else { return nil }
-        openBodies += 2
-        defer { initializing.remove(d.id); openBodies -= 2 }
+        openBodies += SwlSema.openValue
+        defer { initializing.remove(d.id); openBodies -= SwlSema.openValue }
         if openBodies > SwlSema.maxOpenBodies {
             report("'\(describe(d))' depends on too long a chain of other declarations", d)
             return nil
@@ -112,8 +112,8 @@ extension SwlSema {
         let params = params(of: d)
         let key = Int64(d.id) << 16 | Int64(index)
         if scopes.isEmpty, let done = defaults.removeValue(forKey: key) { return done }
-        openBodies += 2
-        defer { openBodies -= 2 }
+        openBodies += SwlSema.openValue
+        defer { openBodies -= SwlSema.openValue }
         if openBodies > SwlSema.maxOpenBodies {
             report("'\(describe(d))' depends on too long a chain of other declarations", d)
             return nil
@@ -1106,13 +1106,15 @@ extension SwlExprChecker {
     func solveBody(_ c: SwlConstraint) {
         let outer = (isNested, closure, resultType, caught, branchType, branchTypes, branchWhole)
         isNested = true
-        sema.openBodies += 1
+        // Interpolations in interpolations: swiftc gives up at 12 of them.
+        let weight = c.kind == .tapBody ? SwlSema.openValue : 1
+        sema.openBodies += weight
         defer {
             (isNested, closure, resultType, caught, branchType, branchTypes, branchWhole) = outer
-            sema.openBodies -= 1
+            sema.openBodies -= weight
         }
         if sema.openBodies > SwlSema.maxOpenBodies {
-            fail(c.loc.node, "closures are nested too deeply here")
+            fail(c.loc.node, "\(c.kind == .tapBody ? "string interpolations" : "closures") are nested too deeply here")
             failed = true
             isReported = true
             return

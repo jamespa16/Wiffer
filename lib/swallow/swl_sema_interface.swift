@@ -207,11 +207,61 @@ extension SwlSema {
             return .error
         case .none: break
         }
+        settleChain(before: decl)
+        if decl.typeState == .done { return decl.type }
         decl.typeState = .running
         decl.type = enter(decl, .error) { self.makeVariableType(decl) }
         if let signature = signature(of: decl) { decl.type = signature.reduce(decl.type) }
         decl.typeState = .done
         return decl.type
+    }
+
+    /// Gives the variables that `decl`'s initial value names their types first, those that
+    /// they name before them, and so on: a chain of them can be as long as the source likes
+    /// and takes no stack. Only names count here, so a variable that a closure's parameter
+    /// hides has its type early, which changes nothing. Those that name each other in a circle
+    /// are left to whoever asks for them, which is where the circle is an error; so are members
+    /// of values. Each initial value is looked at twice at most.
+    private func settleChain(before decl: SwlDecl) {
+        guard isUntyped(decl), !tangled.contains(decl.id), settling.insert(decl.id).inserted else { return }
+        var open = [(decl: decl, needs: untypedNames(in: decl))]
+        while var (at, needs) = open.popLast() {
+            guard let next = needs.popLast() else {
+                settling.remove(at.id)
+                // The first is the caller's.
+                if !open.isEmpty { _ = variableType(of: at) }
+                continue
+            }
+            open.append((at, needs))
+            if !isUntyped(next) || tangled.contains(next.id) { continue }
+            if settling.insert(next.id).inserted { open.append((next, untypedNames(in: next))); continue }
+            // One that an outer call is at is not in this list.
+            guard let start = open.firstIndex(where: { $0.decl === next }) else { continue }
+            for (d, _) in open[start...] { tangled.insert(d.id); settling.remove(d.id) }
+            open.removeSubrange(start...)
+        }
+    }
+    /// A variable outside of bodies whose type is its initial value's and not known yet.
+    private func isUntyped(_ d: SwlDecl) -> Bool {
+        d.kind == .variable && d.typeState == .none && d.file >= 0 && d.typeSyntax == nil && !d.isLocal && d.binding?.initializer != nil
+    }
+    /// Those that an initial value names, the first one last: `a`, `Self.a` and `S.a`.
+    private func untypedNames(in decl: SwlDecl) -> [SwlDecl] {
+        guard let value = decl.binding?.initializer?.value else { return [] }
+        var out: [SwlDecl] = [], seen: Set<SwlName> = []
+        for token in value.tokens(viewMode: .sourceAccurate) {
+            guard case .identifier = token.tokenKind, let ref = token.parent?.as(DeclReferenceExprSyntax.self) else { continue }
+            var found: [SwlDecl] = []
+            if let member = ref.parent?.as(MemberAccessExprSyntax.self), member.declName.id == ref.id {
+                guard let base = member.base, base.is(DeclReferenceExprSyntax.self), let type = typeExpression(base, SwlTypeScope(decl: decl, isSilent: true)), types.kind(type) == .nominal else { continue }
+                found = decls[Int(types.payload(type))].memberTable[name(token)] ?? []
+            } else if seen.insert(name(token)).inserted {
+                found = values(named: name(token), from: decl)
+            }
+            for d in found where isUntyped(d) { out.append(d) }
+        }
+        out.reverse()
+        return out
     }
 
     private func makeVariableType(_ decl: SwlDecl) -> SwlType {

@@ -400,6 +400,8 @@ extension SwlSema {
         if !scope.isSilent { report(message, node, in: scope.decl, id: id) }
     }
 
+    /// Types are nested as deep as the parser allows. Each form has its own function, not inlined:
+    /// all of them in one frame are 3.4 KB for a level.
     private func resolveRaw(_ syntax: TypeSyntax, _ scope: SwlTypeScope) -> SwlType {
         let place = scope.place
         var scope = scope
@@ -419,36 +421,14 @@ extension SwlSema {
             let element = resolve(argument: t.element, scope)
             return count.isError || element.isError ? .error : types.nominal(decl, [count, element])
         case .tupleType(let t):
-            var elements: [(type: SwlType, label: SwlName)] = []
-            let isParen = t.elements.count == 1 && t.elements.first!.firstName == nil
-            if isParen, place != .other { scope.place = place }
-            for e in t.elements {
-                if e.ellipsis != nil { fail("variadic parameter cannot appear outside of a function parameter list", e, scope); return .error }
-                let type = resolve(e.type, scope)
-                if type.isError { return .error }
-                if let first = e.firstName, let second = e.secondName { fail(first.tokenKind == .wildcard ? "tuple element cannot have two labels" : "tuple element cannot have two labels: '\(first.text)' and '\(second.text)'", e, scope) }
-                elements.append((type, label(e.firstName)))
-            }
-            if elements.count == 1, !isParen, !elements[0].label.isEmpty { fail("cannot create a single-element tuple with an element label", t, scope) }
-            if elements.count > 1, elements.enumerated().contains(where: { i, e in !e.label.isEmpty && elements[..<i].contains { $0.label == e.label } }) { fail("cannot create a tuple with a duplicate element label", t, scope) }
-            if elements.count > 1 { for (e, syntax) in zip(elements, t.elements) { note(copyOf: e.type, isParam: false, syntax, scope) } }
-            return types.tuple(elements)
+            return resolve(t, scope, place)
         case .functionType(let t): return resolve(t, [], scope)
         case .attributedType(let t):
             scope.place = place
             return resolve(t, scope).type
         case .compositionType(let t): return resolve(t, scope)
         case .someOrAnyType(let t): return resolve(t, scope)
-        case .metatypeType(let t):
-            let base = resolve(t.baseType, scope)
-            if base.isError { return .error }
-            if t.metatypeSpecifier.tokenKind == .keyword(.Type), types.kind(base) == .existential, isConstraint(t.baseType, from: scope.isClause ? clauseContext(scope.decl) : scope.decl) {
-                return types.make(.existentialMetatype, 0, [base.id])
-            }
-            // `P.Type.Type`: the type of one of those is in it, not of `(any P).Type`.
-            if types.kind(base) == .existentialMetatype, t.baseType.is(MetatypeTypeSyntax.self) { fail("'\(t.trimmedDescription)' is not supported", t, scope); return .error }
-            if t.metatypeSpecifier.tokenKind != .keyword(.Type), types.kind(base) != .existential { fail("cannot use 'Protocol' with non-protocol type '\(shown(base))'", t, scope); return .error }
-            return types.metatype(base)
+        case .metatypeType(let t): return resolve(t, scope)
         case .suppressedType(let t):
             guard let p = invertible(t.type, from: scope.decl) else {
                 fail("'\(t.type.trimmedDescription)' cannot be suppressed", t, scope)
@@ -468,6 +448,35 @@ extension SwlSema {
             fail("type is not supported", syntax, scope)
             return .error
         }
+    }
+
+    @inline(never) private func resolve(_ t: TupleTypeSyntax, _ scope: SwlTypeScope, _ place: SwlTypePlace) -> SwlType {
+        var scope = scope
+        var elements: [(type: SwlType, label: SwlName)] = []
+        let isParen = t.elements.count == 1 && t.elements.first!.firstName == nil
+        if isParen, place != .other { scope.place = place }
+        for e in t.elements {
+            if e.ellipsis != nil { fail("variadic parameter cannot appear outside of a function parameter list", e, scope); return .error }
+            let type = resolve(e.type, scope)
+            if type.isError { return .error }
+            if let first = e.firstName, let second = e.secondName { fail(first.tokenKind == .wildcard ? "tuple element cannot have two labels" : "tuple element cannot have two labels: '\(first.text)' and '\(second.text)'", e, scope) }
+            elements.append((type, label(e.firstName)))
+        }
+        if elements.count == 1, !isParen, !elements[0].label.isEmpty { fail("cannot create a single-element tuple with an element label", t, scope) }
+        if elements.count > 1, elements.enumerated().contains(where: { i, e in !e.label.isEmpty && elements[..<i].contains { $0.label == e.label } }) { fail("cannot create a tuple with a duplicate element label", t, scope) }
+        if elements.count > 1 { for (e, syntax) in zip(elements, t.elements) { note(copyOf: e.type, isParam: false, syntax, scope) } }
+        return types.tuple(elements)
+    }
+    @inline(never) private func resolve(_ t: MetatypeTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
+        let base = resolve(t.baseType, scope)
+        if base.isError { return .error }
+        if t.metatypeSpecifier.tokenKind == .keyword(.Type), types.kind(base) == .existential, isConstraint(t.baseType, from: scope.isClause ? clauseContext(scope.decl) : scope.decl) {
+            return types.make(.existentialMetatype, 0, [base.id])
+        }
+        // `P.Type.Type`: the type of one of those is in it, not of `(any P).Type`.
+        if types.kind(base) == .existentialMetatype, t.baseType.is(MetatypeTypeSyntax.self) { fail("'\(t.trimmedDescription)' is not supported", t, scope); return .error }
+        if t.metatypeSpecifier.tokenKind != .keyword(.Type), types.kind(base) != .existential { fail("cannot use 'Protocol' with non-protocol type '\(shown(base))'", t, scope); return .error }
+        return types.metatype(base)
     }
 
     /// The first parameter pack in a pattern: the one that gives its length.
@@ -540,7 +549,7 @@ extension SwlSema {
         return arguments.arguments.map { resolve(argument: $0, scope) }
     }
 
-    private func resolve(_ t: IdentifierTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
+    @inline(never) private func resolve(_ t: IdentifierTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
         let name = self.name(t.name)
         let args = resolve(arguments: t.genericArgumentClause, scope)
         if let args, args.contains(where: \.isError) { return .error }
@@ -774,7 +783,7 @@ extension SwlSema {
         return use(FoundType(decl: decl), args, syntax, scope)
     }
 
-    private func resolve(_ t: MemberTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
+    @inline(never) private func resolve(_ t: MemberTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
         let name = self.name(t.name)
         let args = resolve(arguments: t.genericArgumentClause, scope)
         if let args, args.contains(where: \.isError) { return .error }
@@ -830,7 +839,7 @@ extension SwlSema {
         return .error
     }
 
-    private func resolve(_ t: CompositionTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
+    @inline(never) private func resolve(_ t: CompositionTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
         var parts: [SwlType] = []
         for element in t.elements {
             let type = resolve(element.type, scope)
@@ -925,7 +934,7 @@ extension SwlSema {
         return types.contains(underlying) { t in self.types.kind(t) == .function && self.types.functionParams(t).contains { p in self.types.contains(p.type) { hidden.contains($0) } } }
     }
 
-    private func resolve(_ t: SomeOrAnyTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
+    @inline(never) private func resolve(_ t: SomeOrAnyTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
         if t.someOrAnySpecifier.tokenKind == .keyword(.any) {
             let named = t.constraint.as(MetatypeTypeSyntax.self)?.baseType ?? t.constraint
             if named.is(IdentifierTypeSyntax.self) || named.is(MemberTypeSyntax.self), named.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .keyword(.some) }) { fail("'some' types cannot be used in constraints on existential types", t, scope); return .error }
@@ -959,7 +968,7 @@ extension SwlSema {
 
     // MARK: Functions
 
-    private func resolve(_ t: FunctionTypeSyntax, _ flags: SwlFunctionFlags, _ scope: SwlTypeScope) -> SwlType {
+    @inline(never) private func resolve(_ t: FunctionTypeSyntax, _ flags: SwlFunctionFlags, _ scope: SwlTypeScope) -> SwlType {
         var params: [SwlParam] = []
         var inner = scope
         inner.opaqueOwner = nil
@@ -1046,7 +1055,7 @@ extension SwlSema {
         return flags
     }
 
-    private func resolve(_ t: AttributedTypeSyntax, _ scope: SwlTypeScope) -> (type: SwlType, flags: SwlParamFlags) {
+    @inline(never) private func resolve(_ t: AttributedTypeSyntax, _ scope: SwlTypeScope) -> (type: SwlType, flags: SwlParamFlags) {
         var flags = specifiers(t)
         let place = scope.place
         var scope = scope

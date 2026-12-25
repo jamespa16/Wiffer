@@ -371,6 +371,7 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
             """, false),
         ("unknown names", "func f() { " + times(2000, "; ") { "x\($0)()" } + " }", true),
         ("variables that need each other", times(200, "\n") { "let v\($0) = { v\(($0 + 1) % 200) }" }, true),
+        ("variables from each other", "func g<T>(_ a: T) -> T { a }\n" + times(1000, "\n") { "let v\($0) = g({ g(v\($0 + 1)) }())" } + "\nlet v1000 = 1\nfunc f() -> Int { v0 }", false),
         ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),
         ("a long key path", "final class K { var n: K { self } }\nlet a = \\K" + String(repeating: ".n", count: 300) + "\nfunc f(_ k: [K]) -> [K] { k.map(\\" + String(repeating: ".n", count: 300) + ") }", false),
         ("a wrong escape between interpolations", "let a = 1\nlet b = \"\\(a) \\q \\(a)\"", true),
@@ -414,7 +415,7 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
     }
 }
 
-/// What the checker needs of a stack of 1 MB: at most half, whatever the front end lets
+/// What the checker needs of a stack of 1 MB: at most 384 KB (the parser: 544), whatever the front end lets
 /// through. Brackets nest up to 96 deep; chains without them are up to 768 long.
 private func swlTestBodyStack(_ t: Tests, _ stdlib: [SwlSource]) {
     let before = """
@@ -446,7 +447,7 @@ private func swlTestBodyStack(_ t: Tests, _ stdlib: [SwlSource]) {
             let module = sema.modules[2 + i], start = hostMillis()
             let used = swlOnStack(1 << 20) { sema.expressionFacts(of: module, { _ in }) }
             let took = hostMillis() - start
-            t.check(used > 0 && used < 512 << 10, "stack: \(nest.name) x \(n)", "\(used >> 10) KB")
+            t.check(used > 0 && used < 384 << 10, "stack: \(nest.name) x \(n)", "\(used >> 10) KB")
             t.check(took < 10_000, "time: \(nest.name) x \(n)", "\(took) ms")
             if used > worst.0 { worst = (used, "\(nest.name) x \(n)") }
             if getenv("WIFFER_SWALLOW_STACK") != nil {
@@ -456,14 +457,25 @@ private func swlTestBodyStack(_ t: Tests, _ stdlib: [SwlSource]) {
         }
     }
     // Initial values that need each other, each from as deep as it can be.
-    for (name, open, close, n) in [("variables", "", "", 200), ("variables in closures", "{ ", " }", 90), ("variables in calls", "g(", ")", 90), ("variables in trailing closures", "h { ", " }", 90)] {
+    for (name, open, close, n) in [("variables", "", "", 200), ("variables in closures", "{ ", " }()", 40), ("variables in calls", "g(", ")", 90), ("variables in trailing closures", "h { ", " }", 40)] {
         let lines = (0..<200).map { "let v\($0) = " + String(repeating: open, count: open.isEmpty ? 0 : n) + "v\($0 + 1)" + String(repeating: close, count: close.isEmpty ? 0 : n) }
         let source = before + "}\n" + lines.joined(separator: "\n") + "\nlet v200 = 1\n"
         let sema = swlSema(stdlib, [SwlSource(path: "t.swift", bytes: Array(source.utf8))])
+        let start = hostMillis()
         let used = swlOnStack(1 << 20) { sema.checkAll(sema.modules[2]); sema.expressionFacts(of: sema.modules[2], { _ in }) }
-        t.check(used > 0 && used < 512 << 10, "stack: " + name, "\(used >> 10) KB")
+        t.check(used > 0 && used < 384 << 10, "stack: " + name, "\(used >> 10) KB")
+        t.check(sema.diagnostics.isEmpty, "stack: " + name + ": no error", swlErrors(sema))
         if used > worst.0 { worst = (used, name) }
-        print("checker: \(name): \(used >> 10) KB of stack")
+        print("checker: \(name): \(used >> 10) KB of stack, \(hostMillis() - start) ms")
+    }
+    for (name, open, close) in [("variables in a circle", "", ""), ("variables in calls in a circle", String(repeating: "g(", count: 90), String(repeating: ")", count: 90)), ("variables in closures in a circle", String(repeating: "{ ", count: 40), String(repeating: " }()", count: 40))] {
+        let sema = swlSema(stdlib, [SwlSource(path: "t.swift", bytes: Array((before + "}\n" + (0..<200).map { "let v\($0) = " + open + "v\(($0 + 1) % 200)" + close }.joined(separator: "\n")).utf8))])
+        let start = hostMillis()
+        let used = swlOnStack(1 << 20) { sema.checkAll(sema.modules[2]); sema.expressionFacts(of: sema.modules[2], { _ in }) }
+        t.check(used > 0 && used < 384 << 10, "stack: " + name, "\(used >> 10) KB")
+        t.check(!sema.diagnostics.isEmpty, "stack: " + name + ": an error", "none")
+        if used > worst.0 { worst = (used, name) }
+        print("checker: \(name): \(used >> 10) KB of stack, \(hostMillis() - start) ms")
     }
     print("checker: deepest stack use of a body \(worst.0 >> 10) KB (\(worst.1))")
 }

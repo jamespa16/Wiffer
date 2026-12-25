@@ -180,7 +180,10 @@ private func swlTestHostile(_ t: Tests) {
         ("protocols with associated types of each other", "protocol P0 { associatedtype A }\n" + lines(12) { "protocol P\($0 + 1): P\($0) { associatedtype B\($0): P\($0); associatedtype C\($0): P\($0) }" } + "\nfunc f<T: P12>(_ x: T, _ y: T.B11) {}", false),
         ("the same, too many", "protocol P0 { associatedtype A }\n" + lines(60) { "protocol P\($0 + 1): P\($0) { associatedtype B\($0): P\($0); associatedtype C\($0): P\($0) }" } + "\nfunc f<T: P60>(_ x: T, _ y: T.B59) {}", true),
         ("a chain of nested values", "struct S0 {}\n" + lines(2000) { "struct S\($0 + 1) { var a: S\($0) }" }, false),
-        ("variables from each other", lines(2000) { "let v\($0) = v\($0 + 1)" } + "\nlet v2000 = 1", true),
+        ("variables from each other", lines(2000) { "let v\($0) = v\($0 + 1)" } + "\nlet v2000 = 1", false),
+        ("static variables from each other", "struct S {\n" + lines(1000) { "static let v\($0) = S.v\($0 + 1) + 1; static let w\($0) = w\($0 + 1)" } + "\nstatic let v1000 = 1, w1000 = v0 }", false),
+        ("variables in many circles", lines(3000) { "let v\($0) = (v\(($0 + 1) % 3000), v\(($0 * 7 + 3) % 3000))" }, true),
+        ("variables in a circle", lines(500) { "let v\($0) = v\(($0 + 1) % 500)" }, true),
         ("deep generic arguments", "func f(_ a: " + String(repeating: "Array<", count: 100) + "Int" + String(repeating: ">", count: 100) + ") {}", false),
         // Over `SwlTypes.maxSize` an error, although swiftc's own types have no such limit.
         ("a type that doubles", lines(40) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", true),
