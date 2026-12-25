@@ -85,3 +85,50 @@ func l6() { _ = Optional.none }  // ! failed to produce a type for this expressi
 func l7() { let a = 1; let a = 2; _ = a }  // ! invalid redeclaration of 'a'
 func l8() { _ = undefinedName; undefinedCall(1) }  // ! cannot find 'undefinedCall' in scope | cannot find 'undefinedName' in scope
 func l9() -> Never { }
+enum EmptyRoots {
+  static func a1() { _ = \().self }  // ! invalid component of Swift key path
+  static func a2() { _ = \([()], Int).1 }  // ! invalid component of Swift key path
+  static func a3() { _ = \((), Int).1 }  // ! invalid component of Swift key path
+  static func a4() { _ = \[((), Int)].count }  // ! invalid component of Swift key path
+  static func a5() { _ = \[(a: (), b: Int)].count }  // ! invalid component of Swift key path
+  static func a6() { _ = \[Int?].count }
+  static func a7() { _ = \(([()]) -> Int).self }  // ! invalid component of Swift key path
+}
+enum EmptyRoots2 {
+  static func a1() { _ = \[() -> [()]].count }  // ! invalid component of Swift key path
+  static func a2() { _ = \[(()) -> Int].count }  // ! invalid component of Swift key path
+  static func a3() { _ = \[([()]) -> Int].count }  // ! invalid component of Swift key path
+  static func a4() { _ = \[() -> ()?].count }  // ! invalid component of Swift key path
+  static func a5() { _ = \[() -> ((), Int)].count }  // ! invalid component of Swift key path
+  static func a6() { _ = \[(Int, ()) -> Int].count }  // ! invalid component of Swift key path
+  static func a7() { _ = \[Array<[()]>].count }
+  static func a8() { _ = \[[Int]: Int].count }
+  static func a9() { _ = \Array<Int>.count }
+}
+enum EmptyRoots3 {
+  static func a1() { _ = \[()].count }  // ! invalid component of Swift key path
+  static func a2() { _ = \[Void].count }
+  static func a3() { _ = \(Int, Int).0 }
+  static func a4() { _ = \[(Int, Int)].count }
+  static func a5() { _ = \()?.some }  // ! invalid component of Swift key path
+  static func a6() { _ = [()].self }
+  static func a7() { _ = [()]() }  // ! cannot call value of non-function type '[()]'
+  static func a8() { _ = \[(Int)].count }
+  static func a9() { _ = \[() -> ()].count }
+  static func b1() { _ = \[Int: ()].count }  // ! invalid component of Swift key path
+  static func b2() { _ = \Array<()>.count }
+  static func b3() { _ = \Optional<()>.self }
+  static func b4() { _ = [(), ()].count }
+  static func b5() { _ = [(), Int]() }  // ! cannot call value of non-function type '[Any]' | expected member name or initializer call after type name
+  static func b6() { _ = [Int: ()]() }  // ! expected member name or initializer call after type name | this expression has no valid type
+  static func b7() { _ = \[()?].count }  // ! invalid component of Swift key path
+  static func b8() { _ = \[[()]].count }  // ! invalid component of Swift key path
+  static func b9() { _ = [()?]() }  // ! cannot unwrap a value of non-optional type '()'
+  static func c1() { _ = [[()]]() }  // ! cannot call value of non-function type '[[()]]'
+  static func c2() { _ = ([()], Int).self }  // ! expected member name or initializer call after type name
+  static func c3() { let x: Any.Type = [()].self; _ = x }  // ! cannot convert value of type '[()]' to specified type 'Any.Type'
+}
+// Right: that `B` is a class says it of every word that ends in it.
+protocol ClassChain { associatedtype A; associatedtype B: ClassChain, AnyObject where Self.B.B == Self.A }
+protocol ClassChain2: AnyObject { associatedtype A where Self.B.B == Self.A; associatedtype B: ClassChain2 }
+protocol ClassChain3 { associatedtype A: AnyObject where Self.B.B == Self.A; associatedtype B: ClassChain3; associatedtype E }

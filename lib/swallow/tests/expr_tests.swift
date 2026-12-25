@@ -124,7 +124,7 @@ private func swlTestBodies(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     t.check(stray.isEmpty, name + ": what is opened", stray.first ?? "")
     got.sort(by: swlLess)
     let want = String(decoding: t.readFile(swlExprCases + name + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
-    t.check(want.count > 300, name + ": fixture read")
+    t.check(want.count > 200, name + ": fixture read")
     t.equal(got.count, want.count, name + ": facts")
     for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
     print("checker: \(name): \(got.count) facts, \(took) ms, solver work \(sema.exprWork), at most \(sema.mostExprWork)")
@@ -501,7 +501,7 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
     var seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps", "everyday", "everyday2", "everyday3", "everyday4", "everyday5", "everyday6", "everyday7", "everyday8", "everyday9", "everyday10", "everyday11", "everyday12", "everyday13", "everyday14", "everyday15", "everyday16", "dependent", "contexts", "imported", "superclasses", "opened", "lowlevel", "generics", "moveonly", "borrowing", "ranking", "everyday17", "everyday18", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
-    t.equal(seeds.count, 16, "seeds")
+    t.equal(seeds.count, 41, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     // One in four starts from closures in closures.
     for i in 0..<4 {

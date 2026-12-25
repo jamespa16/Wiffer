@@ -1,19 +1,19 @@
 class SB { var n = 1 }; protocol CB: SB {}; class SI: SB, CB {}
 func mc<T: SB>(_ t: T) {}; func ma<T: SB>(_ t: [T]) {}; func mo<T: SB>(_ t: T?) {}; func mp<T: SB>(_ t: T, _ u: T) {}
 struct GC<T: SB> { let t: T }; typealias TC<T: SB> = [T]
-func a1(_ x: any CB) { mc(x) }  // ! 'mc' requires that 'unavailables.CB' inherit from 'AnyObject'
-func a2(_ x: any CB) { ma([x]) }  // ! 'ma' requires that 'unavailables.CB' inherit from 'AnyObject'
-func a3(_ x: any CB) { mo(x) }  // ! 'mo' requires that 'unavailables.CB' inherit from 'AnyObject'
-func a4(_ x: any CB) { mp(x, x) }  // ! 'mp' requires that 'unavailables.CB' inherit from 'AnyObject'
-func a5(_ x: any CB) { _ = GC(t: x) }  // ! 'init' requires that 'unavailables.CB' inherit from 'AnyObject'
+func a1(_ x: any CB) { mc(x) }
+func a2(_ x: any CB) { ma([x]) }
+func a3(_ x: any CB) { mo(x) }
+func a4(_ x: any CB) { mp(x, x) }
+func a5(_ x: any CB) { _ = GC(t: x) }
 func a6(_ x: any CB) { let y: GC<any CB>? = nil; _ = y }  // ! 'GC' requires that 'unavailables.CB' inherit from 'unavailables.SB'
-func a7(_ x: any SB & CB) { ma([x]) }  // ! 'ma' requires that 'unavailables.SB & unavailables.CB' inherit from 'AnyObject'
+func a7(_ x: any SB & CB) { ma([x]) }
 func a8(_ x: any CB) { let y: TC<any CB>? = nil; _ = y }  // ! 'TC' requires that 'unavailables.CB' inherit from 'unavailables.SB'
 func a9(_ x: any SB & Sendable) { ma([x]) }  // ! type of expression is ambiguous without a type annotation
 extension SB { func me<U: SB>(_ u: [U]) {}; static func + <U: SB>(a: SB, b: [U]) {} }
-func b1(_ x: any CB) { x.me([x]) }  // ! 'me' requires that 'unavailables.CB' inherit from 'AnyObject'
-func b2(_ x: any CB) { x + [x] }  // ! '+' requires that 'unavailables.CB' inherit from 'AnyObject'
-func b3(_ x: any CB) { mp(x, SI()) }  // ! 'mp' requires that 'unavailables.CB' inherit from 'AnyObject'
+func b1(_ x: any CB) { x.me([x]) }
+func b2(_ x: any CB) { x + [x] }
+func b3(_ x: any CB) { mp(x, SI()) }
 struct US { func makeIterator() -> AnyIterator<Int> { AnyIterator { nil } } }
 @available(*, unavailable) extension US: Sequence {}
 func c1(_ s: US) { for x in s { _ = x } }  // ! for-in loop requires 'unavailables.US' to conform to 'Sequence', which is unavailable

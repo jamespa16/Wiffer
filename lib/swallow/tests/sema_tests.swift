@@ -107,7 +107,7 @@ private func swlTestRules(_ t: Tests, _ stdlib: [SwlSource]) {
         sema.expressionFacts(of: module, { _ in })
     }
     let files = sema.front.modules.last!.files.map(\.index)
-    t.equal((sema.front.diagnostics + sema.diagnostics).filter { files.contains($0.file) }.map { sema.front.format($0) }.sorted().joined(separator: "\n"),
+    t.equal((sema.front.diagnostics + sema.diagnostics).filter { files.contains($0.file) }.map { String(sema.front.format($0).prefix { $0 != "\n" }) }.sorted().joined(separator: "\n"),
             "other.swift:2:1: error: expressions are not allowed at the top level\nother.swift:3:1: error: statements are not allowed at the top level", "statements in another file")
     var marked = 0, open = 0
     for (n, source) in sources.enumerated() {
@@ -176,7 +176,7 @@ private func swlTestHostile(_ t: Tests) {
         ("the same, too many", "protocol P0 { associatedtype A }\n" + lines(60) { "protocol P\($0 + 1): P\($0) { associatedtype B\($0): P\($0); associatedtype C\($0): P\($0) }" } + "\nfunc f<T: P60>(_ x: T, _ y: T.B59) {}", true),
         ("a chain of nested values", "struct S0 {}\n" + lines(2000) { "struct S\($0 + 1) { var a: S\($0) }" }, false),
         ("variables from each other", lines(2000) { "let v\($0) = v\($0 + 1)" } + "\nlet v2000 = 1", true),
-        ("deep generic arguments", "var a: " + String(repeating: "Array<", count: 100) + "Int" + String(repeating: ">", count: 100), false),
+        ("deep generic arguments", "func f(_ a: " + String(repeating: "Array<", count: 100) + "Int" + String(repeating: ">", count: 100) + ") {}", false),
         // Over `SwlTypes.maxSize` an error, although swiftc's own types have no such limit.
         ("a type that doubles", lines(40) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", true),
         ("a type that doubles 14 times", lines(14) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", false),

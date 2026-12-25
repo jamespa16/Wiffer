@@ -19,6 +19,6 @@ func b7() throws -> Int { while b() { let y = switch b() { case true: if b() { c
 func b8() -> Int { switch b() { case true: fallthrough; case false: 1 } }
 func b9() -> Int { let y = switch b() { case true: fallthrough; case false: 1 }; return y }
 func c1() throws -> Int { let y = switch b() { case true: if b() { fallthrough }; throw Er(); case false: 1 }; return y }
-func c2() throws -> Int { let y = switch b() { case true: if b() { break }; throw Er(); case false: 1 }; return y }  // ? cannot use 'break' to transfer control out of 'switch' expression
+func c2() throws -> Int { let y = switch b() { case true: if b() { break }; throw Er(); case false: 1 }; return y }  // ! cannot use 'break' to transfer control out of 'switch' expression
 func c3() throws -> Int { let y = l: if b() { if b() { break l }; throw Er() } else { 1 }; return y }  // ! cannot find 'l' in scope | cannot find label 'l' in scope | unexpected code ':' in function
 func c4() throws -> Int { let y = if b() { l: do { if b() { break l } }; throw Er() } else { 1 }; return y }

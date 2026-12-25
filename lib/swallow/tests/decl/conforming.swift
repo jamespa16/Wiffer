@@ -29,12 +29,12 @@ public extension S24 { func pp() {} }  // ! extension of internal struct cannot 
 private extension S24 { public func pq() {} ; func pr(_ i: I) {} }  // ! method must be declared private or fileprivate because its parameter uses a private type
 @usableFromInline struct U30 { var x: Int }
 @usableFromInline func u31(_ i: S24) {}  // ! function of a '@usableFromInline' declaration: its parameter uses must be '@usableFromInline' or public
-@inlinable public func u32() { h33() }  // ? global function 'h33()' is internal and cannot be referenced from an '@inlinable' function
+@inlinable public func u32() { h33() }  // ! h33() is internal and cannot be referenced from an '@inlinable' function
 func h33() {}
-@inlinable public func u34() { let _: S24? = nil }  // ? struct 'S24' is internal and cannot be referenced from an '@inlinable' function
+@inlinable public func u34() { let _: S24? = nil }  // ! S24 is internal and cannot be referenced from an '@inlinable' function
 @usableFromInline struct U35 { @usableFromInline var x: S24? }  // ! property of a '@usableFromInline' declaration: its type uses must be '@usableFromInline' or public
-@frozen public struct F36 { var y: S24? }  // ? type referenced from a stored property in a '@frozen' struct must be '@usableFromInline' or public
-public func d37(_ a: Int = h38()) {}  // ? global function 'h38()' is internal and cannot be referenced from a default argument value
+@frozen public struct F36 { var y: S24? }  // ! type referenced from a stored property in a '@frozen' struct must be '@usableFromInline' or public
+public func d37(_ a: Int = h38()) {}  // ! h38() is internal and cannot be referenced from a default argument value
 func h38() -> Int { 1 }
 class C39 { func f() throws {}; var v: Int { get throws { 1 } }; init() throws {} }
 func f40(_ c: C39) { c.v }  // ! property access can throw but is not marked with 'try'

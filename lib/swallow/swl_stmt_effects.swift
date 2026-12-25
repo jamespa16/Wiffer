@@ -561,7 +561,9 @@ extension SwlExprChecker {
             if kind == .rebindSelf {
                 var at = body[id].first
                 while [.injectIntoOptional, .paren, .tryExpr, .forceTry, .optionalTry, .unsafeExpr, .forceValue, .call].contains(body[at].kind) { at = body[at].first }
-                let isSuper = body[at].kind == .dotSyntaxCall && isSuperRef(body.child(at, 1))
+                // In a call that has an error it is still the member's base.
+                let base = body[at].kind == .dotSyntaxCall ? body.child(at, 1) : body[at].first
+                let isSuper = base >= 0 && isSuperRef(base)
                 if !isStatement || isNested {
                     fail(id, isSuper ? "initializer chaining ('super.init') cannot be nested in another expression" : "initializer delegation ('self.init') cannot be nested in another expression")
                 } else if let known = isChained {

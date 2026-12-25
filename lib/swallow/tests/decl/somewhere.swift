@@ -22,7 +22,7 @@ func b4(_ x: any P4<any P4<some P>>) {}  // ! 'some' types cannot be used in con
 func b5(_ x: [any P4<some P>]) {}  // ! 'some' types cannot be used in constraints on existential types | generic parameter 'some' is not used in function signature
 func b6() -> [any P4<some P>] { [] }  // ! 'some' types cannot be used in constraints on existential types
 func b7(_ x: some P4<any P4<Int>>) {}
-func b8(_ x: any P4<some P>.Type) {}  // ? 'some' types cannot be used in constraints on existential types
+func b8(_ x: any P4<some P>.Type) {}  // ! 'some' types cannot be used in constraints on existential types | generic parameter 'some' is not used in function signature
 func b9(_ x: some P4<[some P]>) {}
 let c1: any P4<some P> = Y()  // ! 'some' types cannot be used in constraints on existential types
 struct Z { let c2: any P4<some P> = Y(); func c3<T: P4<some P>>(_ t: T) {} }  // ! 'some' types are only permitted in parameters, results and variables | 'some' types cannot be used in constraints on existential types

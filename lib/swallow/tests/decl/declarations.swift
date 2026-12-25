@@ -49,7 +49,7 @@ precedencegroup W7 { higherThan: W7 }  // ! cycle in 'higherThan' relation
 precedencegroup W8 { higherThan: Nope; associativity: up }  // ! unexpected code '; associativity: up' in precedencegroup | unknown precedence group 'Nope'
 prefix func *(a: Int) {}  // ! operator implementation without matching operator declaration
 func + (a: Int) -> Int { a }  // ! unary operator implementation must have a 'prefix' or 'postfix' modifier
-func +++ (a: Int, b: Int) -> Int { a }  // ! operator implementation without matching operator declaration
+func +-+ (a: Int, b: Int) -> Int { a }  // ! operator implementation without matching operator declaration
 infix func - (a: S1, b: S1) {}  // ! 'infix' modifier is not required or allowed on func declarations
 prefix operator ~~
 postfix func ~~ (a: Int) {}  // ! operator implementation without matching operator declaration

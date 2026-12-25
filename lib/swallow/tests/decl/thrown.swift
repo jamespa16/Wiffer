@@ -20,8 +20,8 @@ func b7() { do { try ex() } catch { let x: Wy = error; _ = x } }  // ! cannot co
 func b8() { do { try ex(); try ey() } catch { let x: Wx = error; _ = x } }  // ! cannot convert value of type 'Swift.Error' to specified type 'thrown.Wx'
 func b9() { do throws(Wx) { throw Wy() } catch {} }  // ! cannot convert value of type 'thrown.Wy' to thrown error type 'thrown.Wx'
 func c1() { do throws(Wx) { do { try e0() } } catch {} }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'thrown.Wx'
-func c2() { do throws(Never) { try ex() } }  // ! errors thrown from here are not handled
-func c3() { do throws(Wx) { try ex() } }  // ! errors thrown from here are not handled
+func c2() { do throws(Never) { try ex() } }  // ! a 'do' statement with a 'throws' clause must have at least one 'catch'
+func c3() { do throws(Wx) { try ex() } }  // ! a 'do' statement with a 'throws' clause must have at least one 'catch'
 func c4() { do throws(Wx) {} catch let e as Wy { _ = e } }
 var c5: Int { get throws(Wx) { try gi() } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'thrown.Wx'
 struct C6 { init() throws(Wx) { try e0() }; subscript(i: Int) -> Int { get throws(Wx) { throw Wy() } } }  // ! cannot convert value of type 'thrown.Wy' to thrown error type 'thrown.Wx' | thrown expression type 'Swift.Error' cannot be converted to error type 'thrown.Wx'

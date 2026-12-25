@@ -12,7 +12,7 @@ func u4<Q: A>(_ q: Q) where Q.T == Int { let s: String = q.v }  // ! cannot conv
 func u5(_ a: any A, _ b: any A) { a.f(b.v) }  // ! value of type 'clauses.A' has no member 'f'
 func u6() { u3(X3()) + "a"; u4(X1()) }  // ! no way to call this with arguments of type (clauses.X1) | operator '+' cannot be applied to operands of type 'Swift.Int' and 'Swift.String'
 func u7<Q: A>(_ q: Q.Type) { q.init(1); Q.f(1); Q.v }  // ! instance member 'v' cannot be used on type 'A' | no way to call this with arguments of type (Swift.Int) | no way to call this with arguments of type (Swift.Int)
-func u8(_ x: any A.Type) { x.init(); x.s(); x.f }  // ! function is unused
+func u8(_ x: any A.Type) { x.init(); x.s(); x.f }  // ! value of type 'clauses.A.Type' has no member 'f'
 extension A { func ext() { zz(); self.v.foo }; static func st() { v } }  // ! cannot find 'zz' in scope | instance member 'v' cannot be used on type 'A' | value of type 'A.T' has no member 'foo'
 extension A where T == Int { func h() { v.foo } }  // ! value of type 'Swift.Int' has no member 'foo'
 extension A where T: Foo { }  // ! cannot find type 'Foo' in scope

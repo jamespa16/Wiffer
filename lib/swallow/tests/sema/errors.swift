@@ -2,7 +2,7 @@
 // swiftc finds an error in the same lines, and in the one for SH8.
 
 typealias A1 = B1; typealias B1 = A1  // ! type alias 'A1' references itself
-class C1: C2 {}; class C2: C1 {}  // ! 'C2' inherits from itself
+class C1: C2 {}; class C2: C1 {}  // ! 'C1' inherits from itself
 protocol P1: P2 {}; protocol P2: P1 {}  // ! protocol 'P1' refines itself | protocol 'P2' refines itself
 struct S1 { var next: S1? }  // ! value type 'S1' cannot have a stored property that recursively contains it
 struct S2 { var pair: (Int, S3) }; struct S3 { var back: S2 }  // ! value type 'S2' cannot have a stored property that recursively contains it | value type 'S3' cannot have a stored property that recursively contains it
@@ -19,10 +19,10 @@ func u1(_: Nope, _: Swift.Nope, _: Int.Nope) {}  // ! 'Nope' is not a member typ
 func u2(_: Array, _: Array<Int, Int>, _: Dictionary<Int>, _: Int<Int>) {}  // ! cannot specialize non-generic type 'Int' | generic type 'Array' specialized with too many type parameters (got 2, but expected 1) | generic type 'Dictionary' specialized with too few type parameters (got 1, but expected 2) | reference to generic type 'Array' requires arguments in <...>
 func u3<T>(_: T.Element) {}  // ! 'Element' is not a member type of type 'A'
 func u4<T: Sequence>(_: T, _: T.Nope) where T: Nope {}  // ! 'Nope' is not a member type of type 'A' | cannot find type 'Nope' in scope
-func u5<T>(_: T) where T == Int, T == String {}  // ! same-type requirement makes 'Swift.Int' and 'Swift.String' equal, which they are not
+func u5<T>(_: T) where T == Int, T == String {}  // ! no type for a generic parameter can be both 'Swift.Int' and 'Swift.String'
 struct G<T: Hashable> { var t: T }
-var g1: G<C1>  // ! type 'main.C1' does not conform to protocol 'Hashable'
-var g2: G<Any>  // ! type 'Any' does not conform to protocol 'Hashable'
+var g1: G<C1>  // ! global 'var' declaration requires an initializer expression or an explicitly stated getter | type 'main.C1' does not conform to protocol 'Hashable'
+var g2: G<Any>  // ! global 'var' declaration requires an initializer expression or an explicitly stated getter | type 'Any' does not conform to protocol 'Hashable'
 extension Nope { func f() {} }  // ! cannot find type 'Nope' in scope
 extension Int: Q {}  // ! type 'Swift.Int' does not conform to protocol 'Q': can't infer 'T' | type 'Swift.Int' does not conform to protocol 'Q': nothing witnesses 'f(_:)' | type 'Swift.Int' does not conform to protocol 'Q': nothing witnesses 'v'
 struct K1 { var x: Int { get { 1 } }; var y: some P1 }  // ! property declares an opaque return type, but has no initializer expression from which to infer an underlying type
@@ -59,6 +59,6 @@ func z4<T: ~Copyable>(_: T) {}  // ! parameter of noncopyable type 'A' must spec
 class Z5 { required init() {}; convenience init(b: Int) { self.init() } }; class Z6: Z5 { init(b: Int) {}; required init() {} }
 struct Z7: Collection { var startIndex: Int { 0 } }  // ! type 'main.Z7' does not conform to protocol 'Collection': nothing witnesses 'endIndex' | type 'main.Z7' does not conform to protocol 'Collection': nothing witnesses 'index(after:)' | type 'main.Z7' does not conform to protocol 'Collection': nothing witnesses 'subscript(_:)'
 protocol DA { associatedtype E = Int }; protocol DB { associatedtype E = String }; protocol DC: DA { associatedtype E = Bool }
-struct D1: DA, DB { var e: E }  // ! 'E' has different defaults in 'DA' and 'DB', and which one counts here is not supported; add a typealias to 'D1'
+struct D1: DA, DB { var e: E }  // ! 'E' has different defaults in 'DA' and 'DB', and which one counts here is not supported; add a typealias to 'D1' | invalid redeclaration of 'D1'
 struct D2: DA, DB { func f() { let e: E? = nil; _ = e } }; func d2(_: D2.E) {}; struct D3: DC, DA { var e: E }
 struct D4: DA, DB { typealias E = Int; var e: E }

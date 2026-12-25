@@ -59,7 +59,7 @@ func f5175() { internal(set) var a5175: Int = 0 }  // ! 'internal' cannot be use
 func f5184() { internal(set) subscript(a5184 b: Int) -> Int { 0 } }  // ! 'internal' can only be used in a non-local scope | 'subscript' may only be declared within a type
 lazy var a945: Int = 0  // ! 'lazy' cannot be used on an already-lazy global
 lazy let a947: Int = 0  // ! 'lazy' cannot be used on a let
-lazy var a948: Int { 0 }  // ! 'lazy' cannot be used on an already-lazy global
+lazy var a948: Int { 0 }  // ! 'lazy' cannot be used on an already-lazy global | lazy properties must have an initializer
 class C986 { lazy var a986: Int { 0 } }  // ! lazy properties must have an initializer
 protocol C1043 { lazy var a1043: Int = 0 }  // ! 'lazy' isn't allowed on a protocol requirement | initial value is not allowed here | property in protocol must have explicit { get } or { get set } specifier
 class C2404 { mutating func a2404() { } }  // ! 'mutating' is not valid on methods in classes

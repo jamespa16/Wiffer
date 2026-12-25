@@ -46,7 +46,7 @@ func u6() { later() }  // ! 'later' is unavailable
 func u7() { never() }  // ! 'never' is unavailable
 @available(*, unavailable) func u8() { never() }  // ! 'never' is unavailable
 @available(swift, obsoleted: 4) func u9(_ x: Never1) {}  // ! 'Never1' is unavailable
-extension Never1 {}  // ? 'Never1' is unavailable
+extension Never1 {}  // ! 'Never1' is unavailable
 typealias U10 = Never1  // ! 'Never1' is unavailable
 @available(foo, *) func u11() {}  // ! unknown platform or option 'foo' in '@available' attribute
 @available(foo, unavailable) func u12() {}

@@ -58,7 +58,7 @@ func f9() { l: do { continue l } }  // ! 'continue' cannot be used with a label 
 func g1() { m: while true { break n } }  // ! cannot find label 'n' in scope
 func g2() { _ = { return 1; return "a" } }  // ! this expression has no valid type
 func g3() -> Int { { 1 } }  // ! cannot convert value of type '() -> Swift.Int' to return type 'Swift.Int'
-func g4() { let c = C(); c.deinit() }  // ? deinitializers cannot be accessed
+func g4() { let c = C(); c.deinit() }  // ! deinitializers cannot be accessed
 func g5() { let c = C(); c.init() }  // ! value of type 'statements.C' has no member 'init'
 func g6() { C.m() }  // ! no way to call this with arguments of type ()
 func g7() { let f = T.mu; _ = f }  // ! cannot reference 'mutating' method as function value

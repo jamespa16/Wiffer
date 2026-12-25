@@ -26,7 +26,7 @@ func ao_f7() { async let x = 1 }  // ! 'async' cannot be used on a local variabl
 actor AoAc { }  // ! actors are not supported: Wiffer has no concurrency
 func ao_f9(_ x: @Sendable () -> Void) { }
 func ao_h1(_ s: [Int]) { for await x in s { _ = x } }  // ! 'for await' needs the '_Concurrency' module
-@globalActor struct GA { static let shared = 1 }  // ? missing 'Actor' declaration, probably because the '_Concurrency' module was not imported
+@globalActor struct GA { static let shared = 1 }  // ! missing 'Actor' declaration, probably because the '_Concurrency' module was not imported
 nonisolated func h2() { }
 func ao_h3(_ x: sending Int) { }
 func ao_h4(_ x: isolated Int) { }  // ! 'isolated' is not supported: Wiffer has no concurrency
@@ -111,7 +111,7 @@ func au_a() { _ = (() throws(AuBad) -> Void).self }  // ! thrown type 'slips.AuB
 func au_b() { let f: () throws(AuBad) -> Void = { }; _ = f }  // ! thrown type 'slips.AuBad' does not conform to the 'Error' protocol
 func au_c() { let f = { () throws(AuBad) in }; _ = f }  // ! this expression has no valid type | thrown type 'slips.AuBad' does not conform to the 'Error' protocol
 func au_d() { func g() throws(AuBad) { } }  // ! thrown type 'slips.AuBad' does not conform to the 'Error' protocol
-func au_e() { do throws(AuBad) { } catch { } }
+func au_e() { do throws(AuBad) { } catch { } }  // ! thrown type 'slips.AuBad' does not conform to the 'Error' protocol
 func au_f() { _ = 1 as! () throws(AuBad) -> Void }  // ! thrown type 'slips.AuBad' does not conform to the 'Error' protocol
 func au_g<T>(_ t: T) { let f: () throws(T) -> Void = { }; _ = f }  // ! thrown type 'A' does not conform to the 'Error' protocol
 func au_h<T>(_ t: T) { _ = AuHs<T>() ; let x: AuHs<AuBad>? = nil; _ = x; _ = AuHs<AuBad>.self }  // ! type 'A' does not conform to protocol 'Hashable' | type 'slips.AuBad' does not conform to protocol 'Hashable'

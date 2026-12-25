@@ -19,8 +19,8 @@ typealias F2 = (a: Int, b: Int) -> Int  // ! function types cannot have argument
 typealias F3 = (_ a: Int) -> Int
 typealias F4 = (c d: Int) -> Int  // ! function types cannot have argument labels; use '_' before 'c'
 func d1(_ f: (e _: Int) -> Int) {}  // ! function types cannot have argument labels; use '_' before 'e'
-func e1() -> [AnyHashable: Any] { ["x": "y"] }  // ! 'AnyHashable' is unavailable
-func e2() -> Set<AnyHashable> { ["x"] }  // ! 'AnyHashable' is unavailable
+func e1() -> [AnyHashable: Any] { ["x": "y"] }  // ! 'AnyHashable' is unavailable | conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable | conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e2() -> Set<AnyHashable> { ["x"] }  // ! 'AnyHashable' is unavailable | conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
 func e3() -> AnyHashable { "x" }  // ! 'AnyHashable' is unavailable
 class D0 { func foo() {}; var v = 1 }
 class D1: D0 { func g() { let _ = super } ; func g2() { super }; func g3() { _ = (0, super) }; func g4() { super() } }  // ! 'super' may be used only to access a superclass member, subscript, or initializer | 'super' may be used only to access a superclass member, subscript, or initializer | 'super' may be used only to access a superclass member, subscript, or initializer | 'super' may be used only to access a superclass member, subscript, or initializer | no way to call this with arguments of type ()
@@ -70,7 +70,7 @@ protocol OS { func m(_ x: some P) }
 enum E1<T> { case x(T), n }
 enum Wa { case ed, sp }
 func h5(_ p: E1<Int>) { switch p { case E1<String>.x: break; default: break } }  // ! pattern of type 'places.E1<Swift.String>' cannot match 'places.E1<Swift.Int>'
-func h6(_ p: E1<Int>) { switch p { case E1<_>.x: break; default: break } }  // ! pattern of type 'places.E1<Swift._>' cannot match 'places.E1<Swift.Int>' | type placeholder not allowed here
+func h6(_ p: E1<Int>) { switch p { case E1<_>.x: break; default: break } }  // ! generic enum type 'places.E1<Swift._>' is ambiguous without explicit generic parameters when matching value of type 'places.E1<Swift.Int>' | type placeholder not allowed here
 func h7(_ p: any P) { switch p { case Wa.ed: break; default: break } }  // ! pattern of type 'places.Wa' cannot match 'places.P'
 func h8(_ p: E1<Int>) { switch p { case E1.x: break; default: break } }
 func h9(_ p: Error) { switch p { case Wa.ed: break; default: break } }  // ! pattern of type 'places.Wa' cannot match 'Swift.Error'

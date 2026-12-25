@@ -51,14 +51,14 @@ struct S41 { @_implements(P37, f()) func f() {} }  // ! containing type 'S41' do
 @_documentation(visibility: foo) func a51() {}  // ! expected 'internal' in @_documentation argument | unexpected code 'foo' in attribute
 @_spi(X) public func a52() {}
 @_spi func a53() {}  // ! expected '(' in '@_spi' attribute
-@backDeployed(before: macOS 12) public func a54() {}
+@backDeployed(before: macOS 12) public func at54() {}
 @_dynamicReplacement(for: a3) func a55() {}
 @dynamicMemberLookup struct S56 {}  // ! '@dynamicMemberLookup' requires 'S56' to have a 'subscript(dynamicMember:)' method
 @dynamicCallable struct S57 {}  // ! '@dynamicCallable' requires 'S57' to have a 'dynamicallyCall' method
 @propertyWrapper struct S58 {}  // ! property wrapper type 'S58' does not contain a non-static property named 'wrappedValue'
 @resultBuilder struct S59 {}  // ! result builder must provide at least one static 'buildBlock' method, or 'buildPartialBlock(first:)' and 'buildPartialBlock(accumulated:next:)'
 @main struct S60 {}  // ! 'S60' is annotated with '@main' and must provide a main static function of type () -> Void or () throws -> Void
-@globalActor struct S61 {}  // ? missing 'Actor' declaration, probably because the '_Concurrency' module was not imported
+@globalActor struct S61 {}  // ! missing 'Actor' declaration, probably because the '_Concurrency' module was not imported
 @_transparent func a62() {}
 @_typeEraser(S25) protocol P63 {}  // ? type eraser 'S25' must conform to protocol 'P63'
 @_originallyDefinedIn(module: "x", macOS 1) public func a64() {}
@@ -68,9 +68,9 @@ struct S41 { @_implements(P37, f()) func f() {} }  // ! containing type 'S41' do
 @_rawLayout(size: 4, alignment: 4) struct S68 {}  // ! '@_rawLayout' needs the experimental feature 'RawLayout', which isn't enabled
 @_rawLayout(size: 4, alignment: 4) struct S69: ~Copyable {}  // ! '@_rawLayout' needs the experimental feature 'RawLayout', which isn't enabled
 @_nonSendable struct S70 {}
-@unchecked struct S71 {}  // ? attribute can only be applied to types, not declarations
+@unchecked struct S71 {}  // ! attribute '@unchecked' can only be applied to types, not declarations
 struct S72: @unchecked P37 { func f() {} }
-struct S73: @retroactive P37 { func f() {} }  // ? '@retroactive' only applies in inheritance clauses in extensions
+struct S73: @retroactive P37 { func f() {} }  // ! '@retroactive' only applies in inheritance clauses in extensions
 struct S74: @foo P37 { func f() {} }  // ! '@foo' cannot be used in an inheritance clause | unknown attribute 'foo'
 precedencegroup G75 { higherThan: G76 }  // ! cycle in 'higherThan' relation
 precedencegroup G76 { higherThan: G75 }  // ! cycle in 'higherThan' relation
@@ -85,8 +85,8 @@ prefix operator ++++ : AdditionPrecedence  // ! only infix operators may declare
 infix operator ++++  // ! redefinition of infix operator '++++'
 infix operator ++++  // ! redefinition of infix operator '++++'
 precedencegroup G78 { }  // ! redefinition of precedence group 'G78'
-func a88(@inline(never) _ a: Int) {}  // ? '@inline(never)' attribute cannot be applied to this declaration
-func a89() { @inline(never) func g() {}; g(); @available(*, unavailable) let x = 1; _ = x }  // ? stored properties cannot be marked unavailable with '@available'
+func a88(@inline(never) _ a: Int) {}  // ! '@inline' attribute cannot be applied to this declaration
+func a89() { @inline(never) func g() {}; g(); @available(*, unavailable) let x = 1; _ = x }  // ! stored properties cannot be marked unavailable with '@available'
 @abi(func a90()) func a90() {}
 @_unavailableInEmbedded func a91() {}
 @implementation extension S25 { }  // ! '@implementation' used without specifying the language being implemented

@@ -424,6 +424,8 @@ extension SwlSema {
         // `static var x: Int`, or one of a module: nothing would ever give it a value.
         let isExtern = decl.attributes.contains { ["_extern", "_silgen_name", "_hasStorage"].contains(types.text($0.name)) }
         if hasInitialValue(decl) || isExtern { return }
+        // Without a type, or with a wrong one, that is what is said.
+        if decl.typeSyntax == nil || variableType(of: decl).isError { return }
         if decl.isStatic { say("static \(decl.modifiers.contains(.let) ? "'let'" : "'var'") declaration requires an initializer expression or an explicitly stated getter") }
         else if parent.kind == .module, !decl.modifiers.contains(.inStatement), !isMainFile(decl) { say("global \(decl.modifiers.contains(.let) ? "'let'" : "'var'") declaration requires an initializer expression or an explicitly stated getter") }
         else if isObserved, !decl.isInTypeContext { say("non-member observing properties require an initializer") }
@@ -602,6 +604,8 @@ extension SwlSema {
     private func checkGenericParamsUsed(_ decl: SwlDecl, _ list: [SwlParamDecl]) {
         let mine = genericParams(of: decl)
         guard !mine.isEmpty, let signature = signature(of: decl) else { return }
+        // A type with an error may have named it.
+        if decl.type.isError || list.contains(where: { $0.type.isError }) { return }
         // Port of checkReferencedGenericParams (lib/Sema/TypeCheckGeneric.cpp): `T.Element`
         // alone doesn't say what T is.
         func found(in type: SwlType) -> [SwlType] {

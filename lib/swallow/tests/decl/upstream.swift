@@ -15,9 +15,9 @@ func a6() { _ = S4<_>(0) }  // ! cannot call value of non-function type '_'
 func a7<T>(_ x: T) { typealias X<U: Q> = (T, U); let _: X<_> = (x, "") }  // ! cannot convert value of type '(A, Swift.String)' to specified type '($0, $1)'
 class SB {}; protocol CB: SB {}
 struct RD<E> {}; extension RD where E: SB { func ds() {}; static func ss() {} }
-func b1(_ x: RD<any CB>) { x.ds() }  // ! 'ds' requires that 'upstream.CB' inherit from 'AnyObject'
-func b2(_ x: RD<any CB>) { RD<any CB>.ss() }  // ! 'ss' requires that 'upstream.CB' inherit from 'AnyObject'
-func b3(_ x: RD<SB & CB>) { x.ds() }  // ! 'ds' requires that 'upstream.SB & upstream.CB' inherit from 'AnyObject'
+func b1(_ x: RD<any CB>) { x.ds() }  // ! value of type 'upstream.RD<upstream.CB>' has no member 'ds'
+func b2(_ x: RD<any CB>) { RD<any CB>.ss() }  // ! type 'upstream.RD<upstream.CB>' has no member 'ss'
+func b3(_ x: RD<SB & CB>) { x.ds() }  // ! value of type 'upstream.RD<upstream.SB & upstream.CB>' has no member 'ds'
 protocol PA { associatedtype A; func f() -> A }
 struct SA: PA { func f() -> some Any { return 123 } }
 func b4() { let x: SA.A = "hello"; _ = x }  // ! cannot convert value of type 'Swift.String' to specified type '<<opaque return type of upstream.SA.f>>.0'

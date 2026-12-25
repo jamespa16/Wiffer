@@ -13,7 +13,7 @@ func b2() { @usableFromInline var x: Int { 1 }; _ = x }  // ! '@usableFromInline
 func b3() { weak var x = C(); _ = x }
 func b4() { weak let x: C? = C(); _ = x }
 func b5() { unowned let x = C(); _ = x }
-func b6() { weak var x: C = C(); _ = x }  // ? 'weak' variable should have optional type 'C?'
+func b6() { weak var x: C = C(); _ = x }  // ! 'weak' variable should have optional type 'localattributes.C?'
 func b7() { public var x: Int { 1 }; _ = x }  // ! 'public' can only be used in a non-local scope
 func b8() { lazy var x = 1; x = 2 }
 func b9() { required let x = 1; _ = x }  // ! 'required' cannot be used on a local variable
@@ -27,7 +27,7 @@ func c7() { convenience let x = 1; _ = x }  // ! 'convenience' cannot be used on
 func c8() { dynamic var x = 1; x = 2 }
 func c9() { optional var x = 1; x = 2 }  // ! 'optional' cannot be used on a local variable
 func d1() { private(set) var x = 1; x = 2 }  // ! 'private' cannot be used on a local variable
-func d2() { @_section("a") var x = 1; x = 2 }  // ? '@section' can only be used in a non-local scope
+func d2() { @_section("a") var x = 1; x = 2 }  // ! '@_section' can only be used in a non-local scope
 func d3() { @available(*, unavailable) var x: Int { 1 }; _ = 1 }
 func d4() { @available(*, unavailable) var x: Int { 1 }; _ = x }  // ! 'x' is unavailable
 func d5() { @exclusivity(unchecked) var x = 1; x = 2 }  // ! '@exclusivity' can only be used on class properties, static properties and global variables

@@ -346,7 +346,8 @@ extension SwlExprChecker {
                         }
                     }
                     body[one].decl = d.id
-                    body[one].subs = substitutions(o, d)
+                    // Nothing is opened here: `Self` is `any P` itself.
+                    body[one].subs = types.closed(substitutions(o, d))
                 }
             case .keyPathChain: isChain = true
             default: break
