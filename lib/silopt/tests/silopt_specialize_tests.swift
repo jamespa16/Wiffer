@@ -355,7 +355,7 @@ private func stTestLibraryPasses(_ t: Tests, _ library: StxTypeTable) {
     stSpecialize(t, library, """
     import Builtin
     import Swift
-    sil [ossa] @lib_move : $@convention(thin) <T> (@in T) -> @out T {
+    sil [always_inline] [ossa] @lib_move : $@convention(thin) <T> (@in T) -> @out T {
     bb0(%0 : $*T, %1 : $*T):
       copy_addr [take] %1 to [init] %0 : $*T
       %3 = tuple ()

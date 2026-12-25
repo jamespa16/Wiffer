@@ -54,6 +54,8 @@ arcsequenceopts_rcidentityanalysis.sil:2 ok
 arcsequenceopts_uniquecheck.sil:1 ok
 arcsequenceopts_uniquecheck.sil:2 ok
 arcsequenceopts_uniquecheck.sil:3 ok
+array_count_propagation.sil:1 ok
+array_count_propagation_ossa.sil:1 ok
 boolean-literal-folding.sil:1 ok
 bounds_check_opts/abcopts.sil:1 ok
 bounds_check_opts/abcopts.sil:2 ok
