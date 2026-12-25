@@ -297,6 +297,8 @@ Missing, in the pipeline's order:
 - `simplify-cfg` doesn't thread jumps through checked casts.
 - `loop-rotate` has no options for loops of one block or without a limit on size.
 - `phi-expansion` leaves a struct alone that goes through more than 128 phis.
+- `destroy-addr-hoisting` leaves `x = x`, and a copy whose source only the old value keeps alive, in
+  one piece; upstream splits every copy over an old value.
 - `destroy-addr-hoisting` leaves memory alone that is read through `index_addr` or
   `tail_addr`, or that a box is loaded from, and doesn't make a load of a type with more than
   1000 stored fields a take. Neither does it move destroys over a critical edge.

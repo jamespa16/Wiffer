@@ -1502,6 +1502,90 @@ private func stTestDestroyAddr(_ t: Tests, _ library: StxTypeTable) {
     }
 
     """
+    // `x = x`: a destroy that goes up without its copy leaves nothing to copy.
+    sil += """
+    struct One { var c: C }
+    class Node { @_hasStorage var next: One }
+    sil [ossa] @itself : $@convention(thin) <T> (@inout T) -> () {
+    bb0(%0 : $*T):
+      %1 = function_ref @nothing : $@convention(thin) () -> ()
+      %2 = apply %1() : $@convention(thin) () -> ()
+      copy_addr %0 to %0 : $*T
+      %4 = tuple ()
+      return %4 : $()
+    }
+    // The load would become a take.
+    sil [ossa] @loaded : $@convention(thin) (@inout C) -> @owned C {
+    bb0(%0 : $*C):
+      %1 = load [copy] %0 : $*C
+      %2 = function_ref @nothing : $@convention(thin) () -> ()
+      %3 = apply %2() : $@convention(thin) () -> ()
+      copy_addr %0 to %0 : $*C
+      return %1 : $C
+    }
+    sil [ossa] @ofpart : $@convention(thin) (@inout One) -> () {
+    bb0(%0 : $*One):
+      %1 = struct_element_addr %0 : $*One, #One.c
+      %2 = unchecked_addr_cast %1 : $*C to $*One
+      %3 = function_ref @nothing : $@convention(thin) () -> ()
+      %4 = apply %3() : $@convention(thin) () -> ()
+      copy_addr %2 to %0 : $*One
+      %6 = tuple ()
+      return %6 : $()
+    }
+    sil [ossa] @reading : $@convention(thin) (@inout C) -> () {
+    bb0(%0 : $*C):
+      %1 = begin_access [read] [static] %0 : $*C
+      %2 = function_ref @nothing : $@convention(thin) () -> ()
+      %3 = apply %2() : $@convention(thin) () -> ()
+      copy_addr %1 to %0 : $*C
+      end_access %1 : $*C
+      %6 = tuple ()
+      return %6 : $()
+    }
+    // The access doesn't have the source among its uses.
+    sil [ossa] @writing : $@convention(thin) (@inout C) -> () {
+    bb0(%0 : $*C):
+      %1 = begin_access [modify] [static] %0 : $*C
+      %2 = function_ref @nothing : $@convention(thin) () -> ()
+      %3 = apply %2() : $@convention(thin) () -> ()
+      copy_addr %0 to %1 : $*C
+      end_access %1 : $*C
+      %6 = tuple ()
+      return %6 : $()
+    }
+    // Other memory, but the old value keeps it alive.
+    sil @first : $@convention(thin) (@in_guaranteed One) -> @guaranteed Node
+    sil [ossa] @behind : $@convention(thin) (@inout One) -> () {
+    bb0(%0 : $*One):
+      %1 = function_ref @first : $@convention(thin) (@in_guaranteed One) -> @guaranteed Node
+      %2 = apply %1(%0) : $@convention(thin) (@in_guaranteed One) -> @guaranteed Node
+      %3 = ref_element_addr %2 : $Node, #Node.next
+      %4 = function_ref @nothing : $@convention(thin) () -> ()
+      %5 = apply %4() : $@convention(thin) () -> ()
+      copy_addr %3 to %0 : $*One
+      %7 = tuple ()
+      return %7 : $()
+    }
+    sil [ossa] @other : $@convention(thin) (@inout C, @in_guaranteed C) -> () {
+    bb0(%0 : $*C, %1 : $*C):
+      %2 = function_ref @nothing : $@convention(thin) () -> ()
+      %3 = apply %2() : $@convention(thin) () -> ()
+      copy_addr %1 to %0 : $*C
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil [ossa] @field : $@convention(thin) (@inout One, @guaranteed Node) -> () {
+    bb0(%0 : $*One, %1 : @guaranteed $Node):
+      %2 = ref_element_addr %1 : $Node, #Node.next
+      %3 = function_ref @nothing : $@convention(thin) () -> ()
+      %4 = apply %3() : $@convention(thin) () -> ()
+      copy_addr %2 to %0 : $*One
+      %6 = tuple ()
+      return %6 : $()
+    }
+
+    """
     // A long way up, and many variables.
     sil += "sil [ossa] @long : $@convention(thin) (@in C, Builtin.Int1) -> () {\nbb0(%0 : $*C, %1 : $Builtin.Int1):\n  br bb1\n"
     for i in 1 ..< 2000 { sil += "bb\(i):\n  br bb\(i + 1)\n" }
@@ -1513,6 +1597,11 @@ private func stTestDestroyAddr(_ t: Tests, _ library: StxTypeTable) {
         t.check(before(f["assign"], "apply %2", "destroy_addr") && before(f["assign"], "destroy_addr", "@nothing") && stHas(f["assign"], "to [init] %0"), "the old value goes as soon as it can", f["assign"] ?? "")
         t.check(stHas(f["stays"], "to [assign] %0") && !stHas(f["stays"], "destroy_addr"), "an assignment behind a use stays one", f["stays"] ?? "")
         t.check(stHas(f["copies"], "copy_addr %1 to %0 :") && !stHas(f["copies"], "destroy_addr"), "a copy over what the caller gave stays one", f["copies"] ?? "")
+        for (n, copy) in [("itself", "copy_addr %0 to %0 :"), ("loaded", "copy_addr %0 to %0 :"), ("ofpart", "copy_addr %2 to %0 :"), ("reading", "copy_addr %1 to %0 :"),
+                          ("writing", "copy_addr %0 to %1 :"), ("behind", "to %0 :")] {
+            t.check(stHas(f[n], copy) && !stHas(f[n], "destroy_addr") && !stHas(f[n], "[take]"), "the old value stays until it is copied: \(n)", f[n] ?? "")
+        }
+        for n in ["other", "field"] { t.check(before(f[n], "destroy_addr", "@nothing") && stHas(f[n], "to [init] %0"), "a copy from elsewhere: \(n)", f[n] ?? "") }
         t.check(before(f["scope"], "apply %3", "destroy_addr") && before(f["scope"], "destroy_addr", "@nothing"), "not over a call that could see it", f["scope"] ?? "")
         t.check(stHas(f["half"], "load [copy]") && before(f["half"], "load [copy]", "destroy_addr"), "a load of one half takes nothing", f["half"] ?? "")
         t.check(stCount(f["branch"], "destroy_addr") == 1 && before(f["branch"], "destroy_addr", "cond_br") && before(f["branch"], "apply", "destroy_addr"), "before the branch, once", f["branch"] ?? "")

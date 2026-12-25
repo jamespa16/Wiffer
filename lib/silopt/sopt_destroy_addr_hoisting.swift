@@ -8,6 +8,10 @@
 // arguments go over barriers: `unknown(); x = y` runs the old value's deinit before unknown(). Here
 // they stay behind them, unless `SoptOptions.hoistsDestroysOverBarriers`.
 //
+// Upstream also splits every copy over an old value into its destroy and an initialisation. Of
+// `x = x`, or if only the old value keeps the source alive, there would be nothing left to copy
+// once the destroy has moved: such a copy stays whole here.
+//
 // Backwards from the destroys, one storage at a time. All uses have to be known; an address that
 // becomes a pointer, or an unknown instruction, ends it for this storage.
 
@@ -44,7 +48,7 @@ private struct SoptDestroyAddrHoisting {
         hasAccesses = true
         if a.accessKind == .modify { accesses.append(a) }
       case let s as StoreInst: if s.storeOwnership == .assign { stores.append(s) }
-      case let x as CopyAddrInst: if !x.isInitializationOfDestination { copies.append(x) }
+      case let x as CopyAddrInst: if !x.isInitializationOfDestination && isFromElsewhere(x) { copies.append(x) }
       case is DestroyAddrInst: hasDestroys = true
       default: break
       }
@@ -78,6 +82,23 @@ private struct SoptDestroyAddrHoisting {
       c.erase(instruction: d)
       if let s = w as? StoreInst { s.set(ownership: .assign, c) } else { (w as! CopyAddrInst).set(isInitializationOfDestination: false, c) }
     }
+  }
+
+  /// Whether the source is known to outlive what the copy overwrites.
+  private func isFromElsewhere(_ x: CopyAddrInst) -> Bool {
+    let source = x.source.accessPath
+    if !source.isDistinct(from: x.destination.accessPath) { return false }
+    guard var v = source.base.reference else { return true }
+    // Memory in an object. A load_borrow isn't one of the destination: that would end the pass for it.
+    for _ in 0 ..< 100 {
+      if v.ownership == .owned || v is FunctionArgument || v is LoadBorrowInst { return true }
+      switch v {
+      case is BeginBorrowInst, is StructExtractInst, is TupleExtractInst, is UpcastInst, is UncheckedRefCastInst, is UncheckedEnumDataInst:
+        v = (v as! SingleValueInstruction).operands[0].value
+      default: return false
+      }
+    }
+    return false
   }
 
   private func destroy(_ v: Value, before i: Instruction, _ l: Location) -> DestroyAddrInst {
