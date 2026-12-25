@@ -79,7 +79,7 @@ final class CgFillLoops {
     private let after = CgVec<Int32>()                  // by value: what it is after its loop
     private var loop: [Int32] = [], stores: [Store] = []
     private var exitAt = 0, exitEdge: Int32 = 0, goesOnIfTrue = false, isBefore = false
-    private var outside: Int32 = -1                     // the edge into the loop, if there is one only
+    private var entries: [Int32] = []                   // the edges into the loop; -1: one that isn't known
     private var copies: [(Int32, Int32)] = []
     private var fuel = 0
     /// Loops that became fills.
@@ -132,11 +132,12 @@ final class CgFillLoops {
 
     /// The ring of blocks from `h` back to it, with its stores and its way out.
     private func collect(_ h: Int32) -> Bool {
-        var last: Int32 = -1, entry: Int32 = -1, entries = 0
+        var last: Int32 = -1
+        entries.removeAll(keepingCapacity: true)
         for p in cfg.predStart[h]..<cfg.predStart[h + 1] {
             let q = cfg.preds[p]
             if cfg.position[q] < 0 { continue }
-            if cfg.position[q] < cfg.position[h] { entry = q; entries += 1; continue }
+            if cfg.position[q] < cfg.position[h] { enter(q, h); continue }
             if last >= 0 { return false }
             last = q
         }
@@ -151,7 +152,6 @@ final class CgFillLoops {
             b = cfg.preds[cfg.predStart[b]]
         }
         loop.reverse()
-        outside = entries == 1 ? edge(entry, h) : -1
 
         var way = -1
         for k in 0..<loop.count {
@@ -179,6 +179,13 @@ final class CgFillLoops {
             }
         }
         return stores.count > 0
+    }
+    /// All edges from `q` to `h` are ways in.
+    private func enter(_ q: Int32, _ h: Int32) {
+        let x = f.terminator(q)
+        if x.op != .jump && x.op != .br { entries.append(-1); return }
+        if f.pool[x.poolStart] == h { entries.append(x.poolStart) }
+        if x.op == .br, f.pool[x.poolStart + 2 + f.pool[x.poolStart + 1]] == h { entries.append(x.poolStart + 2 + f.pool[x.poolStart + 1]) }
     }
     /// Arithmetic without effects or traps.
     private static func isPlain(_ op: CgOp) -> Bool {
@@ -276,11 +283,20 @@ final class CgFillLoops {
         if let k = f.constant(b) { return plus(a, 0 &- k) }
         return put(CgInst(op: .sub, type: .i64, a: a, b: b), .i64)
     }
+    /// What the header's parameter v is at first, if it is the same on every way in; else v.
+    private func passed(_ v: Int32) -> Int32 {
+        let k = 2 + v - f.blocks[loop[0]].paramStart
+        guard let e = entries.first, !entries.contains(-1), entries.count <= 8 else { return v }
+        let x = f.pool[e + k], c = f.constant(x)
+        for o in entries where f.pool[o + k] != x && (c == nil || f.constant(f.pool[o + k]) != c) { return v }
+        // (Each may have a constant of its own, in another block.)
+        return entries.count == 1 || c == nil ? x : put(CgInst(op: .iconst, type: f.values[v].type, imm: c!), f.values[v].type)
+    }
     /// v the first time round, computed in the new block.
     private func first(_ v0: Int32) -> Int32 {
         let v = resolve(v0)
         if !isInside(v) { return v }
-        guard var x = def(v) else { return outside < 0 ? v : f.pool[outside + 2 + v - f.blocks[loop[0]].paramStart] }
+        guard var x = def(v) else { return passed(v) }
         for (from, to) in copies where from == v { return to }
         if x.op != .slotaddr {
             if x.a >= 0 { x.a = first(x.a) }
@@ -446,7 +462,7 @@ final class CgFillLoops {
             return c &+ times.more != ends
         }
         // limit != from, where the test counts from 1 (or down from -1)
-        if outside < 0 || times.more != (times.isDown ? -1 : 1) { return false }
+        if entries.count != 1 || times.more != (times.isDown ? -1 : 1) { return false }
         var b = loop[0], steps = 0
         while steps < 16 {
             var q: Int32 = -1, ways = 0

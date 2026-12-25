@@ -86,6 +86,25 @@ func fillTests(_ t: Tests) {
         f.start(again); f.jump(h, [next, p])
         f.start(out); f.ret([f.bin(.sub, p, f.arg(0))])
     }
+    check("two ways in, with the same count or not", fills: 2, traps: 1, some) { (_, f) throws(CgError) in
+        let one = f.iconst(i64, 1), x = f.block(), y = f.block(), h = f.block(), again = f.block(), mid = f.block(), g = f.block(), more = f.block(), out = f.block()
+        let i = f.param(h, i64), at = f.param(h, i64), j = f.param(g, i64), p = f.param(g, i64)
+        let isOdd = f.icmp(.ne, f.bin(.and, f.arg(2), one), f.iconst(i64, 0))
+        f.br(isOdd, x, [], y, [])
+        f.start(x); f.jump(h, [f.iconst(i64, 0), f.ptradd(f.arg(0), 100)])
+        f.start(y); f.jump(h, [f.iconst(i64, 0), f.ptradd(f.arg(0), f.arg(1))])
+        // 512 bytes: no check and no rest
+        f.start(h); f.store(f.iconst(.i8, 0), at)
+        f.br(f.icmp(.eq, i, f.iconst(i64, 511)), mid, [], again, [])
+        f.start(again); f.jump(h, [f.bin(.add, i, one), f.ptradd(at, 1)])
+        f.start(mid); f.br(isOdd, g, [f.iconst(i64, 40), f.arg(0)], more, [])
+        f.start(more); f.jump(g, [f.arg(1), f.ptradd(f.arg(0), 1000)])
+        f.start(g); f.store(f.iconst(.i8, 3), p)
+        let next = f.bin(.add, j, one), b = f.block()
+        f.br(f.icmp(.eq, next, f.iconst(i64, 300)), out, [], b, [])
+        f.start(b); f.jump(g, [next, f.ptradd(p, 1)])
+        f.start(out); f.ret([f.arg(1)])
+    }
     check("a pointer that goes up", fills: 1, traps: 0, some) { (_, f) throws(CgError) in
         let h = f.block(), b = f.block(), out = f.block(), left = f.param(h, i64), at = f.param(h, i64)
         f.jump(h, [f.arg(1), f.ptradd(f.arg(0), 24)])
