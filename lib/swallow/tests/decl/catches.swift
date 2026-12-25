@@ -30,7 +30,7 @@ enum Tc1N: Int { case a, b }
 func tc1_c6(_ b: Bool, _ an: Any) throws { if case Tc1N.b = .b, let v5 = an as? Int { } }
 func tc1_c7(_ b: Bool, _ an: Any) throws { if case Tc1N.b = .b { } }
 func tc1_c8(_ b: Bool, _ an: Any) throws { if case .b = Tc1N.b { }; switch Tc1N.b { case .b: break; default: break } }
-func tc1_c9(_ b: Bool) { if case Optional.some(1) = .none { }; if case 1 = .max { }; if case .some(1) = nil as Int? { }; if case Tc1N? .some(.b) = .none { } }  // ! failed to produce a type for this expression | failed to produce a type for this expression
+func tc1_c9(_ b: Bool) { if case Optional.some(1) = .none { }; if case 1 = .max { }; if case .some(1) = nil as Int? { }; if case Tc1N? .some(.b) = .none { } }  // ! failed to produce a type for this expression
 func tc1_d1(_ b: Bool) { if case is Int = 1 as Any { }; if case (Tc1N.a, 1) = (.b, 1) { }; if case let x as Tc1N = .b as Any { }; for case Tc1N.b in [.a, .b] { } }  // ! failed to produce a type for this expression
 
 // MARK: tc2

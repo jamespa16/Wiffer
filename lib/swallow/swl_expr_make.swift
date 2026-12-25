@@ -1049,6 +1049,7 @@ extension SwlExprChecker {
         if let id = literalInit(function, args, span(e)) { return chain(id, e) }
         body[function].flags.insert(.applied)
         let id = body.add(.call, span(e), [function] + args, trailing)
+        if e.trailingClosure != nil { body.argumentEnds[id] = e.rightParen.map { Int32(offset($0.positionAfterSkippingLeadingTrivia)) } ?? body[function].end }
         // Where arguments that aren't written are.
         body[id].value = Int32(e.leftParen.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? args.first.map { Int(body[$0].start) } ?? span(e).end)
         return chain(id, e)

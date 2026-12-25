@@ -245,6 +245,12 @@ final class SwlExprChecker {
     var overloadIndex: [Int32: Int32] = [:]
     var typed: [(node: Int32, type: SwlType)] = []
     var matches: [SwlMatch] = []
+    /// Calls whose trailing closures are for `callAsFunction` of what they make, if there is a
+    /// match for the call that they stand for here: `S() { }`.
+    var splits: [Int32: Int32] = [:]
+    /// The value of an `if case 1 = a` is solved with the pattern; not when it is solved again
+    /// for a better message.
+    var solvesPattern = true, hasPatternBody = false
     var openings: [SwlOpening] = []
     /// While an expression is rewritten: the existentials that are open for a call or a
     /// member, with the type of what is in them, by the node of the function.

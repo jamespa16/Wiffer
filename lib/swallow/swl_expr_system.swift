@@ -68,6 +68,8 @@ enum SwlConstraintKind: UInt8 {
     case closureBody, tapBody
     /// The branches of the `if` or `switch` expression `extra`, whose value is `a`.
     case statementBody
+    /// `1 ~= $match` of an `if case 1 = a`, for the type of `a`.
+    case patternBody
     /// `a` is a class.
     case classLayout
     /// `a` is what is in the existential `b`; `a` is the function `b`, escaping.
@@ -621,7 +623,7 @@ extension SwlExprChecker {
             if isVariableOrMember(b) { return .unsolved }
             guard types.kind(b) == .function else { return .failed }
             return later(.bind, c.a, types.function(types.functionParams(b), result(b), throwing: throwsOperand(b), functionFlags(b).union(.escaping)), c.loc)
-        case .closureBody, .tapBody, .statementBody: return .unsolved
+        case .closureBody, .tapBody, .statementBody, .patternBody: return .unsolved
         case .classLayout:
             let a = resolvedValue(c.a)
             if isVariableOrMember(a) { return .unsolved }

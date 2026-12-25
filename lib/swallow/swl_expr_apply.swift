@@ -938,6 +938,14 @@ extension SwlExprChecker {
         return body[at].kind == .typeRef
     }
     private func call(_ id: Int32, _ function: Int32, _ args: [Int32]) -> Int32 {
+        if let outer = splits.removeValue(forKey: id), let match = matches.last(where: { $0.loc.node == outer }) {
+            // `S() { }` is `S().callAsFunction { }`.
+            let count = args.count - match.arguments.reduce(0) { $0 + $1.count }
+            if let end = body.argumentEnds[id] { body[id].end = end }
+            body[id].flags.remove(.trailing)
+            let made = call(id, function, Array(args[..<count]))
+            return call(outer, made, Array(args[count...]))
+        }
         var function = function
         var node = callee(id)
         if types.kind(rvalue(type(function))) == .metatype {

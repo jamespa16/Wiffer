@@ -1052,3 +1052,61 @@ func bd_b6(_ x: any Hashable, _ y: any Equatable, _ z: any Comparable) -> Bool {
 func bd_b7(_ x: any CaseIterable.Type, _ y: any Strideable) -> Int { x.allCases.count }
 func bd_b8(_ x: any Error & CustomStringConvertible) -> String { x.description + "\(x)" }
 func bd_b9(_ x: [any Numeric]) -> [String] { x.map { "\($0.magnitude)" } }
+
+// `S(1) { }` where no initializer takes the closure is `S(1).callAsFunction { }`.
+enum CallAs {
+    struct S { var n = 0; init() { }; init(_ n: Int) { self.n = n }; init(name: Int, _ n: Int = 2) { self.n = name + n }
+        func callAsFunction(_ f: () -> Int) -> Int { f() + n }
+        func callAsFunction(_ f: (Int) -> Int, other: (Int) -> Int) -> Int { f(n) + other(1) } }
+    struct G<T> { var a: T; init(_ a: T) { self.a = a }; func callAsFunction<U>(_ f: (T) -> U) -> U { f(a) } }
+    struct Q { init(_ f: () -> Void) { f() }; init(a: Int) { }; func callAsFunction(_ f: () -> Void) { f() } }
+    struct R { var n = 0; func callAsFunction(b: Int = 4, _ f: () throws -> Void) rethrows -> R { try f(); return self } }
+    enum Bad: Error { case a }
+    static func t() throws {
+        let a = S() { 1 }, b = S(3) { 2 }, c = S(name: 1) { 2 }, d = S { 4 }
+        let e = S(1) { $0 } other: { $0 + 1 }
+        let g = G(1) { $0 + 1 }, h = G("a") { [$0] }, i = G.init(2) { $0 + 5 }
+        Q { }
+        Q(a: 1) { }
+        let k = R() { }, l = R(n: 2) { }.n
+        let m = try R { throw Bad.a }
+        let n: Int? = S() { 1 }, o = [S() { 1 }, S(2) { 3 }]
+        let p = S() { S() { 2 } }, q = (S() { 1 }) + 2
+        _ = (a, b, c, d, e, g, h, i, k, l, m, n, o, p, q)
+    }
+}
+
+// An expression as a pattern says what the value is.
+enum ValuePatterns {
+    static func f1(_ n: Int) -> Bool { if case 1 = .max { return true }; return n == 1 }
+    static func f3() -> Bool { if case 1.5 = 2 { return true }; return false }
+    static func f4() -> Bool { if case 1 = 2 { return true }; if case "a" = "b" { return false }; return false }
+    static func f5(_ c: Character) -> Bool { if case "a" = c { return true }; if case 1...3 = 2 { return false }; return false }
+    static func f6() -> Bool { guard case UInt8(3) = .max else { return false }; while case 2 = 3 { break }; return true }
+    static func f7() -> Int { let c = { () -> Int in if case 1 = .max { return 1 }; return 2 }; return c() }
+    static func g<T>(_ a: Int) -> T? { nil }
+    static func f8() -> Bool { if case 1 = g(1) { return true }; return false }
+    static func f9() -> Bool { if case nil = g(1) as Int? { return true }; if case true = .random() { return true }; return false }
+}
+
+// Local variables with an opaque type.
+enum LocalOpaques {
+    static func f1(_ ys: [Int]) -> Int { let w: some Collection<Int> = ys; return w.count }
+    static func f2(_ ys: [Int]) -> Int { let w: some Collection<Int> = ys.lazy.map { $0 + 1 }, v: some Sequence = ys.lazy.filter { $0 > 1 }; _ = v; return w.reduce(0, +) }
+    static func f5(_ b: Bool) { var a: (some Comparable)? = b ? 1 : nil; a = nil; _ = a }
+}
+
+// Only a warning in swiftc.
+@frozen enum FrozenInternal: UInt8, CaseIterable { case a }
+
+// What a parameter asks of a generic parameter, with a word before its type.
+enum ParameterSources {
+    struct R1<S: IteratorProtocol<UInt8>> { var s: S }
+    struct R2<S: IteratorProtocol> where S.Element == UInt8 { var s: S }
+    struct R3<S: IteratorProtocol> { var s: S }
+    static func a<S>(_ r: inout R1<S>) -> UInt8? { r.s.next() }
+    static func b<S>(_ r: inout R2<S>) -> UInt8? { r.s.next() }
+    static func c<S>(_ r: inout R3<S>) -> S.Element? { r.s.next() }
+    static func d<T>(_ s: consuming Set<T>, _ d: borrowing [T: Int]) -> Int { s.count + d.count }
+    static func e<T>(_ s: inout Set<T>, _ x: T) { s.insert(x) }
+}

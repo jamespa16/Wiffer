@@ -176,7 +176,7 @@ Each is an error with a place, never ignored:
 - methods and static members in key paths;
 - members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
   attributes are known, the member or call isn't found;
-- `S() { ... }` where the initializer takes no closure and `S` has a `callAsFunction` that does;
+- a `some` type for a variable in a closure: `swiftc` sees through it there (`w.f()` is the `f` of `Int`);
 - `x as AnyObject` for what isn't a class, since there is no Objective-C;
 - a tuple converted to one with its labels in another order, also by a pattern
   (`for (b: x, a: y) in s` over `(a: Int, b: Int)`); `P.Type.Type`, and so `type(of:)`
@@ -262,8 +262,8 @@ The solver tries the same overloads as `swiftc`, so what takes long there does h
 `print("\(n)" + (b ? "\(n)" : "") + ...)` needs about ten times the work for each more
 term in parentheses. `swiftc` gives up at five of them, Swallow at four.
 
-An expression as a pattern is checked after the value, not with it: `if case 1 = .max` and
-`if case Optional.some(1) = .none` are refused. So are `case let y??` for a value that
+An expression as a pattern is solved last, but in the value's own system (`.patternBody`), so
+`if case 1 = .max` works as in upstream; `if case Optional.some(1) = .none` is still refused. So are `case let y??` for a value that
 is less optional, which is only a warning in `swiftc`, and `.A.A()` for a nested type.
 
 Also refused though right: `() throws(_) -> Void` as a type; a closure whose returns are `[i, 1]` for an

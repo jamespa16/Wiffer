@@ -318,6 +318,8 @@ public final class SwlBody {
     public internal(set) var nodes: [SwlNode] = []
     public internal(set) var texts: [String] = []
     public internal(set) var closures: [SwlClosure] = []
+    /// Where a call with trailing closures would end without them; only until it is checked.
+    var argumentEnds: [Int32: Int32] = [:]
     public internal(set) var loops: [SwlLoop] = []
     /// What an unresolved name can be.
     var alternatives: [[SwlDecl]] = []
@@ -380,6 +382,7 @@ public final class SwlBody {
         old.label = .empty
         nodes.append(old)
         if old.kind == .closure { closures[Int(old.value)].node = inner }
+        if let end = argumentEnds.removeValue(forKey: id) { argumentEnds[inner] = end }
         var new = SwlNode(kind: kind, flags: .implicit, start: old.start, end: old.end)
         new.type = type
         new.first = inner
