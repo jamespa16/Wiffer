@@ -31,6 +31,8 @@
 #   -scopes       needs copy-propagation to shorten borrow scopes
 #   -division     removes copies that our copy-propagation and copy-to-borrow-optimization are for
 #   -enums        sil-combine doesn't see that an enum made from a switch's payload is the switch's operand
+#   -dead         our deadobject-elim leaves an object that is reference counted or holds a value with a destructor, an
+#                 array that comes from a call, and what is in ownership SSA
 #   -together     needs bcopts to move checks that belong together next to each other, for LLVM to join them
 access_enforcement_selection.sil:1 ok
 access_marker_elim.sil:1 ok
@@ -123,6 +125,10 @@ cse_ossa_nontrivial.sil:1 ok
 cse_owned_apply_non_ossa.sil:1 ok
 dead-access-scope-elimination.sil:1 ok
 dead-object-elimination.sil:1 ok
+dead_alloc_elim.sil:1 -dead
+dead_alloc_elim_ossa.sil:1 -dead
+dead_array_elim.sil:1 -objc
+dead_array_elim_ossa.sil:1 -dead
 dead_code_elimination.sil:1 ok
 dead_code_elimination_nontrivial_ossa.sil:1 ok
 dead_code_elimination_ossa.sil:1 ok
