@@ -46,6 +46,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_specialize_keypaths.swift` | reads and writes through known key paths (upstream's `KeyPathProjector`), for the simplification of applies |
 | `sopt_specialize_methods.swift` | class methods, witness methods and key paths with concrete types, for Embedded |
 | `sopt_mand_inline.swift`, `sopt_mand_link.swift` | `mandatory-inlining`, `inline-always-inlining`; `mandatory-linker` |
+| `sopt_destroy_addr_hoisting.swift` | `destroy-addr-hoisting`: memory is destroyed right after its last use, or `load [copy]` and `copy_addr` take it; never over a call or an access that could notice |
 | `sopt_ondemand.swift` | the mandatory passes on functions of the library when something needs them |
 | `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
 | `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
@@ -219,8 +220,8 @@ Missing, in the pipeline's order:
   `array-property-opt`
 - **values and code:** `outliner`, `performance-constant-propagation`, `condition-forwarding`,
   `early-codemotion`, `late-codemotion`, `string-optimization`, `code-sinking`
-- **memory and objects:** `destroy-addr-hoisting`, `access-enforcement-release`,
-  `access-enforcement-opts`, `access-enforcement-dom`, `access-enforcement-wmo`, `deadobject-elim`,
+- **memory and objects:** `access-enforcement-release`, `access-enforcement-opts`,
+  `access-enforcement-dom`, `access-enforcement-wmo`, `deadobject-elim`,
   `global-property-opt`, `let-properties-opt`, `alloc-stack-hoisting`
 - **functions and modules:** `differentiability-witness-devirtualizer`, `performance-linker`, `cmo`,
   `dead-arg-signature-opt`, `function-signature-opts`
@@ -273,6 +274,9 @@ Missing, in the pipeline's order:
 - `simplify-cfg` doesn't thread jumps through checked casts.
 - `loop-rotate` has no options for loops of one block or without a limit on size.
 - `phi-expansion` leaves a struct alone that goes through more than 128 phis.
+- `destroy-addr-hoisting` leaves memory alone that is read through `index_addr` or
+  `tail_addr`, or that a box is loaded from, and doesn't make a load of a type with more than
+  1000 stored fields a take. Neither does it move destroys over a critical edge.
 - `bcopts` asks for more than upstream before a check goes or moves, and leaves out what only helps
   LLVM; the top of `sopt_bounds.swift` has the list. A check that moves in front of a loop
   can still trap before output that the loop would have made, as with swiftc.

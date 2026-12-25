@@ -44,6 +44,7 @@ func stTestSil(_ t: Tests) {
     stTestPhiArguments(t, library)
     stTestCounting(t, library)
     stTestInheritedWitness(t, library)
+    stTestDestroyAddr(t, library)
     t.section("a variable made of one object twice")
     stRun(t, library, """
     import Builtin
@@ -1301,6 +1302,134 @@ private func stTestInheritedWitness(_ t: Tests, _ library: StxTypeTable) {
             let b = f["of" + c]
             t.check(stHas(b, "function_ref @base_count") && !stHas(b, "witness_method $") && stHas(b, "upcast %0 to $@thick Base.Type") == (c != "Base"), c, b ?? "")
         }
+    }
+}
+
+/// destroy-addr-hoisting: what upstream's tests don't show.
+private func stTestDestroyAddr(_ t: Tests, _ library: StxTypeTable) {
+    t.section("destroys of memory")
+    var sil = """
+    import Builtin
+    import Swift
+    class C {}
+    struct Pair { var a: C; var b: C }
+    sil @unknown : $@convention(thin) () -> ()
+    sil [ossa] @nothing : $@convention(thin) () -> () {
+    bb0:
+      %0 = tuple ()
+      return %0 : $()
+    }
+    sil @use : $@convention(thin) (@guaranteed C) -> ()
+
+    // The old value goes before the call that can't see it, and not before the other one.
+    sil [ossa] @assign : $@convention(thin) (@inout C, @owned C) -> () {
+    bb0(%0 : $*C, %1 : @owned $C):
+      %2 = function_ref @unknown : $@convention(thin) () -> ()
+      %3 = apply %2() : $@convention(thin) () -> ()
+      %4 = function_ref @nothing : $@convention(thin) () -> ()
+      %5 = apply %4() : $@convention(thin) () -> ()
+      store %1 to [assign] %0 : $*C
+      %7 = tuple ()
+      return %7 : $()
+    }
+    sil [ossa] @stays : $@convention(thin) (@inout C, @owned C) -> () {
+    bb0(%0 : $*C, %1 : @owned $C):
+      %2 = load [copy] %0 : $*C
+      %3 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %4 = apply %3(%2) : $@convention(thin) (@guaranteed C) -> ()
+      destroy_value %2 : $C
+      %6 = load_borrow %0 : $*C
+      %7 = apply %3(%6) : $@convention(thin) (@guaranteed C) -> ()
+      end_borrow %6 : $C
+      store %1 to [assign] %0 : $*C
+      %10 = tuple ()
+      return %10 : $()
+    }
+    sil [ossa] @copies : $@convention(thin) (@inout C, @in_guaranteed C) -> () {
+    bb0(%0 : $*C, %1 : $*C):
+      copy_addr %1 to %0 : $*C
+      %3 = tuple ()
+      return %3 : $()
+    }
+    // A variable that lives to the end of its scope: the call may see its deinit.
+    sil [ossa] @scope : $@convention(thin) (@owned C) -> () {
+    bb0(%0 : @owned $C):
+      %1 = alloc_stack [lexical] [var_decl] $C, let, name "x"
+      store %0 to [init] %1 : $*C
+      %3 = function_ref @unknown : $@convention(thin) () -> ()
+      %4 = apply %3() : $@convention(thin) () -> ()
+      %5 = function_ref @nothing : $@convention(thin) () -> ()
+      %6 = apply %5() : $@convention(thin) () -> ()
+      destroy_addr %1 : $*C
+      dealloc_stack %1 : $*C
+      %9 = tuple ()
+      return %9 : $()
+    }
+    // One half is taken elsewhere: the load of the other half may not take it all.
+    sil [ossa] @half : $@convention(thin) (@owned Pair) -> @owned C {
+    bb0(%0 : @owned $Pair):
+      %1 = alloc_stack $Pair
+      store %0 to [init] %1 : $*Pair
+      %3 = struct_element_addr %1 : $*Pair, #Pair.a
+      %4 = load [copy] %3 : $*C
+      destroy_addr %1 : $*Pair
+      dealloc_stack %1 : $*Pair
+      return %4 : $C
+    }
+    // Both ends of the branch destroy it: once before the branch.
+    sil [ossa] @branch : $@convention(thin) (@in C, Builtin.Int1) -> () {
+    bb0(%0 : $*C, %1 : $Builtin.Int1):
+      %2 = function_ref @unknown : $@convention(thin) () -> ()
+      %3 = apply %2() : $@convention(thin) () -> ()
+      cond_br %1, bb1, bb2
+    bb1:
+      destroy_addr %0 : $*C
+      br bb3
+    bb2:
+      destroy_addr %0 : $*C
+      br bb3
+    bb3:
+      %8 = tuple ()
+      return %8 : $()
+    }
+    // One of them has a use: the destroys stay on both sides.
+    sil [ossa] @oneside : $@convention(thin) (@in C, Builtin.Int1) -> () {
+    bb0(%0 : $*C, %1 : $Builtin.Int1):
+      cond_br %1, bb1, bb2
+    bb1:
+      %3 = load_borrow %0 : $*C
+      %4 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %5 = apply %4(%3) : $@convention(thin) (@guaranteed C) -> ()
+      end_borrow %3 : $C
+      destroy_addr %0 : $*C
+      br bb3
+    bb2:
+      %9 = function_ref @nothing : $@convention(thin) () -> ()
+      %10 = apply %9() : $@convention(thin) () -> ()
+      destroy_addr %0 : $*C
+      br bb3
+    bb3:
+      %13 = tuple ()
+      return %13 : $()
+    }
+
+    """
+    // A long way up, and many variables.
+    sil += "sil [ossa] @long : $@convention(thin) (@in C, Builtin.Int1) -> () {\nbb0(%0 : $*C, %1 : $Builtin.Int1):\n  br bb1\n"
+    for i in 1 ..< 2000 { sil += "bb\(i):\n  br bb\(i + 1)\n" }
+    sil += "bb2000:\n  destroy_addr %0 : $*C\n  %3 = tuple ()\n  return %3 : $()\n}\n"
+    // Before `y`, if both are there.
+    func at(_ f: String?, _ x: String) -> Int { f.flatMap { stFind(Array(x.utf8), in: Array($0.utf8)) } ?? -1 }
+    func before(_ f: String?, _ x: String, _ y: String) -> Bool { at(f, x) >= 0 && at(f, y) >= 0 && at(f, x) < at(f, y) }
+    stRun(t, library, sil, ["compute-side-effects", "destroy-addr-hoisting"]) { f in
+        t.check(before(f["assign"], "apply %2", "destroy_addr") && before(f["assign"], "destroy_addr", "@nothing") && stHas(f["assign"], "to [init] %0"), "the old value goes as soon as it can", f["assign"] ?? "")
+        t.check(stHas(f["stays"], "to [assign] %0") && !stHas(f["stays"], "destroy_addr"), "an assignment behind a use stays one", f["stays"] ?? "")
+        t.check(stHas(f["copies"], "copy_addr %1 to %0 :") && !stHas(f["copies"], "destroy_addr"), "a copy over what the caller gave stays one", f["copies"] ?? "")
+        t.check(before(f["scope"], "apply %3", "destroy_addr") && before(f["scope"], "destroy_addr", "@nothing"), "not over a call that could see it", f["scope"] ?? "")
+        t.check(stHas(f["half"], "load [copy]") && before(f["half"], "load [copy]", "destroy_addr"), "a load of one half takes nothing", f["half"] ?? "")
+        t.check(stCount(f["branch"], "destroy_addr") == 1 && before(f["branch"], "destroy_addr", "cond_br") && before(f["branch"], "apply", "destroy_addr"), "before the branch, once", f["branch"] ?? "")
+        t.check(stCount(f["oneside"], "destroy_addr") == 2 && before(f["oneside"], "cond_br", "destroy_addr"), "on both sides", f["oneside"] ?? "")
+        t.check(before(f["long"], "destroy_addr", "bb1:"), "a long way", String((f["long"] ?? "").prefix(300)))
     }
 }
 
