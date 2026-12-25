@@ -446,7 +446,8 @@ public final class SoptPassManager {
   }
 
   @inline(never)
-  func runModulePass(_ pass: ModulePass) {
+  /// `only`: the pass works on this function and changes no other.
+  func runModulePass(_ pass: ModulePass, only f: Function? = nil) {
     if isDisabled(pass.name) { return }
     start(pass.name)
     willRun?(pass.name, nil)
@@ -457,7 +458,7 @@ public final class SoptPassManager {
     if !currentPassChanged && module.deletedCount != deletedBefore { invalidateAll() }
     flushDeleted()
     // In a nested run the pass outside is in the middle of a function.
-    if options.verifyEach && currentPassChanged && nesting == 0 { verifyModule() }
+    if options.verifyEach && currentPassChanged { if let f { verify(f) } else if nesting == 0 { verifyModule() } }
     finish(nil)
   }
 

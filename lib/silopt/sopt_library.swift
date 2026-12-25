@@ -65,7 +65,7 @@ extension SoptPassManager {
       isMakingLibrary = true
       runModulePass(ModulePass(name: "mandatory-performance-optimizations") { c in
         optMandatoryOptimize(libraryFunction: f, &l.worklist, &l.handledDeinitTypes, &l.history, c)
-      })
+      }, only: f)
       isMakingLibrary = false
     }
   }

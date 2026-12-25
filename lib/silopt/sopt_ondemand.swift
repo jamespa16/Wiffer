@@ -65,14 +65,13 @@ extension SoptPassManager {
   /// The function's own mandatory inlining, if that wasn't done.
   func ensureInlined(_ f: Function) {
     guard let d = onDemand, f.isDefinition, !d.inlined.contains(SwiftObject(f)) else { return }
-    runModulePass(soptMandatoryInlining(of: f))
-    if options.verifyEach { verify(f) }
+    runModulePass(soptMandatoryInlining(of: f), only: f)
     d.inlined.insert(SwiftObject(f))
   }
 
   private func finishPreparing(_ f: Function) {
     ensureInlined(f)
-    runModulePass(ModulePass(name: "mandatory-inlining") { c in c.transform(function: f) { soptMergeStraightBlocks(in: f, $0) } })
+    runModulePass(ModulePass(name: "mandatory-inlining") { c in c.transform(function: f) { soptMergeStraightBlocks(in: f, $0) } }, only: f)
     runFunctionPasses(onDemand!.passes, on: [f])
   }
 
