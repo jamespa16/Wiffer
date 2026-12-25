@@ -163,10 +163,15 @@ func compositorTests(_ t: inout SelfTest) {
     }
     t.check("compositor: damage and composite don't allocate", HeapUsage() == before)
 
-    // The live screen: desktop, window, status bar (and the cursor).
+    // The live screen: desktop, window, status bar (and the cursor). The window manager takes
+    // the boot screen's window away (startDesktop).
     if let d = display, let live = compositor {
+        let window = live.index(of: d.window), status = live.index(of: d.status)
+        var inOrder = false
+        if windowManager != nil { inOrder = window == nil && status != nil }
+        else if let window, let status { inOrder = window < status }
         t.check("compositor: live layers", live === d.compositor && live.layers[0] === d.desktop
-                && live.index(of: d.window)! < live.index(of: d.status)!
+                && inOrder
                 && (cursorLayer == nil || live.layers[live.layers.count - 1] === cursorLayer!)
                 && live.back.width == d.width && live.back.height == d.height)
         consoleFlush()

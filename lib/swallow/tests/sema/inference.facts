@@ -1,0 +1,5284 @@
+145 protocol	access	internal
+145 protocol	name	P1_13x
+145 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+163 subscript	access	internal
+163 subscript	name	subscript(i00:)
+163 subscript	signature	<A where A: main.P1_13x>
+163 subscript	type	(i00: (A) -> Swift.Int) -> [Swift.String]
+163 subscript	storage	getter
+163 subscript	flags	
+209 get	access	internal
+209 get	name	subscript(i00:)
+209 get	signature	<A where A: main.P1_13x>
+209 get	params	(i00: (A) -> Swift.Int)
+209 get	throws	
+209 get	flags	
+217 extension	extends	main.P1_13x
+236 subscript	access	internal
+236 subscript	name	subscript(i00:)
+236 subscript	signature	<A where A: main.P1_13x>
+236 subscript	type	(i00: (A) -> Swift.Int) -> [Swift.String]
+236 subscript	storage	getter
+236 subscript	flags	
+280 get	access	internal
+280 get	name	subscript(i00:)
+280 get	signature	<A where A: main.P1_13x>
+280 get	params	(i00: (A) -> Swift.Int)
+280 get	throws	
+280 get	flags	
+305 class	access	internal
+305 class	name	T1_13a
+305 class	conforms main.P1_13x	explicit
+305 class	witness P1_13x.subscript(i00:)	lib/swallow/tests/sema/inference.swift:6:30
+305 class	init	() internal
+328 subscript	access	internal
+328 subscript	name	subscript(i00:)
+328 subscript	type	(i00: (Self) -> Swift.Int) -> [Swift.String]
+328 subscript	storage	getter
+328 subscript	flags	
+372 get	access	internal
+372 get	name	subscript(i00:)
+372 get	params	(i00: (Self) -> Swift.Int)
+372 get	throws	
+372 get	flags	
+391 struct	conforms Swift.BitwiseCopyable	synthesized
+391 struct	access	internal
+391 struct	name	T1_13b
+391 struct	init	() internal
+410 extension	extends	main.T1_13b
+410 extension	conforms main.P1_13x	explicit
+410 extension	witness P1_13x.subscript(i00:)	lib/swallow/tests/sema/inference.swift:8:28
+437 subscript	access	internal
+437 subscript	name	subscript(i00:)
+437 subscript	type	(i00: (main.T1_13b) -> Swift.Int) -> [Swift.String]
+437 subscript	storage	getter
+437 subscript	flags	
+481 get	access	internal
+481 get	name	subscript(i00:)
+481 get	params	(i00: (main.T1_13b) -> Swift.Int)
+481 get	throws	
+481 get	flags	
+500 protocol	access	internal
+500 protocol	name	P2_51x
+500 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Equatable, A.A: Swift.Escapable
+521 associatedtype	access	internal
+521 associatedtype	name	A
+550 init	access	internal
+550 init	name	init(n00:)
+550 init	signature	<A where A: main.P2_51x>
+550 init	params	(n00: A?)
+550 init	throws	
+550 init	flags	inout-self
+572 var	access	internal
+572 var	name	v01
+572 var	type	A
+572 var	storage	getter
+572 var	flags	
+584 get	access	internal
+584 get	name	v01
+584 get	signature	<A where A: main.P2_51x>
+584 get	params	()
+584 get	throws	
+584 get	flags	
+592 extension	extends	main.P2_51x
+626 init	access	internal
+626 init	name	init(n00:)
+626 init	signature	<A where A: main.P2_51x, A.A == Swift.Int>
+626 init	params	(n00: A?)
+626 init	throws	
+626 init	flags	inout-self
+662 protocol	access	internal
+662 protocol	name	P2_51y
+662 protocol	requirements	A: main.P2_51x, A.A: Swift.Hashable, A.A == A.E, A.B: Swift.Copyable, A.B: Swift.Escapable
+701 associatedtype	access	internal
+701 associatedtype	name	B
+719 associatedtype	access	internal
+719 associatedtype	name	E
+747 func	access	internal
+747 func	name	f10(_:)
+747 func	signature	<A where A: main.P2_51y>
+747 func	params	(_: A.B)
+747 func	result	A.A
+747 func	throws	
+747 func	flags	
+770 func	access	internal
+770 func	name	f11(_:)
+770 func	signature	<A where A: main.P2_51y>
+770 func	params	(_: (A) -> Swift.Int)
+770 func	result	A
+770 func	throws	
+770 func	flags	
+819 extension	extends	main.P2_51y
+838 func	access	internal
+838 func	name	f10(_:)
+838 func	signature	<A where A: main.P2_51y>
+838 func	params	(_: A.B)
+838 func	result	A.A
+838 func	throws	
+838 func	flags	
+879 enum	conforms Swift.BitwiseCopyable	synthesized
+879 enum	access	internal
+879 enum	name	T2_51a
+879 enum	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+879 enum	conforms main.P2_51x	implied
+879 enum	type P2_51x.A	Int
+879 enum	witness P2_51x.init(n00:)	lib/swallow/tests/sema/inference.swift:13:134
+879 enum	witness P2_51x.v01	lib/swallow/tests/sema/inference.swift:13:41
+879 enum	conforms main.P2_51y	explicit
+879 enum	type P2_51y.B	(Int, String)
+879 enum	type P2_51y.E	Int
+879 enum	witness P2_51y.f10(_:)	lib/swallow/tests/sema/inference.swift:13:174
+879 enum	witness P2_51y.f11(_:)	lib/swallow/tests/sema/inference.swift:13:74
+919 var	access	internal
+919 var	name	v01
+919 var	type	main.T2_51a<A>
+919 var	storage	getter
+919 var	flags	
+929 get	access	internal
+929 get	name	v01
+929 get	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+929 get	params	()
+929 get	throws	
+929 get	flags	
+947 func	access	internal
+947 func	name	f11(_:)
+947 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+947 func	params	(_: (main.T2_51a<A>) -> Swift.Int)
+947 func	result	main.T2_51a<A>
+947 func	throws	
+947 func	flags	
+1012 init	access	internal
+1012 init	name	init(n00:)
+1012 init	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+1012 init	params	(n00: main.T2_51a<A>?)
+1012 init	throws	
+1012 init	flags	inout-self
+1047 func	access	internal
+1047 func	name	f10(_:)
+1047 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+1047 func	params	(_: (Swift.Int, Swift.String))
+1047 func	result	Swift.Int
+1047 func	throws	
+1047 func	flags	
+1102 enum	conforms Swift.BitwiseCopyable	synthesized
+1102 enum	access	internal
+1102 enum	name	T2_51b
+1102 enum	conforms main.P2_51x	explicit
+1102 enum	type P2_51x.A	Int
+1102 enum	witness P2_51x.init(n00:)	lib/swallow/tests/sema/inference.swift:14:23
+1102 enum	witness P2_51x.v01	lib/swallow/tests/sema/inference.swift:14:81
+1124 init	access	internal
+1124 init	name	init(n00:)
+1124 init	params	(n00: main.T2_51b?)
+1124 init	throws	
+1124 init	flags	inout-self
+1159 typealias	access	internal
+1159 typealias	name	A
+1159 typealias	type	Swift.Int
+1182 var	access	internal
+1182 var	name	v01
+1182 var	type	main.T2_51b
+1182 var	storage	getter
+1182 var	flags	
+1192 get	access	internal
+1192 get	name	v01
+1192 get	params	()
+1192 get	throws	
+1192 get	flags	
+1211 protocol	access	internal
+1211 protocol	name	P2_68x
+1211 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B == Swift.Int, A.E: Swift.Copyable, A.E: Swift.Escapable, A.E: Swift.Hashable
+1248 associatedtype	access	internal
+1248 associatedtype	name	B
+1281 associatedtype	access	internal
+1281 associatedtype	name	E
+1281 associatedtype	default	Swift.Int?
+1325 func	access	internal
+1325 func	name	m00(_:)
+1325 func	signature	<A where A: main.P2_68x>
+1325 func	params	(_: (Swift.Int) -> Swift.Int)
+1325 func	result	A
+1325 func	throws	
+1325 func	flags	inout-self
+1372 func	access	internal
+1372 func	name	f01(_:)
+1372 func	signature	<A where A: main.P2_68x>
+1372 func	params	(_: Swift.Int)
+1372 func	result	(A) -> Swift.Int
+1372 func	throws	
+1372 func	flags	
+1407 func	access	internal
+1407 func	name	g02(_:_:)
+1407 func	signature	<A, A1 where A: main.P2_68x, A1: Swift.Copyable, A1: Swift.Equatable, A1: Swift.Escapable>
+1407 func	params	(_: A1, _: Swift.Int)
+1407 func	result	A1
+1407 func	throws	
+1407 func	flags	
+1452 func	access	internal
+1452 func	name	f03(_:)
+1452 func	signature	<A where A: main.P2_68x>
+1452 func	params	(_: Swift.Int)
+1452 func	result	A
+1452 func	throws	
+1452 func	flags	
+1481 protocol	access	internal
+1481 protocol	name	P2_68y
+1481 protocol	requirements	A: main.P2_68x
+1510 associatedtype	access	internal
+1510 associatedtype	name	E
+1510 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:1281
+1528 init	access	internal
+1528 init	name	init(n10:)
+1528 init	signature	<A where A: main.P2_68y>
+1528 init	params	(n10: A.E)
+1528 init	throws	
+1528 init	flags	inout-self
+1543 extension	extends	main.P2_68y
+1562 func	access	internal
+1562 func	name	f03(_:)
+1562 func	signature	<A where A: main.P2_68y>
+1562 func	params	(_: Swift.Int)
+1562 func	result	A
+1562 func	throws	
+1562 func	flags	
+1608 enum	conforms Swift.BitwiseCopyable	synthesized
+1608 enum	access	internal
+1608 enum	name	T2_68a
+1625 extension	extends	main.T2_68a
+1625 extension	conforms main.P2_68x	implied
+1625 extension	type P2_68x.B	Int
+1625 extension	type P2_68x.E	Int
+1625 extension	witness P2_68x.m00(_:)	lib/swallow/tests/sema/inference.swift:19:140
+1625 extension	witness P2_68x.f01(_:)	lib/swallow/tests/sema/inference.swift:19:204
+1625 extension	witness P2_68x.g02(_:_:)	lib/swallow/tests/sema/inference.swift:19:258
+1625 extension	witness P2_68x.f03(_:)	lib/swallow/tests/sema/inference.swift:17:25
+1625 extension	conforms main.P2_68y	explicit
+1625 extension	type P2_68y.E	Int
+1625 extension	witness P2_68y.init(n10:)	lib/swallow/tests/sema/inference.swift:19:28
+1652 init	access	internal
+1652 init	name	init(n10:)
+1652 init	params	(n10: Swift.Int)
+1652 init	throws	
+1652 init	flags	inout-self
+1685 func	access	internal
+1685 func	name	g02(_:_:)
+1685 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+1685 func	params	(_: A, _: Swift.Int?)
+1685 func	result	A
+1685 func	throws	
+1685 func	flags	
+1759 func	access	internal
+1759 func	name	m00(_:)
+1759 func	params	(_: (Swift.Int) -> Swift.Int)
+1759 func	result	main.T2_68a
+1759 func	throws	
+1759 func	flags	inout-self
+1823 func	access	internal
+1823 func	name	f01(_:)
+1823 func	params	(_: Swift.Int)
+1823 func	result	(main.T2_68a) -> Swift.Int
+1823 func	throws	
+1823 func	flags	
+1877 func	access	internal
+1877 func	name	g02(_:_:)
+1877 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+1877 func	params	(_: A, _: Swift.Int)
+1877 func	result	A
+1877 func	throws	
+1877 func	flags	
+1942 protocol	access	internal
+1942 protocol	name	P6_4x
+1942 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.B == A.E
+1972 associatedtype	access	internal
+1972 associatedtype	name	B
+1990 associatedtype	access	internal
+1990 associatedtype	name	E
+1990 associatedtype	default	[Swift.String : Swift.Int]
+2028 var	access	internal
+2028 var	name	v00
+2028 var	type	A.B
+2028 var	storage	getter setter
+2028 var	flags	
+2037 get	access	internal
+2037 get	name	v00
+2037 get	signature	<A where A: main.P6_4x>
+2037 get	params	()
+2037 get	throws	
+2037 get	flags	
+2041 set	access	internal
+2041 set	name	v00
+2041 set	signature	<A where A: main.P6_4x>
+2041 set	params	(_: A.B)
+2041 set	throws	
+2041 set	flags	inout-self
+2049 extension	extends	main.P6_4x
+2071 var	access	internal
+2071 var	name	v00
+2071 var	type	A.B
+2071 var	storage	getter setter
+2071 var	flags	
+2080 get	access	internal
+2080 get	name	v00
+2080 get	signature	<A where A: main.P6_4x>
+2080 get	params	()
+2080 get	throws	
+2080 get	flags	
+2101 set	access	internal
+2101 set	name	v00
+2101 set	signature	<A where A: main.P6_4x>
+2101 set	params	(_: A.B)
+2101 set	throws	
+2101 set	flags	inout-self
+2113 struct	conforms Swift.BitwiseCopyable	synthesized
+2113 struct	access	internal
+2113 struct	name	T6_4a
+2113 struct	conforms main.P6_4x	explicit
+2113 struct	type P6_4x.B	T6_4a.B
+2113 struct	type P6_4x.E	T6_4a.B
+2113 struct	witness P6_4x.v00	lib/swallow/tests/sema/inference.swift:21:23
+2113 struct	init	() internal
+2135 struct	conforms Swift.BitwiseCopyable	synthesized
+2135 struct	access	internal
+2135 struct	name	B
+2135 struct	init	() internal
+2150 enum	conforms Swift.BitwiseCopyable	synthesized
+2150 enum	access	internal
+2150 enum	name	T6_4b
+2150 enum	conforms main.P6_4x	explicit
+2150 enum	type P6_4x.B	Dictionary<String, Int>
+2150 enum	type P6_4x.E	Dictionary<String, Int>
+2150 enum	witness P6_4x.v00	lib/swallow/tests/sema/inference.swift:23:25
+2174 var	access	internal
+2174 var	name	v00
+2174 var	type	[Swift.String : Swift.Int]
+2174 var	storage	getter setter
+2174 var	flags	
+2195 get	access	internal
+2195 get	name	v00
+2195 get	params	()
+2195 get	throws	
+2195 get	flags	
+2216 set	access	internal
+2216 set	name	v00
+2216 set	params	(_: [Swift.String : Swift.Int])
+2216 set	throws	
+2216 set	flags	inout-self
+2234 class	access	internal
+2234 class	name	T6_4c
+2234 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+2234 class	init	() internal
+2254 extension	extends	main.T6_4c
+2254 extension	conforms main.P6_4x	explicit
+2254 extension	type P6_4x.B	Dictionary<String, Int>
+2254 extension	type P6_4x.E	Dictionary<String, Int>
+2254 extension	witness P6_4x.v00	lib/swallow/tests/sema/inference.swift:21:23
+2300 protocol	access	internal
+2300 protocol	name	P8_21x
+2300 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+2318 associatedtype	access	internal
+2318 associatedtype	name	A
+2336 subscript	access	internal
+2336 subscript	name	subscript(i00:)
+2336 subscript	signature	<A where A: main.P8_21x>
+2336 subscript	type	(i00: (A) -> Swift.Int) -> A?
+2336 subscript	storage	getter
+2336 subscript	flags	
+2379 get	access	internal
+2379 get	name	subscript(i00:)
+2379 get	signature	<A where A: main.P8_21x>
+2379 get	params	(i00: (A) -> Swift.Int)
+2379 get	throws	
+2379 get	flags	
+2386 subscript	access	internal
+2386 subscript	name	subscript(i01:)
+2386 subscript	signature	<A where A: main.P8_21x>
+2386 subscript	type	(i01: [Swift.String : Swift.Int]) -> A.A
+2386 subscript	storage	getter
+2386 subscript	flags	
+2425 get	access	internal
+2425 get	name	subscript(i01:)
+2425 get	signature	<A where A: main.P8_21x>
+2425 get	params	(i01: [Swift.String : Swift.Int])
+2425 get	throws	
+2425 get	flags	
+2432 func	access	internal
+2432 func	name	t02()
+2432 func	signature	<A where A: main.P8_21x>
+2432 func	params	()
+2432 func	result	(Swift.Int) -> Swift.Int
+2432 func	throws	Swift.Error
+2432 func	flags	
+2468 extension	extends	main.P8_21x
+2507 subscript	access	internal
+2507 subscript	name	subscript(i01:)
+2507 subscript	signature	<A where A: main.P8_21x, A.A: Swift.Collection>
+2507 subscript	type	(i01: [Swift.String : Swift.Int]) -> A.A
+2507 subscript	storage	getter
+2507 subscript	flags	
+2544 get	access	internal
+2544 get	name	subscript(i01:)
+2544 get	signature	<A where A: main.P8_21x, A.A: Swift.Collection>
+2544 get	params	(i01: [Swift.String : Swift.Int])
+2544 get	throws	
+2544 get	flags	
+2563 extension	extends	main.P8_21x
+2582 func	access	internal
+2582 func	name	t02()
+2582 func	signature	<A where A: main.P8_21x>
+2582 func	params	()
+2582 func	result	(Swift.Int) -> Swift.Int
+2582 func	throws	Swift.Error
+2582 func	flags	
+2641 class	access	internal
+2641 class	name	T8_21a
+2641 class	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+2641 class	init	() internal
+2662 subscript	access	internal
+2662 subscript	name	subscript(i01:)
+2662 subscript	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+2662 subscript	type	(i01: [Swift.String : Swift.Int]) -> Swift.Bool
+2662 subscript	storage	getter
+2662 subscript	flags	
+2702 get	access	internal
+2702 get	name	subscript(i01:)
+2702 get	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+2702 get	params	(i01: [Swift.String : Swift.Int])
+2702 get	throws	
+2702 get	flags	
+2720 func	access	internal
+2720 func	name	t02()
+2720 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+2720 func	params	()
+2720 func	result	(Swift.Int) -> Swift.Int
+2720 func	throws	Swift.Error
+2720 func	flags	
+2772 subscript	access	internal
+2772 subscript	name	subscript(i00:)
+2772 subscript	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+2772 subscript	type	(i00: (Self) -> Swift.Int) -> Self?
+2772 subscript	storage	getter
+2772 subscript	flags	
+2813 get	access	internal
+2813 get	name	subscript(i00:)
+2813 get	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+2813 get	params	(i00: (Self) -> Swift.Int)
+2813 get	throws	
+2813 get	flags	
+2832 extension	extends	main.T8_21a
+2832 extension	conforms main.P8_21x	explicit
+2832 extension	type P8_21x.A	Bool
+2832 extension	witness P8_21x.subscript(i00:)	lib/swallow/tests/sema/inference.swift:29:138
+2832 extension	witness P8_21x.subscript(i01:)	lib/swallow/tests/sema/inference.swift:29:28
+2832 extension	witness P8_21x.t02()	lib/swallow/tests/sema/inference.swift:29:91
+2882 protocol	access	internal
+2882 protocol	name	P8_41x
+2882 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.B: Swift.Hashable
+2900 associatedtype	access	internal
+2900 associatedtype	name	B
+2900 associatedtype	default	Swift.String
+2937 func	access	internal
+2937 func	name	f00(_:)
+2937 func	signature	<A where A: main.P8_41x>
+2937 func	params	(_: (A.B, Swift.Int))
+2937 func	result	(A, Swift.Int)
+2937 func	throws	
+2937 func	flags	
+2977 func	access	internal
+2977 func	name	t01()
+2977 func	signature	<A where A: main.P8_41x>
+2977 func	params	()
+2977 func	result	[Swift.Int]
+2977 func	throws	Swift.Error
+2977 func	flags	
+3005 subscript	access	internal
+3005 subscript	name	subscript(i02:)
+3005 subscript	signature	<A where A: main.P8_41x>
+3005 subscript	type	(i02: Swift.Int) -> (A.B, Swift.Int)
+3005 subscript	storage	getter
+3005 subscript	flags	
+3041 get	access	internal
+3041 get	name	subscript(i02:)
+3041 get	signature	<A where A: main.P8_41x>
+3041 get	params	(i02: Swift.Int)
+3041 get	throws	
+3041 get	flags	
+3048 subscript	access	internal
+3048 subscript	name	subscript(i03:)
+3048 subscript	signature	<A where A: main.P8_41x>
+3048 subscript	type	(i03: A) -> Swift.Int
+3048 subscript	storage	getter
+3048 subscript	flags	
+3080 get	access	internal
+3080 get	name	subscript(i03:)
+3080 get	signature	<A where A: main.P8_41x>
+3080 get	params	(i03: A)
+3080 get	throws	
+3080 get	flags	
+3088 protocol	access	internal
+3088 protocol	name	P8_41y
+3088 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+3106 associatedtype	access	internal
+3106 associatedtype	name	A
+3131 func	access	internal
+3131 func	name	s10(_:)
+3131 func	signature	<A where A: main.P8_41y>
+3131 func	params	(_: (A) -> Swift.Int)
+3131 func	result	Swift.Int
+3131 func	throws	
+3131 func	flags	static
+3178 func	access	internal
+3178 func	name	f11(_:)
+3178 func	signature	<A where A: main.P8_41y>
+3178 func	params	(_: (A.A, Swift.Int))
+3178 func	result	A.A
+3178 func	throws	
+3178 func	flags	
+3208 func	access	internal
+3208 func	name	t12()
+3208 func	signature	<A where A: main.P8_41y>
+3208 func	params	()
+3208 func	result	A
+3208 func	throws	Swift.Error
+3208 func	flags	
+3236 extension	extends	main.P8_41y
+3274 func	access	internal
+3274 func	name	t12()
+3274 func	signature	<A where A: main.P8_41y, A.A: Swift.Equatable>
+3274 func	params	()
+3274 func	result	A
+3274 func	throws	Swift.Error
+3274 func	flags	
+3325 class	access	internal
+3325 class	name	T8_41a
+3325 class	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+3325 class	init	() internal
+3354 func	access	internal
+3354 func	name	f11(_:)
+3354 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+3354 func	params	(_: (Swift.Int, Swift.Int))
+3354 func	result	Swift.Int
+3354 func	throws	
+3354 func	flags	
+3412 func	access	internal
+3412 func	name	s10(_:)
+3412 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+3412 func	params	(_: (Self) -> Swift.Int)
+3412 func	result	Swift.Int
+3412 func	throws	
+3412 func	flags	static
+3476 func	access	internal
+3476 func	name	t12()
+3476 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+3476 func	params	()
+3476 func	result	Self
+3476 func	throws	Swift.Error
+3476 func	flags	
+3521 extension	extends	main.T8_41a
+3521 extension	conforms main.P8_41y	explicit
+3521 extension	type P8_41y.A	Int
+3521 extension	witness P8_41y.s10(_:)	lib/swallow/tests/sema/inference.swift:34:99
+3521 extension	witness P8_41y.f11(_:)	lib/swallow/tests/sema/inference.swift:34:41
+3521 extension	witness P8_41y.t12()	lib/swallow/tests/sema/inference.swift:34:163
+3571 struct	conforms Swift.BitwiseCopyable	synthesized
+3571 struct	access	internal
+3571 struct	name	T8_41b
+3571 struct	conforms main.P8_41x	explicit
+3571 struct	type P8_41x.B	Int
+3571 struct	witness P8_41x.f00(_:)	lib/swallow/tests/sema/inference.swift:36:246
+3571 struct	witness P8_41x.t01()	lib/swallow/tests/sema/inference.swift:36:30
+3571 struct	witness P8_41x.subscript(i02:)	lib/swallow/tests/sema/inference.swift:36:187
+3571 struct	witness P8_41x.subscript(i03:)	lib/swallow/tests/sema/inference.swift:36:139
+3571 struct	init	() internal
+3595 func	access	internal
+3595 func	name	t01()
+3595 func	params	()
+3595 func	result	[Swift.Int]
+3595 func	throws	Swift.Error
+3595 func	flags	
+3640 func	access	internal
+3640 func	name	f00(_:)
+3640 func	params	(_: ((Swift.Int, Swift.String), Swift.Int))
+3640 func	result	(main.T8_41b, Swift.Int)
+3640 func	throws	
+3640 func	flags	
+3709 subscript	access	internal
+3709 subscript	name	subscript(i03:)
+3709 subscript	type	(i03: main.T8_41b) -> Swift.Int
+3709 subscript	storage	getter
+3709 subscript	flags	
+3739 get	access	internal
+3739 get	name	subscript(i03:)
+3739 get	params	(i03: main.T8_41b)
+3739 get	throws	
+3739 get	flags	
+3757 subscript	access	internal
+3757 subscript	name	subscript(i02:)
+3757 subscript	type	(i02: Swift.Int) -> (Swift.Int, Swift.Int)
+3757 subscript	storage	getter
+3757 subscript	flags	
+3793 get	access	internal
+3793 get	name	subscript(i02:)
+3793 get	params	(i02: Swift.Int)
+3793 get	throws	
+3793 get	flags	
+3811 func	access	internal
+3811 func	name	f00(_:)
+3811 func	params	(_: (Swift.Int, Swift.Int))
+3811 func	result	(main.T8_41b, Swift.Int)
+3811 func	throws	
+3811 func	flags	
+3871 protocol	access	internal
+3871 protocol	name	P8_81x
+3871 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+3889 func	access	internal
+3889 func	name	f00(_:)
+3889 func	signature	<A where A: main.P8_81x>
+3889 func	params	(_: Swift.Int)
+3889 func	result	Swift.Int
+3889 func	throws	
+3889 func	flags	
+3916 func	access	internal
+3916 func	name	g01(_:_:)
+3916 func	signature	<A, A1 where A: main.P8_81x, A1: Swift.Copyable, A1: Swift.Equatable, A1: Swift.Escapable>
+3916 func	params	(_: A1, _: (A, Swift.Int))
+3916 func	result	A1
+3916 func	throws	
+3916 func	flags	
+3972 extension	extends	main.P8_81x
+3991 func	access	internal
+3991 func	name	g01(_:_:)
+3991 func	signature	<A, A1 where A: main.P8_81x, A1: Swift.Copyable, A1: Swift.Equatable, A1: Swift.Escapable>
+3991 func	params	(_: A1, _: (A, Swift.Int))
+3991 func	result	A1
+3991 func	throws	
+3991 func	flags	
+4064 struct	conforms Swift.BitwiseCopyable	synthesized
+4064 struct	access	internal
+4064 struct	name	T8_81a
+4064 struct	conforms main.P8_81x	explicit
+4064 struct	witness P8_81x.f00(_:)	lib/swallow/tests/sema/inference.swift:39:30
+4064 struct	witness P8_81x.g01(_:_:)	lib/swallow/tests/sema/inference.swift:38:25
+4064 struct	init	() internal
+4088 func	access	internal
+4088 func	name	f00(_:)
+4088 func	params	(_: Swift.Int)
+4088 func	result	Swift.Int
+4088 func	throws	
+4088 func	flags	
+4139 class	access	internal
+4139 class	name	T8_81b
+4139 class	conforms main.P8_81x	explicit
+4139 class	witness P8_81x.f00(_:)	lib/swallow/tests/sema/inference.swift:40:107
+4139 class	witness P8_81x.g01(_:_:)	lib/swallow/tests/sema/inference.swift:38:25
+4139 class	init	() internal
+4162 func	access	internal
+4162 func	name	g01(_:_:)
+4162 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+4162 func	params	(_: A, _: (Self, Swift.Int))
+4162 func	result	A
+4162 func	throws	
+4162 func	flags	
+4234 func	access	internal
+4234 func	name	f00(_:)
+4234 func	params	(_: Swift.Int)
+4234 func	result	Swift.Int
+4234 func	throws	
+4234 func	flags	
+4279 protocol	access	internal
+4279 protocol	name	P10_119x
+4279 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+4299 func	access	internal
+4299 func	name	f00(_:)
+4299 func	signature	<A where A: main.P10_119x>
+4299 func	params	(_: Swift.String?)
+4299 func	result	Swift.String
+4299 func	throws	
+4299 func	flags	
+4342 func	access	internal
+4342 func	name	m01(_:)
+4342 func	signature	<A where A: main.P10_119x>
+4342 func	params	(_: (A) -> Swift.Int)
+4342 func	result	[Swift.String : Swift.Int]
+4342 func	throws	
+4342 func	flags	inout-self
+4400 extension	extends	main.P10_119x
+4430 func	access	internal
+4430 func	name	m01(_:)
+4430 func	signature	<A where A: main.P10_119x>
+4430 func	params	(_: (A) -> Swift.Int)
+4430 func	result	[Swift.String : Swift.Int]
+4430 func	throws	
+4430 func	flags	inout-self
+4511 class	access	internal
+4511 class	name	T10_119a
+4511 class	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+4511 class	conforms main.P10_119x	explicit
+4511 class	witness P10_119x.f00(_:)	lib/swallow/tests/sema/inference.swift:43:119
+4511 class	witness P10_119x.m01(_:)	lib/swallow/tests/sema/inference.swift:43:45
+4511 class	init	() internal
+4544 func	access	internal
+4544 func	name	m01(_:)
+4544 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+4544 func	params	(_: (Self) -> Swift.Int)
+4544 func	result	[Swift.String : Swift.Int]
+4544 func	throws	
+4544 func	flags	
+4618 func	access	internal
+4618 func	name	f00(_:)
+4618 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+4618 func	params	(_: Swift.String?)
+4618 func	result	Swift.String
+4618 func	throws	
+4618 func	flags	
+4670 protocol	access	internal
+4670 protocol	name	P11_51x
+4670 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.A: Swift.Hashable
+4689 associatedtype	access	internal
+4689 associatedtype	name	A
+4721 var	access	internal
+4721 var	name	v00
+4721 var	type	(A.A, Swift.Int)
+4721 var	storage	getter
+4721 var	flags	
+4737 get	access	internal
+4737 get	name	v00
+4737 get	signature	<A where A: main.P11_51x>
+4737 get	params	()
+4737 get	throws	
+4737 get	flags	
+4745 protocol	access	internal
+4745 protocol	name	P11_51y
+4745 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+4764 func	access	internal
+4764 func	name	f10(_:)
+4764 func	signature	<A where A: main.P11_51y>
+4764 func	params	(_: (A) -> Swift.Int)
+4764 func	result	A
+4764 func	throws	
+4764 func	flags	
+4813 struct	conforms Swift.BitwiseCopyable	synthesized
+4813 struct	access	internal
+4813 struct	name	T11_51a
+4813 struct	conforms main.P11_51y	explicit
+4813 struct	witness P11_51y.f10(_:)	lib/swallow/tests/sema/inference.swift:46:32
+4813 struct	init	() internal
+4839 func	access	internal
+4839 func	name	f10(_:)
+4839 func	params	(_: (main.T11_51a) -> Swift.Int)
+4839 func	result	main.T11_51a
+4839 func	throws	
+4839 func	flags	
+4911 class	access	internal
+4911 class	name	T11_51b
+4911 class	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+4911 class	init	() internal
+4948 var	access	internal
+4948 var	name	v00
+4948 var	type	(Swift.String, Swift.Int)
+4948 var	storage	getter
+4948 var	flags	
+4967 get	access	internal
+4967 get	name	v00
+4967 get	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+4967 get	params	()
+4967 get	throws	
+4967 get	flags	
+4986 extension	extends	main.T11_51b
+4986 extension	conforms main.P11_51x	explicit
+4986 extension	type P11_51x.A	String
+4986 extension	witness P11_51x.v00	lib/swallow/tests/sema/inference.swift:47:44
+5039 var	access	internal
+5039 var	name	v00
+5039 var	type	([A], Swift.Int)
+5039 var	storage	getter
+5039 var	flags	
+5055 get	access	internal
+5055 get	name	v00
+5055 get	signature	<A, B where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+5055 get	params	()
+5055 get	throws	
+5055 get	flags	
+5074 struct	conforms Swift.BitwiseCopyable	synthesized
+5074 struct	access	internal
+5074 struct	name	T11_51c
+5074 struct	conforms main.P11_51y	explicit
+5074 struct	witness P11_51y.f10(_:)	lib/swallow/tests/sema/inference.swift:49:32
+5074 struct	init	() internal
+5100 func	access	internal
+5100 func	name	f10(_:)
+5100 func	params	(_: (main.T11_51c) -> Swift.Int)
+5100 func	result	main.T11_51c
+5100 func	throws	
+5100 func	flags	
+5166 protocol	access	internal
+5166 protocol	name	P13_91x
+5166 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+5185 associatedtype	access	internal
+5185 associatedtype	name	B
+5185 associatedtype	default	Swift.Int?
+5210 func	access	internal
+5210 func	name	f00(_:)
+5210 func	signature	<A where A: main.P13_91x>
+5210 func	params	(_: A.B)
+5210 func	result	(Swift.Int) -> Swift.Int
+5210 func	throws	
+5210 func	flags	
+5244 init	access	internal
+5244 init	name	init(n01:)
+5244 init	signature	<A where A: main.P13_91x>
+5244 init	params	(n01: [Swift.Int])
+5244 init	throws	
+5244 init	flags	inout-self
+5263 protocol	access	internal
+5263 protocol	name	P13_91y
+5263 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E == Swift.Int
+5297 associatedtype	access	internal
+5297 associatedtype	name	E
+5326 func	access	internal
+5326 func	name	t10()
+5326 func	signature	<A where A: main.P13_91y>
+5326 func	params	()
+5326 func	result	(Swift.Int) -> Swift.Int
+5326 func	throws	Swift.Error
+5326 func	flags	
+5361 func	access	internal
+5361 func	name	f11(_:)
+5361 func	signature	<A where A: main.P13_91y>
+5361 func	params	(_: (A) -> Swift.Int)
+5361 func	result	[Swift.String : Swift.Int]
+5361 func	throws	
+5361 func	flags	
+5417 extension	extends	main.P13_91y
+5452 func	access	internal
+5452 func	name	f11(_:)
+5452 func	signature	<A where A: main.P13_91y>
+5452 func	params	(_: (A) -> Swift.Int)
+5452 func	result	[Swift.String : Swift.Int]
+5452 func	throws	
+5452 func	flags	
+5531 class	access	internal
+5531 class	name	T13_91a
+5531 class	init	() internal
+5547 func	access	internal
+5547 func	name	f11(_:)
+5547 func	params	(_: (Self) -> Swift.Int)
+5547 func	result	[Swift.String : Swift.String]
+5547 func	throws	
+5547 func	flags	
+5625 extension	extends	main.T13_91a
+5625 extension	conforms main.P13_91y	explicit
+5625 extension	type P13_91y.E	Int
+5625 extension	witness P13_91y.t10()	lib/swallow/tests/sema/inference.swift:54:35
+5625 extension	witness P13_91y.f11(_:)	lib/swallow/tests/sema/inference.swift:52:41
+5654 func	access	internal
+5654 func	name	t10()
+5654 func	params	()
+5654 func	result	(Swift.Int) -> Swift.Int
+5654 func	throws	Swift.Error
+5654 func	flags	
+5713 class	access	internal
+5713 class	name	T13_91b
+5729 init	access	internal
+5729 init	name	init(n01:)
+5729 init	params	(n01: [Swift.Int])
+5729 init	throws	
+5729 init	flags	
+5764 func	access	internal
+5764 func	name	f00(_:)
+5764 func	params	(_: Swift.Int)
+5764 func	result	(Swift.Int) -> Swift.Int
+5764 func	throws	
+5764 func	flags	
+5818 extension	extends	main.T13_91b
+5818 extension	conforms main.P13_91x	explicit
+5818 extension	type P13_91x.B	Int
+5818 extension	witness P13_91x.f00(_:)	lib/swallow/tests/sema/inference.swift:55:63
+5818 extension	witness P13_91x.init(n01:)	lib/swallow/tests/sema/inference.swift:55:23
+5850 protocol	access	internal
+5850 protocol	name	P15_35x
+5850 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+5869 associatedtype	access	internal
+5869 associatedtype	name	B
+5887 func	access	internal
+5887 func	name	t00()
+5887 func	signature	<A where A: main.P15_35x>
+5887 func	params	()
+5887 func	result	(A, Swift.Int)
+5887 func	throws	Swift.Error
+5887 func	flags	
+5921 subscript	access	internal
+5921 subscript	name	subscript(i01:)
+5921 subscript	signature	<A where A: main.P15_35x>
+5921 subscript	type	(i01: A) -> A.B
+5921 subscript	storage	getter
+5921 subscript	flags	
+5951 get	access	internal
+5951 get	name	subscript(i01:)
+5951 get	signature	<A where A: main.P15_35x>
+5951 get	params	(i01: A)
+5951 get	throws	
+5951 get	flags	
+5958 func	access	internal
+5958 func	name	f02(a:b:)
+5958 func	signature	<A where A: main.P15_35x>
+5958 func	params	(a: (A.B, Swift.Int), b: Swift.Int?)
+5958 func	result	()
+5958 func	throws	
+5958 func	flags	
+5991 extension	extends	main.P15_35x
+6029 func	access	internal
+6029 func	name	t00()
+6029 func	signature	<A where A: main.P15_35x, A.B == Swift.String>
+6029 func	params	()
+6029 func	result	(A, Swift.Int)
+6029 func	throws	Swift.Error
+6029 func	flags	
+6081 extension	extends	main.P15_35x
+6121 func	access	internal
+6121 func	name	f02(a:b:)
+6121 func	signature	<A where A: main.P15_35x, A.B: Swift.Collection>
+6121 func	params	(a: (A.B, Swift.Int), b: Swift.Int?)
+6121 func	result	()
+6121 func	throws	
+6121 func	flags	
+6171 struct	conforms Swift.BitwiseCopyable	synthesized
+6171 struct	access	internal
+6171 struct	name	T15_35a
+6171 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6171 struct	init	() internal
+6191 subscript	access	internal
+6191 subscript	name	subscript(i01:)
+6191 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6191 subscript	type	(i01: main.T15_35a<A>) -> Swift.Int
+6191 subscript	storage	getter
+6191 subscript	flags	
+6221 get	access	internal
+6221 get	name	subscript(i01:)
+6221 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6221 get	params	(i01: main.T15_35a<A>)
+6221 get	throws	
+6221 get	flags	
+6239 func	access	internal
+6239 func	name	f02(a:b:)
+6239 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6239 func	params	(a: (Swift.Int, Swift.Int), b: Swift.Int?)
+6239 func	result	()
+6239 func	throws	
+6239 func	flags	
+6291 extension	extends	main.T15_35a
+6291 extension	conforms main.P15_35x	explicit
+6291 extension	type P15_35x.B	Int
+6291 extension	witness P15_35x.t00()	lib/swallow/tests/sema/inference.swift:61:53
+6291 extension	witness P15_35x.subscript(i01:)	lib/swallow/tests/sema/inference.swift:60:21
+6291 extension	witness P15_35x.f02(a:b:)	lib/swallow/tests/sema/inference.swift:60:74
+6338 func	access	internal
+6338 func	name	t00()
+6338 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+6338 func	params	()
+6338 func	result	(main.T15_35a<A>, Swift.Int)
+6338 func	throws	Swift.Error
+6338 func	flags	
+6390 struct	conforms Swift.BitwiseCopyable	synthesized
+6390 struct	access	internal
+6390 struct	name	T15_35b
+6390 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6390 struct	conforms main.P15_35x	explicit
+6390 struct	type P15_35x.B	Array<T>
+6390 struct	witness P15_35x.t00()	lib/swallow/tests/sema/inference.swift:62:183
+6390 struct	witness P15_35x.subscript(i01:)	lib/swallow/tests/sema/inference.swift:62:130
+6390 struct	witness P15_35x.f02(a:b:)	lib/swallow/tests/sema/inference.swift:62:84
+6390 struct	init	() internal
+6419 subscript	access	internal
+6419 subscript	name	subscript(i01:)
+6419 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6419 subscript	type	(i01: main.T15_35b<A>) -> Swift.Bool
+6419 subscript	storage	getter
+6419 subscript	flags	
+6450 get	access	internal
+6450 get	name	subscript(i01:)
+6450 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6450 get	params	(i01: main.T15_35b<A>)
+6450 get	throws	
+6450 get	flags	
+6468 func	access	internal
+6468 func	name	f02(a:b:)
+6468 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6468 func	params	(a: ([A], Swift.Int), b: Swift.Int?)
+6468 func	result	()
+6468 func	throws	
+6468 func	flags	
+6519 subscript	access	internal
+6519 subscript	name	subscript(i01:)
+6519 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6519 subscript	type	(i01: main.T15_35b<A>) -> [A]
+6519 subscript	storage	getter
+6519 subscript	flags	
+6549 get	access	internal
+6549 get	name	subscript(i01:)
+6549 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6549 get	params	(i01: main.T15_35b<A>)
+6549 get	throws	
+6549 get	flags	
+6567 func	access	internal
+6567 func	name	t00()
+6567 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+6567 func	params	()
+6567 func	result	(main.T15_35b<A>, Swift.Int)
+6567 func	throws	Swift.Error
+6567 func	flags	
+6619 enum	conforms Swift.BitwiseCopyable	synthesized
+6619 enum	access	internal
+6619 enum	name	T15_35c
+6619 enum	conforms main.P15_35x	explicit
+6619 enum	type P15_35x.B	String
+6619 enum	witness P15_35x.t00()	lib/swallow/tests/sema/inference.swift:63:30
+6619 enum	witness P15_35x.subscript(i01:)	lib/swallow/tests/sema/inference.swift:63:137
+6619 enum	witness P15_35x.f02(a:b:)	lib/swallow/tests/sema/inference.swift:59:46
+6643 func	access	internal
+6643 func	name	t00()
+6643 func	params	()
+6643 func	result	(main.T15_35c, Swift.Int)
+6643 func	throws	Swift.Error
+6643 func	flags	
+6694 func	access	internal
+6694 func	name	f02(a:b:)
+6694 func	params	(a: ((Swift.Int, Swift.String), Swift.Int), b: Swift.Int?)
+6694 func	result	()
+6694 func	throws	
+6694 func	flags	
+6755 subscript	access	internal
+6755 subscript	name	subscript(i01:)
+6755 subscript	type	(i01: main.T15_35c) -> Swift.String
+6755 subscript	storage	getter
+6755 subscript	flags	
+6788 get	access	internal
+6788 get	name	subscript(i01:)
+6788 get	params	(i01: main.T15_35c)
+6788 get	throws	
+6788 get	flags	
+6807 protocol	access	internal
+6807 protocol	name	P16_67x
+6807 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+6826 init	access	internal
+6826 init	name	init(n00:)
+6826 init	signature	<A where A: main.P16_67x>
+6826 init	params	(n00: (A, Swift.Int))
+6826 init	throws	
+6826 init	flags	inout-self
+6851 extension	extends	main.P16_67x
+6871 init	access	internal
+6871 init	name	init(n00:)
+6871 init	signature	<A where A: main.P16_67x>
+6871 init	params	(n00: (A, Swift.Int))
+6871 init	throws	
+6871 init	flags	inout-self
+6913 class	access	internal
+6913 class	name	T16_67a
+6913 class	conforms main.P16_67x	explicit
+6913 class	witness P16_67x.init(n00:)	lib/swallow/tests/sema/inference.swift:66:35
+6947 init	access	internal
+6947 init	name	init(n00:)
+6947 init	params	(n00: (main.T16_67a, Swift.Int))
+6947 init	throws	
+6947 init	flags	
+6998 class	access	internal
+6998 class	name	T16_67b
+6998 class	conforms main.P16_67x	explicit
+6998 class	witness P16_67x.init(n00:)	lib/swallow/tests/sema/inference.swift:65:21
+7023 init	access	internal
+7023 init	name	init(n00:)
+7023 init	params	(n00: (Self, Swift.Int))
+7023 init	throws	
+7023 init	flags	
+7065 protocol	access	internal
+7065 protocol	name	P20_96x
+7065 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+7084 subscript	access	internal
+7084 subscript	name	subscript(i00:)
+7084 subscript	signature	<A where A: main.P20_96x>
+7084 subscript	type	(i00: (A) -> Swift.Int) -> (Swift.String, Swift.Int)
+7084 subscript	storage	getter
+7084 subscript	flags	
+7135 get	access	internal
+7135 get	name	subscript(i00:)
+7135 get	signature	<A where A: main.P20_96x>
+7135 get	params	(i00: (A) -> Swift.Int)
+7135 get	throws	
+7135 get	flags	
+7146 var	access	internal
+7146 var	name	v01
+7146 var	type	Swift.String
+7146 var	storage	getter
+7146 var	flags	
+7160 get	access	internal
+7160 get	name	v01
+7160 get	signature	<A where A: main.P20_96x>
+7160 get	params	()
+7160 get	throws	
+7160 get	flags	
+7167 subscript	access	internal
+7167 subscript	name	subscript(i02:)
+7167 subscript	signature	<A where A: main.P20_96x>
+7167 subscript	type	(i02: (Swift.Int) -> Swift.Int) -> Swift.Int
+7167 subscript	storage	getter
+7167 subscript	flags	
+7207 get	access	internal
+7207 get	name	subscript(i02:)
+7207 get	signature	<A where A: main.P20_96x>
+7207 get	params	(i02: (Swift.Int) -> Swift.Int)
+7207 get	throws	
+7207 get	flags	
+7215 extension	extends	main.P20_96x
+7239 var	access	internal
+7239 var	name	v01
+7239 var	type	Swift.String
+7239 var	storage	getter
+7239 var	flags	
+7251 get	access	internal
+7251 get	name	v01
+7251 get	signature	<A where A: main.P20_96x>
+7251 get	params	()
+7251 get	throws	
+7251 get	flags	
+7270 struct	conforms Swift.BitwiseCopyable	synthesized
+7270 struct	access	internal
+7270 struct	name	T20_96a
+7270 struct	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+7270 struct	init	() internal
+7304 subscript	access	internal
+7304 subscript	name	subscript(i02:)
+7304 subscript	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+7304 subscript	type	(i02: (Swift.Int) -> Swift.Int) -> Swift.Int
+7304 subscript	storage	getter
+7304 subscript	flags	
+7342 get	access	internal
+7342 get	name	subscript(i02:)
+7342 get	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+7342 get	params	(i02: (Swift.Int) -> Swift.Int)
+7342 get	throws	
+7342 get	flags	
+7361 extension	extends	main.T20_96a
+7361 extension	conforms main.P20_96x	explicit
+7361 extension	witness P20_96x.subscript(i00:)	lib/swallow/tests/sema/inference.swift:71:50
+7361 extension	witness P20_96x.v01	lib/swallow/tests/sema/inference.swift:69:25
+7361 extension	witness P20_96x.subscript(i02:)	lib/swallow/tests/sema/inference.swift:70:35
+7410 subscript	access	internal
+7410 subscript	name	subscript(i00:)
+7410 subscript	signature	<A, B where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+7410 subscript	type	(i00: (main.T20_96a<A, B>) -> Swift.Int) -> (Swift.String, Swift.Int)
+7410 subscript	storage	getter
+7410 subscript	flags	
+7459 get	access	internal
+7459 get	name	subscript(i00:)
+7459 get	signature	<A, B where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+7459 get	params	(i00: (main.T20_96a<A, B>) -> Swift.Int)
+7459 get	throws	
+7459 get	flags	
+7484 class	access	internal
+7484 class	name	T20_96b
+7484 class	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+7484 class	init	() internal
+7514 subscript	access	internal
+7514 subscript	name	subscript(i02:)
+7514 subscript	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+7514 subscript	type	(i02: (Swift.Int) -> Swift.Int) -> Swift.Int
+7514 subscript	storage	getter
+7514 subscript	flags	
+7552 get	access	internal
+7552 get	name	subscript(i02:)
+7552 get	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+7552 get	params	(i02: (Swift.Int) -> Swift.Int)
+7552 get	throws	
+7552 get	flags	
+7574 var	access	internal
+7574 var	name	v01
+7574 var	type	Swift.String
+7574 var	storage	getter
+7574 var	flags	
+7586 get	access	internal
+7586 get	name	v01
+7586 get	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+7586 get	params	()
+7586 get	throws	
+7586 get	flags	
+7605 extension	extends	main.T20_96b
+7605 extension	conforms main.P20_96x	explicit
+7605 extension	witness P20_96x.subscript(i00:)	lib/swallow/tests/sema/inference.swift:73:30
+7605 extension	witness P20_96x.v01	lib/swallow/tests/sema/inference.swift:72:97
+7605 extension	witness P20_96x.subscript(i02:)	lib/swallow/tests/sema/inference.swift:72:37
+7634 subscript	access	internal
+7634 subscript	name	subscript(i00:)
+7634 subscript	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+7634 subscript	type	(i00: (Self) -> Swift.Int) -> (Swift.String, Swift.Int)
+7634 subscript	storage	getter
+7634 subscript	flags	
+7683 get	access	internal
+7683 get	name	subscript(i00:)
+7683 get	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+7683 get	params	(i00: (Self) -> Swift.Int)
+7683 get	throws	
+7683 get	flags	
+7702 protocol	access	internal
+7702 protocol	name	P21_26x
+7702 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+7721 associatedtype	access	internal
+7721 associatedtype	name	A
+7748 func	access	internal
+7748 func	name	m00(_:)
+7748 func	signature	<A where A: main.P21_26x>
+7748 func	params	(_: (A) -> Swift.Int)
+7748 func	result	A.A
+7748 func	throws	
+7748 func	flags	inout-self
+7793 subscript	access	internal
+7793 subscript	name	subscript(i01:)
+7793 subscript	signature	<A where A: main.P21_26x>
+7793 subscript	type	(i01: A.A) -> A
+7793 subscript	storage	getter
+7793 subscript	flags	
+7823 get	access	internal
+7823 get	name	subscript(i01:)
+7823 get	signature	<A where A: main.P21_26x>
+7823 get	params	(i01: A.A)
+7823 get	throws	
+7823 get	flags	
+7837 func	access	internal
+7837 func	name	s02(_:)
+7837 func	signature	<A where A: main.P21_26x>
+7837 func	params	(_: Swift.Int)
+7837 func	result	A.A
+7837 func	throws	
+7837 func	flags	static
+7863 struct	conforms Swift.BitwiseCopyable	synthesized
+7863 struct	access	internal
+7863 struct	name	T21_26a
+7863 struct	init	() internal
+7883 extension	extends	main.T21_26a
+7883 extension	conforms main.P21_26x	explicit
+7883 extension	type P21_26x.A	Int
+7883 extension	witness P21_26x.m00(_:)	lib/swallow/tests/sema/inference.swift:76:44
+7883 extension	witness P21_26x.subscript(i01:)	lib/swallow/tests/sema/inference.swift:76:103
+7883 extension	witness P21_26x.s02(_:)	lib/swallow/tests/sema/inference.swift:76:163
+7921 func	access	internal
+7921 func	name	m00(_:)
+7921 func	params	(_: (main.T21_26a) -> Swift.Int)
+7921 func	result	Swift.Int
+7921 func	throws	
+7921 func	flags	inout-self
+7985 subscript	access	internal
+7985 subscript	name	subscript(i01:)
+7985 subscript	type	(i01: Swift.Int) -> main.T21_26a
+7985 subscript	storage	getter
+7985 subscript	flags	
+8015 get	access	internal
+8015 get	name	subscript(i01:)
+8015 get	params	(i01: Swift.Int)
+8015 get	throws	
+8015 get	flags	
+8040 func	access	internal
+8040 func	name	s02(_:)
+8040 func	params	(_: Swift.Int)
+8040 func	result	Swift.Int
+8040 func	throws	
+8040 func	flags	static
+8091 class	access	internal
+8091 class	name	T21_26b
+8091 class	conforms main.P21_26x	explicit
+8091 class	type P21_26x.A	Int
+8091 class	witness P21_26x.m00(_:)	lib/swallow/tests/sema/inference.swift:77:149
+8091 class	witness P21_26x.subscript(i01:)	lib/swallow/tests/sema/inference.swift:77:227
+8091 class	witness P21_26x.s02(_:)	lib/swallow/tests/sema/inference.swift:77:44
+8091 class	init	() internal
+8123 func	access	internal
+8123 func	name	s02(_:)
+8123 func	params	(_: Swift.Int)
+8123 func	result	Swift.Int
+8123 func	throws	
+8123 func	flags	static
+8174 func	access	internal
+8174 func	name	s02(_:)
+8174 func	params	(_: Swift.Int)
+8174 func	result	[Swift.String : Swift.Int]
+8174 func	throws	
+8174 func	flags	static
+8228 func	access	internal
+8228 func	name	m00(_:)
+8228 func	params	(_: (Self) -> Swift.Int)
+8228 func	result	Swift.Int
+8228 func	throws	
+8228 func	flags	
+8292 typealias	access	internal
+8292 typealias	name	A
+8292 typealias	type	Swift.Int
+8311 subscript	access	internal
+8311 subscript	name	subscript(i01:)
+8311 subscript	type	(i01: Swift.Int) -> Self
+8311 subscript	storage	getter
+8311 subscript	flags	
+8341 get	access	internal
+8341 get	name	subscript(i01:)
+8341 get	params	(i01: Swift.Int)
+8341 get	throws	
+8341 get	flags	
+8366 class	access	internal
+8366 class	name	T21_26c
+8366 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8366 class	init	() internal
+8385 func	access	internal
+8385 func	name	m00(_:)
+8385 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8385 func	params	(_: (Self) -> Swift.Int)
+8385 func	result	Swift.Int
+8385 func	throws	
+8385 func	flags	
+8449 typealias	access	internal
+8449 typealias	name	A
+8449 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8449 typealias	type	Swift.Int
+8475 func	access	internal
+8475 func	name	s02(_:)
+8475 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+8475 func	params	(_: Swift.Int)
+8475 func	result	Swift.Int
+8475 func	throws	
+8475 func	flags	static
+8520 extension	extends	main.T21_26c
+8520 extension	conforms main.P21_26x	explicit
+8520 extension	type P21_26x.A	Int
+8520 extension	witness P21_26x.m00(_:)	lib/swallow/tests/sema/inference.swift:78:31
+8520 extension	witness P21_26x.subscript(i01:)	lib/swallow/tests/sema/inference.swift:79:50
+8520 extension	witness P21_26x.s02(_:)	lib/swallow/tests/sema/inference.swift:78:121
+8569 subscript	access	internal
+8569 subscript	name	subscript(i01:)
+8569 subscript	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable>
+8569 subscript	type	(i01: Swift.Int) -> Self
+8569 subscript	storage	getter
+8569 subscript	flags	
+8599 get	access	internal
+8599 get	name	subscript(i01:)
+8599 get	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable>
+8599 get	params	(i01: Swift.Int)
+8599 get	throws	
+8599 get	flags	
+8618 protocol	access	internal
+8618 protocol	name	P22_68x
+8618 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+8640 associatedtype	access	internal
+8640 associatedtype	name	B
+8640 associatedtype	default	[Swift.Int]
+8666 associatedtype	access	internal
+8666 associatedtype	name	A
+8684 func	access	internal
+8684 func	name	f00(_:)
+8684 func	signature	<A where A: main.P22_68x>
+8684 func	params	(_: (A) -> Swift.Int)
+8684 func	result	Swift.Int
+8684 func	throws	
+8684 func	flags	
+8735 var	access	internal
+8735 var	name	v01
+8735 var	type	A.A?
+8735 var	storage	getter setter
+8735 var	flags	
+8745 get	access	internal
+8745 get	name	v01
+8745 get	signature	<A where A: main.P22_68x>
+8745 get	params	()
+8745 get	throws	
+8745 get	flags	
+8749 set	access	internal
+8749 set	name	v01
+8749 set	signature	<A where A: main.P22_68x>
+8749 set	params	(_: A.A?)
+8749 set	throws	
+8749 set	flags	inout-self
+8757 struct	conforms Swift.BitwiseCopyable	synthesized
+8757 struct	access	internal
+8757 struct	name	T22_68a
+8757 struct	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+8757 struct	conforms main.P22_68x	explicit
+8757 struct	type P22_68x.B	(Int, String)
+8757 struct	type P22_68x.A	String
+8757 struct	witness P22_68x.f00(_:)	lib/swallow/tests/sema/inference.swift:81:122
+8757 struct	witness P22_68x.v01	lib/swallow/tests/sema/inference.swift:81:48
+8757 struct	init	() internal
+8804 var	access	internal
+8804 var	name	v01
+8804 var	type	Swift.String?
+8804 var	storage	getter setter
+8804 var	flags	
+8819 get	access	internal
+8819 get	name	v01
+8819 get	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+8819 get	params	()
+8819 get	throws	
+8819 get	flags	
+8840 set	access	internal
+8840 set	name	v01
+8840 set	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+8840 set	params	(_: Swift.String?)
+8840 set	throws	
+8840 set	flags	inout-self
+8851 typealias	access	internal
+8851 typealias	name	A
+8851 typealias	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+8851 typealias	type	Swift.String
+8873 func	access	internal
+8873 func	name	f00(_:)
+8873 func	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+8873 func	params	(_: (main.T22_68a<A, B>) -> Swift.Int)
+8873 func	result	Swift.Int
+8873 func	throws	
+8873 func	flags	
+8937 typealias	access	internal
+8937 typealias	name	B
+8937 typealias	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+8937 typealias	type	(Swift.Int, Swift.String)
+8973 class	access	internal
+8973 class	name	T22_68b
+8973 class	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+8973 class	conforms main.P22_68x	explicit
+8973 class	type P22_68x.B	Array<Int>
+8973 class	type P22_68x.A	Int
+8973 class	witness P22_68x.f00(_:)	lib/swallow/tests/sema/inference.swift:82:65
+8973 class	witness P22_68x.v01	lib/swallow/tests/sema/inference.swift:82:128
+8973 class	init	() internal
+9026 func	access	internal
+9026 func	name	f00(_:)
+9026 func	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+9026 func	params	(_: (Self) -> Swift.Int)
+9026 func	result	Swift.Int
+9026 func	throws	
+9026 func	flags	
+9094 var	access	internal
+9094 var	name	v01
+9094 var	type	Swift.Int?
+9094 var	storage	getter setter
+9094 var	flags	
+9106 get	access	internal
+9106 get	name	v01
+9106 get	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+9106 get	params	()
+9106 get	throws	
+9106 get	flags	
+9127 set	access	internal
+9127 set	name	v01
+9127 set	signature	<A, B where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+9127 set	params	(_: Swift.Int?)
+9127 set	throws	
+9127 set	flags	
+9139 protocol	access	internal
+9139 protocol	name	P24_89x
+9139 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+9158 associatedtype	access	internal
+9158 associatedtype	name	B
+9176 func	access	internal
+9176 func	name	f00(_:)
+9176 func	signature	<A where A: main.P24_89x>
+9176 func	params	(_: A)
+9176 func	result	(Swift.Int) -> Swift.Int
+9176 func	throws	
+9176 func	flags	
+9214 protocol	access	internal
+9214 protocol	name	P24_89y
+9214 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+9233 func	access	internal
+9233 func	name	f10(_:)
+9233 func	signature	<A where A: main.P24_89y>
+9233 func	params	(_: [Swift.String])
+9233 func	result	[Swift.String : Swift.String]
+9233 func	throws	
+9233 func	flags	
+9278 func	access	internal
+9278 func	name	f11(_:)
+9278 func	signature	<A where A: main.P24_89y>
+9278 func	params	(_: (A) -> Swift.Int)
+9278 func	result	(Swift.Int) -> Swift.Int
+9278 func	throws	
+9278 func	flags	
+9334 func	access	internal
+9334 func	name	g12(_:_:)
+9334 func	signature	<A, A1 where A: main.P24_89y, A1: Swift.Comparable, A1: Swift.Copyable, A1: Swift.Escapable>
+9334 func	params	(_: A1, _: Swift.Int)
+9334 func	result	A1
+9334 func	throws	
+9334 func	flags	
+9389 class	access	internal
+9389 class	name	T24_89a
+9389 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9389 class	init	() internal
+9408 func	access	internal
+9408 func	name	g12(_:_:)
+9408 func	signature	<A, A1 where A: Swift.Copyable, A: Swift.Escapable, A1: Swift.Comparable, A1: Swift.Copyable, A1: Swift.Escapable>
+9408 func	params	(_: A1, _: Swift.Int)
+9408 func	result	A1
+9408 func	throws	
+9408 func	flags	
+9473 func	access	internal
+9473 func	name	f11(_:)
+9473 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9473 func	params	(_: (Self) -> Swift.Int)
+9473 func	result	(Swift.Int) -> Swift.Int
+9473 func	throws	
+9473 func	flags	
+9546 func	access	internal
+9546 func	name	f10(_:)
+9546 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+9546 func	params	(_: [Swift.String])
+9546 func	result	[Swift.String : Swift.String]
+9546 func	throws	
+9546 func	flags	
+9609 extension	extends	main.T24_89a
+9609 extension	conforms main.P24_89y	explicit
+9609 extension	witness P24_89y.f10(_:)	lib/swallow/tests/sema/inference.swift:85:169
+9609 extension	witness P24_89y.f11(_:)	lib/swallow/tests/sema/inference.swift:85:96
+9609 extension	witness P24_89y.g12(_:_:)	lib/swallow/tests/sema/inference.swift:85:31
+9641 protocol	access	internal
+9641 protocol	name	P25_33x
+9641 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+9660 associatedtype	access	internal
+9660 associatedtype	name	A
+9682 var	access	internal
+9682 var	name	v00
+9682 var	type	A.A
+9682 var	storage	getter
+9682 var	flags	
+9691 get	access	internal
+9691 get	name	v00
+9691 get	signature	<A where A: main.P25_33x>
+9691 get	params	()
+9691 get	throws	
+9691 get	flags	
+9698 func	access	internal
+9698 func	name	f01(_:)
+9698 func	signature	<A where A: main.P25_33x>
+9698 func	params	(_: (A) -> Swift.Int)
+9698 func	result	A
+9698 func	throws	
+9698 func	flags	
+9753 class	access	internal
+9753 class	name	T25_33a
+9753 class	conforms main.P25_33x	explicit
+9753 class	type P25_33x.A	(Int, String)
+9753 class	witness P25_33x.v00	lib/swallow/tests/sema/inference.swift:88:36
+9753 class	witness P25_33x.f01(_:)	lib/swallow/tests/sema/inference.swift:88:78
+9753 class	init	() internal
+9782 var	access	internal
+9782 var	name	v00
+9782 var	type	(Swift.Int, Swift.String)
+9782 var	storage	getter
+9782 var	flags	
+9801 get	access	internal
+9801 get	name	v00
+9801 get	params	()
+9801 get	throws	
+9801 get	flags	
+9819 func	access	internal
+9819 func	name	f01(_:)
+9819 func	params	(_: (Self) -> Swift.Int)
+9819 func	result	Self
+9819 func	throws	
+9819 func	flags	
+9885 protocol	access	internal
+9885 protocol	name	P27_94x
+9885 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+9904 func	access	internal
+9904 func	name	t00()
+9904 func	signature	<A where A: main.P27_94x>
+9904 func	params	()
+9904 func	result	Swift.String
+9904 func	throws	Swift.Error
+9904 func	flags	
+9933 init	access	internal
+9933 init	name	init(n01:)
+9933 init	signature	<A where A: main.P27_94x>
+9933 init	params	(n01: (A, Swift.Int))
+9933 init	throws	
+9933 init	flags	inout-self
+9958 extension	extends	main.P27_94x
+9978 init	access	internal
+9978 init	name	init(n01:)
+9978 init	signature	<A where A: main.P27_94x>
+9978 init	params	(n01: (A, Swift.Int))
+9978 init	throws	
+9978 init	flags	inout-self
+10020 struct	conforms Swift.BitwiseCopyable	synthesized
+10020 struct	access	internal
+10020 struct	name	T27_94a
+10020 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10020 struct	init	() internal
+10043 extension	extends	main.T27_94a
+10043 extension	conforms main.P27_94x	explicit
+10043 extension	witness P27_94x.t00()	lib/swallow/tests/sema/inference.swift:92:96
+10043 extension	witness P27_94x.init(n01:)	lib/swallow/tests/sema/inference.swift:92:50
+10092 init	access	internal
+10092 init	name	init(n01:)
+10092 init	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable>
+10092 init	params	(n01: (main.T27_94a<A>, Swift.Int))
+10092 init	throws	
+10092 init	flags	inout-self
+10133 func	access	internal
+10133 func	name	t00()
+10133 func	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable>
+10133 func	params	()
+10133 func	result	Swift.String
+10133 func	throws	Swift.Error
+10133 func	flags	
+10180 struct	conforms Swift.BitwiseCopyable	synthesized
+10180 struct	access	internal
+10180 struct	name	T27_94b
+10180 struct	conforms main.P27_94x	explicit
+10180 struct	witness P27_94x.t00()	lib/swallow/tests/sema/inference.swift:93:32
+10180 struct	witness P27_94x.init(n01:)	lib/swallow/tests/sema/inference.swift:90:21
+10180 struct	init	() internal
+10206 func	access	internal
+10206 func	name	t00()
+10206 func	params	()
+10206 func	result	Swift.String
+10206 func	throws	Swift.Error
+10206 func	flags	
+10253 class	access	internal
+10253 class	name	T27_94c
+10253 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10272 func	access	internal
+10272 func	name	t00()
+10272 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10272 func	params	()
+10272 func	result	Swift.String
+10272 func	throws	Swift.Error
+10272 func	flags	
+10327 init	access	internal
+10327 init	name	init(n01:)
+10327 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10327 init	params	(n01: (main.T27_94c<A>, Swift.Int))
+10327 init	throws	
+10327 init	flags	
+10383 init	access	internal
+10383 init	name	init(n01:)
+10383 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10383 init	params	(n01: (Self, Swift.Int))
+10383 init	throws	
+10383 init	flags	
+10425 extension	extends	main.T27_94c
+10425 extension	conforms main.P27_94x	explicit
+10425 extension	witness P27_94x.t00()	lib/swallow/tests/sema/inference.swift:94:25
+10425 extension	witness P27_94x.init(n01:)	lib/swallow/tests/sema/inference.swift:94:75
+10475 protocol	access	internal
+10475 protocol	name	P30_75x
+10475 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable, A.E: Swift.Hashable
+10494 associatedtype	access	internal
+10494 associatedtype	name	E
+10522 func	access	internal
+10522 func	name	f00(a:b:)
+10522 func	signature	<A where A: main.P30_75x>
+10522 func	params	(a: [Swift.String : Swift.Int], b: A.E)
+10522 func	result	()
+10522 func	throws	
+10522 func	flags	
+10563 func	access	internal
+10563 func	name	s01(_:)
+10563 func	signature	<A where A: main.P30_75x>
+10563 func	params	(_: A.E)
+10563 func	result	[Swift.String : Swift.Int]
+10563 func	throws	
+10563 func	flags	static
+10599 protocol	access	internal
+10599 protocol	name	P30_75y
+10599 protocol	requirements	A: main.P30_75x, A.A == A.E
+10640 associatedtype	access	internal
+10640 associatedtype	name	A
+10658 func	access	internal
+10658 func	name	f10(_:)
+10658 func	signature	<A where A: main.P30_75y>
+10658 func	params	(_: Swift.Int?)
+10658 func	result	A.A
+10658 func	throws	
+10658 func	flags	
+10684 func	access	internal
+10684 func	name	t11()
+10684 func	signature	<A where A: main.P30_75y>
+10684 func	params	()
+10684 func	result	A.A
+10684 func	throws	Swift.Error
+10684 func	flags	
+10709 extension	extends	main.P30_75y
+10756 func	access	internal
+10756 func	name	s01(_:)
+10756 func	signature	<A where A: main.P30_75y, A.A: Swift.Collection>
+10756 func	params	(_: A.A)
+10756 func	result	[Swift.String : Swift.Int]
+10756 func	throws	
+10756 func	flags	static
+10809 class	access	internal
+10809 class	name	T30_75a
+10809 class	conforms main.P30_75x	implied
+10809 class	type P30_75x.E	Int
+10809 class	witness P30_75x.f00(a:b:)	lib/swallow/tests/sema/inference.swift:99:93
+10809 class	witness P30_75x.s01(_:)	lib/swallow/tests/sema/inference.swift:99:217
+10809 class	conforms main.P30_75y	explicit
+10809 class	type P30_75y.A	Int
+10809 class	witness P30_75y.f10(_:)	lib/swallow/tests/sema/inference.swift:99:146
+10809 class	witness P30_75y.t11()	lib/swallow/tests/sema/inference.swift:99:31
+10809 class	init	() internal
+10834 func	access	internal
+10834 func	name	t11()
+10834 func	params	()
+10834 func	result	Swift.Int
+10834 func	throws	Swift.Error
+10834 func	flags	
+10877 typealias	access	internal
+10877 typealias	name	A
+10877 typealias	type	Swift.Int
+10896 func	access	internal
+10896 func	name	f00(a:b:)
+10896 func	params	(a: [Swift.String : Swift.Int], b: Swift.Int)
+10896 func	result	()
+10896 func	throws	
+10896 func	flags	
+10949 func	access	internal
+10949 func	name	f10(_:)
+10949 func	params	(_: Swift.Int?)
+10949 func	result	Swift.Int
+10949 func	throws	
+10949 func	flags	
+10994 typealias	access	internal
+10994 typealias	name	E
+10994 typealias	type	Swift.Int
+11020 func	access	internal
+11020 func	name	s01(_:)
+11020 func	params	(_: Swift.Int)
+11020 func	result	[Swift.String : Swift.Int]
+11020 func	throws	
+11020 func	flags	static
+11081 class	access	internal
+11081 class	name	T30_75b
+11081 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11081 class	conforms main.P30_75x	implied
+11081 class	type P30_75x.E	Int
+11081 class	witness P30_75x.f00(a:b:)	lib/swallow/tests/sema/inference.swift:100:40
+11081 class	witness P30_75x.s01(_:)	lib/swallow/tests/sema/inference.swift:100:100
+11081 class	conforms main.P30_75y	explicit
+11081 class	type P30_75y.A	Int
+11081 class	witness P30_75y.f10(_:)	lib/swallow/tests/sema/inference.swift:100:197
+11081 class	witness P30_75y.t11()	lib/swallow/tests/sema/inference.swift:100:154
+11081 class	init	() internal
+11109 func	access	internal
+11109 func	name	f00(a:b:)
+11109 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11109 func	params	(a: [Swift.String : Swift.Int], b: Swift.Int)
+11109 func	result	()
+11109 func	throws	
+11109 func	flags	
+11169 func	access	internal
+11169 func	name	s01(_:)
+11169 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11169 func	params	(_: Swift.Int)
+11169 func	result	[Swift.String : Swift.Int]
+11169 func	throws	
+11169 func	flags	static
+11223 func	access	internal
+11223 func	name	t11()
+11223 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11223 func	params	()
+11223 func	result	Swift.Int
+11223 func	throws	Swift.Error
+11223 func	flags	
+11266 func	access	internal
+11266 func	name	f10(_:)
+11266 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11266 func	params	(_: Swift.Int?)
+11266 func	result	Swift.Int
+11266 func	throws	
+11266 func	flags	
+11312 protocol	access	internal
+11312 protocol	name	P36_81x
+11312 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+11331 associatedtype	access	internal
+11331 associatedtype	name	B
+11349 init	access	internal
+11349 init	name	init(n00:)
+11349 init	signature	<A where A: main.P36_81x>
+11349 init	params	(n00: Swift.Int)
+11349 init	throws	
+11349 init	flags	inout-self
+11365 func	access	internal
+11365 func	name	f01(_:)
+11365 func	signature	<A where A: main.P36_81x>
+11365 func	params	(_: (A) -> Swift.Int)
+11365 func	result	(A.B, Swift.Int)
+11365 func	throws	
+11365 func	flags	
+11424 class	access	internal
+11424 class	name	T36_81a
+11424 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11424 class	conforms main.P36_81x	explicit
+11424 class	type P36_81x.B	Optional<Int>
+11424 class	witness P36_81x.init(n00:)	lib/swallow/tests/sema/inference.swift:102:35
+11424 class	witness P36_81x.f01(_:)	lib/swallow/tests/sema/inference.swift:102:73
+11452 init	access	internal
+11452 init	name	init(n00:)
+11452 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11452 init	params	(n00: Swift.Int)
+11452 init	throws	
+11452 init	flags	
+11485 func	access	internal
+11485 func	name	f01(_:)
+11485 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+11485 func	params	(_: (Self) -> Swift.Int)
+11485 func	result	(Swift.Int?, Swift.Int)
+11485 func	throws	
+11485 func	flags	
+11558 protocol	access	internal
+11558 protocol	name	P2_66x
+11558 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Comparable, A.A: Swift.Copyable, A.A: Swift.Escapable
+11601 associatedtype	access	internal
+11601 associatedtype	name	A
+11623 var	access	internal
+11623 var	name	v00
+11623 var	type	A.A
+11623 var	storage	getter setter
+11623 var	flags	
+11632 get	access	internal
+11632 get	name	v00
+11632 get	signature	<A where A: main.P2_66x>
+11632 get	params	()
+11632 get	throws	
+11632 get	flags	
+11636 set	access	internal
+11636 set	name	v00
+11636 set	signature	<A where A: main.P2_66x>
+11636 set	params	(_: A.A)
+11636 set	throws	
+11636 set	flags	inout-self
+11644 extension	extends	main.P2_66x
+11682 var	access	internal
+11682 var	name	v00
+11682 var	type	Swift.Int
+11682 var	storage	getter setter
+11682 var	flags	
+11691 get	access	internal
+11691 get	name	v00
+11691 get	signature	<A where A: main.P2_66x, A.A == Swift.Int>
+11691 get	params	()
+11691 get	throws	
+11691 get	flags	
+11712 set	access	internal
+11712 set	name	v00
+11712 set	signature	<A where A: main.P2_66x, A.A == Swift.Int>
+11712 set	params	(_: Swift.Int)
+11712 set	throws	
+11712 set	flags	inout-self
+11724 enum	conforms Swift.BitwiseCopyable	synthesized
+11724 enum	access	internal
+11724 enum	name	T2_66a
+11724 enum	conforms main.P2_66x	explicit
+11724 enum	type P2_66x.A	Int
+11724 enum	witness P2_66x.v00	lib/swallow/tests/sema/inference.swift:104:39
+11749 protocol	access	internal
+11749 protocol	name	P9_109x
+11749 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+11771 associatedtype	access	internal
+11771 associatedtype	name	A
+11793 var	access	internal
+11793 var	name	v00
+11793 var	type	A
+11793 var	storage	getter
+11793 var	flags	
+11805 get	access	internal
+11805 get	name	v00
+11805 get	signature	<A where A: main.P9_109x>
+11805 get	params	()
+11805 get	throws	
+11805 get	flags	
+11816 var	access	internal
+11816 var	name	v01
+11816 var	type	A
+11816 var	storage	getter setter
+11816 var	flags	
+11828 get	access	internal
+11828 get	name	v01
+11828 get	signature	<A where A: main.P9_109x>
+11828 get	params	()
+11828 get	throws	
+11828 get	flags	
+11832 set	access	internal
+11832 set	name	v01
+11832 set	signature	<A where A: main.P9_109x>
+11832 set	params	(_: A)
+11832 set	throws	
+11832 set	flags	inout-self
+11839 func	access	internal
+11839 func	name	f02(_:)
+11839 func	signature	<A where A: main.P9_109x>
+11839 func	params	(_: A.A)
+11839 func	result	Swift.Int
+11839 func	throws	
+11839 func	flags	
+11868 var	access	internal
+11868 var	name	v03
+11868 var	type	[Swift.String : A.A]
+11868 var	storage	getter setter
+11868 var	flags	
+11887 get	access	internal
+11887 get	name	v03
+11887 get	signature	<A where A: main.P9_109x>
+11887 get	params	()
+11887 get	throws	
+11887 get	flags	
+11891 set	access	internal
+11891 set	name	v03
+11891 set	signature	<A where A: main.P9_109x>
+11891 set	params	(_: [Swift.String : A.A])
+11891 set	throws	
+11891 set	flags	inout-self
+11899 extension	extends	main.P9_109x
+11923 var	access	internal
+11923 var	name	v00
+11923 var	type	A
+11923 var	storage	getter
+11923 var	flags	
+11933 get	access	internal
+11933 get	name	v00
+11933 get	signature	<A where A: main.P9_109x>
+11933 get	params	()
+11933 get	throws	
+11933 get	flags	
+11952 extension	extends	main.P9_109x
+11991 func	access	internal
+11991 func	name	f02(_:)
+11991 func	signature	<A where A: main.P9_109x, A.A: Swift.Equatable>
+11991 func	params	(_: A.A)
+11991 func	result	Swift.Int
+11991 func	throws	
+11991 func	flags	
+12034 extension	extends	main.P9_109x
+12073 var	access	internal
+12073 var	name	v03
+12073 var	type	[Swift.String : Swift.Int]
+12073 var	storage	getter setter
+12073 var	flags	
+12092 get	access	internal
+12092 get	name	v03
+12092 get	signature	<A where A: main.P9_109x, A.A == Swift.Int>
+12092 get	params	()
+12092 get	throws	
+12092 get	flags	
+12113 set	access	internal
+12113 set	name	v03
+12113 set	signature	<A where A: main.P9_109x, A.A == Swift.Int>
+12113 set	params	(_: [Swift.String : Swift.Int])
+12113 set	throws	
+12113 set	flags	inout-self
+12125 struct	conforms Swift.BitwiseCopyable	synthesized
+12125 struct	access	internal
+12125 struct	name	T9_109a
+12125 struct	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+12125 struct	init	() internal
+12159 extension	extends	main.T9_109a
+12159 extension	conforms main.P9_109x	explicit
+12159 extension	type P9_109x.A	Int
+12159 extension	witness P9_109x.v00	lib/swallow/tests/sema/inference.swift:111:102
+12159 extension	witness P9_109x.v01	lib/swallow/tests/sema/inference.swift:111:54
+12159 extension	witness P9_109x.f02(_:)	lib/swallow/tests/sema/inference.swift:108:45
+12159 extension	witness P9_109x.v03	lib/swallow/tests/sema/inference.swift:109:40
+12212 var	access	internal
+12212 var	name	v01
+12212 var	type	main.T9_109a<A>
+12212 var	storage	getter setter
+12212 var	flags	
+12224 get	access	internal
+12224 get	name	v01
+12224 get	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable>
+12224 get	params	()
+12224 get	throws	
+12224 get	flags	
+12245 set	access	internal
+12245 set	name	v01
+12245 set	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable>
+12245 set	params	(_: main.T9_109a<A>)
+12245 set	throws	
+12245 set	flags	inout-self
+12260 var	access	internal
+12260 var	name	v00
+12260 var	type	main.T9_109a<A>
+12260 var	storage	getter
+12260 var	flags	
+12270 get	access	internal
+12270 get	name	v00
+12270 get	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable>
+12270 get	params	()
+12270 get	throws	
+12270 get	flags	
+12288 func	access	internal
+12288 func	name	f02(_:)
+12288 func	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable>
+12288 func	params	(_: (Swift.Int, Swift.String))
+12288 func	result	Swift.Int
+12288 func	throws	
+12288 func	flags	
+12359 protocol	access	internal
+12359 protocol	name	T5PA
+12359 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+12375 associatedtype	access	internal
+12375 associatedtype	name	A
+12397 var	access	internal
+12397 var	name	v
+12397 var	type	A.A
+12397 var	storage	getter
+12397 var	flags	
+12404 get	access	internal
+12404 get	name	v
+12404 get	signature	<A where A: main.T5PA>
+12404 get	params	()
+12404 get	throws	
+12404 get	flags	
+12412 extension	extends	main.T5PA
+12448 var	access	internal
+12448 var	name	v
+12448 var	type	Swift.Int
+12448 var	storage	getter
+12448 var	flags	
+12453 get	access	internal
+12453 get	name	v
+12453 get	signature	<A where A: main.T5PA, A.A == Swift.Int>
+12453 get	params	()
+12453 get	throws	
+12453 get	flags	
+12461 struct	conforms Swift.BitwiseCopyable	synthesized
+12461 struct	access	internal
+12461 struct	name	T5SA
+12461 struct	conforms main.T5PA	explicit
+12461 struct	type T5PA.A	Int
+12461 struct	witness T5PA.v	lib/swallow/tests/sema/inference.swift:114:37
+12461 struct	init	() internal
+12482 protocol	access	internal
+12482 protocol	name	T5PB
+12482 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+12498 associatedtype	access	internal
+12498 associatedtype	name	A
+12516 func	access	internal
+12516 func	name	v()
+12516 func	signature	<A where A: main.T5PB>
+12516 func	params	()
+12516 func	result	A.A
+12516 func	throws	
+12516 func	flags	
+12532 extension	extends	main.T5PB
+12564 func	access	internal
+12564 func	name	v()
+12564 func	signature	<A where A: main.T5PB, A.A == Swift.Int>
+12564 func	params	()
+12564 func	result	Swift.Int
+12564 func	throws	
+12564 func	flags	
+12586 protocol	access	internal
+12586 protocol	name	T5PC
+12586 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+12602 associatedtype	access	internal
+12602 associatedtype	name	A
+12620 subscript	access	internal
+12620 subscript	name	subscript(_:)
+12620 subscript	signature	<A where A: main.T5PC>
+12620 subscript	type	(Swift.Int) -> A.A
+12620 subscript	storage	getter
+12620 subscript	flags	
+12645 get	access	internal
+12645 get	name	subscript(_:)
+12645 get	signature	<A where A: main.T5PC>
+12645 get	params	(_: Swift.Int)
+12645 get	throws	
+12645 get	flags	
+12653 extension	extends	main.T5PC
+12685 subscript	access	internal
+12685 subscript	name	subscript(_:)
+12685 subscript	signature	<A where A: main.T5PC, A.A == Swift.Int>
+12685 subscript	type	(Swift.Int) -> Swift.Int
+12685 subscript	storage	getter
+12685 subscript	flags	
+12708 get	access	internal
+12708 get	name	subscript(_:)
+12708 get	signature	<A where A: main.T5PC, A.A == Swift.Int>
+12708 get	params	(_: Swift.Int)
+12708 get	throws	
+12708 get	flags	
+12716 protocol	access	internal
+12716 protocol	name	T5PD
+12716 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+12732 associatedtype	access	internal
+12732 associatedtype	name	A
+12750 subscript	access	internal
+12750 subscript	name	subscript(_:)
+12750 subscript	signature	<A where A: main.T5PD>
+12750 subscript	type	(A.A) -> Swift.Int
+12750 subscript	storage	getter
+12750 subscript	flags	
+12775 get	access	internal
+12775 get	name	subscript(_:)
+12775 get	signature	<A where A: main.T5PD>
+12775 get	params	(_: A.A)
+12775 get	throws	
+12775 get	flags	
+12783 extension	extends	main.T5PD
+12815 subscript	access	internal
+12815 subscript	name	subscript(_:)
+12815 subscript	signature	<A where A: main.T5PD, A.A == Swift.Int>
+12815 subscript	type	(Swift.Int) -> Swift.Int
+12815 subscript	storage	getter
+12815 subscript	flags	
+12838 get	access	internal
+12838 get	name	subscript(_:)
+12838 get	signature	<A where A: main.T5PD, A.A == Swift.Int>
+12838 get	params	(_: Swift.Int)
+12838 get	throws	
+12838 get	flags	
+12846 protocol	access	internal
+12846 protocol	name	T5PE
+12846 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+12862 associatedtype	access	internal
+12862 associatedtype	name	A
+12884 var	access	internal
+12884 var	name	v
+12884 var	type	[Swift.String : A.A]
+12884 var	storage	getter
+12884 var	flags	
+12901 get	access	internal
+12901 get	name	v
+12901 get	signature	<A where A: main.T5PE>
+12901 get	params	()
+12901 get	throws	
+12901 get	flags	
+12909 extension	extends	main.T5PE
+12945 var	access	internal
+12945 var	name	v
+12945 var	type	[Swift.String : Swift.Int]
+12945 var	storage	getter
+12945 var	flags	
+12960 get	access	internal
+12960 get	name	v
+12960 get	signature	<A where A: main.T5PE, A.A == Swift.Int>
+12960 get	params	()
+12960 get	throws	
+12960 get	flags	
+12970 struct	conforms Swift.BitwiseCopyable	synthesized
+12970 struct	access	internal
+12970 struct	name	T5SE
+12970 struct	conforms main.T5PE	explicit
+12970 struct	type T5PE.A	Int
+12970 struct	witness T5PE.v	lib/swallow/tests/sema/inference.swift:123:37
+12970 struct	init	() internal
+12991 protocol	access	internal
+12991 protocol	name	T5PF
+12991 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+13007 associatedtype	access	internal
+13007 associatedtype	name	A
+13025 init	access	internal
+13025 init	name	init(_:)
+13025 init	signature	<A where A: main.T5PF>
+13025 init	params	(_: A.A)
+13025 init	throws	
+13025 init	flags	inout-self
+13040 extension	extends	main.T5PF
+13072 init	access	internal
+13072 init	name	init(_:)
+13072 init	signature	<A where A: main.T5PF, A.A == Swift.Int>
+13072 init	params	(_: Swift.Int)
+13072 init	throws	
+13072 init	flags	inout-self
+13104 protocol	access	internal
+13104 protocol	name	T5PG
+13104 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+13120 associatedtype	access	internal
+13120 associatedtype	name	A
+13138 func	access	internal
+13138 func	name	v()
+13138 func	signature	<A where A: main.T5PG>
+13138 func	params	()
+13138 func	result	[A.A]
+13138 func	throws	
+13138 func	flags	
+13156 extension	extends	main.T5PG
+13188 func	access	internal
+13188 func	name	v()
+13188 func	signature	<A where A: main.T5PG, A.A == Swift.Int>
+13188 func	params	()
+13188 func	result	[Swift.Int]
+13188 func	throws	
+13188 func	flags	
+13213 protocol	access	internal
+13213 protocol	name	T5PH
+13213 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+13229 associatedtype	access	internal
+13229 associatedtype	name	A
+13247 func	access	internal
+13247 func	name	v()
+13247 func	signature	<A where A: main.T5PH>
+13247 func	params	()
+13247 func	result	A.A
+13247 func	throws	
+13247 func	flags	
+13263 extension	extends	main.T5PH
+13295 func	access	internal
+13295 func	name	v()
+13295 func	signature	<A where A: main.T5PH, A.A == Swift.Int>
+13295 func	params	()
+13295 func	result	Swift.Int
+13295 func	throws	
+13295 func	flags	
+13322 protocol	access	internal
+13322 protocol	name	T5PI
+13322 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+13338 associatedtype	access	internal
+13338 associatedtype	name	A
+13356 func	access	internal
+13356 func	name	v()
+13356 func	signature	<A where A: main.T5PI>
+13356 func	params	()
+13356 func	result	[A.A]
+13356 func	throws	
+13356 func	flags	
+13374 extension	extends	main.T5PI
+13406 func	access	internal
+13406 func	name	v()
+13406 func	signature	<A where A: main.T5PI, A.A == Swift.Int>
+13406 func	params	()
+13406 func	result	[Swift.Int]
+13406 func	throws	
+13406 func	flags	
+13436 protocol	access	internal
+13436 protocol	name	T5PJ
+13436 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+13452 associatedtype	access	internal
+13452 associatedtype	name	A
+13474 var	access	internal
+13474 var	name	v
+13474 var	type	A.A
+13474 var	storage	getter
+13474 var	flags	
+13481 get	access	internal
+13481 get	name	v
+13481 get	signature	<A where A: main.T5PJ>
+13481 get	params	()
+13481 get	throws	
+13481 get	flags	
+13489 extension	extends	main.T5PJ
+13525 var	access	internal
+13525 var	name	v
+13525 var	type	Swift.Int
+13525 var	storage	getter
+13525 var	flags	
+13535 get	access	internal
+13535 get	name	v
+13535 get	signature	<A where A: main.T5PJ, A.A == Swift.Int>
+13535 get	params	()
+13535 get	throws	
+13535 get	flags	
+13543 struct	conforms Swift.BitwiseCopyable	synthesized
+13543 struct	access	internal
+13543 struct	name	T5SJ
+13543 struct	conforms main.T5PJ	explicit
+13543 struct	type T5PJ.A	Int
+13543 struct	witness T5PJ.v	lib/swallow/tests/sema/inference.swift:134:37
+13543 struct	init	() internal
+13564 protocol	access	internal
+13564 protocol	name	T5PK
+13564 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+13580 associatedtype	access	internal
+13580 associatedtype	name	A
+13598 associatedtype	access	internal
+13598 associatedtype	name	B
+13620 var	access	internal
+13620 var	name	v
+13620 var	type	A.A
+13620 var	storage	getter
+13620 var	flags	
+13627 get	access	internal
+13627 get	name	v
+13627 get	signature	<A where A: main.T5PK>
+13627 get	params	()
+13627 get	throws	
+13627 get	flags	
+13634 func	access	internal
+13634 func	name	w()
+13634 func	signature	<A where A: main.T5PK>
+13634 func	params	()
+13634 func	result	A.B
+13634 func	throws	
+13634 func	flags	
+13650 extension	extends	main.T5PK
+13684 var	access	internal
+13684 var	name	v
+13684 var	type	A.A
+13684 var	storage	getter
+13684 var	flags	
+13689 get	access	internal
+13689 get	name	v
+13689 get	signature	<A where A: main.T5PK, A.A == A.B>
+13689 get	params	()
+13689 get	throws	
+13689 get	flags	
+13708 struct	conforms Swift.BitwiseCopyable	synthesized
+13708 struct	access	internal
+13708 struct	name	T5SK
+13708 struct	conforms main.T5PK	explicit
+13708 struct	type T5PK.A	Int
+13708 struct	type T5PK.B	Int
+13708 struct	witness T5PK.v	lib/swallow/tests/sema/inference.swift:137:35
+13708 struct	witness T5PK.w()	lib/swallow/tests/sema/inference.swift:138:26
+13708 struct	init	() internal
+13728 func	access	internal
+13728 func	name	w()
+13728 func	params	()
+13728 func	result	Swift.Int
+13728 func	throws	
+13728 func	flags	
+13752 protocol	access	internal
+13752 protocol	name	T5PL
+13752 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+13768 associatedtype	access	internal
+13768 associatedtype	name	A
+13786 associatedtype	access	internal
+13786 associatedtype	name	B
+13808 var	access	internal
+13808 var	name	v
+13808 var	type	(A.A, Swift.Int)
+13808 var	storage	getter
+13808 var	flags	
+13822 get	access	internal
+13822 get	name	v
+13822 get	signature	<A where A: main.T5PL>
+13822 get	params	()
+13822 get	throws	
+13822 get	flags	
+13829 func	access	internal
+13829 func	name	w()
+13829 func	signature	<A where A: main.T5PL>
+13829 func	params	()
+13829 func	result	A.B
+13829 func	throws	
+13829 func	flags	
+13845 extension	extends	main.T5PL
+13879 var	access	internal
+13879 var	name	v
+13879 var	type	(A.A, Swift.Int)
+13879 var	storage	getter
+13879 var	flags	
+13891 get	access	internal
+13891 get	name	v
+13891 get	signature	<A where A: main.T5PL, A.A == A.B>
+13891 get	params	()
+13891 get	throws	
+13891 get	flags	
+13910 struct	conforms Swift.BitwiseCopyable	synthesized
+13910 struct	access	internal
+13910 struct	name	T5SL
+13910 struct	conforms main.T5PL	explicit
+13910 struct	type T5PL.A	Int
+13910 struct	type T5PL.B	Int
+13910 struct	witness T5PL.v	lib/swallow/tests/sema/inference.swift:140:35
+13910 struct	witness T5PL.w()	lib/swallow/tests/sema/inference.swift:141:26
+13910 struct	init	() internal
+13930 func	access	internal
+13930 func	name	w()
+13930 func	params	()
+13930 func	result	Swift.Int
+13930 func	throws	
+13930 func	flags	
+13954 protocol	access	internal
+13954 protocol	name	T5PM
+13954 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+13970 associatedtype	access	internal
+13970 associatedtype	name	A
+13988 associatedtype	access	internal
+13988 associatedtype	name	B
+14006 func	access	internal
+14006 func	name	v()
+14006 func	signature	<A where A: main.T5PM>
+14006 func	params	()
+14006 func	result	A.A
+14006 func	throws	
+14006 func	flags	
+14021 func	access	internal
+14021 func	name	w()
+14021 func	signature	<A where A: main.T5PM>
+14021 func	params	()
+14021 func	result	A.B
+14021 func	throws	
+14021 func	flags	
+14037 extension	extends	main.T5PM
+14067 func	access	internal
+14067 func	name	v()
+14067 func	signature	<A where A: main.T5PM, A.A == A.B>
+14067 func	params	()
+14067 func	result	A.A
+14067 func	throws	
+14067 func	flags	
+14100 struct	conforms Swift.BitwiseCopyable	synthesized
+14100 struct	access	internal
+14100 struct	name	T5SM
+14100 struct	conforms main.T5PM	explicit
+14100 struct	type T5PM.A	Int
+14100 struct	type T5PM.B	Int
+14100 struct	witness T5PM.v()	lib/swallow/tests/sema/inference.swift:143:36
+14100 struct	witness T5PM.w()	lib/swallow/tests/sema/inference.swift:144:26
+14100 struct	init	() internal
+14120 func	access	internal
+14120 func	name	w()
+14120 func	params	()
+14120 func	result	Swift.Int
+14120 func	throws	
+14120 func	flags	
+14144 protocol	access	internal
+14144 protocol	name	T6P1
+14144 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+14160 func	access	internal
+14160 func	name	f(_:)
+14160 func	signature	<A where A: main.T6P1>
+14160 func	params	(_: (A, Swift.Int))
+14160 func	result	()
+14160 func	throws	
+14160 func	flags	
+14193 class	access	internal
+14193 class	name	T6A2
+14193 class	conforms main.T6P1	explicit
+14193 class	witness T6P1.f(_:)	lib/swallow/tests/sema/inference.swift:146:31
+14193 class	init	() internal
+14212 func	access	internal
+14212 func	name	f(_:)
+14212 func	params	(_: (main.T6A2, Swift.Int))
+14212 func	result	()
+14212 func	throws	
+14212 func	flags	
+14242 protocol	access	internal
+14242 protocol	name	T6P2
+14242 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+14258 func	access	internal
+14258 func	name	f(_:)
+14258 func	signature	<A where A: main.T6P2>
+14258 func	params	(_: (A) -> Swift.Int)
+14258 func	result	()
+14258 func	throws	
+14258 func	flags	
+14293 class	access	internal
+14293 class	name	T6B1
+14293 class	conforms main.T6P2	explicit
+14293 class	witness T6P2.f(_:)	lib/swallow/tests/sema/inference.swift:148:31
+14293 class	init	() internal
+14312 func	access	internal
+14312 func	name	f(_:)
+14312 func	params	(_: (Self) -> Swift.Int)
+14312 func	result	()
+14312 func	throws	
+14312 func	flags	
+14350 class	access	internal
+14350 class	name	T6B2
+14350 class	conforms main.T6P2	explicit
+14350 class	witness T6P2.f(_:)	lib/swallow/tests/sema/inference.swift:149:31
+14350 class	init	() internal
+14369 func	access	internal
+14369 func	name	f(_:)
+14369 func	params	(_: (main.T6B2) -> Swift.Int)
+14369 func	result	()
+14369 func	throws	
+14369 func	flags	
+14401 protocol	access	internal
+14401 protocol	name	T6P3
+14401 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+14417 func	access	internal
+14417 func	name	f(_:)
+14417 func	signature	<A where A: main.T6P3>
+14417 func	params	(_: () -> A)
+14417 func	result	()
+14417 func	throws	
+14417 func	flags	
+14449 class	access	internal
+14449 class	name	T6C2
+14449 class	conforms main.T6P3	explicit
+14449 class	witness T6P3.f(_:)	lib/swallow/tests/sema/inference.swift:151:31
+14449 class	init	() internal
+14468 func	access	internal
+14468 func	name	f(_:)
+14468 func	params	(_: () -> main.T6C2)
+14468 func	result	()
+14468 func	throws	
+14468 func	flags	
+14497 protocol	access	internal
+14497 protocol	name	T6P4
+14497 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+14513 func	access	internal
+14513 func	name	f(_:)
+14513 func	signature	<A where A: main.T6P4>
+14513 func	params	(_: (Swift.Int) -> [A])
+14513 func	result	()
+14513 func	throws	
+14513 func	flags	
+14544 protocol	access	internal
+14544 protocol	name	T6P5
+14544 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+14560 func	access	internal
+14560 func	name	f()
+14560 func	signature	<A where A: main.T6P5>
+14560 func	params	()
+14560 func	result	A
+14560 func	throws	
+14560 func	flags	
+14585 class	access	internal
+14585 class	name	T6E1
+14585 class	conforms main.T6P5	explicit
+14585 class	witness T6P5.f()	lib/swallow/tests/sema/inference.swift:154:31
+14585 class	init	() internal
+14604 func	access	internal
+14604 func	name	f()
+14604 func	params	()
+14604 func	result	Self
+14604 func	throws	
+14604 func	flags	
+14632 class	access	internal
+14632 class	name	T6E2
+14632 class	conforms main.T6P5	explicit
+14632 class	witness T6P5.f()	lib/swallow/tests/sema/inference.swift:155:25
+14632 class	init	() internal
+14651 func	access	internal
+14651 func	name	f()
+14651 func	params	()
+14651 func	result	Self
+14651 func	throws	
+14651 func	flags	
+14685 class	access	internal
+14685 class	name	T6E3
+14685 class	conforms main.T6P5	explicit
+14685 class	witness T6P5.f()	lib/swallow/tests/sema/inference.swift:156:31
+14685 class	init	() internal
+14704 func	access	internal
+14704 func	name	f()
+14704 func	params	()
+14704 func	result	main.T6E3
+14704 func	throws	
+14704 func	flags	
+14732 protocol	access	internal
+14732 protocol	name	T6P6
+14732 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+14748 func	access	internal
+14748 func	name	f()
+14748 func	signature	<A where A: main.T6P6>
+14748 func	params	()
+14748 func	result	A?
+14748 func	throws	
+14748 func	flags	
+14774 class	access	internal
+14774 class	name	T6F1
+14774 class	conforms main.T6P6	explicit
+14774 class	witness T6P6.f()	lib/swallow/tests/sema/inference.swift:158:31
+14774 class	init	() internal
+14793 func	access	internal
+14793 func	name	f()
+14793 func	params	()
+14793 func	result	Self?
+14793 func	throws	
+14793 func	flags	
+14822 class	access	internal
+14822 class	name	T6F2
+14822 class	conforms main.T6P6	explicit
+14822 class	witness T6P6.f()	lib/swallow/tests/sema/inference.swift:159:25
+14822 class	init	() internal
+14841 func	access	internal
+14841 func	name	f()
+14841 func	params	()
+14841 func	result	Self?
+14841 func	throws	
+14841 func	flags	
+14870 protocol	access	internal
+14870 protocol	name	T6P7
+14870 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+14886 associatedtype	access	internal
+14886 associatedtype	name	T
+14904 func	access	internal
+14904 func	name	f(_:)
+14904 func	signature	<A where A: main.T6P7>
+14904 func	params	(_: A.T)
+14904 func	result	()
+14904 func	throws	
+14904 func	flags	
+14920 func	access	internal
+14920 func	name	g()
+14920 func	signature	<A where A: main.T6P7>
+14920 func	params	()
+14920 func	result	A.T
+14920 func	throws	
+14920 func	flags	
+14936 protocol	access	internal
+14936 protocol	name	T6P8
+14936 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+14952 associatedtype	access	internal
+14952 associatedtype	name	T
+14970 func	access	internal
+14970 func	name	g()
+14970 func	signature	<A where A: main.T6P8>
+14970 func	params	()
+14970 func	result	A.T
+14970 func	throws	
+14970 func	flags	
+14986 protocol	access	internal
+14986 protocol	name	T6P9
+14986 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+15002 init	access	internal
+15002 init	name	init(_:)
+15002 init	signature	<A where A: main.T6P9>
+15002 init	params	(_: (A, Swift.Int)?)
+15002 init	throws	
+15002 init	flags	inout-self
+15034 class	access	internal
+15034 class	name	T6I2
+15034 class	conforms main.T6P9	explicit
+15034 class	witness T6P9.init(_:)	lib/swallow/tests/sema/inference.swift:163:26
+15053 init	access	internal
+15053 init	name	init(_:)
+15053 init	params	(_: (main.T6I2, Swift.Int)?)
+15053 init	throws	
+15053 init	flags	
+15096 class	access	internal
+15096 class	name	T7A1
+15096 class	init	() internal
+15109 func	access	internal
+15109 func	name	f(_:)
+15109 func	params	(_: (Self, Swift.Int))
+15109 func	result	()
+15109 func	throws	
+15109 func	flags	
+15138 func	access	internal
+15138 func	name	g(_:)
+15138 func	params	(_: (Self) -> Swift.Int)
+15138 func	result	()
+15138 func	throws	
+15138 func	flags	
+15169 func	access	internal
+15169 func	name	h(_:)
+15169 func	params	(_: () -> Self)
+15169 func	result	()
+15169 func	throws	
+15169 func	flags	
+15197 func	access	internal
+15197 func	name	i()
+15197 func	params	()
+15197 func	result	Self
+15197 func	throws	
+15197 func	flags	
+15224 func	access	internal
+15224 func	name	j(_:)
+15224 func	params	(_: (main.T7A1, Swift.Int))
+15224 func	result	()
+15224 func	throws	
+15224 func	flags	
+15253 func	access	internal
+15253 func	name	k(_:)
+15253 func	params	(_: (Self, Swift.Int))
+15253 func	result	()
+15253 func	throws	
+15253 func	flags	
+15283 func	access	internal
+15283 func	name	l(_:)
+15283 func	params	(_: (Swift.Int) -> [Self])
+15283 func	result	()
+15283 func	throws	
+15283 func	flags	
+15316 func	access	internal
+15316 func	name	m(_:)
+15316 func	params	(_: ([Self]) -> Swift.Int)
+15316 func	result	()
+15316 func	throws	
+15316 func	flags	
+15350 protocol	access	internal
+15350 protocol	name	T7P1
+15350 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+15366 func	access	internal
+15366 func	name	f(_:)
+15366 func	signature	<A where A: main.T7P1>
+15366 func	params	(_: ([A]) -> Swift.Int)
+15366 func	result	()
+15366 func	throws	
+15366 func	flags	
+15396 func	access	internal
+15396 func	name	g(_:)
+15396 func	signature	<A where A: main.T7P1>
+15396 func	params	(_: (A?) -> Swift.Int)
+15396 func	result	()
+15396 func	throws	
+15396 func	flags	
+15432 class	access	internal
+15432 class	name	T7B1
+15432 class	conforms main.T7P1	explicit
+15432 class	witness T7P1.f(_:)	lib/swallow/tests/sema/inference.swift:166:31
+15432 class	witness T7P1.g(_:)	lib/swallow/tests/sema/inference.swift:166:64
+15432 class	init	() internal
+15451 func	access	internal
+15451 func	name	f(_:)
+15451 func	params	(_: ([Self]) -> Swift.Int)
+15451 func	result	()
+15451 func	throws	
+15451 func	flags	
+15484 func	access	internal
+15484 func	name	g(_:)
+15484 func	params	(_: (Self?) -> Swift.Int)
+15484 func	result	()
+15484 func	throws	
+15484 func	flags	
+15517 class	access	internal
+15517 class	name	T7B2
+15517 class	init	() internal
+15530 func	access	internal
+15530 func	name	f(_:)
+15530 func	params	(_: (Self, Swift.Int))
+15530 func	result	()
+15530 func	throws	
+15530 func	flags	
+15559 func	access	internal
+15559 func	name	f(_:)
+15559 func	params	(_: (main.T7B2, Swift.Int))
+15559 func	result	()
+15559 func	throws	
+15559 func	flags	
+15589 protocol	access	internal
+15589 protocol	name	T7P2
+15589 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+15605 associatedtype	access	internal
+15605 associatedtype	name	T
+15627 var	access	internal
+15627 var	name	g
+15627 var	type	A.T
+15627 var	storage	getter
+15627 var	flags	
+15634 get	access	internal
+15634 get	name	g
+15634 get	signature	<A where A: main.T7P2>
+15634 get	params	()
+15634 get	throws	
+15634 get	flags	
+15642 protocol	access	internal
+15642 protocol	name	T7P3
+15642 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+15658 associatedtype	access	internal
+15658 associatedtype	name	T
+15676 func	access	internal
+15676 func	name	g()
+15676 func	signature	<A where A: main.T7P3>
+15676 func	params	()
+15676 func	result	A.T?
+15676 func	throws	
+15676 func	flags	
+15693 protocol	access	internal
+15693 protocol	name	T7P4
+15693 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+15709 associatedtype	access	internal
+15709 associatedtype	name	T
+15727 func	access	internal
+15727 func	name	g(_:)
+15727 func	signature	<A where A: main.T7P4>
+15727 func	params	(_: (A.T) -> Swift.Int)
+15727 func	result	()
+15727 func	throws	
+15727 func	flags	
+15753 protocol	access	internal
+15753 protocol	name	T7P5
+15753 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+15769 associatedtype	access	internal
+15769 associatedtype	name	T
+15787 func	access	internal
+15787 func	name	g()
+15787 func	signature	<A where A: main.T7P5>
+15787 func	params	()
+15787 func	result	A.T
+15787 func	throws	
+15787 func	flags	
+15802 func	access	internal
+15802 func	name	h()
+15802 func	signature	<A where A: main.T7P5>
+15802 func	params	()
+15802 func	result	A.T
+15802 func	throws	
+15802 func	flags	
+15818 class	access	internal
+15818 class	name	T7B8
+15818 class	conforms main.T7P5	explicit
+15818 class	type T7P5.T	T7B8
+15818 class	witness T7P5.g()	lib/swallow/tests/sema/inference.swift:172:25
+15818 class	witness T7P5.h()	lib/swallow/tests/sema/inference.swift:172:52
+15818 class	init	() internal
+15837 func	access	internal
+15837 func	name	g()
+15837 func	params	()
+15837 func	result	Self
+15837 func	throws	
+15837 func	flags	
+15864 func	access	internal
+15864 func	name	h()
+15864 func	params	()
+15864 func	result	main.T7B8
+15864 func	throws	
+15864 func	flags	
+15891 typealias	access	internal
+15891 typealias	name	T
+15891 typealias	type	main.T7B8
+15912 class	access	internal
+15912 class	name	T7B9
+15912 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15912 class	init	() internal
+15930 protocol	access	internal
+15930 protocol	name	T7P6
+15930 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+15946 associatedtype	access	internal
+15946 associatedtype	name	T
+15964 func	access	internal
+15964 func	name	g()
+15964 func	signature	<A where A: main.T7P6>
+15964 func	params	()
+15964 func	result	(A.T, Swift.Int)
+15964 func	throws	
+15964 func	flags	
+15987 extension	extends	main.T7P6
+16004 func	access	internal
+16004 func	name	g()
+16004 func	signature	<A where A: main.T7P6>
+16004 func	params	()
+16004 func	result	(A, Swift.Int)
+16004 func	throws	
+16004 func	flags	
+16047 class	access	internal
+16047 class	name	T7C1
+16047 class	conforms main.T7P6	explicit
+16047 class	type T7P6.T	T7C1
+16047 class	witness T7P6.g()	lib/swallow/tests/sema/inference.swift:175:23
+16047 class	init	() internal
+16068 protocol	access	internal
+16068 protocol	name	T8PL
+16068 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+16084 associatedtype	access	internal
+16084 associatedtype	name	A
+16102 associatedtype	access	internal
+16102 associatedtype	name	B
+16124 var	access	internal
+16124 var	name	v
+16124 var	type	(A.A, Swift.Int)
+16124 var	storage	getter
+16124 var	flags	
+16138 get	access	internal
+16138 get	name	v
+16138 get	signature	<A where A: main.T8PL>
+16138 get	params	()
+16138 get	throws	
+16138 get	flags	
+16145 func	access	internal
+16145 func	name	w()
+16145 func	signature	<A where A: main.T8PL>
+16145 func	params	()
+16145 func	result	A.B
+16145 func	throws	
+16145 func	flags	
+16161 extension	extends	main.T8PL
+16195 var	access	internal
+16195 var	name	v
+16195 var	type	(A.A, Swift.Int)
+16195 var	storage	getter
+16195 var	flags	
+16207 get	access	internal
+16207 get	name	v
+16207 get	signature	<A where A: main.T8PL, A.A == A.B>
+16207 get	params	()
+16207 get	throws	
+16207 get	flags	
+16226 struct	conforms Swift.BitwiseCopyable	synthesized
+16226 struct	access	internal
+16226 struct	name	T8SL
+16226 struct	conforms main.T8PL	explicit
+16226 struct	type T8PL.A	Int
+16226 struct	type T8PL.B	Int
+16226 struct	witness T8PL.v	lib/swallow/tests/sema/inference.swift:178:35
+16226 struct	witness T8PL.w()	lib/swallow/tests/sema/inference.swift:179:26
+16226 struct	init	() internal
+16246 func	access	internal
+16246 func	name	w()
+16246 func	params	()
+16246 func	result	Swift.Int
+16246 func	throws	
+16246 func	flags	
+16270 protocol	access	internal
+16270 protocol	name	T8PM
+16270 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+16286 associatedtype	access	internal
+16286 associatedtype	name	A
+16304 associatedtype	access	internal
+16304 associatedtype	name	B
+16326 var	access	internal
+16326 var	name	v
+16326 var	type	(A.A, Swift.Int)
+16326 var	storage	getter
+16326 var	flags	
+16340 get	access	internal
+16340 get	name	v
+16340 get	signature	<A where A: main.T8PM>
+16340 get	params	()
+16340 get	throws	
+16340 get	flags	
+16347 func	access	internal
+16347 func	name	w()
+16347 func	signature	<A where A: main.T8PM>
+16347 func	params	()
+16347 func	result	A.B
+16347 func	throws	
+16347 func	flags	
+16363 extension	extends	main.T8PM
+16397 var	access	internal
+16397 var	name	v
+16397 var	type	(A.A, Swift.Int)
+16397 var	storage	getter
+16397 var	flags	
+16409 get	access	internal
+16409 get	name	v
+16409 get	signature	<A where A: main.T8PM, A.A == A.B>
+16409 get	params	()
+16409 get	throws	
+16409 get	flags	
+16428 struct	conforms Swift.BitwiseCopyable	synthesized
+16428 struct	access	internal
+16428 struct	name	T8SM
+16428 struct	conforms main.T8PM	explicit
+16428 struct	type T8PM.A	Int
+16428 struct	type T8PM.B	Int
+16428 struct	witness T8PM.v	lib/swallow/tests/sema/inference.swift:181:35
+16428 struct	witness T8PM.w()	lib/swallow/tests/sema/inference.swift:182:26
+16428 struct	init	() internal
+16448 func	access	internal
+16448 func	name	w()
+16448 func	params	()
+16448 func	result	Swift.Int
+16448 func	throws	
+16448 func	flags	
+16472 protocol	access	internal
+16472 protocol	name	T8PN
+16472 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+16488 associatedtype	access	internal
+16488 associatedtype	name	A
+16506 associatedtype	access	internal
+16506 associatedtype	name	B
+16524 func	access	internal
+16524 func	name	v()
+16524 func	signature	<A where A: main.T8PN>
+16524 func	params	()
+16524 func	result	(A.A, Swift.Int)
+16524 func	throws	
+16524 func	flags	
+16546 func	access	internal
+16546 func	name	w()
+16546 func	signature	<A where A: main.T8PN>
+16546 func	params	()
+16546 func	result	A.B
+16546 func	throws	
+16546 func	flags	
+16562 extension	extends	main.T8PN
+16592 func	access	internal
+16592 func	name	v()
+16592 func	signature	<A where A: main.T8PN, A.A == A.B>
+16592 func	params	()
+16592 func	result	(A.A, Swift.Int)
+16592 func	throws	
+16592 func	flags	
+16632 struct	conforms Swift.BitwiseCopyable	synthesized
+16632 struct	access	internal
+16632 struct	name	T8SN
+16632 struct	conforms main.T8PN	explicit
+16632 struct	type T8PN.A	Int
+16632 struct	type T8PN.B	Int
+16632 struct	witness T8PN.v()	lib/swallow/tests/sema/inference.swift:184:36
+16632 struct	witness T8PN.w()	lib/swallow/tests/sema/inference.swift:185:26
+16632 struct	init	() internal
+16652 func	access	internal
+16652 func	name	w()
+16652 func	params	()
+16652 func	result	Swift.Int
+16652 func	throws	
+16652 func	flags	
+16676 protocol	access	internal
+16676 protocol	name	T8PO
+16676 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+16692 associatedtype	access	internal
+16692 associatedtype	name	A
+16710 associatedtype	access	internal
+16710 associatedtype	name	B
+16728 func	access	internal
+16728 func	name	v()
+16728 func	signature	<A where A: main.T8PO>
+16728 func	params	()
+16728 func	result	(A.B, Swift.Int)
+16728 func	throws	
+16728 func	flags	
+16750 func	access	internal
+16750 func	name	w()
+16750 func	signature	<A where A: main.T8PO>
+16750 func	params	()
+16750 func	result	A.A
+16750 func	throws	
+16750 func	flags	
+16766 extension	extends	main.T8PO
+16796 func	access	internal
+16796 func	name	v()
+16796 func	signature	<A where A: main.T8PO, A.A == A.B>
+16796 func	params	()
+16796 func	result	(A.A, Swift.Int)
+16796 func	throws	
+16796 func	flags	
+16836 struct	conforms Swift.BitwiseCopyable	synthesized
+16836 struct	access	internal
+16836 struct	name	T8SO
+16836 struct	conforms main.T8PO	explicit
+16836 struct	type T8PO.A	Int
+16836 struct	type T8PO.B	Int
+16836 struct	witness T8PO.v()	lib/swallow/tests/sema/inference.swift:187:36
+16836 struct	witness T8PO.w()	lib/swallow/tests/sema/inference.swift:188:26
+16836 struct	init	() internal
+16856 func	access	internal
+16856 func	name	w()
+16856 func	params	()
+16856 func	result	Swift.Int
+16856 func	throws	
+16856 func	flags	
+16880 protocol	access	internal
+16880 protocol	name	T9P51x
+16880 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Equatable, A.A: Swift.Escapable
+16898 associatedtype	access	internal
+16898 associatedtype	name	A
+16927 init	access	internal
+16927 init	name	init(n00:)
+16927 init	signature	<A where A: main.T9P51x>
+16927 init	params	(n00: A?)
+16927 init	throws	
+16927 init	flags	inout-self
+16946 protocol	access	internal
+16946 protocol	name	T9P51y
+16946 protocol	requirements	A: main.T9P51x, A.A: Swift.Hashable, A.A == A.E, A.B: Swift.Copyable, A.B: Swift.Escapable
+16985 associatedtype	access	internal
+16985 associatedtype	name	B
+17003 associatedtype	access	internal
+17003 associatedtype	name	E
+17031 func	access	internal
+17031 func	name	f10(_:)
+17031 func	signature	<A where A: main.T9P51y>
+17031 func	params	(_: A.B)
+17031 func	result	A.A
+17031 func	throws	
+17031 func	flags	
+17055 extension	extends	main.T9P51y
+17074 func	access	internal
+17074 func	name	f10(_:)
+17074 func	signature	<A where A: main.T9P51y>
+17074 func	params	(_: A.B)
+17074 func	result	A.A
+17074 func	throws	
+17074 func	flags	
+17115 enum	conforms Swift.BitwiseCopyable	synthesized
+17115 enum	access	internal
+17115 enum	name	T9T51a
+17115 enum	conforms main.T9P51x	implied
+17115 enum	type T9P51x.A	Int
+17115 enum	witness T9P51x.init(n00:)	lib/swallow/tests/sema/inference.swift:192:23
+17115 enum	conforms main.T9P51y	explicit
+17115 enum	type T9P51y.B	(Int, String)
+17115 enum	type T9P51y.E	Int
+17115 enum	witness T9P51y.f10(_:)	lib/swallow/tests/sema/inference.swift:192:63
+17137 init	access	internal
+17137 init	name	init(n00:)
+17137 init	params	(n00: main.T9T51a?)
+17137 init	throws	
+17137 init	flags	inout-self
+17172 func	access	internal
+17172 func	name	f10(_:)
+17172 func	params	(_: (Swift.Int, Swift.String))
+17172 func	result	Swift.Int
+17172 func	throws	
+17172 func	flags	
+17227 protocol	access	internal
+17227 protocol	name	T9Q51x
+17227 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Equatable, A.A: Swift.Escapable
+17245 associatedtype	access	internal
+17245 associatedtype	name	A
+17275 protocol	access	internal
+17275 protocol	name	T9Q51y
+17275 protocol	requirements	A: main.T9Q51x, A.A: Swift.Hashable, A.A == A.E, A.B: Swift.Copyable, A.B: Swift.Escapable
+17314 associatedtype	access	internal
+17314 associatedtype	name	B
+17332 associatedtype	access	internal
+17332 associatedtype	name	E
+17360 func	access	internal
+17360 func	name	f10(_:)
+17360 func	signature	<A where A: main.T9Q51y>
+17360 func	params	(_: A.B)
+17360 func	result	A.A
+17360 func	throws	
+17360 func	flags	
+17384 enum	conforms Swift.BitwiseCopyable	synthesized
+17384 enum	access	internal
+17384 enum	name	T9U51a
+17384 enum	conforms main.T9Q51x	implied
+17384 enum	type T9Q51x.A	Int
+17384 enum	conforms main.T9Q51y	explicit
+17384 enum	type T9Q51y.B	(Int, String)
+17384 enum	type T9Q51y.E	Int
+17384 enum	witness T9Q51y.f10(_:)	lib/swallow/tests/sema/inference.swift:195:28
+17406 func	access	internal
+17406 func	name	f10(_:)
+17406 func	params	(_: (Swift.Int, Swift.String))
+17406 func	result	Swift.Int
+17406 func	throws	
+17406 func	flags	
+17461 enum	conforms Swift.BitwiseCopyable	synthesized
+17461 enum	access	internal
+17461 enum	name	T9U51b
+17461 enum	conforms main.T9Q51x	implied
+17461 enum	type T9Q51x.A	Int
+17461 enum	conforms main.T9Q51y	explicit
+17461 enum	type T9Q51y.B	Int
+17461 enum	type T9Q51y.E	Int
+17461 enum	witness T9Q51y.f10(_:)	lib/swallow/tests/sema/inference.swift:196:28
+17483 func	access	internal
+17483 func	name	f10(_:)
+17483 func	params	(_: Swift.Int)
+17483 func	result	Swift.Int
+17483 func	throws	
+17483 func	flags	
+17528 protocol	access	internal
+17528 protocol	name	T9R51x
+17528 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+17546 associatedtype	access	internal
+17546 associatedtype	name	A
+17565 protocol	access	internal
+17565 protocol	name	T9R51y
+17565 protocol	requirements	A: main.T9R51x, A.A == A.E, A.B: Swift.Copyable, A.B: Swift.Escapable
+17604 associatedtype	access	internal
+17604 associatedtype	name	B
+17622 associatedtype	access	internal
+17622 associatedtype	name	E
+17640 func	access	internal
+17640 func	name	f10(_:)
+17640 func	signature	<A where A: main.T9R51y>
+17640 func	params	(_: A.B)
+17640 func	result	A.A
+17640 func	throws	
+17640 func	flags	
+17664 extension	extends	main.T9R51y
+17683 func	access	internal
+17683 func	name	f10(_:)
+17683 func	signature	<A where A: main.T9R51y>
+17683 func	params	(_: A.B)
+17683 func	result	A.A
+17683 func	throws	
+17683 func	flags	
+17724 enum	conforms Swift.BitwiseCopyable	synthesized
+17724 enum	access	internal
+17724 enum	name	T9V51a
+17724 enum	conforms main.T9R51x	implied
+17724 enum	type T9R51x.A	Int
+17724 enum	conforms main.T9R51y	explicit
+17724 enum	type T9R51y.B	Int
+17724 enum	type T9R51y.E	Int
+17724 enum	witness T9R51y.f10(_:)	lib/swallow/tests/sema/inference.swift:200:28
+17746 func	access	internal
+17746 func	name	f10(_:)
+17746 func	params	(_: Swift.Int)
+17746 func	result	Swift.Int
+17746 func	throws	
+17746 func	flags	
+17791 enum	conforms Swift.BitwiseCopyable	synthesized
+17791 enum	access	internal
+17791 enum	name	T9V51b
+17791 enum	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+17791 enum	conforms main.T9R51x	implied
+17791 enum	type T9R51x.A	Int
+17791 enum	conforms main.T9R51y	explicit
+17791 enum	type T9R51y.B	Int
+17791 enum	type T9R51y.E	Int
+17791 enum	witness T9R51y.f10(_:)	lib/swallow/tests/sema/inference.swift:201:42
+17827 func	access	internal
+17827 func	name	f10(_:)
+17827 func	signature	<A where A: Swift.Copyable, A: Swift.Equatable, A: Swift.Escapable>
+17827 func	params	(_: Swift.Int)
+17827 func	result	Swift.Int
+17827 func	throws	
+17827 func	flags	
+17872 protocol	access	internal
+17872 protocol	name	TAP4x
+17872 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.B == A.E
+17902 associatedtype	access	internal
+17902 associatedtype	name	B
+17920 associatedtype	access	internal
+17920 associatedtype	name	E
+17920 associatedtype	default	[Swift.String : Swift.Int]
+17958 var	access	internal
+17958 var	name	v00
+17958 var	type	A.B
+17958 var	storage	getter setter
+17958 var	flags	
+17967 get	access	internal
+17967 get	name	v00
+17967 get	signature	<A where A: main.TAP4x>
+17967 get	params	()
+17967 get	throws	
+17967 get	flags	
+17971 set	access	internal
+17971 set	name	v00
+17971 set	signature	<A where A: main.TAP4x>
+17971 set	params	(_: A.B)
+17971 set	throws	
+17971 set	flags	inout-self
+17979 extension	extends	main.TAP4x
+18001 var	access	internal
+18001 var	name	v00
+18001 var	type	A.B
+18001 var	storage	getter setter
+18001 var	flags	
+18010 get	access	internal
+18010 get	name	v00
+18010 get	signature	<A where A: main.TAP4x>
+18010 get	params	()
+18010 get	throws	
+18010 get	flags	
+18031 set	access	internal
+18031 set	name	v00
+18031 set	signature	<A where A: main.TAP4x>
+18031 set	params	(_: A.B)
+18031 set	throws	
+18031 set	flags	inout-self
+18049 class	access	internal
+18049 class	name	TAT4c
+18049 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18049 class	init	() internal
+18069 extension	extends	main.TAT4c
+18069 extension	conforms main.TAP4x	explicit
+18069 extension	type TAP4x.B	Dictionary<String, Int>
+18069 extension	type TAP4x.E	Dictionary<String, Int>
+18069 extension	witness TAP4x.v00	lib/swallow/tests/sema/inference.swift:203:23
+18121 class	access	internal
+18121 class	name	TAT4d
+18121 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18121 class	init	() internal
+18141 extension	extends	main.TAT4d
+18141 extension	conforms main.TAP4x	explicit
+18141 extension	type TAP4x.B	Dictionary<String, Int>
+18141 extension	type TAP4x.E	Dictionary<String, Int>
+18141 extension	witness TAP4x.v00	lib/swallow/tests/sema/inference.swift:203:23
+18174 class	access	internal
+18174 class	name	TAT4e
+18174 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18174 class	conforms main.TAP4x	explicit
+18174 class	type TAP4x.B	Dictionary<String, Int>
+18174 class	type TAP4x.E	Dictionary<String, Int>
+18174 class	witness TAP4x.v00	lib/swallow/tests/sema/inference.swift:203:23
+18174 class	init	() internal
+18201 protocol	access	internal
+18201 protocol	name	TAP5x
+18201 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+18218 associatedtype	access	internal
+18218 associatedtype	name	E
+18218 associatedtype	default	[Swift.String : Swift.Int]
+18256 var	access	internal
+18256 var	name	v00
+18256 var	type	A.E
+18256 var	storage	getter setter
+18256 var	flags	
+18265 get	access	internal
+18265 get	name	v00
+18265 get	signature	<A where A: main.TAP5x>
+18265 get	params	()
+18265 get	throws	
+18265 get	flags	
+18269 set	access	internal
+18269 set	name	v00
+18269 set	signature	<A where A: main.TAP5x>
+18269 set	params	(_: A.E)
+18269 set	throws	
+18269 set	flags	inout-self
+18277 extension	extends	main.TAP5x
+18299 var	access	internal
+18299 var	name	v00
+18299 var	type	A.E
+18299 var	storage	getter setter
+18299 var	flags	
+18308 get	access	internal
+18308 get	name	v00
+18308 get	signature	<A where A: main.TAP5x>
+18308 get	params	()
+18308 get	throws	
+18308 get	flags	
+18329 set	access	internal
+18329 set	name	v00
+18329 set	signature	<A where A: main.TAP5x>
+18329 set	params	(_: A.E)
+18329 set	throws	
+18329 set	flags	inout-self
+18347 class	access	internal
+18347 class	name	TAT5c
+18347 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18347 class	init	() internal
+18367 extension	extends	main.TAT5c
+18367 extension	conforms main.TAP5x	explicit
+18367 extension	type TAP5x.E	Dictionary<String, Int>
+18367 extension	witness TAP5x.v00	lib/swallow/tests/sema/inference.swift:210:23
+18413 protocol	access	internal
+18413 protocol	name	TAP6x
+18413 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+18430 associatedtype	access	internal
+18430 associatedtype	name	B
+18448 associatedtype	access	internal
+18448 associatedtype	name	E
+18448 associatedtype	default	Swift.Int
+18472 func	access	internal
+18472 func	name	f()
+18472 func	signature	<A where A: main.TAP6x>
+18472 func	params	()
+18472 func	result	A.B
+18472 func	throws	
+18472 func	flags	
+18488 extension	extends	main.TAP6x
+18519 func	access	internal
+18519 func	name	f()
+18519 func	signature	<A where A: main.TAP6x, A.B == A.E>
+18519 func	params	()
+18519 func	result	A.B
+18519 func	throws	
+18519 func	flags	
+18558 class	access	internal
+18558 class	name	TAT6c
+18558 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+18558 class	init	() internal
+18578 extension	extends	main.TAT6c
+18578 extension	conforms main.TAP6x	explicit
+18578 extension	type TAP6x.B	Int
+18578 extension	type TAP6x.E	Int
+18578 extension	witness TAP6x.f()	lib/swallow/tests/sema/inference.swift:214:37
+18624 struct	conforms Swift.BitwiseCopyable	synthesized
+18624 struct	access	internal
+18624 struct	name	TAT6d
+18624 struct	conforms main.TAP6x	explicit
+18624 struct	type TAP6x.B	Int
+18624 struct	type TAP6x.E	Int
+18624 struct	witness TAP6x.f()	lib/swallow/tests/sema/inference.swift:214:37
+18624 struct	init	() internal
+18649 protocol	access	internal
+18649 protocol	name	U10It
+18649 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.El: Swift.Copyable, A.El: Swift.Escapable
+18666 associatedtype	access	internal
+18666 associatedtype	name	El
+18685 func	access	internal
+18685 func	name	nx()
+18685 func	signature	<A where A: main.U10It>
+18685 func	params	()
+18685 func	result	A.El?
+18685 func	throws	
+18685 func	flags	
+18704 protocol	access	internal
+18704 protocol	name	U10Sq
+18704 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.El == A.I.El, A.I: main.U10It
+18721 associatedtype	access	internal
+18721 associatedtype	name	El
+18740 associatedtype	access	internal
+18740 associatedtype	name	I
+18782 func	access	internal
+18782 func	name	mk()
+18782 func	signature	<A where A: main.U10Sq>
+18782 func	params	()
+18782 func	result	A.I
+18782 func	throws	
+18782 func	flags	
+18799 extension	extends	main.U10Sq
+18838 func	access	internal
+18838 func	name	mk()
+18838 func	signature	<A where A: main.U10Sq, A == A.I>
+18838 func	params	()
+18838 func	result	A
+18838 func	throws	
+18838 func	flags	
+18867 struct	conforms Swift.BitwiseCopyable	synthesized
+18867 struct	access	internal
+18867 struct	name	U10II
+18867 struct	signature	<A where A: main.U10Co>
+18867 struct	conforms main.U10It	explicit
+18867 struct	type U10It.El	C.El
+18867 struct	witness U10It.nx()	lib/swallow/tests/sema/inference.swift:221:59
+18867 struct	init	() internal
+18899 typealias	access	internal
+18899 typealias	name	El
+18899 typealias	signature	<A where A: main.U10Co>
+18899 typealias	type	A.El
+18920 func	access	internal
+18920 func	name	nx()
+18920 func	signature	<A where A: main.U10Co>
+18920 func	params	()
+18920 func	result	A.El?
+18920 func	throws	
+18920 func	flags	
+18949 protocol	access	internal
+18949 protocol	name	U10Co
+18949 protocol	requirements	A: main.U10Sq
+18982 associatedtype	access	internal
+18982 associatedtype	name	El
+18982 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:18721
+19001 associatedtype	access	internal
+19001 associatedtype	name	I
+19001 associatedtype	default	main.U10II<A>
+19001 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:18740
+19042 func	access	internal
+19042 func	name	mk()
+19042 func	signature	<A where A: main.U10Co>
+19042 func	params	()
+19042 func	result	A.I
+19042 func	throws	
+19042 func	flags	
+19042 func	overrides	lib/swallow/tests/sema/inference.swift:18782
+19058 func	access	internal
+19058 func	name	at()
+19058 func	signature	<A where A: main.U10Co>
+19058 func	params	()
+19058 func	result	A.El
+19058 func	throws	
+19058 func	flags	
+19076 extension	extends	main.U10Co
+19117 func	access	internal
+19117 func	name	mk()
+19117 func	signature	<A where A: main.U10Co, A.I == main.U10II<A>>
+19117 func	params	()
+19117 func	result	main.U10II<A>
+19117 func	throws	
+19117 func	flags	
+19161 struct	conforms Swift.BitwiseCopyable	synthesized
+19161 struct	access	internal
+19161 struct	name	U10X1
+19161 struct	conforms main.U10Co	explicit
+19161 struct	type U10Co.El	Int
+19161 struct	type U10Co.I	U10II<U10X1>
+19161 struct	witness U10Co.mk()	lib/swallow/tests/sema/inference.swift:223:47
+19161 struct	witness U10Co.at()	lib/swallow/tests/sema/inference.swift:224:28
+19161 struct	conforms main.U10Sq	implied
+19161 struct	type U10Sq.El	Int
+19161 struct	type U10Sq.I	U10II<U10X1>
+19161 struct	witness U10Sq.mk()	lib/swallow/tests/sema/inference.swift:223:47
+19161 struct	init	() internal
+19183 func	access	internal
+19183 func	name	at()
+19183 func	params	()
+19183 func	result	Swift.Int
+19183 func	throws	
+19183 func	flags	
+19208 protocol	access	internal
+19208 protocol	name	U10Sr
+19208 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.J: main.U10It
+19225 associatedtype	access	internal
+19225 associatedtype	name	J
+19250 func	access	internal
+19250 func	name	mj()
+19250 func	signature	<A where A: main.U10Sr>
+19250 func	params	()
+19250 func	result	A.J
+19250 func	throws	
+19250 func	flags	
+19267 extension	extends	main.U10Sr
+19306 func	access	internal
+19306 func	name	mj()
+19306 func	signature	<A where A: main.U10Sr, A == A.J>
+19306 func	params	()
+19306 func	result	A
+19306 func	throws	
+19306 func	flags	
+19335 struct	conforms Swift.BitwiseCopyable	synthesized
+19335 struct	access	internal
+19335 struct	name	U10IJ
+19335 struct	conforms main.U10It	explicit
+19335 struct	type U10It.El	Int
+19335 struct	witness U10It.nx()	lib/swallow/tests/sema/inference.swift:227:28
+19335 struct	init	() internal
+19357 func	access	internal
+19357 func	name	nx()
+19357 func	params	()
+19357 func	result	Swift.Int?
+19357 func	throws	
+19357 func	flags	
+19385 extension	extends	main.U10Sr
+19420 func	access	internal
+19420 func	name	mj()
+19420 func	signature	<A where A: main.U10Sr, A.J == main.U10IJ>
+19420 func	params	()
+19420 func	result	main.U10IJ
+19420 func	throws	
+19420 func	flags	
+19453 struct	conforms Swift.BitwiseCopyable	synthesized
+19453 struct	access	internal
+19453 struct	name	U10X2
+19453 struct	conforms main.U10Sr	explicit
+19453 struct	type U10Sr.J	U10IJ
+19453 struct	witness U10Sr.mj()	lib/swallow/tests/sema/inference.swift:228:41
+19453 struct	init	() internal
+19476 struct	conforms Swift.BitwiseCopyable	synthesized
+19476 struct	access	internal
+19476 struct	name	U11W1
+19476 struct	conforms Swift.Collection	explicit
+19476 struct	type Collection.Element	UInt8
+19476 struct	type Collection.Index	Int
+19476 struct	type Collection.Iterator	IndexingIterator<U11W1>
+19476 struct	type Collection.SubSequence	Slice<U11W1>
+19476 struct	type Collection.Indices	DefaultIndices<U11W1>
+19476 struct	witness Collection.startIndex	lib/swallow/tests/sema/inference.swift:230:32
+19476 struct	witness Collection.endIndex	lib/swallow/tests/sema/inference.swift:230:59
+19476 struct	witness Collection.makeIterator()	Swift: Collection.makeIterator()
+19476 struct	witness Collection.subscript(_:)	lib/swallow/tests/sema/inference.swift:230:119
+19476 struct	witness Collection.subscript(_:)	Swift: Collection.subscript(_:)
+19476 struct	witness Collection.indices	Swift: Collection.indices
+19476 struct	witness Collection.isEmpty	Swift: Collection.isEmpty
+19476 struct	witness Collection.count	Swift: Collection.count
+19476 struct	witness Collection._customIndexOfEquatableElement(_:)	Swift: Collection._customIndexOfEquatableElement
+19476 struct	witness Collection._customLastIndexOfEquatableElement(_:)	Swift: Collection._customLastIndexOfEquatableElement
+19476 struct	witness Collection.index(_:offsetBy:)	Swift: Collection.index(_:offsetBy:)
+19476 struct	witness Collection.index(_:offsetBy:limitedBy:)	Swift: Collection.index(_:offsetBy:limitedBy:)
+19476 struct	witness Collection.distance(from:to:)	Swift: Collection.distance(from:to:)
+19476 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+19476 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+19476 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+19476 struct	witness Collection.index(after:)	lib/swallow/tests/sema/inference.swift:230:85
+19476 struct	witness Collection.formIndex(after:)	Swift: Collection.formIndex(after:)
+19476 struct	conforms Swift.Sequence	implied
+19476 struct	type Sequence.Element	UInt8
+19476 struct	type Sequence.Iterator	IndexingIterator<U11W1>
+19476 struct	witness Sequence.makeIterator()	Swift: Collection.makeIterator()
+19476 struct	witness Sequence.underestimatedCount	Swift: Collection.underestimatedCount
+19476 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+19476 struct	witness Sequence._copyToContiguousArray()	Swift: Collection._copyToContiguousArray()
+19476 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+19476 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+19476 struct	init	() internal
+19507 var	access	internal
+19507 var	name	startIndex
+19507 var	type	Swift.Int
+19507 var	storage	getter
+19507 var	flags	
+19523 get	access	internal
+19523 get	name	startIndex
+19523 get	params	()
+19523 get	throws	
+19523 get	flags	
+19534 var	access	internal
+19534 var	name	endIndex
+19534 var	type	Swift.Int
+19534 var	storage	getter
+19534 var	flags	
+19548 get	access	internal
+19548 get	name	endIndex
+19548 get	params	()
+19548 get	throws	
+19548 get	flags	
+19555 func	access	internal
+19555 func	name	index(after:)
+19555 func	params	(after: Swift.Int)
+19555 func	result	Swift.Int
+19555 func	throws	
+19555 func	flags	
+19594 subscript	access	internal
+19594 subscript	name	subscript(_:)
+19594 subscript	type	(Swift.Int) -> Swift.UInt8
+19594 subscript	storage	getter
+19594 subscript	flags	
+19621 get	access	internal
+19621 get	name	subscript(_:)
+19621 get	params	(_: Swift.Int)
+19621 get	throws	
+19621 get	flags	
+19629 struct	conforms Swift.BitwiseCopyable	synthesized
+19629 struct	access	internal
+19629 struct	name	U11W3
+19629 struct	conforms Swift.Collection	explicit
+19629 struct	type Collection.Element	UInt8
+19629 struct	type Collection.Index	Int
+19629 struct	type Collection.Iterator	IndexingIterator<U11W3>
+19629 struct	type Collection.SubSequence	Slice<U11W3>
+19629 struct	type Collection.Indices	DefaultIndices<U11W3>
+19629 struct	witness Collection.startIndex	lib/swallow/tests/sema/inference.swift:231:59
+19629 struct	witness Collection.endIndex	lib/swallow/tests/sema/inference.swift:231:86
+19629 struct	witness Collection.makeIterator()	Swift: Collection.makeIterator()
+19629 struct	witness Collection.subscript(_:)	lib/swallow/tests/sema/inference.swift:231:146
+19629 struct	witness Collection.subscript(_:)	lib/swallow/tests/sema/inference.swift:231:180
+19629 struct	witness Collection.indices	Swift: Collection.indices
+19629 struct	witness Collection.isEmpty	Swift: Collection.isEmpty
+19629 struct	witness Collection.count	Swift: Collection.count
+19629 struct	witness Collection._customIndexOfEquatableElement(_:)	Swift: Collection._customIndexOfEquatableElement
+19629 struct	witness Collection._customLastIndexOfEquatableElement(_:)	Swift: Collection._customLastIndexOfEquatableElement
+19629 struct	witness Collection.index(_:offsetBy:)	Swift: Collection.index(_:offsetBy:)
+19629 struct	witness Collection.index(_:offsetBy:limitedBy:)	Swift: Collection.index(_:offsetBy:limitedBy:)
+19629 struct	witness Collection.distance(from:to:)	Swift: Collection.distance(from:to:)
+19629 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+19629 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+19629 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+19629 struct	witness Collection.index(after:)	lib/swallow/tests/sema/inference.swift:231:112
+19629 struct	witness Collection.formIndex(after:)	Swift: Collection.formIndex(after:)
+19629 struct	conforms Swift.Sequence	implied
+19629 struct	type Sequence.Element	UInt8
+19629 struct	type Sequence.Iterator	IndexingIterator<U11W3>
+19629 struct	witness Sequence.makeIterator()	Swift: Collection.makeIterator()
+19629 struct	witness Sequence.underestimatedCount	Swift: Collection.underestimatedCount
+19629 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+19629 struct	witness Sequence._copyToContiguousArray()	Swift: Collection._copyToContiguousArray()
+19629 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+19629 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+19629 struct	init	() internal
+19656 typealias	access	internal
+19656 typealias	name	Element
+19656 typealias	type	Swift.UInt8
+19687 var	access	internal
+19687 var	name	startIndex
+19687 var	type	Swift.Int
+19687 var	storage	getter
+19687 var	flags	
+19703 get	access	internal
+19703 get	name	startIndex
+19703 get	params	()
+19703 get	throws	
+19703 get	flags	
+19714 var	access	internal
+19714 var	name	endIndex
+19714 var	type	Swift.Int
+19714 var	storage	getter
+19714 var	flags	
+19728 get	access	internal
+19728 get	name	endIndex
+19728 get	params	()
+19728 get	throws	
+19728 get	flags	
+19735 func	access	internal
+19735 func	name	index(after:)
+19735 func	params	(after: Swift.Int)
+19735 func	result	Swift.Int
+19735 func	throws	
+19735 func	flags	
+19774 subscript	access	internal
+19774 subscript	name	subscript(_:)
+19774 subscript	type	(Swift.Int) -> Swift.UInt8
+19774 subscript	storage	getter
+19774 subscript	flags	
+19801 get	access	internal
+19801 get	name	subscript(_:)
+19801 get	params	(_: Swift.Int)
+19801 get	throws	
+19801 get	flags	
+19808 subscript	access	internal
+19808 subscript	name	subscript(_:)
+19808 subscript	type	(Swift.Range<Swift.Int>) -> Swift.Slice<main.U11W3>
+19808 subscript	storage	getter
+19808 subscript	flags	
+19849 get	access	internal
+19849 get	name	subscript(_:)
+19849 get	params	(_: Swift.Range<Swift.Int>)
+19849 get	throws	
+19849 get	flags	
+19884 protocol	access	internal
+19884 protocol	name	U12It
+19884 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.El: Swift.Copyable, A.El: Swift.Escapable
+19901 associatedtype	access	internal
+19901 associatedtype	name	El
+19920 func	access	internal
+19920 func	name	nx()
+19920 func	signature	<A where A: main.U12It>
+19920 func	params	()
+19920 func	result	A.El?
+19920 func	throws	
+19920 func	flags	
+19939 struct	conforms Swift.BitwiseCopyable	synthesized
+19939 struct	access	internal
+19939 struct	name	U12IJ
+19939 struct	conforms main.U12It	explicit
+19939 struct	type U12It.El	Int
+19939 struct	witness U12It.nx()	lib/swallow/tests/sema/inference.swift:233:28
+19939 struct	init	() internal
+19961 func	access	internal
+19961 func	name	nx()
+19961 func	params	()
+19961 func	result	Swift.Int?
+19961 func	throws	
+19961 func	flags	
+19989 protocol	access	internal
+19989 protocol	name	U12Sr
+19989 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.J: main.U12It
+20006 associatedtype	access	internal
+20006 associatedtype	name	J
+20031 func	access	internal
+20031 func	name	mj()
+20031 func	signature	<A where A: main.U12Sr>
+20031 func	params	()
+20031 func	result	A.J
+20031 func	throws	
+20031 func	flags	
+20048 extension	extends	main.U12Sr
+20087 func	access	internal
+20087 func	name	mj()
+20087 func	signature	<A where A: main.U12Sr, A == A.J>
+20087 func	params	()
+20087 func	result	A
+20087 func	throws	
+20087 func	flags	
+20116 extension	extends	main.U12Sr
+20151 func	access	internal
+20151 func	name	mj()
+20151 func	signature	<A where A: main.U12Sr, A.J == main.U12IJ>
+20151 func	params	()
+20151 func	result	main.U12IJ
+20151 func	throws	
+20151 func	flags	
+20184 protocol	access	internal
+20184 protocol	name	U12Ss
+20184 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.J: Swift.Copyable, A.J: Swift.Escapable
+20201 associatedtype	access	internal
+20201 associatedtype	name	J
+20219 func	access	internal
+20219 func	name	mj()
+20219 func	signature	<A where A: main.U12Ss>
+20219 func	params	()
+20219 func	result	A.J
+20219 func	throws	
+20219 func	flags	
+20236 extension	extends	main.U12Ss
+20269 func	access	internal
+20269 func	name	mj()
+20269 func	signature	<A where A: main.U12Ss, A.J == Swift.Int>
+20269 func	params	()
+20269 func	result	Swift.Int
+20269 func	throws	
+20269 func	flags	
+20294 extension	extends	main.U12Ss
+20328 func	access	internal
+20328 func	name	mj()
+20328 func	signature	<A where A: main.U12Ss, A.J == Swift.Bool>
+20328 func	params	()
+20328 func	result	Swift.Bool
+20328 func	throws	
+20328 func	flags	
+20357 protocol	access	internal
+20357 protocol	name	U12St
+20357 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.J: Swift.Copyable, A.J: Swift.Escapable
+20374 associatedtype	access	internal
+20374 associatedtype	name	J
+20392 func	access	internal
+20392 func	name	mj()
+20392 func	signature	<A where A: main.U12St>
+20392 func	params	()
+20392 func	result	A.J
+20392 func	throws	
+20392 func	flags	
+20409 extension	extends	main.U12St
+20448 func	access	internal
+20448 func	name	mj()
+20448 func	signature	<A where A: main.U12St, A == A.J>
+20448 func	params	()
+20448 func	result	A
+20448 func	throws	
+20448 func	flags	
+20477 extension	extends	main.U12St
+20511 func	access	internal
+20511 func	name	mj()
+20511 func	signature	<A where A: main.U12St, A.J == Swift.Bool>
+20511 func	params	()
+20511 func	result	Swift.Bool
+20511 func	throws	
+20511 func	flags	
+20540 protocol	access	internal
+20540 protocol	name	U12Su
+20540 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.J: Swift.Copyable, A.J: Swift.Escapable
+20557 associatedtype	access	internal
+20557 associatedtype	name	J
+20575 func	access	internal
+20575 func	name	mj()
+20575 func	signature	<A where A: main.U12Su>
+20575 func	params	()
+20575 func	result	A.J
+20575 func	throws	
+20575 func	flags	
+20592 extension	extends	main.U12Su
+20627 func	access	internal
+20627 func	name	mj()
+20627 func	signature	<A where A: main.U12Su, A.J == [Swift.Int]>
+20627 func	params	()
+20627 func	result	[Swift.Int]
+20627 func	throws	
+20627 func	flags	
+20655 extension	extends	main.U12Su
+20673 func	access	internal
+20673 func	name	mj()
+20673 func	signature	<A where A: main.U12Su>
+20673 func	params	()
+20673 func	result	Swift.Bool
+20673 func	throws	
+20673 func	flags	
+20702 struct	conforms Swift.BitwiseCopyable	synthesized
+20702 struct	access	internal
+20702 struct	name	U12X6
+20702 struct	conforms main.U12Su	explicit
+20702 struct	type U12Su.J	Array<Int>
+20702 struct	witness U12Su.mj()	lib/swallow/tests/sema/inference.swift:244:41
+20702 struct	init	() internal
+20726 extension	extends	main.U12It
+20744 func	access	internal
+20744 func	name	mj()
+20744 func	signature	<A where A: main.U12It>
+20744 func	params	()
+20744 func	result	A
+20744 func	throws	
+20744 func	flags	
+20774 protocol	access	internal
+20774 protocol	name	Ed1X1
+20774 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+20791 associatedtype	access	internal
+20791 associatedtype	name	E
+20791 associatedtype	default	Swift.Bool
+20817 protocol	access	internal
+20817 protocol	name	Ed1Y1
+20817 protocol	requirements	A: main.Ed1X1
+20841 associatedtype	access	internal
+20841 associatedtype	name	E
+20841 associatedtype	default	Swift.Int?
+20841 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:20791
+20867 struct	conforms Swift.BitwiseCopyable	synthesized
+20867 struct	access	internal
+20867 struct	name	Ed1A1
+20867 struct	conforms main.Ed1X1	implied
+20867 struct	type Ed1X1.E	Optional<Int>
+20867 struct	conforms main.Ed1Y1	explicit
+20867 struct	type Ed1Y1.E	Optional<Int>
+20867 struct	init	() internal
+20891 protocol	access	internal
+20891 protocol	name	Ed1X2
+20891 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+20908 associatedtype	access	internal
+20908 associatedtype	name	E
+20908 associatedtype	default	Swift.Bool
+20933 associatedtype	access	internal
+20933 associatedtype	name	B
+20952 protocol	access	internal
+20952 protocol	name	Ed1Y2
+20952 protocol	requirements	A: main.Ed1X2, A.A: Swift.Copyable, A.A: Swift.Escapable
+20976 associatedtype	access	internal
+20976 associatedtype	name	E
+20976 associatedtype	default	Swift.Int?
+20976 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:20908
+21001 associatedtype	access	internal
+21001 associatedtype	name	A
+21019 func	access	internal
+21019 func	name	f(_:)
+21019 func	signature	<A where A: main.Ed1Y2>
+21019 func	params	(_: A.A)
+21019 func	result	()
+21019 func	throws	
+21019 func	flags	
+21036 struct	conforms Swift.BitwiseCopyable	synthesized
+21036 struct	access	internal
+21036 struct	name	Ed1A2
+21036 struct	conforms main.Ed1X2	implied
+21036 struct	type Ed1X2.E	Optional<Int>
+21036 struct	type Ed1X2.B	Int
+21036 struct	conforms main.Ed1Y2	explicit
+21036 struct	type Ed1Y2.E	Optional<Int>
+21036 struct	type Ed1Y2.A	Int
+21036 struct	witness Ed1Y2.f(_:)	lib/swallow/tests/sema/inference.swift:254:28
+21036 struct	init	() internal
+21058 func	access	internal
+21058 func	name	f(_:)
+21058 func	params	(_: Swift.Int)
+21058 func	result	()
+21058 func	throws	
+21058 func	flags	
+21080 typealias	access	internal
+21080 typealias	name	B
+21080 typealias	type	Swift.Int
+21100 protocol	access	internal
+21100 protocol	name	Ed1X3
+21100 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+21117 associatedtype	access	internal
+21117 associatedtype	name	E
+21117 associatedtype	default	Swift.Bool
+21142 associatedtype	access	internal
+21142 associatedtype	name	B
+21160 func	access	internal
+21160 func	name	g(_:)
+21160 func	signature	<A where A: main.Ed1X3>
+21160 func	params	(_: A.B)
+21160 func	result	()
+21160 func	throws	
+21160 func	flags	
+21177 protocol	access	internal
+21177 protocol	name	Ed1Y3
+21177 protocol	requirements	A: main.Ed1X3, A.A: Swift.Copyable, A.A: Swift.Escapable
+21201 associatedtype	access	internal
+21201 associatedtype	name	E
+21201 associatedtype	default	Swift.Int?
+21201 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:21117
+21226 associatedtype	access	internal
+21226 associatedtype	name	A
+21244 func	access	internal
+21244 func	name	f(_:)
+21244 func	signature	<A where A: main.Ed1Y3>
+21244 func	params	(_: A.A)
+21244 func	result	()
+21244 func	throws	
+21244 func	flags	
+21261 struct	conforms Swift.BitwiseCopyable	synthesized
+21261 struct	access	internal
+21261 struct	name	Ed1A3
+21261 struct	conforms main.Ed1X3	implied
+21261 struct	type Ed1X3.E	Optional<Int>
+21261 struct	type Ed1X3.B	Int
+21261 struct	witness Ed1X3.g(_:)	lib/swallow/tests/sema/inference.swift:257:50
+21261 struct	conforms main.Ed1Y3	explicit
+21261 struct	type Ed1Y3.E	Optional<Int>
+21261 struct	type Ed1Y3.A	Int
+21261 struct	witness Ed1Y3.f(_:)	lib/swallow/tests/sema/inference.swift:257:28
+21261 struct	init	() internal
+21283 func	access	internal
+21283 func	name	f(_:)
+21283 func	params	(_: Swift.Int)
+21283 func	result	()
+21283 func	throws	
+21283 func	flags	
+21305 func	access	internal
+21305 func	name	g(_:)
+21305 func	params	(_: Swift.Int)
+21305 func	result	()
+21305 func	throws	
+21305 func	flags	
+21328 protocol	access	internal
+21328 protocol	name	Ed1X4
+21328 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+21345 associatedtype	access	internal
+21345 associatedtype	name	E
+21345 associatedtype	default	Swift.Bool
+21370 associatedtype	access	internal
+21370 associatedtype	name	B
+21388 func	access	internal
+21388 func	name	g(_:)
+21388 func	signature	<A where A: main.Ed1X4>
+21388 func	params	(_: A.B)
+21388 func	result	()
+21388 func	throws	
+21388 func	flags	
+21405 protocol	access	internal
+21405 protocol	name	Ed1Y4
+21405 protocol	requirements	A: main.Ed1X4
+21429 associatedtype	access	internal
+21429 associatedtype	name	E
+21429 associatedtype	default	Swift.Int?
+21429 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:21345
+21455 struct	conforms Swift.BitwiseCopyable	synthesized
+21455 struct	access	internal
+21455 struct	name	Ed1A4
+21455 struct	conforms main.Ed1X4	implied
+21455 struct	type Ed1X4.E	Optional<Int>
+21455 struct	type Ed1X4.B	Int
+21455 struct	witness Ed1X4.g(_:)	lib/swallow/tests/sema/inference.swift:260:28
+21455 struct	conforms main.Ed1Y4	explicit
+21455 struct	type Ed1Y4.E	Optional<Int>
+21455 struct	init	() internal
+21477 func	access	internal
+21477 func	name	g(_:)
+21477 func	params	(_: Swift.Int)
+21477 func	result	()
+21477 func	throws	
+21477 func	flags	
+21500 protocol	access	internal
+21500 protocol	name	Ed1X5
+21500 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Equatable, A.E: Swift.Escapable
+21517 associatedtype	access	internal
+21517 associatedtype	name	E
+21517 associatedtype	default	Swift.Bool
+21553 associatedtype	access	internal
+21553 associatedtype	name	B
+21571 func	access	internal
+21571 func	name	g(_:)
+21571 func	signature	<A where A: main.Ed1X5>
+21571 func	params	(_: A.B)
+21571 func	result	()
+21571 func	throws	
+21571 func	flags	
+21588 protocol	access	internal
+21588 protocol	name	Ed1Y5
+21588 protocol	requirements	A: main.Ed1X5, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Equatable
+21631 associatedtype	access	internal
+21631 associatedtype	name	E
+21631 associatedtype	default	Swift.Int?
+21631 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:21517
+21656 associatedtype	access	internal
+21656 associatedtype	name	A
+21674 func	access	internal
+21674 func	name	f(_:)
+21674 func	signature	<A where A: main.Ed1Y5>
+21674 func	params	(_: A.A)
+21674 func	result	()
+21674 func	throws	
+21674 func	flags	
+21691 struct	conforms Swift.BitwiseCopyable	synthesized
+21691 struct	access	internal
+21691 struct	name	Ed1A5
+21691 struct	conforms main.Ed1X5	implied
+21691 struct	type Ed1X5.E	Optional<Int>
+21691 struct	type Ed1X5.B	Int
+21691 struct	witness Ed1X5.g(_:)	lib/swallow/tests/sema/inference.swift:263:50
+21691 struct	conforms main.Ed1Y5	explicit
+21691 struct	type Ed1Y5.E	Optional<Int>
+21691 struct	type Ed1Y5.A	Int
+21691 struct	witness Ed1Y5.f(_:)	lib/swallow/tests/sema/inference.swift:263:28
+21691 struct	init	() internal
+21713 func	access	internal
+21713 func	name	f(_:)
+21713 func	params	(_: Swift.Int)
+21713 func	result	()
+21713 func	throws	
+21713 func	flags	
+21735 func	access	internal
+21735 func	name	g(_:)
+21735 func	params	(_: Swift.Int)
+21735 func	result	()
+21735 func	throws	
+21735 func	flags	
+21758 struct	conforms Swift.BitwiseCopyable	synthesized
+21758 struct	access	internal
+21758 struct	name	Ed1A6
+21758 struct	conforms main.Ed1X5	explicit
+21758 struct	type Ed1X5.E	Bool
+21758 struct	type Ed1X5.B	Int
+21758 struct	witness Ed1X5.g(_:)	lib/swallow/tests/sema/inference.swift:264:57
+21758 struct	conforms main.Ed1Y5	explicit
+21758 struct	type Ed1Y5.E	Bool
+21758 struct	type Ed1Y5.A	Int
+21758 struct	witness Ed1Y5.f(_:)	lib/swallow/tests/sema/inference.swift:264:35
+21758 struct	init	() internal
+21787 func	access	internal
+21787 func	name	f(_:)
+21787 func	params	(_: Swift.Int)
+21787 func	result	()
+21787 func	throws	
+21787 func	flags	
+21809 func	access	internal
+21809 func	name	g(_:)
+21809 func	params	(_: Swift.Int)
+21809 func	result	()
+21809 func	throws	
+21809 func	flags	
+21832 struct	conforms Swift.BitwiseCopyable	synthesized
+21832 struct	access	internal
+21832 struct	name	Ed1A7
+21832 struct	conforms main.Ed1X5	implied
+21832 struct	type Ed1X5.E	Optional<Int>
+21832 struct	type Ed1X5.B	Int
+21832 struct	witness Ed1X5.g(_:)	lib/swallow/tests/sema/inference.swift:265:50
+21832 struct	conforms main.Ed1Y5	explicit
+21832 struct	type Ed1Y5.E	Optional<Int>
+21832 struct	type Ed1Y5.A	Int
+21832 struct	witness Ed1Y5.f(_:)	lib/swallow/tests/sema/inference.swift:265:28
+21832 struct	init	() internal
+21854 func	access	internal
+21854 func	name	f(_:)
+21854 func	params	(_: Swift.Int)
+21854 func	result	()
+21854 func	throws	
+21854 func	flags	
+21876 func	access	internal
+21876 func	name	g(_:)
+21876 func	params	(_: Swift.Int)
+21876 func	result	()
+21876 func	throws	
+21876 func	flags	
+21898 typealias	access	internal
+21898 typealias	name	B
+21898 typealias	type	Swift.Int
+21918 protocol	access	internal
+21918 protocol	name	Ed1X8
+21918 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+21935 associatedtype	access	internal
+21935 associatedtype	name	E
+21935 associatedtype	default	Swift.Bool
+21960 associatedtype	access	internal
+21960 associatedtype	name	B
+21978 func	access	internal
+21978 func	name	g(_:)
+21978 func	signature	<A where A: main.Ed1X8>
+21978 func	params	(_: A.B)
+21978 func	result	()
+21978 func	throws	
+21978 func	flags	
+21994 func	access	internal
+21994 func	name	h()
+21994 func	signature	<A where A: main.Ed1X8>
+21994 func	params	()
+21994 func	result	A.E
+21994 func	throws	
+21994 func	flags	
+22010 protocol	access	internal
+22010 protocol	name	Ed1Y8
+22010 protocol	requirements	A: main.Ed1X8
+22034 associatedtype	access	internal
+22034 associatedtype	name	E
+22034 associatedtype	default	Swift.Int?
+22034 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:21935
+22060 protocol	access	internal
+22060 protocol	name	Ed1X9
+22060 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Equatable, A.E: Swift.Escapable
+22077 associatedtype	access	internal
+22077 associatedtype	name	E
+22077 associatedtype	default	Swift.Bool
+22113 associatedtype	access	internal
+22113 associatedtype	name	B
+22131 func	access	internal
+22131 func	name	g(a:b:)
+22131 func	signature	<A where A: main.Ed1X9>
+22131 func	params	(a: A.B, b: Swift.Int)
+22131 func	result	()
+22131 func	throws	
+22131 func	flags	
+22154 protocol	access	internal
+22154 protocol	name	Ed1Y9
+22154 protocol	requirements	A: main.Ed1X9, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Equatable
+22197 associatedtype	access	internal
+22197 associatedtype	name	E
+22197 associatedtype	default	Swift.Int?
+22197 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:22077
+22222 associatedtype	access	internal
+22222 associatedtype	name	A
+22240 func	access	internal
+22240 func	name	f(a:b:)
+22240 func	signature	<A where A: main.Ed1Y9>
+22240 func	params	(a: A.B, b: A.A)
+22240 func	result	()
+22240 func	throws	
+22240 func	flags	
+22261 struct	conforms Swift.BitwiseCopyable	synthesized
+22261 struct	access	internal
+22261 struct	name	Ed1A9
+22261 struct	conforms main.Ed1X9	implied
+22261 struct	type Ed1X9.E	Optional<Int>
+22261 struct	type Ed1X9.B	Int
+22261 struct	witness Ed1X9.g(a:b:)	lib/swallow/tests/sema/inference.swift:270:56
+22261 struct	conforms main.Ed1Y9	explicit
+22261 struct	type Ed1Y9.E	Optional<Int>
+22261 struct	type Ed1Y9.A	Int
+22261 struct	witness Ed1Y9.f(a:b:)	lib/swallow/tests/sema/inference.swift:270:28
+22261 struct	init	() internal
+22283 func	access	internal
+22283 func	name	f(a:b:)
+22283 func	params	(a: Swift.Int, b: Swift.Int)
+22283 func	result	()
+22283 func	throws	
+22283 func	flags	
+22311 func	access	internal
+22311 func	name	g(a:b:)
+22311 func	params	(a: Swift.Int, b: Swift.Int)
+22311 func	result	()
+22311 func	throws	
+22311 func	flags	
+22341 protocol	access	internal
+22341 protocol	name	Ed2X1
+22341 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Equatable, A.E: Swift.Escapable
+22358 associatedtype	access	internal
+22358 associatedtype	name	E
+22358 associatedtype	default	Swift.Bool
+22394 associatedtype	access	internal
+22394 associatedtype	name	B
+22412 func	access	internal
+22412 func	name	g(_:)
+22412 func	signature	<A where A: main.Ed2X1>
+22412 func	params	(_: A.B)
+22412 func	result	()
+22412 func	throws	
+22412 func	flags	
+22429 protocol	access	internal
+22429 protocol	name	Ed2Y1
+22429 protocol	requirements	A: main.Ed2X1, A.A: Swift.Copyable, A.A: Swift.Escapable
+22453 associatedtype	access	internal
+22453 associatedtype	name	E
+22453 associatedtype	default	Swift.Int?
+22453 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:22358
+22478 associatedtype	access	internal
+22478 associatedtype	name	A
+22496 func	access	internal
+22496 func	name	f(_:)
+22496 func	signature	<A where A: main.Ed2Y1>
+22496 func	params	(_: A.A)
+22496 func	result	()
+22496 func	throws	
+22496 func	flags	
+22513 struct	conforms Swift.BitwiseCopyable	synthesized
+22513 struct	access	internal
+22513 struct	name	Ed2A1
+22513 struct	conforms main.Ed2X1	implied
+22513 struct	type Ed2X1.E	Optional<Int>
+22513 struct	type Ed2X1.B	Int
+22513 struct	witness Ed2X1.g(_:)	lib/swallow/tests/sema/inference.swift:274:50
+22513 struct	conforms main.Ed2Y1	explicit
+22513 struct	type Ed2Y1.E	Optional<Int>
+22513 struct	type Ed2Y1.A	Int
+22513 struct	witness Ed2Y1.f(_:)	lib/swallow/tests/sema/inference.swift:274:28
+22513 struct	init	() internal
+22535 func	access	internal
+22535 func	name	f(_:)
+22535 func	params	(_: Swift.Int)
+22535 func	result	()
+22535 func	throws	
+22535 func	flags	
+22557 func	access	internal
+22557 func	name	g(_:)
+22557 func	params	(_: Swift.Int)
+22557 func	result	()
+22557 func	throws	
+22557 func	flags	
+22580 protocol	access	internal
+22580 protocol	name	Ed2X2
+22580 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+22597 associatedtype	access	internal
+22597 associatedtype	name	E
+22597 associatedtype	default	Swift.Bool
+22622 associatedtype	access	internal
+22622 associatedtype	name	B
+22640 func	access	internal
+22640 func	name	g(_:)
+22640 func	signature	<A where A: main.Ed2X2>
+22640 func	params	(_: A.B)
+22640 func	result	()
+22640 func	throws	
+22640 func	flags	
+22657 protocol	access	internal
+22657 protocol	name	Ed2Y2
+22657 protocol	requirements	A: main.Ed2X2, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Equatable
+22700 associatedtype	access	internal
+22700 associatedtype	name	E
+22700 associatedtype	default	Swift.Int?
+22700 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:22597
+22725 associatedtype	access	internal
+22725 associatedtype	name	A
+22743 func	access	internal
+22743 func	name	f(_:)
+22743 func	signature	<A where A: main.Ed2Y2>
+22743 func	params	(_: A.A)
+22743 func	result	()
+22743 func	throws	
+22743 func	flags	
+22760 struct	conforms Swift.BitwiseCopyable	synthesized
+22760 struct	access	internal
+22760 struct	name	Ed2A2
+22760 struct	conforms main.Ed2X2	implied
+22760 struct	type Ed2X2.E	Optional<Int>
+22760 struct	type Ed2X2.B	Int
+22760 struct	witness Ed2X2.g(_:)	lib/swallow/tests/sema/inference.swift:277:50
+22760 struct	conforms main.Ed2Y2	explicit
+22760 struct	type Ed2Y2.E	Optional<Int>
+22760 struct	type Ed2Y2.A	Int
+22760 struct	witness Ed2Y2.f(_:)	lib/swallow/tests/sema/inference.swift:277:28
+22760 struct	init	() internal
+22782 func	access	internal
+22782 func	name	f(_:)
+22782 func	params	(_: Swift.Int)
+22782 func	result	()
+22782 func	throws	
+22782 func	flags	
+22804 func	access	internal
+22804 func	name	g(_:)
+22804 func	params	(_: Swift.Int)
+22804 func	result	()
+22804 func	throws	
+22804 func	flags	
+22827 protocol	access	internal
+22827 protocol	name	Ed2X3
+22827 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Equatable, A.E: Swift.Escapable
+22844 associatedtype	access	internal
+22844 associatedtype	name	E
+22844 associatedtype	default	Swift.Bool
+22881 protocol	access	internal
+22881 protocol	name	Ed2Y3
+22881 protocol	requirements	A: main.Ed2X3
+22905 associatedtype	access	internal
+22905 associatedtype	name	E
+22905 associatedtype	default	Swift.Int?
+22905 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:22844
+22931 struct	conforms Swift.BitwiseCopyable	synthesized
+22931 struct	access	internal
+22931 struct	name	Ed2A3
+22931 struct	conforms main.Ed2X3	implied
+22931 struct	type Ed2X3.E	Optional<Int>
+22931 struct	conforms main.Ed2Y3	explicit
+22931 struct	type Ed2Y3.E	Optional<Int>
+22931 struct	init	() internal
+22955 protocol	access	internal
+22955 protocol	name	Ed2X4
+22955 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+22972 associatedtype	access	internal
+22972 associatedtype	name	E
+22972 associatedtype	default	Swift.Bool
+22997 associatedtype	access	internal
+22997 associatedtype	name	B
+23015 func	access	internal
+23015 func	name	g(_:)
+23015 func	signature	<A where A: main.Ed2X4>
+23015 func	params	(_: A.B)
+23015 func	result	()
+23015 func	throws	
+23015 func	flags	
+23032 protocol	access	internal
+23032 protocol	name	Ed2Y4
+23032 protocol	requirements	A: main.Ed2X4, A.B: Swift.Equatable
+23075 associatedtype	access	internal
+23075 associatedtype	name	E
+23075 associatedtype	default	Swift.Int?
+23075 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:22972
+23101 struct	conforms Swift.BitwiseCopyable	synthesized
+23101 struct	access	internal
+23101 struct	name	Ed2A4
+23101 struct	conforms main.Ed2X4	implied
+23101 struct	type Ed2X4.E	Optional<Int>
+23101 struct	type Ed2X4.B	Int
+23101 struct	witness Ed2X4.g(_:)	lib/swallow/tests/sema/inference.swift:283:28
+23101 struct	conforms main.Ed2Y4	explicit
+23101 struct	type Ed2Y4.E	Optional<Int>
+23101 struct	init	() internal
+23123 func	access	internal
+23123 func	name	g(_:)
+23123 func	params	(_: Swift.Int)
+23123 func	result	()
+23123 func	throws	
+23123 func	flags	
+23146 protocol	access	internal
+23146 protocol	name	Ed2X5
+23146 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+23163 associatedtype	access	internal
+23163 associatedtype	name	E
+23163 associatedtype	default	Swift.Bool
+23188 associatedtype	access	internal
+23188 associatedtype	name	B
+23207 protocol	access	internal
+23207 protocol	name	Ed2Y5
+23207 protocol	requirements	A: main.Ed2X5, A.B: Swift.Equatable
+23250 associatedtype	access	internal
+23250 associatedtype	name	E
+23250 associatedtype	default	Swift.Int?
+23250 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:23163
+23276 struct	conforms Swift.BitwiseCopyable	synthesized
+23276 struct	access	internal
+23276 struct	name	Ed2A5
+23276 struct	conforms main.Ed2X5	implied
+23276 struct	type Ed2X5.E	Optional<Int>
+23276 struct	type Ed2X5.B	Int
+23276 struct	conforms main.Ed2Y5	explicit
+23276 struct	type Ed2Y5.E	Optional<Int>
+23276 struct	init	() internal
+23298 typealias	access	internal
+23298 typealias	name	B
+23298 typealias	type	Swift.Int
+23318 protocol	access	internal
+23318 protocol	name	Ed2X6
+23318 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+23335 associatedtype	access	internal
+23335 associatedtype	name	E
+23335 associatedtype	default	Swift.Bool
+23360 associatedtype	access	internal
+23360 associatedtype	name	B
+23360 associatedtype	default	Swift.Int
+23385 protocol	access	internal
+23385 protocol	name	Ed2Y6
+23385 protocol	requirements	A: main.Ed2X6, A.B: Swift.Equatable
+23428 associatedtype	access	internal
+23428 associatedtype	name	E
+23428 associatedtype	default	Swift.Int?
+23428 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:23335
+23454 struct	conforms Swift.BitwiseCopyable	synthesized
+23454 struct	access	internal
+23454 struct	name	Ed2A6
+23454 struct	conforms main.Ed2X6	implied
+23454 struct	type Ed2X6.E	Optional<Int>
+23454 struct	type Ed2X6.B	Int
+23454 struct	conforms main.Ed2Y6	explicit
+23454 struct	type Ed2Y6.E	Optional<Int>
+23454 struct	init	() internal
+23478 protocol	access	internal
+23478 protocol	name	Ed2X7
+23478 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+23495 associatedtype	access	internal
+23495 associatedtype	name	E
+23495 associatedtype	default	Swift.Bool
+23520 associatedtype	access	internal
+23520 associatedtype	name	B
+23538 func	access	internal
+23538 func	name	g(_:)
+23538 func	signature	<A where A: main.Ed2X7>
+23538 func	params	(_: A.B)
+23538 func	result	()
+23538 func	throws	
+23538 func	flags	
+23555 protocol	access	internal
+23555 protocol	name	Ed2Y7
+23555 protocol	requirements	A: main.Ed2X7, A.A == A.B
+23579 associatedtype	access	internal
+23579 associatedtype	name	E
+23579 associatedtype	default	Swift.Int?
+23579 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:23495
+23604 associatedtype	access	internal
+23604 associatedtype	name	A
+23636 struct	conforms Swift.BitwiseCopyable	synthesized
+23636 struct	access	internal
+23636 struct	name	Ed2A7
+23636 struct	conforms main.Ed2X7	implied
+23636 struct	type Ed2X7.E	Bool
+23636 struct	type Ed2X7.B	Int
+23636 struct	witness Ed2X7.g(_:)	lib/swallow/tests/sema/inference.swift:292:28
+23636 struct	conforms main.Ed2Y7	explicit
+23636 struct	type Ed2Y7.E	Bool
+23636 struct	type Ed2Y7.A	Int
+23636 struct	init	() internal
+23658 func	access	internal
+23658 func	name	g(_:)
+23658 func	params	(_: Swift.Int)
+23658 func	result	()
+23658 func	throws	
+23658 func	flags	
+23681 protocol	access	internal
+23681 protocol	name	Ed2X8
+23681 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+23698 associatedtype	access	internal
+23698 associatedtype	name	E
+23698 associatedtype	default	Swift.Bool
+23723 associatedtype	access	internal
+23723 associatedtype	name	B
+23741 func	access	internal
+23741 func	name	g(_:)
+23741 func	signature	<A where A: main.Ed2X8>
+23741 func	params	(_: A.B)
+23741 func	result	()
+23741 func	throws	
+23741 func	flags	
+23758 protocol	access	internal
+23758 protocol	name	Ed2Y8
+23758 protocol	requirements	A: main.Ed2X8, A.B: Swift.Equatable
+23782 associatedtype	access	internal
+23782 associatedtype	name	E
+23782 associatedtype	default	Swift.Int?
+23782 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:23698
+23807 associatedtype	access	internal
+23807 associatedtype	name	B
+23807 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:23723
+23837 protocol	access	internal
+23837 protocol	name	Ed2X9
+23837 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+23854 associatedtype	access	internal
+23854 associatedtype	name	E
+23854 associatedtype	default	Swift.Bool
+23879 associatedtype	access	internal
+23879 associatedtype	name	B
+23897 func	access	internal
+23897 func	name	g(_:)
+23897 func	signature	<A where A: main.Ed2X9>
+23897 func	params	(_: A.B)
+23897 func	result	()
+23897 func	throws	
+23897 func	flags	
+23914 protocol	access	internal
+23914 protocol	name	Ed2Y9
+23914 protocol	requirements	A: main.Ed2X9, A.B: Swift.Equatable, A.C: Swift.Copyable, A.C: Swift.Escapable
+23957 associatedtype	access	internal
+23957 associatedtype	name	C
+23975 associatedtype	access	internal
+23975 associatedtype	name	E
+23975 associatedtype	default	Swift.Int?
+23975 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:23854
+24000 func	access	internal
+24000 func	name	f(_:)
+24000 func	signature	<A where A: main.Ed2Y9>
+24000 func	params	(_: A.C)
+24000 func	result	()
+24000 func	throws	
+24000 func	flags	
+24017 protocol	access	internal
+24017 protocol	name	Ed2Z9
+24017 protocol	requirements	A: main.Ed2Y9
+24041 associatedtype	access	internal
+24041 associatedtype	name	E
+24041 associatedtype	default	Swift.String
+24041 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:23975
+24069 struct	conforms Swift.BitwiseCopyable	synthesized
+24069 struct	access	internal
+24069 struct	name	Ed2A9
+24069 struct	conforms main.Ed2X9	implied
+24069 struct	type Ed2X9.E	String
+24069 struct	type Ed2X9.B	Int
+24069 struct	witness Ed2X9.g(_:)	lib/swallow/tests/sema/inference.swift:298:28
+24069 struct	conforms main.Ed2Y9	implied
+24069 struct	type Ed2Y9.C	Int
+24069 struct	type Ed2Y9.E	String
+24069 struct	witness Ed2Y9.f(_:)	lib/swallow/tests/sema/inference.swift:298:50
+24069 struct	conforms main.Ed2Z9	explicit
+24069 struct	type Ed2Z9.E	String
+24069 struct	init	() internal
+24091 func	access	internal
+24091 func	name	g(_:)
+24091 func	params	(_: Swift.Int)
+24091 func	result	()
+24091 func	throws	
+24091 func	flags	
+24113 func	access	internal
+24113 func	name	f(_:)
+24113 func	params	(_: Swift.Int)
+24113 func	result	()
+24113 func	throws	
+24113 func	flags	
+24136 struct	conforms Swift.BitwiseCopyable	synthesized
+24136 struct	access	internal
+24136 struct	name	Ed2B9
+24136 struct	conforms main.Ed2X9	implied
+24136 struct	type Ed2X9.E	Optional<Int>
+24136 struct	type Ed2X9.B	Int
+24136 struct	witness Ed2X9.g(_:)	lib/swallow/tests/sema/inference.swift:299:28
+24136 struct	conforms main.Ed2Y9	explicit
+24136 struct	type Ed2Y9.C	Int
+24136 struct	type Ed2Y9.E	Optional<Int>
+24136 struct	witness Ed2Y9.f(_:)	lib/swallow/tests/sema/inference.swift:299:50
+24136 struct	init	() internal
+24158 func	access	internal
+24158 func	name	g(_:)
+24158 func	params	(_: Swift.Int)
+24158 func	result	()
+24158 func	throws	
+24158 func	flags	
+24180 func	access	internal
+24180 func	name	f(_:)
+24180 func	params	(_: Swift.Int)
+24180 func	result	()
+24180 func	throws	
+24180 func	flags	
+24203 protocol	access	internal
+24203 protocol	name	Ed2Xa
+24203 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.D: Swift.Copyable, A.D: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+24220 associatedtype	access	internal
+24220 associatedtype	name	E
+24220 associatedtype	default	Swift.Bool
+24245 associatedtype	access	internal
+24245 associatedtype	name	B
+24263 associatedtype	access	internal
+24263 associatedtype	name	D
+24281 func	access	internal
+24281 func	name	g(_:)
+24281 func	signature	<A where A: main.Ed2Xa>
+24281 func	params	(_: A.B)
+24281 func	result	()
+24281 func	throws	
+24281 func	flags	
+24297 func	access	internal
+24297 func	name	h(_:)
+24297 func	signature	<A where A: main.Ed2Xa>
+24297 func	params	(_: A.D)
+24297 func	result	()
+24297 func	throws	
+24297 func	flags	
+24314 protocol	access	internal
+24314 protocol	name	Ed2Ya
+24314 protocol	requirements	A: main.Ed2Xa, A.B: Swift.Equatable
+24357 associatedtype	access	internal
+24357 associatedtype	name	E
+24357 associatedtype	default	Swift.Int?
+24357 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:24220
+24383 struct	conforms Swift.BitwiseCopyable	synthesized
+24383 struct	access	internal
+24383 struct	name	Ed2Aa
+24383 struct	conforms main.Ed2Xa	implied
+24383 struct	type Ed2Xa.E	Optional<Int>
+24383 struct	type Ed2Xa.B	Int
+24383 struct	type Ed2Xa.D	Int
+24383 struct	witness Ed2Xa.g(_:)	lib/swallow/tests/sema/inference.swift:302:28
+24383 struct	witness Ed2Xa.h(_:)	lib/swallow/tests/sema/inference.swift:302:50
+24383 struct	conforms main.Ed2Ya	explicit
+24383 struct	type Ed2Ya.E	Optional<Int>
+24383 struct	init	() internal
+24405 func	access	internal
+24405 func	name	g(_:)
+24405 func	params	(_: Swift.Int)
+24405 func	result	()
+24405 func	throws	
+24405 func	flags	
+24427 func	access	internal
+24427 func	name	h(_:)
+24427 func	params	(_: Swift.Int)
+24427 func	result	()
+24427 func	throws	
+24427 func	flags	
+24450 struct	conforms Swift.BitwiseCopyable	synthesized
+24450 struct	access	internal
+24450 struct	name	Ed2Ba
+24450 struct	conforms main.Ed2Xa	implied
+24450 struct	type Ed2Xa.E	Optional<Int>
+24450 struct	type Ed2Xa.B	Int
+24450 struct	type Ed2Xa.D	Int
+24450 struct	witness Ed2Xa.g(_:)	lib/swallow/tests/sema/inference.swift:303:28
+24450 struct	witness Ed2Xa.h(_:)	lib/swallow/tests/sema/inference.swift:303:50
+24450 struct	conforms main.Ed2Ya	explicit
+24450 struct	type Ed2Ya.E	Optional<Int>
+24450 struct	init	() internal
+24472 func	access	internal
+24472 func	name	g(_:)
+24472 func	params	(_: Swift.Int)
+24472 func	result	()
+24472 func	throws	
+24472 func	flags	
+24494 func	access	internal
+24494 func	name	h(_:)
+24494 func	params	(_: Swift.Int)
+24494 func	result	()
+24494 func	throws	
+24494 func	flags	
+24516 typealias	access	internal
+24516 typealias	name	B
+24516 typealias	type	Swift.Int
+24536 struct	conforms Swift.BitwiseCopyable	synthesized
+24536 struct	access	internal
+24536 struct	name	Ed2Ca
+24536 struct	conforms main.Ed2Xa	implied
+24536 struct	type Ed2Xa.E	Optional<Int>
+24536 struct	type Ed2Xa.B	Int
+24536 struct	type Ed2Xa.D	Int
+24536 struct	witness Ed2Xa.g(_:)	lib/swallow/tests/sema/inference.swift:304:28
+24536 struct	witness Ed2Xa.h(_:)	lib/swallow/tests/sema/inference.swift:304:50
+24536 struct	conforms main.Ed2Ya	explicit
+24536 struct	type Ed2Ya.E	Optional<Int>
+24536 struct	init	() internal
+24558 func	access	internal
+24558 func	name	g(_:)
+24558 func	params	(_: Swift.Int)
+24558 func	result	()
+24558 func	throws	
+24558 func	flags	
+24580 func	access	internal
+24580 func	name	h(_:)
+24580 func	params	(_: Swift.Int)
+24580 func	result	()
+24580 func	throws	
+24580 func	flags	
+24602 typealias	access	internal
+24602 typealias	name	D
+24602 typealias	type	Swift.Int
+24623 protocol	access	internal
+24623 protocol	name	Ed3P
+24623 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+24639 associatedtype	access	internal
+24639 associatedtype	name	E
+24639 associatedtype	default	Swift.Bool
+24665 protocol	access	internal
+24665 protocol	name	Ed3Q
+24665 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+24681 associatedtype	access	internal
+24681 associatedtype	name	E
+24681 associatedtype	default	Swift.Int
+24706 struct	conforms Swift.BitwiseCopyable	synthesized
+24706 struct	access	internal
+24706 struct	name	Ed3A1
+24706 struct	conforms main.Ed3P	explicit
+24706 struct	type Ed3P.E	Bool
+24706 struct	conforms main.Ed3Q	explicit
+24706 struct	type Ed3Q.E	Bool
+24706 struct	init	() internal
+24735 struct	conforms Swift.BitwiseCopyable	synthesized
+24735 struct	access	internal
+24735 struct	name	Ed3A2
+24735 struct	conforms main.Ed3P	explicit
+24735 struct	type Ed3P.E	Int
+24735 struct	conforms main.Ed3Q	explicit
+24735 struct	type Ed3Q.E	Int
+24735 struct	init	() internal
+24764 struct	conforms Swift.BitwiseCopyable	synthesized
+24764 struct	access	internal
+24764 struct	name	Ed3A3
+24764 struct	init	() internal
+24781 extension	extends	main.Ed3A3
+24781 extension	conforms main.Ed3Q	explicit
+24781 extension	type Ed3Q.E	Int
+24807 extension	extends	main.Ed3A3
+24807 extension	conforms main.Ed3P	explicit
+24807 extension	type Ed3P.E	Int
+24833 struct	conforms Swift.BitwiseCopyable	synthesized
+24833 struct	access	internal
+24833 struct	name	Ed3A4
+24833 struct	conforms main.Ed3P	explicit
+24833 struct	type Ed3P.E	Bool
+24833 struct	init	() internal
+24856 extension	extends	main.Ed3A4
+24856 extension	conforms main.Ed3Q	explicit
+24856 extension	type Ed3Q.E	Bool
+24882 extension	extends	main.Ed3A5
+24882 extension	conforms main.Ed3Q	explicit
+24882 extension	type Ed3Q.E	Int
+24908 struct	conforms Swift.BitwiseCopyable	synthesized
+24908 struct	access	internal
+24908 struct	name	Ed3A5
+24908 struct	conforms main.Ed3P	explicit
+24908 struct	type Ed3P.E	Int
+24908 struct	init	() internal
+24931 protocol	access	internal
+24931 protocol	name	Ed3P2
+24931 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+24948 associatedtype	access	internal
+24948 associatedtype	name	E
+24966 func	access	internal
+24966 func	name	ed3_f(_:)
+24966 func	signature	<A where A: main.Ed3P2>
+24966 func	params	(_: A.E)
+24966 func	result	()
+24966 func	throws	
+24966 func	flags	
+24987 struct	conforms Swift.BitwiseCopyable	synthesized
+24987 struct	access	internal
+24987 struct	name	Ed3A6
+24987 struct	conforms main.Ed3P2	explicit
+24987 struct	type Ed3P2.E	String
+24987 struct	witness Ed3P2.ed3_f(_:)	lib/swallow/tests/sema/inference.swift:318:34
+24987 struct	conforms main.Ed3Q	explicit
+24987 struct	type Ed3Q.E	String
+24987 struct	init	() internal
+25015 func	access	internal
+25015 func	name	ed3_f(_:)
+25015 func	params	(_: Swift.String)
+25015 func	result	()
+25015 func	throws	
+25015 func	flags	
+25045 protocol	access	internal
+25045 protocol	name	Ed3P3
+25045 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable, A.F: Swift.Copyable, A.F: Swift.Escapable
+25062 associatedtype	access	internal
+25062 associatedtype	name	E
+25062 associatedtype	default	Swift.Bool
+25087 associatedtype	access	internal
+25087 associatedtype	name	F
+25087 associatedtype	default	A.E
+25110 struct	conforms Swift.BitwiseCopyable	synthesized
+25110 struct	access	internal
+25110 struct	name	Ed3A8
+25110 struct	conforms main.Ed3P3	explicit
+25110 struct	type Ed3P3.E	Bool
+25110 struct	type Ed3P3.F	Bool
+25110 struct	conforms main.Ed3Q	explicit
+25110 struct	type Ed3Q.E	Bool
+25110 struct	init	() internal
+25140 struct	conforms Swift.BitwiseCopyable	synthesized
+25140 struct	access	internal
+25140 struct	name	Ed3A9
+25140 struct	conforms main.Ed3P3	explicit
+25140 struct	type Ed3P3.E	Int
+25140 struct	type Ed3P3.F	Int
+25140 struct	conforms main.Ed3Q	explicit
+25140 struct	type Ed3Q.E	Int
+25140 struct	init	() internal
+25170 protocol	access	internal
+25170 protocol	name	Ed3Q4
+25170 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, A.E: Swift.Copyable, A.E: Swift.Escapable, A.E: Swift.Hashable
+25197 associatedtype	access	internal
+25197 associatedtype	name	E
+25197 associatedtype	default	Swift.Int
+25232 struct	conforms Swift.BitwiseCopyable	synthesized
+25232 struct	access	internal
+25232 struct	name	Ed3NH
+25232 struct	init	() internal
+25249 protocol	access	internal
+25249 protocol	name	Ed3P4
+25249 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+25266 associatedtype	access	internal
+25266 associatedtype	name	E
+25266 associatedtype	default	main.Ed3NH
+25293 struct	conforms Swift.BitwiseCopyable	synthesized
+25293 struct	access	internal
+25293 struct	name	Ed3B2
+25293 struct	conforms Swift.Equatable	implied
+25293 struct	witness Equatable.==(_:_:)	derived
+25293 struct	conforms Swift.Hashable	implied
+25293 struct	witness Hashable.hashValue	derived
+25293 struct	witness Hashable.hash(into:)	derived
+25293 struct	witness Hashable._rawHashValue(seed:)	Swift: Hashable._rawHashValue(seed:)
+25293 struct	conforms main.Ed3P4	explicit
+25293 struct	type Ed3P4.E	Int
+25293 struct	conforms main.Ed3Q4	explicit
+25293 struct	type Ed3Q4.E	Int
+25293 struct	init	() internal
+25324 struct	conforms Swift.BitwiseCopyable	synthesized
+25324 struct	access	internal
+25324 struct	name	Ed3B3
+25324 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+25324 struct	conforms main.Ed3P	explicit
+25324 struct	type Ed3P.E	Bool
+25324 struct	conforms main.Ed3Q	explicit
+25324 struct	type Ed3Q.E	Bool
+25324 struct	init	() internal
+25356 struct	conforms Swift.BitwiseCopyable	synthesized
+25356 struct	access	internal
+25356 struct	name	Ed3B4
+25356 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+25356 struct	init	() internal
+25376 extension	extends	main.Ed3B4
+25376 extension	conforms main.Ed3P	explicit
+25376 extension	type Ed3P.E	Bool
+25402 extension	extends	main.Ed3B4
+25402 extension	conforms main.Ed3Q	explicit
+25402 extension	type Ed3Q.E	Bool
+25443 extension	extends	main.Ed3B4
+25461 func	access	internal
+25461 func	name	ed3_f()
+25461 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+25461 func	params	()
+25461 func	result	Swift.Bool
+25461 func	throws	
+25461 func	flags	
+25498 struct	conforms Swift.BitwiseCopyable	synthesized
+25498 struct	access	internal
+25498 struct	name	Ed3B5
+25498 struct	conforms main.Ed3P	explicit
+25498 struct	type Ed3P.E	Int
+25498 struct	conforms main.Ed3Q	explicit
+25498 struct	type Ed3Q.E	Int
+25498 struct	init	(e: Swift.Int) internal
+25525 typealias	access	internal
+25525 typealias	name	E
+25525 typealias	type	Swift.Int
+25548 var	access	internal
+25548 var	name	e
+25548 var	type	Swift.Int
+25548 var	storage	stored stored
+25548 var	flags	
+25555 struct	access	internal
+25555 struct	name	Ed3B6
+25555 struct	conforms main.Ed3P	explicit
+25555 struct	type Ed3P.E	String
+25555 struct	conforms main.Ed3Q	explicit
+25555 struct	type Ed3Q.E	String
+25555 struct	init	(e: Swift.String) internal
+25582 typealias	access	internal
+25582 typealias	name	E
+25582 typealias	type	Swift.String
+25608 var	access	internal
+25608 var	name	e
+25608 var	type	Swift.String
+25608 var	storage	stored stored
+25608 var	flags	
+25615 func	access	internal
+25615 func	name	ed3_f(_:)
+25615 func	signature	<A where A: main.Ed3Q>
+25615 func	params	(_: A)
+25615 func	result	A.E
+25615 func	throws	
+25615 func	flags	
+25667 func	access	internal
+25667 func	name	ed3_g()
+25667 func	params	()
+25667 func	result	()
+25667 func	throws	
+25667 func	flags	
+25714 struct	conforms Swift.BitwiseCopyable	synthesized
+25714 struct	access	internal
+25714 struct	name	Ed3B7
+25714 struct	conforms main.Ed3P	explicit
+25714 struct	type Ed3P.E	Bool
+25714 struct	conforms main.Ed3Q	explicit
+25714 struct	type Ed3Q.E	Bool
+25714 struct	init	() internal
+25744 struct	access	internal
+25744 struct	name	En1ES
+25744 struct	signature	<A where A: Swift.Sequence>
+25779 var	access	internal
+25779 var	name	_base
+25779 var	type	A
+25779 var	storage	stored stored
+25779 var	flags	
+25792 init	access	internal
+25792 init	name	init(_:)
+25792 init	signature	<A where A: Swift.Sequence>
+25792 init	params	(_: A)
+25792 init	throws	
+25792 init	flags	inout-self
+25824 extension	extends	main.En1ES
+25844 struct	access	internal
+25844 struct	name	Iterator
+25844 struct	signature	<A where A: Swift.Sequence>
+25844 struct	init	(_base: A.Iterator, _count: Swift.Int = ) internal
+25866 var	access	internal
+25866 var	name	_base
+25866 var	type	A.Iterator
+25866 var	storage	stored stored
+25866 var	flags	
+25892 var	access	internal
+25892 var	name	_count
+25892 var	type	Swift.Int
+25892 var	storage	stored stored
+25892 var	flags	
+25907 extension	extends	main.En1ES.Iterator
+25907 extension	conforms Swift.IteratorProtocol	explicit
+25907 extension	type IteratorProtocol.Element	(offset: Int, element: Base.Element)
+25907 extension	witness IteratorProtocol.next()	lib/swallow/tests/sema/inference.swift:343:17
+25907 extension	conforms Swift.Sequence	explicit
+25907 extension	type Sequence.Element	(offset: Int, element: Base.Element)
+25907 extension	type Sequence.Iterator	En1ES<Base>.Iterator
+25907 extension	witness Sequence.makeIterator()	Swift: Sequence.makeIterator()
+25907 extension	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+25907 extension	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+25907 extension	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+25907 extension	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+25907 extension	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+25964 typealias	access	internal
+25964 typealias	name	Element
+25964 typealias	signature	<A where A: Swift.Sequence>
+25964 typealias	type	(offset: Swift.Int, element: A.Element)
+26032 func	access	internal
+26032 func	name	next()
+26032 func	signature	<A where A: Swift.Sequence>
+26032 func	params	()
+26032 func	result	(offset: Swift.Int, element: A.Element)?
+26032 func	throws	
+26032 func	flags	inout-self
+26075 extension	extends	main.En1ES
+26075 extension	conforms Swift.Sequence	explicit
+26075 extension	type Sequence.Element	(offset: Int, element: Base.Element)
+26075 extension	type Sequence.Iterator	En1ES<Base>.Iterator
+26075 extension	witness Sequence.makeIterator()	lib/swallow/tests/sema/inference.swift:346:8
+26075 extension	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+26075 extension	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+26075 extension	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+26075 extension	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+26075 extension	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+26105 func	access	internal
+26105 func	name	makeIterator()
+26105 func	signature	<A where A: Swift.Sequence>
+26105 func	params	()
+26105 func	result	main.En1ES<A>.Iterator
+26105 func	throws	
+26105 func	flags	
+26156 extension	extends	main.En1ES
+26156 extension	conforms Swift.Collection	explicit
+26156 extension	type Collection.Element	(offset: Int, element: Base.Element)
+26156 extension	type Collection.Index	En1ES<Base>.Index
+26156 extension	type Collection.Iterator	En1ES<Base>.Iterator
+26156 extension	type Collection.SubSequence	Slice<En1ES<Base>>
+26156 extension	type Collection.Indices	DefaultIndices<En1ES<Base>>
+26156 extension	witness Collection.startIndex	lib/swallow/tests/sema/inference.swift:350:7
+26156 extension	witness Collection.endIndex	lib/swallow/tests/sema/inference.swift:351:7
+26156 extension	witness Collection.makeIterator()	lib/swallow/tests/sema/inference.swift:346:8
+26156 extension	witness Collection.subscript(_:)	lib/swallow/tests/sema/inference.swift:357:3
+26156 extension	witness Collection.subscript(_:)	Swift: Collection.subscript(_:)
+26156 extension	witness Collection.indices	Swift: Collection.indices
+26156 extension	witness Collection.isEmpty	lib/swallow/tests/sema/inference.swift:353:7
+26156 extension	witness Collection.count	lib/swallow/tests/sema/inference.swift:352:7
+26156 extension	witness Collection._customIndexOfEquatableElement(_:)	Swift: Collection._customIndexOfEquatableElement
+26156 extension	witness Collection._customLastIndexOfEquatableElement(_:)	Swift: Collection._customLastIndexOfEquatableElement
+26156 extension	witness Collection.index(_:offsetBy:)	lib/swallow/tests/sema/inference.swift:355:8
+26156 extension	witness Collection.index(_:offsetBy:limitedBy:)	Swift: Collection.index(_:offsetBy:limitedBy:)
+26156 extension	witness Collection.distance(from:to:)	lib/swallow/tests/sema/inference.swift:356:8
+26156 extension	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+26156 extension	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+26156 extension	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+26156 extension	witness Collection.index(after:)	lib/swallow/tests/sema/inference.swift:354:8
+26156 extension	witness Collection.formIndex(after:)	Swift: Collection.formIndex(after:)
+26211 struct	access	internal
+26211 struct	name	Index
+26211 struct	signature	<A where A: Swift.Collection>
+26211 struct	init	(base: A.Index, offset: Swift.Int) internal
+26230 var	access	internal
+26230 var	name	base
+26230 var	type	A.Index
+26230 var	storage	stored
+26230 var	flags	let
+26252 var	access	internal
+26252 var	name	offset
+26252 var	type	Swift.Int
+26252 var	storage	stored
+26252 var	flags	let
+26272 var	access	internal
+26272 var	name	startIndex
+26272 var	type	main.En1ES<A>.Index
+26272 var	storage	getter
+26272 var	flags	
+26290 get	access	internal
+26290 get	name	startIndex
+26290 get	signature	<A where A: Swift.Collection>
+26290 get	params	()
+26290 get	throws	
+26290 get	flags	
+26313 var	access	internal
+26313 var	name	endIndex
+26313 var	type	main.En1ES<A>.Index
+26313 var	storage	getter
+26313 var	flags	
+26329 get	access	internal
+26329 get	name	endIndex
+26329 get	signature	<A where A: Swift.Collection>
+26329 get	params	()
+26329 get	throws	
+26329 get	flags	
+26352 var	access	internal
+26352 var	name	count
+26352 var	type	Swift.Int
+26352 var	storage	getter
+26352 var	flags	
+26363 get	access	internal
+26363 get	name	count
+26363 get	signature	<A where A: Swift.Collection>
+26363 get	params	()
+26363 get	throws	
+26363 get	flags	
+26385 var	access	internal
+26385 var	name	isEmpty
+26385 var	type	Swift.Bool
+26385 var	storage	getter
+26385 var	flags	
+26399 get	access	internal
+26399 get	name	isEmpty
+26399 get	signature	<A where A: Swift.Collection>
+26399 get	params	()
+26399 get	throws	
+26399 get	flags	
+26419 func	access	internal
+26419 func	name	index(after:)
+26419 func	signature	<A where A: Swift.Collection>
+26419 func	params	(after: main.En1ES<A>.Index)
+26419 func	result	main.En1ES<A>.Index
+26419 func	throws	
+26419 func	flags	
+26478 func	access	internal
+26478 func	name	index(_:offsetBy:)
+26478 func	signature	<A where A: Swift.Collection>
+26478 func	params	(_: main.En1ES<A>.Index, offsetBy: Swift.Int)
+26478 func	result	main.En1ES<A>.Index
+26478 func	throws	
+26478 func	flags	
+26553 func	access	internal
+26553 func	name	distance(from:to:)
+26553 func	signature	<A where A: Swift.Collection>
+26553 func	params	(from: main.En1ES<A>.Index, to: main.En1ES<A>.Index)
+26553 func	result	Swift.Int
+26553 func	throws	
+26553 func	flags	
+26627 subscript	access	internal
+26627 subscript	name	subscript(_:)
+26627 subscript	signature	<A where A: Swift.Collection>
+26627 subscript	type	(main.En1ES<A>.Index) -> (offset: Swift.Int, element: A.Element)
+26627 subscript	storage	getter
+26627 subscript	flags	
+26667 get	access	internal
+26667 get	name	subscript(_:)
+26667 get	signature	<A where A: Swift.Collection>
+26667 get	params	(_: main.En1ES<A>.Index)
+26667 get	throws	
+26667 get	flags	
+26686 extension	extends	main.En1ES.Index
+26686 extension	conforms Swift.Comparable	explicit
+26686 extension	witness Comparable.<(_:_:)	lib/swallow/tests/sema/inference.swift:361:15
+26686 extension	witness Comparable.<=(_:_:)	Swift: Comparable.<=
+26686 extension	witness Comparable.>=(_:_:)	Swift: Comparable.>=
+26686 extension	witness Comparable.>(_:_:)	Swift: Comparable.>
+26686 extension	conforms Swift.Equatable	implied
+26686 extension	witness Equatable.==(_:_:)	lib/swallow/tests/sema/inference.swift:360:15
+26754 func	access	internal
+26754 func	name	==(_:_:)
+26754 func	signature	<A where A: Swift.Collection>
+26754 func	params	(_: main.En1ES<A>.Index, _: main.En1ES<A>.Index)
+26754 func	result	Swift.Bool
+26754 func	throws	
+26754 func	flags	static
+26833 func	access	internal
+26833 func	name	<(_:_:)
+26833 func	signature	<A where A: Swift.Collection>
+26833 func	params	(_: main.En1ES<A>.Index, _: main.En1ES<A>.Index)
+26833 func	result	Swift.Bool
+26833 func	throws	
+26833 func	flags	static
+26933 struct	conforms Swift.BitwiseCopyable	synthesized
+26933 struct	access	internal
+26933 struct	name	AyL1
+26933 struct	conforms Swift.Sequence	explicit
+26933 struct	type Sequence.Element	Int
+26933 struct	type Sequence.Iterator	<<opaque return type of AyL1.makeIterator>>.0
+26933 struct	witness Sequence.makeIterator()	lib/swallow/tests/sema/inference.swift:365:30
+26933 struct	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+26933 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+26933 struct	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+26933 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+26933 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+26933 struct	init	() internal
+26957 func	access	internal
+26957 func	name	makeIterator()
+26957 func	params	()
+26957 func	result	<<opaque return type of main.AyL1.makeIterator>>.0
+26957 func	throws	
+26957 func	flags	
+27032 struct	conforms Swift.BitwiseCopyable	synthesized
+27032 struct	access	internal
+27032 struct	name	AyL2
+27032 struct	conforms Swift.Sequence	explicit
+27032 struct	type Sequence.Element	Int
+27032 struct	type Sequence.Iterator	<<opaque return type of AyL2.makeIterator>>.0
+27032 struct	witness Sequence.makeIterator()	lib/swallow/tests/sema/inference.swift:366:55
+27032 struct	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+27032 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+27032 struct	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+27032 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+27032 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+27032 struct	init	() internal
+27056 typealias	access	internal
+27056 typealias	name	Element
+27056 typealias	type	Swift.Int
+27081 func	access	internal
+27081 func	name	makeIterator()
+27081 func	params	()
+27081 func	result	<<opaque return type of main.AyL2.makeIterator>>.0
+27081 func	throws	
+27081 func	flags	
+27156 struct	conforms Swift.BitwiseCopyable	synthesized
+27156 struct	access	internal
+27156 struct	name	AyL3
+27156 struct	conforms Swift.Sequence	explicit
+27156 struct	type Sequence.Element	<<opaque return type of AyL3.makeIterator>>.0.Element
+27156 struct	type Sequence.Iterator	<<opaque return type of AyL3.makeIterator>>.0
+27156 struct	witness Sequence.makeIterator()	lib/swallow/tests/sema/inference.swift:367:30
+27156 struct	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+27156 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+27156 struct	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+27156 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+27156 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+27156 struct	init	() internal
+27180 func	access	internal
+27180 func	name	makeIterator()
+27180 func	params	()
+27180 func	result	<<opaque return type of main.AyL3.makeIterator>>.0
+27180 func	throws	
+27180 func	flags	
+27250 protocol	access	internal
+27250 protocol	name	AyP
+27250 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.A == A.B
+27265 associatedtype	access	internal
+27265 associatedtype	name	A
+27283 associatedtype	access	internal
+27283 associatedtype	name	B
+27314 func	access	internal
+27314 func	name	a()
+27314 func	signature	<A where A: main.AyP>
+27314 func	params	()
+27314 func	result	A.A
+27314 func	throws	
+27314 func	flags	
+27330 protocol	access	internal
+27330 protocol	name	AyQ
+27330 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E == A.I.E, A.I: main.AyR
+27345 associatedtype	access	internal
+27345 associatedtype	name	I
+27368 associatedtype	access	internal
+27368 associatedtype	name	E
+27401 func	access	internal
+27401 func	name	i()
+27401 func	signature	<A where A: main.AyQ>
+27401 func	params	()
+27401 func	result	A.I
+27401 func	throws	
+27401 func	flags	
+27417 protocol	access	internal
+27417 protocol	name	AyR
+27417 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+27435 associatedtype	access	internal
+27435 associatedtype	name	E
+27453 func	access	internal
+27453 func	name	e()
+27453 func	signature	<A where A: main.AyR>
+27453 func	params	()
+27453 func	result	A.E
+27453 func	throws	
+27453 func	flags	
+27469 struct	conforms Swift.BitwiseCopyable	synthesized
+27469 struct	access	internal
+27469 struct	name	AyR1
+27469 struct	conforms main.AyR	explicit
+27469 struct	type AyR.E	Int
+27469 struct	witness AyR.e()	lib/swallow/tests/sema/inference.swift:371:25
+27469 struct	init	() internal
+27488 func	access	internal
+27488 func	name	e()
+27488 func	params	()
+27488 func	result	Swift.Int
+27488 func	throws	
+27488 func	flags	
+27512 struct	conforms Swift.BitwiseCopyable	synthesized
+27512 struct	access	internal
+27512 struct	name	AyM1
+27512 struct	conforms main.AyQ	explicit
+27512 struct	type AyQ.I	<<opaque return type of AyM1.i>>.0
+27512 struct	type AyQ.E	Int
+27512 struct	witness AyQ.i()	lib/swallow/tests/sema/inference.swift:372:25
+27512 struct	init	() internal
+27531 func	access	internal
+27531 func	name	i()
+27531 func	params	()
+27531 func	result	<<opaque return type of main.AyM1.i>>.0
+27531 func	throws	
+27531 func	flags	
+27570 struct	conforms Swift.BitwiseCopyable	synthesized
+27570 struct	access	internal
+27570 struct	name	AyM2
+27570 struct	conforms main.AyQ	explicit
+27570 struct	type AyQ.I	<<opaque return type of AyM2.i>>.0
+27570 struct	type AyQ.E	<<opaque return type of AyM2.i>>.0.E
+27570 struct	witness AyQ.i()	lib/swallow/tests/sema/inference.swift:373:25
+27570 struct	init	() internal
+27589 func	access	internal
+27589 func	name	i()
+27589 func	params	()
+27589 func	result	<<opaque return type of main.AyM2.i>>.0
+27589 func	throws	
+27589 func	flags	
+27623 struct	access	internal
+27623 struct	name	AyM3
+27623 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+27623 struct	conforms main.AyQ	explicit
+27623 struct	type AyQ.I	<<opaque return type of AyM3.i>>.0
+27623 struct	type AyQ.E	T
+27623 struct	witness AyQ.i()	lib/swallow/tests/sema/inference.swift:374:38
+27623 struct	init	(t: A) internal
+27649 var	access	internal
+27649 var	name	t
+27649 var	type	A
+27649 var	storage	stored
+27649 var	flags	let
+27655 func	access	internal
+27655 func	name	i()
+27655 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+27655 func	params	()
+27655 func	result	<<opaque return type of main.AyM3.i>>.0
+27655 func	throws	
+27655 func	flags	
+27696 struct	access	internal
+27696 struct	name	AyR2
+27696 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+27696 struct	conforms main.AyR	explicit
+27696 struct	type AyR.E	T
+27696 struct	witness AyR.e()	lib/swallow/tests/sema/inference.swift:375:38
+27696 struct	init	(t: A) internal
+27722 var	access	internal
+27722 var	name	t
+27722 var	type	A
+27722 var	storage	stored
+27722 var	flags	let
+27728 func	access	internal
+27728 func	name	e()
+27728 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+27728 func	params	()
+27728 func	result	A
+27728 func	throws	
+27728 func	flags	
+27750 struct	conforms Swift.BitwiseCopyable	synthesized
+27750 struct	access	internal
+27750 struct	name	AyM4
+27750 struct	conforms main.AyQ	explicit
+27750 struct	type AyQ.I	<<opaque return type of AyM4.i>>.0
+27750 struct	type AyQ.E	Array<Int>
+27750 struct	witness AyQ.i()	lib/swallow/tests/sema/inference.swift:376:37
+27750 struct	init	(x: Swift.Int) internal
+27773 var	access	internal
+27773 var	name	x
+27773 var	type	Swift.Int
+27773 var	storage	stored stored
+27773 var	flags	
+27781 func	access	internal
+27781 func	name	i()
+27781 func	params	()
+27781 func	result	<<opaque return type of main.AyM4.i>>.0
+27781 func	throws	
+27781 func	flags	

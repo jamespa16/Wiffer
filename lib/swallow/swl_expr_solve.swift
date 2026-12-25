@@ -53,12 +53,16 @@ struct SwlGoal {
     var isOptional = false
     /// The default value of a parameter whose type parameters it can say: they are open.
     var opensParameters = false
+    /// That of an `@autoclosure` parameter.
+    var isAutoclosure = false
     /// `some P` where it is defined: the type as written; `wanted` has what is behind it.
     var opaque = SwlType.none
     /// The type of the `if` or `switch` expression that this is a branch of.
     var whole = SwlType.none
     /// It is in a closure or an `if` expression that is part of another goal's expression.
     var isNested = false
+    /// The closure it is in, or -1.
+    var closure: Int32 = -1
 }
 
 /// What the search is for: solutions of what is in scope, as changes since `base`.
@@ -117,13 +121,22 @@ final class SwlBindingStep: SwlStep {
 /// One part after the other, then all together.
 final class SwlPartsStep: SwlStep {
     let parts: [SwlPart]
-    var found: [[SwlSolution]] = []
+    /// Which part is next: those with fewer lists of choices first, and of two that are
+    /// equal in that the later one, as in swiftc. If a small part can't be solved, what a
+    /// large one costs is saved.
+    let order: [Int]
+    var solved = 0
+    var found: [[SwlSolution]]
     var isRunning = false
     var vars: [Int32] = [], constraints: [Int32] = []
     var score = SwlScore()
     var best: SwlScore?
 
-    init(_ parts: [SwlPart]) { self.parts = parts }
+    init(_ parts: [SwlPart], choices: [Int]) {
+        self.parts = parts
+        found = [[SwlSolution]](repeating: [], count: parts.count)
+        order = parts.indices.sorted { choices[$0] != choices[$1] ? choices[$0] < choices[$1] : $0 > $1 }
+    }
 
     override func next(_ c: SwlExprChecker, _ goals: inout [SwlSearch]) -> Bool {
         if isRunning {
@@ -136,15 +149,16 @@ final class SwlPartsStep: SwlStep {
             isRunning = false
             if goal.solutions.isEmpty || c.isTooComplex { c.failed = true; return false }
             c.filter(&goal.solutions, minimize: true)
-            found.append(goal.solutions)
+            found[order[solved]] = goal.solutions
+            solved += 1
         }
-        if found.count < parts.count {
+        if solved < parts.count {
             vars = c.scopeVars
             constraints = c.scopeConstraints
             score = c.score
             best = c.bestScore
-            c.scopeVars = parts[found.count].vars
-            c.scopeConstraints = parts[found.count].constraints
+            c.scopeVars = parts[order[solved]].vars
+            c.scopeConstraints = parts[order[solved]].constraints
             // What is worse already with the score so far isn't looked for in a part either.
             goals.append(SwlSearch(base: c.mark()))
             isRunning = true
@@ -204,6 +218,8 @@ extension SwlExprChecker {
         while true {
             simplifyAll()
             if failed || isWorse { return nil }
+            work += 1
+            if work > sema.workLimit { isTooComplex = true; failed = true; return nil }
             if let id = selectCaptures() {
                 retire(id)
                 openCaptures(constraints[Int(id)])
@@ -212,7 +228,9 @@ extension SwlExprChecker {
             }
             contractParameters()
             let parts = components()
-            if parts.count > 1 { return SwlPartsStep(parts) }
+            if parts.count > 1 {
+                return SwlPartsStep(parts, choices: parts.map { $0.constraints.reduce(0) { constraints[Int($1)].kind == .disjunction ? $0 + 1 : $0 } })
+            }
             let best = bestBindings()
             #if SWL_TRACE
             trace("state")
@@ -222,6 +240,8 @@ extension SwlExprChecker {
             if let best, best.exactCount == 1 {
                 if best.bindings.count == 1, best.defaults.isEmpty, !best.literals.contains(where: \.isViable) {
                     bind(best.variable, best.bindings[0])
+                    // Nothing came of it: the same would be tried for ever.
+                    if Int(vars[best.variable].parent) == best.variable, vars[best.variable].fixed.isNone { failed = true }
                     if failed { return nil }
                     continue
                 }
@@ -288,38 +308,65 @@ extension SwlExprChecker {
     }
 
     @inline(never) private func components() -> [SwlPart] {
-        var place: [Int: Int] = [:]
+        // The number of a variable's part, or -1.
+        var place = [Int32](repeating: -1, count: vars.count)
         var open: [Int32] = []
         for v in scopeVars {
-            if Int(vars[Int(v)].parent) != Int(v) || !vars[Int(v)].fixed.isNone || place[Int(v)] != nil { continue }
-            place[Int(v)] = open.count
+            if Int(vars[Int(v)].parent) != Int(v) || !vars[Int(v)].fixed.isNone || place[Int(v)] >= 0 { continue }
+            place[Int(v)] = Int32(open.count)
             open.append(v)
         }
         work += open.count / 4 + 1
-        var up = Array(open.indices)
+        // What a variable was given still connects what was said of it, as upstream has it:
+        // after `$E := Int?` both `$a -> $E` and `$b -> $E` are of one part.
+        var known: [Int32] = [], fixedVars: [Int] = []
+        if open.count > 1 {
+            known = place
+            for v in scopeVars where Int(vars[Int(v)].parent) == Int(v) && !vars[Int(v)].fixed.isNone {
+                known[Int(v)] = Int32(open.count + fixedVars.count)
+                fixedVars.append(Int(v))
+            }
+        }
+        /// The variables that a type is written with, each as the one it was joined with.
+        func mentioned(_ t: SwlType, _ f: (Int) -> Void) {
+            var stack = [t]
+            while let next = stack.popLast() {
+                if !hasVariables(next) { continue }
+                work += 1
+                if types.kind(next) == .variable { let i = known[find(self.index(next))]; if i >= 0 { f(Int(i)) } } else { types.forEachOperand(next) { stack.append($0) } }
+            }
+        }
+        var up = Array(0..<open.count + fixedVars.count)
         func root(_ i: Int) -> Int { var i = i; while up[i] != i { up[i] = up[up[i]]; i = up[i] }; return i }
+        func join(_ i: Int, _ j: Int) { let a = root(i), b = root(j); if a != b { up[max(a, b)] = min(a, b) } }
+        for (i, v) in fixedVars.enumerated() { mentioned(vars[v].fixed) { join(open.count + i, $0) } }
         var live: [(id: Int32, at: Int)] = []
         for id in scopeConstraints where states[Int(id)] != .retired {
             var first = -1
             forEachVariable(of: constraints[Int(id)]) { v in
-                guard let i = place[v] else { return }
-                if first < 0 { first = i } else { let a = root(first), b = root(i); if a != b { up[max(a, b)] = min(a, b) } }
+                let i = Int(place[v])
+                if i < 0 { return }
+                if first < 0 { first = i } else { join(first, i) }
+            }
+            if first >= 0, !fixedVars.isEmpty {
+                mentioned(origins[Int(id)].a) { join(first, $0) }
+                if !origins[Int(id)].b.isNone { mentioned(origins[Int(id)].b) { join(first, $0) } }
             }
             live.append((id, first))
         }
         if open.count < 2, live.allSatisfy({ $0.at >= 0 }) { return [] }
-        var out: [SwlPart] = [], index: [Int: Int] = [:]
+        var out: [SwlPart] = [], index = [Int](repeating: -1, count: up.count)
         for (i, v) in open.enumerated() {
             let r = root(i)
-            if index[r] == nil { index[r] = out.count; out.append(SwlPart()) }
-            out[index[r]!].vars.append(v)
+            if index[r] < 0 { index[r] = out.count; out.append(SwlPart()) }
+            out[index[r]].vars.append(v)
         }
         // Those that are one of them by now: ranking looks at each on its own.
         for v in scopeVars where Int(vars[Int(v)].parent) != Int(v) {
-            if let i = place[find(Int(v))] { out[index[root(i)]!].vars.append(v) }
+            let i = Int(place[find(Int(v))]); if i >= 0 { out[index[root(i)]].vars.append(v) }
         }
         for (id, at) in live {
-            if at < 0 { out.append(SwlPart(constraints: [id])) } else { out[index[root(at)]!].constraints.append(id) }
+            if at < 0 { out.append(SwlPart(constraints: [id])) } else { out[index[root(at)]].constraints.append(id) }
         }
         return out
     }
@@ -356,25 +403,29 @@ extension SwlExprChecker {
         work += (typed.count - base.typed + overloads.count - base.overloads) / 4
         // Only while looking for what is wrong is there anything unknown left.
         func settled(_ t: SwlType) -> SwlType {
-            let t = simplify(t)
+            // Both ways to write an `inout` parameter come up then, and are the same solution.
+            let t = opensInout ? flagged(simplify(t)) : simplify(t)
             guard allowsFree, hasVariables(t) else { return t }
             return types.transform(t, only: .hasVariable) { self.types.kind($0) == .variable && self.index($0) >= base.vars ? .error : nil }
         }
         for v in scopeVars {
-            let type = settled(types.make(.variable, v))
+            let type = settled(types.variable(Int(v)))
             let isConstructor = vars[Int(v)].loc.part == .constructor
             if vars[Int(v)].options.contains(.subtype) || isConstructor { out.preferred.append((vars[Int(v)].serial, isConstructor, type)) }
             if Int(v) < base.vars { out.fixed.append((v, type)) }
         }
-        out.preferred.sort { $0.serial < $1.serial }
         for var o in overloads[base.overloads...] {
             o.type = settled(o.type)
             o.choice.base = o.choice.base.isNone ? .none : settled(o.choice.base)
             if !o.base.isNone { o.base = settled(o.base) }
             if !o.opened.isNone { o.opened = settled(o.opened) }
             o.args = o.args.map { settled($0) }
+            if o.baseSerial > 0, let parent = sema.decls[Int(o.choice.decl)].parent {
+                for (i, type) in sema.contextSubstitution(of: parent, for: o.base).args.enumerated() { out.preferred.append((o.baseSerial + Int32(i), false, type)) }
+            }
             out.overloads.append(o)
         }
+        out.preferred.sort { $0.serial < $1.serial }
         for t in typed[base.typed...] { out.typed.append((t.node, settled(t.type))) }
         for var m in matches[base.matches...] { m.function = settled(m.function); out.matches.append(m) }
         for var o in openings[base.openings...] { o.existential = settled(o.existential); out.openings.append(o) }
@@ -421,6 +472,16 @@ extension SwlExprChecker {
 
     /// What was found before the search began has variables in it, which have types now.
     private func simplifyState() {
+        // Only a closure's parameters can be `inout` without saying so. From here on they do,
+        // wherever its type is a part of another.
+        if closureInfo.contains(where: { types.functionParams(simplify($0.value)).contains { !$0.flags.contains(.inout) && isInout($0.type) } }) {
+            for i in vars.indices where !vars[i].fixed.isNone { vars[i].fixed = flagged(simplify(vars[i].fixed)) }
+            for (closure, type) in closureInfo { closureInfo[closure] = flagged(simplify(type)) }
+            for (d, type) in localTypes { localTypes[d] = flagged(simplify(type)) }
+            for i in overloads.indices { overloads[i].type = flagged(simplify(overloads[i].type)) }
+            for i in matches.indices { matches[i].function = flagged(simplify(matches[i].function)) }
+            for i in typed.indices { typed[i].type = flagged(simplify(typed[i].type)) }
+        }
         for i in overloads.indices {
             overloads[i].type = simplify(overloads[i].type)
             if !overloads[i].choice.base.isNone { overloads[i].choice.base = simplify(overloads[i].choice.base) }
@@ -442,7 +503,7 @@ extension SwlExprChecker {
         let type = b.literal >= 0 || isUnbound(b.type) ? openUnbounds(in: b.type, vars[v].loc) : b.type
         if failed { return }
         if b.source >= 0, constraints[Int(b.source)].kind == .defaultable { defaulted.append(constraints[Int(b.source)].loc.node) }
-        require(.bind, types.make(.variable, Int32(v)), type, vars[v].loc)
+        require(.bind, types.variable(v), type, vars[v].loc)
     }
 
     /// The closure or string to look into next: the first in the source.
@@ -516,6 +577,7 @@ extension SwlExprChecker {
             return !failed
         }
         reset()
+        outermost = target.node
         #if SWL_TRACE
         swlTraces = Int(body[target.node].start) <= swlTracedPlace && swlTracedPlace <= Int(body[target.node].end)
         #endif
@@ -523,9 +585,20 @@ extension SwlExprChecker {
         if types.overflowed { failed = true }
         var solutions: [SwlSolution] = []
         if !failed {
-            let m = mark()
+            let m = mark(), fresh = worklist
             solve(&solutions, m)
             undo(to: m)
+            // `b ? { $0 += 1 } : nil`: that `$0` isn't `inout` yet keeps the closure from what
+            // is wanted. swiftc finds the type when it looks for what is wrong.
+            if solutions.isEmpty, sawOpenInout, !isTooComplex, !isReported, !types.overflowed {
+                analyses.removeAll()
+                newestAnalysed = -1
+                worklist = fresh
+                opensInout = true
+                solve(&solutions, m)
+                opensInout = false
+                undo(to: m)
+            }
             if isTooComplex { solutions = [] }
             #if SWL_TRACE
             trace("solutions \(solutions.count) of \(body[target.node].kind), too complex \(isTooComplex)")

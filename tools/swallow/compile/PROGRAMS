@@ -1,6 +1,7 @@
 alloc
 args
 bigtest
+browse
 cat
 clock
 crash
@@ -11,6 +12,7 @@ hello
 hexdump
 host
 iotest
+js
 ls
 nc
 nettest

@@ -40,6 +40,7 @@ extension SwlSema {
     public func check(_ decl: SwlDecl) {
         _ = access(of: decl)
         _ = signature(of: decl)
+        checkClashes(decl)
         switch decl.kind {
         case .struct, .class, .enum:
             checkNesting(decl)
@@ -56,12 +57,18 @@ extension SwlSema {
                     report("cannot find type '\(syntax.trimmedDescription)' in scope", syntax, in: decl, id: "unknownType")
                 }
             }
+            if let nominal = decl.extended, let syntax = decl.typeSyntax, isUnavailable(type: nominal, from: decl) { report("'\(types.text(nominal.name))' is unavailable", syntax, in: decl, id: "unavailable") }
             _ = inherited(by: decl)
             // Those that it adds to another module's type.
             if let nominal = decl.extended, nominal.module !== decl.module { checkConformances(of: nominal, in: decl) }
         case .typealias: _ = underlyingType(of: decl)
         case .associatedType:
-            if decl.typeSyntax != nil { _ = underlyingType(of: decl) }
+            if let type = decl.typeSyntax {
+                let own = type.as(IdentifierTypeSyntax.self).map { $0.genericArgumentClause == nil && name($0.name) == decl.name } ?? false
+                let ofSelf = type.as(MemberTypeSyntax.self).map { name($0.name) == decl.name && $0.baseType.trimmedDescription == "Self" } ?? false
+                if own || ofSelf { report("associated type '\(types.text(decl.name))' references itself", decl, id: "circular") }
+                _ = underlyingType(of: decl)
+            }
         case .variable, .subscript:
             _ = valueType(of: decl)
             _ = storage(of: decl)
@@ -78,7 +85,50 @@ extension SwlSema {
     func checkConformances(of nominal: SwlDecl, in context: SwlDecl? = nil) {
         for c in conformances(of: nominal).list where c.source != .inherited && !isInvertible(c.proto) && (context == nil || c.context === context) {
             for assoc in c.proto.members where assoc.kind == .associatedType { _ = typeWitness(assoc.name, c) }
+            checkImplied(c)
+            checkInterpolation(c)
+            checkRequirements(c)
             checkWitnesses(c)
+        }
+    }
+    /// (diagnoseMissingAppendInterpolationMethod)
+    private func checkInterpolation(_ c: SwlConformance) {
+        guard c.proto === known("StringInterpolationProtocol"), c.context.file >= 0, c.nominal.kind != .protocol else { return }
+        let places = [c.nominal] + conformances(of: c.nominal).list.flatMap { $0.source == .inherited ? [$0.nominal, $0.proto] : [$0.proto] }
+        let isThere = places.flatMap { members(named: types.name("appendInterpolation"), of: $0) }.contains { d in
+            d.kind == .function && !d.isStatic && d.parent?.kind != .protocol && (resultType(of: d) == .void || has(d, types.name("discardableResult"))) && access(of: d) >= access(of: c.nominal)
+        }
+        if !isThere { report("type conforming to 'StringInterpolationProtocol' does not implement a valid 'appendInterpolation' method", c.nominal, id: "conformance") }
+    }
+    /// `extension S: Hashable where T: Hashable` doesn't make S Equatable, which could need less.
+    private func checkImplied(_ c: SwlConformance) {
+        guard c.source == .implied, c.context.kind == .extension, c.context.file >= 0, !has(c.proto, names.marker),
+              conditions(c).contains(where: { r in r.proto.map { !isInvertible($0) } ?? true }) else { return }
+        report("conditional conformance of type '\(shown(selfType(of: c.nominal)))' to protocol '\(types.text(c.stated.name))' does not imply conformance to inherited protocol '\(types.text(c.proto.name))'", c.context, id: "conformance")
+    }
+
+    /// What a protocol asks of its associated types, and that the type also conforms to the
+    /// protocols it inherits, under the conditions there are here. (ensureRequirementsAreSatisfied)
+    private func checkRequirements(_ c: SwlConformance) {
+        guard c.context.file >= 0, c.nominal.kind != .protocol else { return }
+        let me = selfType(of: c.nominal), zero = types.param(0, 0), context = signature(of: c.context)
+        func here(_ t: SwlType) -> SwlType { t.isNone ? t : substitute(t) { $0 == zero ? me : nil } }
+        for name in [names.Copyable, names.Escapable] {
+            guard !isInvertible(c.proto), let kind = known(name), satisfies(zero, kind, signature(of: c.proto)), !satisfies(me, kind, context) else { continue }
+            report("type '\(shown(me))' does not conform to protocol '\(types.text(name))', which '\(types.text(c.proto.name))' requires", c.context, id: "conformance")
+        }
+        for r in c.proto.requirementSignature {
+            let subject = here(r.subject), other = here(r.type)
+            // One that isn't known has its own message.
+            if subject.isError || other.isError || isSatisfied(r.with(subject, other), context) { continue }
+            let what: String
+            switch r.kind {
+            case .conformance: what = "'\(shown(subject))' does not conform to '\(types.text(r.proto!.name))'"
+            case .sameType: what = "'\(shown(subject))' and '\(shown(other))' have to be the same"
+            case .superclass: what = "'\(shown(subject))' does not inherit from '\(shown(other))'"
+            case .layout: what = "'\(shown(subject))' is not a class"
+            }
+            report("type '\(shown(me))' does not conform to protocol '\(types.text(c.proto.name))': \(what)", c.context, id: "conformance")
         }
     }
 
@@ -104,7 +154,7 @@ extension SwlSema {
                 case .nominal:
                     let d = decls[Int(types.payload(type))]
                     if d.kind == .struct || d.kind == .enum { out.append((d, property)) }
-                    if d === known("Optional") { add(types.typeOperand(type, 0), property) }
+                    for i in inlineParams(of: d) where i < types.operandCount(type) { add(types.typeOperand(type, i), property) }
                 case .tuple: types.forEachOperand(type) { add($0, property) }
                 default: break
                 }
@@ -136,6 +186,32 @@ extension SwlSema {
                 stack.append((part.decl, parts(part.decl), 0))
             }
         }
+    }
+
+    /// Which of its arguments a value of a generic type has in it, not behind a reference.
+    private func inlineParams(of decl: SwlDecl, _ depth: Int = 0) -> [Int] {
+        if let known = inlineParams[decl.id] { return known }
+        guard decl.kind == .struct || decl.kind == .enum else { return [] }
+        let params = contextParams(of: decl)
+        if params.isEmpty { return [] }
+        if depth > 100 { return Array(params.indices) }
+        if decl.module === swift, types.text(decl.name) == "InlineArray" { return [1] }
+        inlineParams[decl.id] = []  // while it is being worked out
+        var out: Set<Int> = []
+        func add(_ type: SwlType) {
+            switch types.kind(type) {
+            case .param: if let i = params.firstIndex(where: { self.type(of: $0) == type }) { out.insert(i) }
+            case .nominal: for i in inlineParams(of: decls[Int(types.payload(type))], depth + 1) where i < types.operandCount(type) { add(types.typeOperand(type, i)) }
+            case .tuple: types.forEachOperand(type) { add($0) }
+            default: break
+            }
+        }
+        if decl.kind == .struct { for p in storedProperties(of: decl) { add(p.type) } }
+        else if !decl.modifiers.contains(.indirect) {
+            for e in enumElements(of: decl) where !e.decl.modifiers.contains(.indirect) { for p in e.payload { add(p.type) } }
+        }
+        inlineParams[decl.id] = out.sorted()
+        return out.sorted()
     }
 
     // MARK: Unqualified lookup

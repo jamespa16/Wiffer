@@ -913,16 +913,23 @@ upstream and our own verifier:
   function now goes through it before its first specialised copy (`lib/silopt/sopt_library.swift`;
   `SWALLOW_LIBRARY=1` turns it off), and `array-count-propagation` is written. The kernel's
   `heap` and `pmm` are static data from source, too.
-- **Open:** the same for library functions that aren't generic. Without it two long arrays of
-  strings in js are built at start-up (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`). And at
-  -Onone upstream's library bodies are optimised as well.
-- **Open:** `destroy-addr-hoisting`. Without it variables at the end of a scope are destroyed
-  in another order than `swiftc`'s, each once.
+- **The same for library functions that aren't generic, done (2026-12-25):** each goes through
+  the library's passes before the program copies or inlines it, whatever it calls first. Two long
+  arrays of strings in js are static data now (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`);
+  that needed `deadobject-elim` (`sopt_dead_object.swift`), which leaves objects with a
+  reference count to the other passes. wc's and fetch's code is 2 % smaller, js's 1 %. At -Onone
+  upstream's library bodies are optimised as well, ours aren't: nothing that we build uses it.
+- **`SWALLOW_VERIFY=1`** verifies after each pass, and has nothing to say about the programs.
+- **`destroy-addr-hoisting`, done (2026-12-25):** memory is destroyed right after its last use, or
+  the last `load [copy]` or `copy_addr` takes it. js's code is 0.9 % smaller, vktest's 3.5 %. Variables at the end of a scope are still destroyed in a
+  slightly different order than `swiftc`'s, each once; Swift doesn't promise an order.
 - **Memory from source, done (2026-12-24):** library functions go through the mandatory passes
   only when something needs them (`lib/silopt/sopt_ondemand.swift`; `SWALLOW_EAGER=1` turns it
-  off). wc's peak went from 1,076 to 307 MB, fetch's from 2,383 to 541. js (2.1 GB) and browse
-  (4.9 GB) compile to objects now; nobody has linked or run them yet. browse's peak is after
-  inlining: 8.2 million instructions. Errors in library functions that nothing needs aren't
+  off). wc's peak went from 1,076 to 307 MB, fetch's from 2,383 to 541. js's was 2.1 GB
+  and browse's 4.9, right after inlining, with 8.2 million instructions. Half of those were
+  `debug_value`s: since they go after the mandatory passes (2026-12-25; `SWALLOW_DEBUGINFO=1`
+  keeps them) it is 1.1 and 2.5 GB. Some of the inliner's decisions depend on them, so the code
+  isn't quite the same; js runs as fast. Errors in library functions that nothing needs aren't
   reported.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
@@ -1208,6 +1215,23 @@ oracle diff is empty.
   contain these patterns. The README also lists what is accepted though wrong, and what is
   refused.
 
+**As built, part 3 (2026-12-25):** declarations are checked, too.
+
+- **Equal to `swiftc -dump-ast`:** js, browse, the kernel, fetch and the stdlib, about 1.5
+  million facts, and 40 files of programs in other people's idioms.
+- **Wrong declarations are errors** by upstream's rules: modifiers, attributes, accessors,
+  parameters, overrides, witnesses, access, where `Self` may stand (`swl_sema_placement.swift`,
+  `_attributes`, `_access`, `_self`). Of 3,749 wrong lines in `lib/swallow/tests/decl` 3,703
+  get the expected error and 46 are still accepted; the README lists the kinds.
+- **The known wrong trees of part 2 are gone.** Two are left, and both give the right
+  result; a generic signature whose parameters equal their own associated types can say the
+  same with other requirements than `swiftc`'s.
+- **Tools that look for more:** `declare.py` and `pairs.py` (random declarations and
+  expressions), `mutate.py` (slips in valid files), `growth.py` (work against `swiftc`'s),
+  `libtests.sh` (the libraries' own tests).
+- **Before a handover** `./run.sh --hosttest swallow silgen` has to pass: only that builds the
+  checker for Embedded Swift and parses the whole tree.
+
 ---
 
 ## Phase SH9: SILGen and the pass pipeline
@@ -1250,13 +1274,19 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   hands on.
 - **First programs by our compiler alone:** 18 small programs, from source to a linked file
   without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments.
-- **27 programs in Wiffer by our compiler alone (2026-12-24):** `WIFFER_COMPILER=swallow`
-  builds those in `tools/swallow/compile/PROGRAMS`, all of `/bin` but js and browse, and
-  `./run.sh --test` passes with them (628 PASS, 0 FAIL), as do the gpu, venus and selfhost
-  sections. `wbuild --compiler swallow` makes the same files byte for byte, and the same
-  compiler tool. js and browse compile, but aren't linked or run yet.
-  In the system the kernel is still `swiftc`'s: from source it compiles (1.8 GB) and links with
-  nothing missing, and hasn't been booted.
+- **All of `/bin` by our compiler alone (2026-12-25):** `WIFFER_COMPILER=swallow`
+  builds the programs in `tools/swallow/compile/PROGRAMS`, now all 29 with browse, and
+  `./run.sh --test` passes with them (628 PASS, 0 FAIL). With 27, before js and browse, the gpu, venus and
+  selfhost sections did, too, and `wbuild --compiler swallow` made the same files byte for byte,
+  and the same compiler tool. How fast browse is against `swiftc`'s hasn't been measured.
+- **js by our compiler** gives the answers of `swiftc`'s, also in a sample of test262 (every
+  64th test, inside Wiffer). Executed instructions against `swiftc`'s build through LLVM: json
+  +20 %, regex +30 %, richards +13 %, strings +5 %.
+- **The kernel by our compiler (2026-12-25)** boots, and with 27 programs of ours the whole
+  harness passes, BIOS and UEFI. `WIFFER_COMPILER=swallow` makes it with the programs, in
+  `build.sh` and `wbuild`; `swallow-programs` leaves it to `swiftc`. It is slower in places: from
+  selftest's FAT32 checks to the 1 GiB mount it takes 1.54 s against 0.97 s. Most of that is in
+  loops that only fill memory.
 - **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
   an override that throws another type than its method, get thunks. Before, the caller would
   have misread the error, and the verifier in `lib/silload` accepted it.

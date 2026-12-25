@@ -284,7 +284,11 @@ struct StUpstreamRun {
             }
             commands = [(command, 0)]
         }
-        return commands.map { StUpstreamRun($0.0, line: $0.1, known, features) }
+        return commands.map {
+            var r = StUpstreamRun($0.0, line: $0.1, known, features)
+            r.options.hoistsDestroysOverBarriers = true
+            return r
+        }
     }
 }
 

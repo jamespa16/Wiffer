@@ -53,17 +53,28 @@ def locals_of(x):
             stack += x.values()
         elif isinstance(x, list): stack += x
 
+def start_of_arguments(s):
+    """Where the `<...>` starts that `s` ends with."""
+    depth, i = 0, len(s)
+    while i > 0:
+        i -= 1
+        depth += (s[i] == '>' and s[i - 1] != '-') - (s[i] == '<')
+        if depth == 0: return i
+    return len(s)
+
 def local_name(s):
     """`Raw #1 in main.f(_: Swift.Int, x: Swift.Int) -> R` as `main.f(_:x:).Raw`."""
     # `main.(P in _0123456789ABCDEF).f(...)` in a private type.
     s = re.sub(r'\((\w+) in _[0-9A-F]{32}\)', r'\1', s)
-    names = [re.sub(r' #\d+$', '', n) for n in s.split(' in ') if ' #' in n and not n.startswith('closure')]
-    where = s.split(' in ')[-1]
-    i = where.find('(')
-    if i >= 0:
-        args = oracle.split(where[i + 1:oracle.balanced(where, i) - 1])
-        where = where[:i] + '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
-    else: where = where.split(' : ')[0]
+    def labels(f):
+        # `f(_: Swift.Int, x: Swift.Int) -> R` as `f(_:x:)`.
+        i = f.find('(')
+        if i < 0: return f.split(' : ')[0]
+        args = oracle.split(f[i + 1:oracle.balanced(f, i) - 1])
+        return f[:i] + '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
+    # `l #1 (Swift.Int) -> R` is a function in a function.
+    names = [labels(re.sub(r' #\d+ ?', '', n, count=1)) for n in s.split(' in ') if ' #' in n and not n.startswith('closure')]
+    where = labels(s.split(' in ')[-1])
     return where + '.' + '.'.join(reversed(names))
 
 class Walk:
@@ -168,22 +179,30 @@ class Walk:
 
 def options(argv):
     o = {'stdlib': False, 'module': 'main', 'flags': [], 'usrs': [], 'files': []}
-    it = iter(argv)
+    it, part, only = iter(argv), ('1', '1'), None
     for a in it:
         if a == '--stdlib': o['stdlib'], o['module'] = True, 'Swift'
         elif a == '--module': o['module'] = next(it)
         elif a == '--usrs': o['usrs'].append(next(it))
         elif a.startswith('--flag='): o['flags'].append(a[7:])
+        elif a == '--part': part = next(it).split('/')
+        elif a == '--only': only = re.compile(next(it))
         else: o['files'].append(a)
-    o['files'] = oracle.files_of(o['files'])
+    # 2/5: the second fifth of the files. The dumps of a large module fill the disk; what is in
+    # the other files is named by --usrs.
+    o['all'] = oracle.files_of(o['files'])
+    # --only PATTERN: the bodies of these alone, with --usrs for the others too.
+    o['files'] = [p for p in o['all'] if not only or only.match(p)][int(part[0]) - 1::int(part[1])]
     return o
 
 def dump(o, d, bodies):
     paths = o['files']
-    args = oracle.flags(o['module'], o['stdlib'], o['flags'], paths) + ['-dump-ast', '-dump-ast-format', 'json', '-suppress-warnings', '-output-filelist', d + '/out.list']
+    args = oracle.flags(o['module'], o['stdlib'], o['flags'], o['all']) + ['-dump-ast', '-dump-ast-format', 'json', '-suppress-warnings', '-output-filelist', d + '/out.list']
     if not bodies: args.append('-experimental-skip-all-function-bodies')
     with open(d + '/out.list', 'w') as f:
-        for i, p in enumerate(paths): f.write('%s/%d.json\n' % (d, i)); args += ['-primary-file', p]
+        for i, p in enumerate(paths): f.write('%s/%d.json\n' % (d, i))
+    chosen = set(paths)
+    for p in o['all']: args += ['-primary-file', p] if p in chosen else [p]
     r = oracle.run(args)
     errors = [l for l in r.stderr.split('\n') if ' error: ' in l]
     if errors or r.returncode: print('swiftc: %d errors, status %d\n%s' % (len(errors), r.returncode, '\n'.join(errors[:10])), file=sys.stderr)
@@ -226,6 +245,8 @@ def facts(argv):
         for i in range(len(o['files'])):
             for x in locals_of(load(i)):
                 s = (texts.done.get(x['interface_type']) or '').removesuffix('.Type')
+                # `Raw #1 in main.f() -> R<A>`: its own parameters are at the end.
+                if x.get('generic_signature') and s.endswith('>'): s = s[:start_of_arguments(s)]
                 if ' in ' in s: oracle.LOCALS[s] = local_name(s)
         n = [0]
         with open(out, 'w') as f:
@@ -315,6 +336,11 @@ def diff(argv):
         file = files[k[0].split(':')[0]]
         same[k[1]] += (a & b).total(); file[0] += (a & b).total()
         x, y = sorted((a - b).elements()), sorted((b - a).elements())
+        # In `[String : some P]` it doesn't say whose opaque type it is: compared but for that.
+        opaque = re.compile(r'([\[ ])<<opaque return type of [^<>]*>>\.\d+\]')
+        for t in [t for t in x if re.search(r'[\[ ]some\]', t)]:
+            u = next((u for u in y if opaque.sub(r'\1some]', u) == opaque.sub(r'\1some]', t)), None)
+            if u is not None: x.remove(t); y.remove(u); allowed[k[1] + ": swiftc writes only `some` for an opaque type in `[]`"] += 1
         if not x and not y: continue
         if any('<?>' in v or v == '?' or v.startswith('? |') for v in x): unread[k[1]] += len(x); continue
         line = '%s\t%s\n    swiftc:  %s\n    swallow: %s' % (k[0], k[1], ' || '.join(x) or '-', ' || '.join(y) or '-')

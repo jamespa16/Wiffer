@@ -110,7 +110,7 @@ enum SwlRestriction: UInt8 {
 }
 
 struct SwlChoice {
-    enum Kind: UInt8 { case decl, tupleElement, typeValue, restriction, type, result, direction, function, keyPath }
+    enum Kind: UInt8 { case decl, tupleElement, typeValue, restriction, type, result, direction, function, keyPath, coercion, bridging }
     var kind = Kind.decl
     /// A declaration; which tuple element; `n` of `S<let n: Int>`, which of its parameters.
     var decl: Int32 = -1
@@ -183,6 +183,9 @@ struct SwlOverload {
     var opened = SwlType.none
     /// What stands for the declaration's own generic parameters.
     var args: [SwlType] = []
+    /// The serial number of the first generic argument of `base`, while that is open; 0
+    /// if it was known.
+    var baseSerial: Int32 = 0
     /// `T!` was unwrapped.
     var isForced = false
 }
@@ -226,7 +229,7 @@ extension SwlExprChecker {
         vars.append(SwlVar(loc: loc, options: options, parent: id, serial: serials))
         varLists.append([])
         scopeVars.append(id)
-        return types.make(.variable, id)
+        return types.variable(Int(id))
     }
     func index(_ t: SwlType) -> Int { Int(types.payload(t)) }
     func find(_ id: Int) -> Int {
@@ -246,7 +249,7 @@ extension SwlExprChecker {
                 if index(t) >= vars.count { return lost() }
                 let root = find(index(t))
                 let fixed = vars[root].fixed
-                if fixed.isNone { return types.make(.variable, Int32(root)) }
+                if fixed.isNone { return root == index(t) ? t : types.variable(root) }
                 t = fixed
             case .member:
                 let new = simplify(t)
@@ -272,13 +275,18 @@ extension SwlExprChecker {
     /// With all that is known of its variables put in.
     func simplify(_ t: SwlType) -> SwlType {
         guard hasVariables(t) else { return t }
+        // What most of them are: not worth the closure.
+        if types.kind(t) == .variable {
+            let i = index(t)
+            if i >= vars.count { return lost() }
+            let root = find(i), fixed = vars[root].fixed
+            if fixed.isNone { return root == i ? t : types.variable(root) }
+            return simplify(fixed)
+        }
+        if !types.flags(t).contains(.hasMember), openVariables(of: t) != nil { return t }
         return types.transform(t, only: .hasVariable) { v in
             switch self.types.kind(v) {
-            case .variable:
-                if self.index(v) >= self.vars.count { return self.lost() }
-                let root = self.find(self.index(v))
-                let fixed = self.vars[root].fixed
-                return fixed.isNone ? self.types.make(.variable, Int32(root)) : self.simplify(fixed)
+            case .variable: return self.simplify(v)
             case .member:
                 let old = self.types.typeOperand(v, 0)
                 let base = self.simplify(old)
@@ -297,9 +305,32 @@ extension SwlExprChecker {
         return types.kind(t) == .dynamicSelf ? types.typeOperand(t, 0) : t
     }
 
+    /// The variables that a type is written with, if there is no type for any of them yet.
+    private func openVariables(of t: SwlType) -> Range<Int>? {
+        guard let list = types.variables(of: t) else { return nil }
+        for i in list {
+            let v = Int(types.variableLists[i])
+            guard v < vars.count, Int(vars[v].parent) == v, vars[v].fixed.isNone else { return nil }
+        }
+        return list
+    }
+
     /// Every unbound variable in a type.
     func variables(in t: SwlType, _ f: (Int) -> Void) {
         guard hasVariables(t) else { return }
+        var t = t
+        while types.kind(t) == .variable {
+            if index(t) >= vars.count { _ = lost(); return }
+            let root = find(index(t)), fixed = vars[root].fixed
+            if fixed.isNone { f(root); return }
+            if !hasVariables(fixed) { return }
+            t = fixed
+        }
+        // Mostly none of them has a type, and then they are what the type is written with.
+        if let list = openVariables(of: t) {
+            for i in list { f(Int(types.variableLists[i])) }
+            return
+        }
         var seen: [Int32] = []
         var stack = [t]
         while let next = stack.popLast() {
@@ -311,7 +342,7 @@ extension SwlExprChecker {
                 let fixed = vars[root].fixed
                 if !fixed.isNone { stack.append(fixed) }
                 else {
-                    let type = types.make(.variable, Int32(root))
+                    let type = types.variable(root)
                     if type != next { if seen.contains(type.id) { continue }; seen.append(type.id) }
                     f(root)
                 }
@@ -379,9 +410,15 @@ extension SwlExprChecker {
         }
         if !again.isEmpty { worklist.insert(contentsOf: again, at: 0) }
     }
+    /// Whether a set has other variables than the one that it is for: ways to convert, and
+    /// members of a type that isn't known in full.
+    private func canMove(_ c: SwlConstraint) -> Bool {
+        c.kind == .disjunction && (!c.b.isNone || choices[Int(c.extra)].contains { !$0.base.isNone && hasVariables($0.base) })
+    }
     /// Whether one of a set's variables is connected with `root`.
     private func mentions(_ c: SwlConstraint, _ root: Int) -> Bool {
-        var stack = [c.a, c.b], found = false
+        var stack = [c.a, c.b], found = false, last = SwlType.none
+        for choice in choices[Int(c.extra)] where !choice.base.isNone && choice.base != last { last = choice.base; stack.append(last) }
         while let t = stack.popLast(), !found {
             if !hasVariables(t) { continue }
             if types.kind(t) == .variable { found = linkRoot(index(t)) == root } else { types.forEachOperand(t) { stack.append($0) } }
@@ -439,16 +476,22 @@ extension SwlExprChecker {
         origins.append((c.a, c.b, Int32(trail.count)))
         states.append(active ? .active : .waiting)
         looks += 1
-        looked.append(looks)
-        if c.kind == .disjunction, !c.b.isNone { conversionSets.append(id) }
+        // Negative until it was looked at for the first time: that doesn't move it.
+        looked.append(active ? -looks : looks)
+        if canMove(c) { conversionSets.append(id) }
         varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
         scopeConstraints.append(id)
         if active { worklist.append(id) }
         return id
     }
     func varsOfConstraint(_ c: SwlConstraint, _ f: (Int) -> Void) {
-        var seen: [Int] = []
-        func one(_ v: Int) { if !seen.contains(v) { seen.append(v); f(v) } }
+        // Mostly one or two.
+        var first = -1, second = -1, more: [Int] = []
+        func one(_ v: Int) {
+            if v == first || v == second || more.contains(v) { return }
+            if first < 0 { first = v } else if second < 0 { second = v } else { more.append(v) }
+            f(v)
+        }
         variables(in: c.a, one)
         if !c.b.isNone { variables(in: c.b, one) }
         // What the overloads are members of.
@@ -498,7 +541,7 @@ extension SwlExprChecker {
             if failed { worklist.removeAll(keepingCapacity: true); return }
             if states[Int(id)] != .active { continue }
             work += 1
-            if work > SwlExprChecker.maxWork { isTooComplex = true; failed = true; worklist.removeAll(); return }
+            if work > sema.workLimit { isTooComplex = true; failed = true; worklist.removeAll(); return }
             // A type that was too large is an error, whatever a constraint expects of it.
             if types.overflowed { failed = true; continue }
             switch simplify(id) {
@@ -509,7 +552,8 @@ extension SwlExprChecker {
                     trail.append(SwlTrail(op: .state, index: id, a: Int32(SwlConstraintState.active.rawValue)))
                     states[Int(id)] = .waiting
                     let c = constraints[Int(id)]
-                    if c.kind == .disjunction, !c.b.isNone {
+                    if looked[Int(id)] < 0 { looked[Int(id)] = -looked[Int(id)] }
+                    else if canMove(c) {
                         if lookedEarly == nil { noteLook(id) }
                         else if !lookedEarly!.suffix(256).contains(id) { lookedEarly!.append(id) }
                     }
@@ -535,8 +579,11 @@ extension SwlExprChecker {
         let c = constraints[Int(id)]
         switch c.kind {
         case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument:
-            if c.restriction != .none { return simplify(restriction: c.restriction, resolved(c.a), resolved(c.b), c.kind, c.loc) }
-            let result = match(c.a, c.b, c.kind, c.loc)
+            // As they were first: the variables in them, though known by now, connect what
+            // comes of it with the rest (`components`).
+            let first = origins[Int(id)]
+            if c.restriction != .none { return simplify(restriction: c.restriction, resolved(first.a), resolved(first.b), c.kind, c.loc) }
+            let result = match(first.a, first.b, c.kind, c.loc)
             // One side was `$T.ArrayLiteralElement` and there is a type for it now: a new
             // constraint, about what that is made of (getFixedTypeRecursive).
             if result == .unsolved, isReduced(origins[Int(id)].a) || isReduced(origins[Int(id)].b) {
@@ -683,11 +730,12 @@ extension SwlExprChecker {
         vars.removeAll(keepingCapacity: true); varLists.removeAll(keepingCapacity: true)
         constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
-        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); targets.removeAll(); restrictions.removeAll()
+        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
         looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); newestAnalysed = -1; chains.removeAll()
+        outermost = -1; levels.removeAll(); sawOpenInout = false
         serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

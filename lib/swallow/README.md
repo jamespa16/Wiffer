@@ -59,7 +59,7 @@ the trees, too, which takes much longer for large types.
 `kind`, `flags`, `type`, `start`/`end` (byte offsets of the first token and of the
 start of the last), `decl` (index into `sema.decls`), `subs` (generic arguments as a
 Pack type: the context's, then the declaration's own; for a protocol's member `Self`
-first), `value` (depends on the kind), `thrown` (what a call, member or subscript
+first), `value` (depends on the kind), `thrown` (what a call, variable, member or subscript
 throws; what a `do` or a `try!` catches). Conformances aren't stored: `sema.conformance(of:to:)`.
 
 Every implicit conversion, load, default argument and optional injection is a node
@@ -93,9 +93,19 @@ which it is open. In that, `openedValue` stands for the value inside; its type i
 - the escaping function in `makeTemporarilyEscapable` (the function, then the call of
   the body of `withoutActuallyEscaping`).
 
+What a member gives in terms of the opened type is erased around the call: `Self` to the
+existential, an associated type to `any` of what the protocols say of it, and one whose
+superclass names `Self` (`associatedtype E: C<Self>`) to the nearest superclass that
+doesn't. A member's parameters keep the opened type, with a `functionConversion` around a
+closure that is given for a function of `Self`.
+
 **Opaque types.** `underlyingToOpaque` has one child, a value of the type behind a
 `some P`, and the opaque type. It is only in the declaration that defines it, also for
 a type made of it, `(some P)?`.
+
+**Pointers.** `&a` passed as a pointer is an `inoutRef` below `inoutToPointer`, or below
+`arrayToPointer` where `a` is an array and the pointer is one to its elements or a raw
+one. An array or a string without `&` is below `arrayToPointer` or `stringToPointer`.
 
 **Casts.** `isCast`, `forcedCast`, `conditionalCast`, and `isPattern` for patterns.
 `value` is a `SwlCastKind`: how it can be done. `enumIsCase` asks whether its child, an
@@ -104,14 +114,22 @@ collection.
 
 **Functions as values.** An enum case or `P.method` that isn't called is two
 autoclosures. `covariantFunctionConversion` and `covariantReturnConversion` turn the
-`Self` of a class's method into the type it was asked of. `functionConversion` changes
-a function's type, also only whether it escapes. As an argument, a closure can also have
+`Self` of a class's method into the type it was asked of. `D.method`, declared by D's
+superclass C, takes a `D`, which `derivedToBase` (`archetypeToSuper` for a `T`) makes a C. `functionConversion` changes
+a function's type, also only whether it escapes or that a parameter is `borrowing`
+(`SwlParamFlags.noImplicitCopy` alone, in a type). As an argument, a closure can also have
 several parameters where the function type has one tuple, or none where it has one `Void`:
-the conversion is around it. Function types below `inout` escape.
+the conversion is around it. Function types below `inout` escape. What a default
+argument's function gives is made as an escaping one with a `functionConversion` around it,
+and so is every `autoclosure` in a default argument, its closures included; only their names
+in SIL depend on it.
 
 **Places.** The type of an expression that names a place is an `lvalue` type; a `load`
 around it reads it. `paren`, `forceValue`, `tupleElement` and `dotSelf` of a place are
 places too: `x.self.a = 1`.
+
+**Optional chains.** `optionalEvaluation` is around the whole chain, with the postfix
+operators and calls after it: `s?.a++.f()` has one.
 
 **Throwing closures.** A closure has the `throws(E)` of the type that is wanted, also if
 nothing in it throws, only as the whole value of a variable, parameter's default value or
@@ -158,9 +176,16 @@ Each is an error with a place, never ignored:
 - methods and static members in key paths;
 - members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
   attributes are known, the member or call isn't found;
+- `S() { ... }` where the initializer takes no closure and `S` has a `callAsFunction` that does;
+- `x as AnyObject` for what isn't a class, since there is no Objective-C;
 - a tuple converted to one with its labels in another order, also by a pattern
   (`for (b: x, a: y) in s` over `(a: Int, b: Int)`); `P.Type.Type`, and so `type(of:)`
-  of an `any P.Type`.
+  of an `any P.Type`;
+- a thrown class instance that would have to become its superclass: `throws(D)` where
+  `throws(C)` is wanted, also in `do throws(C)`: the tree has no node for it;
+- `try? self.init(...)` in an extension of `Optional`;
+- a member of a type in a function that calls a local function with captures (`swiftc`
+  takes some of these and passes an undefined value).
 
 ## Known gaps: a wrong tree without an error
 
@@ -168,52 +193,79 @@ Valid code that the checker accepts, but not as `swiftc` does. The examples are 
 with `swiftc`'s typed tree. They don't occur in js, browse, the kernel or the stdlib,
 whose trees are equal. What was in this list and works now is in `tests/expr/gaps.swift`.
 `tools/swallow/oracle/pairs.py` finds more of them: every value where every type is
-wanted, and every pair of values, with `swiftc`'s answer for each.
+wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bodies
+(`s1`, ...), calls of generic functions whose parameters depend on each other (`a0` to
+`a35`), with `swiftc`'s answer for each. `declare.py` does the same for
+declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
+generic signatures (`g1`), also with the library's types and typealiases (`h1`).
+`mutate.py` takes a valid file and changes a token in copies of its functions and types.
+`growth.py` repeats a part of an expression three and six times and compares how the work
+grows with how `swiftc`'s does.
+`libtests.sh` compares the libraries' own host tests, with `host.swift` for the C headers.
 
 | Example | What goes wrong |
 |---|---|
-| `f([], p)` for `func f<T>(_ x: T?, _ y: T)` and a `p` of type `UnsafeRawPointer` | The array is an `[Any]` instead of `[()]`. |
-| `[nil, .init()].compactMap { $0 } + [c]` for a class instance `c` | The first array is a `[C?]` instead of `[C??]`; the result's type is right. |
+| `[] + ints + strings + ["x"].compactMap { Int($0) }` | A sum of arrays that have only `Any` in common. The closure gives `Any?`, and `swiftc`'s `Int?`, with the array converted. The result is the same. |
+| `let (a, b): (Int, Base) = f { ([].min()!, sub) }` with `f<T>(_ g: () -> T) -> T` | `T` is `(Int, Sub)` and the call's result is converted; `swiftc` has `(Int, Base)` and converts in the closure. The values are the same. |
+
+A generic signature whose parameters are equal to their own associated types
+(`T == T.E.E`) can have other requirements than `swiftc`'s that say the same.
 
 ## Accepted though wrong
 
-`swiftc` has errors for these, and Swallow says nothing yet. None of them changes what
-a correct program means.
+Declarations are checked by upstream's own rules: modifiers, attributes and what they
+are given, accessors, parameters, operators, overrides, witnesses, access, where `Self`
+may stand. `tests/decl` has a line for each kind of mistake, with our message in a
+comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still accepted:
 
-- Modifiers where they don't belong: `mutating` on a class's method, `override` or
-  `final` in a struct, `static` or `private` on a local, `lazy` without a value or on a
-  `let`, `weak` and `unowned` on what isn't a class, `open`, `indirect`, `infix`.
-- A type that Embedded Swift doesn't have, in a type written in a body:
-  `let r: AnyHashable? = s`.
-- Two parameters, or two generic parameters, of the same name; two local types too.
-- Accessors that don't go together; `let` with accessors; a setter without a getter.
-- Members of protocols with bodies, or without `{ get }`; stored properties in
-  extensions; functions without a body.
-- Defaults of `inout` and variadic parameters; a parameter without a label after a
-  variadic one; generic parameters that the signature doesn't use; operator functions
-  with the wrong number of parameters or without an operator declaration.
+- What depends on a feature that Wiffer builds don't turn on: concurrency
+  (`nonisolated`, global actors; `async` and `await` are errors), `@_extern`, `@_rawLayout`, `@_lifetime`, `@const`.
+- What `@_specialize` and `@_typeEraser` are given.
 - Definite initialisation, exclusivity and moves are SH9's.
 - Two array literals for one `T` of which one is what a closure gives, and whose elements
   have only `Any` in common: `f([1, 2]) { strings }`.
-- `k.init()` for a `k` of type `K.Type` whose initialiser isn't `required`.
+- An internal typealias as a written type inside an `@inlinable` function.
 - `swiftc`'s warnings.
+
+Refused though right: naming an associated type inside or before a type that conforms to two
+unrelated protocols with different defaults for it, without a typealias (in `swiftc` the
+answer depends on what is asked first); a nested type whose outer type's arguments are left out where only
+the context gives them, a local generic typealias without arguments, and members of
+`any P & C` that use an associated type which only `C`, or another protocol, says. The
+parser refuses `infix operator +++; func f() { }` on one line.
+
+Statements are allowed in `main.swift`, and in a module's only file; anywhere else they
+are errors. `package` needs `SwlSema.packageName`, as swiftc needs `-package-name`.
 
 ## Limits
 
 Hostile source gives an error, never a trap or a long wait: nesting and size of files
-(`SwlLimits`), steps of the solver (`maxWork`) and nodes of a body, depth and size of a type, written or
-put together by the solver (`SwlTypes.maxDepth`, `maxSize`), elements of tuples that a
-body converts (`maxTupleParts`), rules looked at for
-a generic signature (`maxRuleWork`, `maxMinimizing`), protocols inherited
-(`maxInherited`). What names a protocol whose requirements were given up isn't worked
-out again. The tests of nested and chained bodies need at most 431 KB of
-stack and fail at 512 KB; 200 global variables that need each other take 543 KB. An error that starts with "internal error" is a bug here, whatever the source
-is.
+(`SwlLimits`), steps of the solver (`maxWork`) and nodes of a body, depth and size of a
+type, written or put together by the solver (`SwlTypes.maxDepth`, `maxSize`), elements of
+tuples that a body converts (`maxTupleParts`), rules looked at for a generic signature
+(`maxRuleWork`, `maxMinimizing`), protocols inherited (`maxInherited`). What names a protocol whose requirements were given up isn't worked
+out again. The tests of nested and chained bodies need at most 470 KB of
+stack and fail at 512 KB; 200 global variables that need each other take 573 KB. An error that
+starts with "internal error" is a bug here, whatever the source is.
 
 These limits refuse some programs that `swiftc` takes: `let b = (a, a)`,
 `let c = (b, b)` and so on, 14 times, where the tuple is converted or passed, is "this
 expression's type is too large". A message writes the first 100 parts of a type and `...` for
 the rest (`sema.shown`); facts and keys have all of it (`sema.text`).
 
-Also refused though right: a closure whose returns are `[i, 1]` for an
-`Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`.
+The solver tries the same overloads as `swiftc`, so what takes long there does here:
+`print("\(n)" + (b ? "\(n)" : "") + ...)` needs about ten times the work for each more
+term in parentheses. `swiftc` gives up at five of them, Swallow at four.
+
+An expression as a pattern is checked after the value, not with it: `if case 1 = .max` and
+`if case Optional.some(1) = .none` are refused. So are `case let y??` for a value that
+is less optional, which is only a warning in `swiftc`, and `.A.A()` for a nested type.
+
+Also refused though right: `() throws(_) -> Void` as a type; a closure whose returns are `[i, 1]` for an
+`Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`; and
+`Array([1])` in a module that has its own `func Array`; `f(a, b)` with one `T` for two functions of which only one's type says `borrowing`.
+
+`swiftc` tries a failed expression once more to find a good message, and takes what that
+finds without an error. Swallow does this only for closures with an `inout` parameter
+(`b ? { $0 += 1 } : nil`). `let r: Any = b ? s : (double ?? int)`, whose `??` becomes one of
+`Any` that way, is refused.

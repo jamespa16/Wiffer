@@ -33,7 +33,12 @@ extension SgnFunction {
         if c.kind == .closure {
             let own = e.closures[Int(c.decl)]
             // Its type may be more general than its parameters'.
-            for (d, p) in zip(own.params, s.params) { try bind(d, p) }
+            for (i, (d, p)) in zip(own.params, s.params).enumerated() {
+                // `borrowing` in the type of the function alone doesn't make the parameter one.
+                var p = p
+                if i >= own.paramFlags.count || !own.paramFlags[i].contains(.noImplicitCopy) { p.flags.remove(.noImplicitCopy) }
+                try bind(d, p)
+            }
         } else {
             let d = e.decl(c)
             var names: [SwlName] = sema.params(of: d).map { $0.name }

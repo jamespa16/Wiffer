@@ -439,7 +439,7 @@ func buildKeyTests(_ t: Tests) {
         t.check(k["hi"] != ownKeys["hi"] && k["kernel"] == ownKeys["kernel"], "our compiler's sources", f)
     }
     t.check(keys(.upstream, own, changing: [(buildOwnPrograms, "hi nope")]).isEmpty, "a listed program that isn't there is an error")
-    t.check(buildOwnMemoryMB("cat") < buildOwnMemoryMB("fetch") && buildOwnMemoryMB("new") >= buildOwnMemoryMB("fetch"), "a program without a figure counts like the largest")
+    t.check(buildOwnMemoryMB("cat") < buildOwnMemoryMB("fetch") && buildOwnMemoryMB("new") >= buildOwnMemoryMB("js"), "a program without a figure counts like the largest")
     var both = own; both.wld = true
     t.check(keys(.upstream, both)["hi"] != ownKeys["hi"] && keys(.upstream, both)["kernel"] == keys(.upstream, wld)["kernel"], "with either linker")
 
@@ -658,12 +658,25 @@ func buildFixtureTests(_ t: Tests) {
     let failed = script("WIFFER_COMPILER=swallow")
     t.check(buildFind("swallow: stand-in failure", in: failed.utf8) != nil && failed.hasSuffix("status 3")
             && buildFind("OK: user/plain", in: failed.utf8) == nil && buildFind("OK: made by", in: failed.utf8) == nil, "build.sh stops when our compiler fails", failed)
+    t.check(buildFind("OK: build/kernel.elf (swallow)\n", in: failed.utf8) != nil, "after our compiler made the kernel", failed)
     t.equal(host.command(["--compiler", "swallow", "-j", "1"]), 1, "and so does wbuild")
     t.check(has("in: build/tools/swallowc/swallow ") && has("FAILED: user/plain (swallow): exit status 3\n") && !has("in: swiftc"), "with our compiler's error", host.text)
     unsetenv("FAIL_ON")
     let made = script("WIFFER_COMPILER=swallow")
-    t.check(buildFind("OK: user/plain (swallow)", in: made.utf8) != nil && buildFind("\nOK: made by our compiler alone, without swiftc: plain p_y\n", in: made.utf8) != nil
-            && made.hasSuffix("status 0"), "build.sh says which programs our compiler made", made)
+    t.check(buildFind("OK: user/plain (swallow)", in: made.utf8) != nil && buildFind("\nOK: made by our compiler alone, without swiftc: the kernel plain p_y\n", in: made.utf8) != nil
+            && made.hasSuffix("status 0"), "build.sh says what our compiler made", made)
+    t.check(buildFind("CACHED: build/kernel.elf (swallow)\n", in: made.utf8) != nil, "with the kernel from before", made)
+    // `swallow-programs` leaves the kernel to swiftc.
+    let programs = script("WIFFER_COMPILER=swallow-programs")
+    t.check(buildFind("OK: build/kernel.elf\n", in: programs.utf8) != nil && buildFind("CACHED: user/plain (swallow)\n", in: programs.utf8) != nil
+            && buildFind("without swiftc: plain p_y\n", in: programs.utf8) != nil && programs.hasSuffix("status 0"), "or swiftc's, with the same programs", programs)
+    setenv("FAIL_ON", "build/kernel.o", 1)
+    let stopped = script("WIFFER_COMPILER=swallow")
+    t.check(buildFind("swallow: stand-in failure", in: stopped.utf8) != nil && stopped.hasSuffix("status 3")
+            && buildFind("OK: build/kernel.elf", in: stopped.utf8) == nil, "build.sh stops when our compiler fails at the kernel", stopped)
+    t.equal(host.command(["--compiler", "swallow", "-j", "1"]), 1, "and so does wbuild")
+    t.check(has("FAILED: build/kernel.elf (swallow): exit status 3\n") && !has("in: swiftc"), "with our compiler's error for the kernel", host.text)
+    unsetenv("FAIL_ON")
     t.check(host.command([]) == 0 && has("OK: user/p_y"), "and run again", host.text)
     t.equal(host.command(["manifest"]), 0, "manifest")
     t.equal(host.command(["verify"]), 0, "verify")
@@ -680,6 +693,7 @@ let buildModeList: [(String, [String])] = [
     ("WIFFER_COMPILER=sil-route-verified WIFFER_SILOPT=all", ["--compiler", "sil-route-verified", "--silopt", "all"]),
     ("WIFFER_COMPILER=swallow", ["--compiler", "swallow"]),
     ("WIFFER_COMPILER=swallow WIFFER_LINKER=wld", ["--compiler", "swallow", "--linker", "wld"]),
+    ("WIFFER_COMPILER=swallow-programs", ["--compiler", "swallow-programs"]),
     ("WIFFER_SILOPT=all", ["--silopt", "all"]), // Without the SIL route it says nothing.
 ]
 

@@ -441,3 +441,614 @@ func tupb4(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = (s, q).0.a[i]; l
 func tupb5(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = ((s, q), 1).0.0.i; let y = (a: s, q).a.a.count; s = p; _ = (x, y); print((s, 1).0.a[0]); (s, q).1.n = 1 }
 func tupb6(_ p: TupS, _ q: TupC, _ i: Int) { var s = Optional(p); let x = (s, q).0?.a[i]; let y = (s!, q).0.s; let z = [s, s][0]?.s; s = p; _ = (x, y, z) }
 func tupb7(_ p: TupS, _ q: TupC, _ i: Int) { var s = p; let x = (s, q).0[keyPath: \.s]; let y = (s).s; let z = (s, q).0.self.s; s = p; _ = (x, y, z) }
+
+// MARK: Found with random programs
+
+func iw3_a1(_ b: Bool, _ r: Int?) { if let y = if b { r } else { r } { _ = y } }
+func iw3_a2(_ b: Bool, _ r: Int?) { if let y = if b { r } else { nil } { _ = y } }
+func iw3_a4(_ b: Bool, _ r: Int?) { if let y = b ? r : nil { _ = y } }
+func iw3_a6(_ b: Bool, _ r: Int?) { if let y: Int = if b { nil } else { r } { _ = y } }
+func iw3_a7(_ b: Bool, _ r: Int?) { if let y = if b { 1 } else { nil } { _ = y } }
+func iw3_a8(_ b: Bool, _ r: Int?) { guard let y = switch b { case true: r; case false: nil } else { return }; _ = y }
+func iw3_a9(_ b: Bool, _ r: Int??) { if let y = if b { r } else { nil } { _ = y } }
+func iw3_b1(_ b: Bool, _ r: Int?) { if let y = if b { r } else { 1 } { _ = y } }
+func iw3_b2(_ b: Bool, _ r: Int?, _ s: String?) { if let y = if b { if b { r } else { nil } } else { nil } { _ = y } }
+func iw3_b3(_ b: Bool, _ r: [Int]?) { if case let y? = if b { r } else { nil } { _ = y } }
+func iw3_b5(_ b: Bool, _ r: [Int]?) { if let y = { if b { r } else { nil } }() { _ = y } }
+func iw3_b6(_ b: Bool, _ r: Int) { if let y = if b { r } else { Int("1") } { _ = y } }
+func iw3_b7(_ b: Bool, _ r: Int?) { while let y = if b { r } else { nil } { _ = y } }
+
+enum Iw4EE { case a(Int), b }
+func iw4_a1(_ r: Int?) { if case let y? = r { _ = y } }
+func iw4_a3(_ r: Int?) { if case let y?? = r { _ = y } }
+func iw4_a4(_ r: Int??) { if case let y? = r { _ = y } }
+func iw4_a5(_ r: Int??) { if case let y?? = r { _ = y } }
+func iw4_a6(_ r: (Int, Int)?) { if case let (a, b)? = r { _ = a + b } }
+func iw4_a7(_ r: (x: Int, y: Int)?) { if case let (a, b)? = r { _ = a + b } }
+func iw4_a8(_ r: (x: Int, y: Int)?) { if case let (x: a, y: b)? = r { _ = a + b } }
+func iw4_a9(_ r: Iw4EE?) { if case .a(let a)? = r { _ = a } }
+func iw4_b1(_ r: Int?) { if case 5? = r { } }
+func iw4_b2(_ r: Int?) { if case _? = r { } }
+func iw4_b3(_ b: Bool, _ r: [Int]?) { if case let y? = if b { r } else { nil } { _ = y } }
+func iw4_b4(_ b: Bool, _ r: [Int]?) { if case let y? = b ? r : nil { _ = y } }
+func iw4_b5(_ r: [Int?]) { for case let y? in r { _ = y } }
+func iw4_b6(_ r: Any?) { if case let y as Int? = r { _ = y } }
+func iw4_b7(_ r: [Int: String]) { while case let y? = r[0]?.count { _ = y } }
+func iw4_b8(_ r: String) { guard case let y? = Int(r) else { return }; _ = y }
+func iw4_b9(_ r: [Any]) { if case let y? = r.first as? Int { _ = y } }
+func iw4_c1(_ r: Int?) { if case let y? = r.map({ $0 + 1 }) { _ = y } }
+func iw4_c2(_ r: Int?) { if case let y? = try? { r }() { _ = y } }
+func iw4_c3() { if case let y? = [1, 2].first { _ = y } }
+func iw4_c4() { if case (let y)? = "a".first { _ = y } }
+func iw4_c5(_ r: Int?) { if case .some(let y) = r { _ = y } }
+func iw4_c6(_ r: (Int?, Int)) { if case (let y?, 3) = r { _ = y } }
+func iw4_c7(_ r: Int?) { if case let y? = r, y > 3 { _ = y } }
+func iw4_c8(_ r: (Int, (Int, Int)?)) { if case let (a, (b, c)?) = r { _ = a + b + c } }
+func iw4_c9(_ r: ((Int, (Int, Int)))?) { if case let (a, (b, c))? = r { _ = a + b + c } }
+
+protocol CmzP { }
+class CmzA { init() { } }
+final class CmzC: CmzA, CmzP { }
+func cmz_tg<T>(_ t: T) throws -> T { t }
+func cmz_b(_ cmz_b: Bool, _ c: CmzC, _ oc: CmzC?) { let r: [any CmzP] = [oc, c].compactMap { $0 }; _ = r }
+func cmz_d(_ cmz_b: Bool, _ c: CmzC, _ oc: CmzC?) { let r: [any CmzP] = [try? cmz_tg(c), c].compactMap { $0 }; _ = r }
+func cmz_e(_ cmz_b: Bool, _ c: CmzC, _ oc: CmzC?) { let r: [any CmzP] = [oc, cmz_b ? c : .init()].compactMap { $0 }; _ = r }
+func cmz_f(_ cmz_b: Bool, _ c: CmzC, _ oc: CmzC?) { let r: [any CmzP] = [oc, cmz_b ? c : c].compactMap { $0 }; _ = r }
+func cmz_i(_ cmz_b: Bool, _ c: CmzC, _ oc: CmzC?) { let r: [Any] = [try? cmz_tg(c), cmz_b ? c : oc].compactMap { $0 }; _ = r }
+
+class CmxA { init() { } }
+final class CmxC: CmxA { }
+func cmx_q<T>(_ x: T, _ y: T) -> T { x }
+func cmx_a(_ c: CmxC) { let r = [nil, .init()].compactMap { $0 } + [c]; _ = r }
+func cmx_b(_ c: CmxC) { let r = [nil, .init()].compactMap { $0 } + [cmx_q(CmxC(), .init())]; _ = r }
+func cmx_d(_ c: CmxC) { let r: [CmxC] = [nil, .init()].compactMap { $0 }; _ = r }
+func cmx_e(_ c: CmxC) { let r = ([nil, .init()].compactMap { $0 } + [c]) as? Int; _ = r }
+func cmx_f(_ c: CmxC) { let r = [nil, c].compactMap { $0 } + [c]; _ = r }
+func cmx_g(_ c: CmxC?) { let r = [nil, c].compactMap { $0 } + [cmx_q(CmxC(), .init())]; _ = r }
+
+func fmx_a(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).flatMap { [$0, oi ?? i] }; _ = r }
+func fmx_b(_ i: Int, _ oi: Int?) { let r: [Int?] = Array([1]).flatMap { [$0, oi ?? i] }; _ = r }
+func fmx_c(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).flatMap { [$0, i + 1] }; _ = r }
+func fmx_d(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<i).flatMap { [$0, oi ?? i] }; _ = r }
+func fmx_e(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).map { oi ?? $0 }; _ = r }
+func fmx_f(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).flatMap { [oi ?? $0] }; _ = r }
+func fmx_g(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).flatMap { [$0, oi!] }; _ = r }
+
+func fmy_th0() throws -> Int { 1 }
+func fmy_a(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).flatMap { [$0, (try? fmy_th0()) ?? i] }; _ = r }
+func fmy_b(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).flatMap { [$0, (oi) ?? i] }; _ = r }
+func fmy_c(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).flatMap { [$0, oi ?? i, i] }; _ = r }
+func fmy_d(_ i: Int, _ oi: Int?) { let r: [Int?] = [i].flatMap { [$0, (try? fmy_th0()) ?? i] }; _ = r }
+func fmy_e(_ i: Int, _ oi: Int?) { let r = [i].flatMap { [$0, (try? fmy_th0()) ?? i] }; _ = r }
+func fmy_f(_ i: Int, _ oi: Int?) { let r: [Int?] = Array(0..<1).map { fmy_q($0, (try? fmy_th0()) ?? i) }; _ = r }
+func fmy_q<T>(_ x: T, _ y: T) -> T { x }
+
+protocol Ex1Conv<From, To> { associatedtype From; associatedtype To; func go(_ f: From) -> To }
+struct Ex1Fn<A, B>: Ex1Conv { let f: (A) -> B; func go(_ x: A) -> B { f(x) } }
+extension Ex1Conv { func erase() -> any Ex1Conv<From, To> { self } }
+func ex1_run<F, T>(_ c: any Ex1Conv<F, T>, _ x: F) -> T { c.go(x) }
+func ex1_r1<T>(_ c: any Ex1Conv<Int, T>) { }
+func ex1_t1() { ex1_r1(Ex1Fn { -$0 }.erase()) }
+func ex1_t2() { let c: any Ex1Conv<Int, Int> = Ex1Fn { -$0 }.erase(); _ = c }
+func ex1_t3() { let c: any Ex1Conv<Int, Int> = Ex1Fn { $0 }.erase(); _ = c }
+func ex1_t4() { let c: [any Ex1Conv<Int, Int>] = [Ex1Fn { $0 * 2 }, Ex1Fn { -$0 }.erase()]; _ = c }
+func ex1_t5() { let c: any Ex1Conv<Int, Int> = Ex1Fn { -$0 }; _ = c }
+
+protocol Cm2P { }
+class Cm2A { }
+func cm2_a(_ x: (any Cm2A & Cm2P).Type, _ y: any Cm2A & Cm2P) { let t = x; _ = t; _ = [t]; let f: (any (Cm2A & Cm2P).Type) -> Void = { _ in }; _ = f; let o: (any (Cm2A & Cm2P).Type)? = nil; _ = o; let q: (any Cm2A & Cm2P)? = y; _ = q }
+
+class NnC { init() {} }
+func nn_a(_ oc: NnC?) { let r: Any = oc ?? .none; _ = r }
+func nn_b(_ oc: NnC?) { let r: Any = oc ?? nil; _ = r }
+func nn_c(_ oc: Int?) { let r: Any = oc ?? .none; _ = r }
+func nn_d(_ oc: Int?) { let r = oc ?? .none; _ = r }
+func nn_e(_ oc: NnC?) { let r = oc ?? .none; _ = r }
+func nn_f(_ oc: NnC?) { let r: Any? = oc ?? .none; _ = r }
+func nn_g(_ oc: NnC?) { let r: AnyObject? = oc ?? .none; _ = r }
+func nn_h(_ oc: NnC?) -> Any { oc ?? .none }
+struct NnS { static var none: NnS { NnS() } }
+func nn_i(_ oc: NnS?) { let r: Any = oc ?? .none; _ = r }
+
+protocol Nn2P { }
+class Nn2C: Nn2P { init() {} }
+extension Optional: Nn2P where Wrapped: Nn2P { }
+class Nn2D { }
+func nn2_a1(_ oc: Nn2C?) { let r: any Nn2P = oc ?? .none; _ = r }
+func nn2_a2(_ oc: Nn2C?) { let r: any Nn2P = oc ?? nil; _ = r }
+func nn2_a3(_ oc: Int?) { let r: Any = oc ?? nil; _ = r }
+func nn2_a4(_ oc: Int?) { let r: any ExpressibleByNilLiteral = oc ?? nil; _ = r }
+func nn2_a5(_ oc: Int?) { let r: any Equatable = oc ?? nil; _ = r }
+func nn2_a6(_ oc: Int?) { let r: any Hashable = oc ?? oc; _ = r }
+func nn2_a7(_ oc: Int?) { let r: Any = oc ?? oc; _ = r }
+func nn2_a8(_ oc: Int?) { let r: Any = [oc ?? oc, oc ?? nil]; _ = r }
+func nn2_a9(_ oc: Int?) { let r: [Any] = [oc ?? oc, oc ?? nil]; _ = r }
+infix operator >+<
+func >+< <T>(_ a: T, _ b: T) -> T { a }
+func >+< (_ a: Int, _ b: Int) -> Int { a }
+func nn2_b1() { let r: Any = 1 >+< 2; _ = r }
+func nn2_b2() { let r: any Nn2P = Optional<Nn2C>.none >+< nil; _ = r }
+func nn2_b3(_ x: Int) { let r: any Equatable = x >+< 2; _ = r }
+func nn2_b4(_ x: Int) { let r: Any = x >+< 2; _ = r }
+infix operator >-<
+func >-< <T: Equatable>(_ a: T, _ b: T) -> T { a }
+func >-< <T: Equatable>(_ a: T, _ b: T) -> [T] { [a] }
+func nn2_c2(_ x: Int) { let r: any Collection = x >-< 2; _ = r }
+infix operator >*<
+func >*< <T: Equatable>(_ a: T?, _ b: T) -> T { b }
+func >*< <T: Equatable>(_ a: T?, _ b: T?) -> T? { b }
+func >*< <T: Equatable>(_ a: T?, _ b: T?) -> [T] { [] }
+func nn2_d4(_ x: Int?) { let r: any ExpressibleByNilLiteral = x >*< nil; _ = r }
+
+class Nn3C { init() {} }
+protocol Nn3Q: AnyObject { }
+class Nn3D: Nn3C, Nn3Q { }
+func nn3_a1(_ x: Nn3D?) { let r: AnyObject = x ?? Nn3D(); _ = r }
+func nn3_a2(_ x: Nn3D?) { let r: AnyObject? = x ?? nil; _ = r }
+func nn3_a3(_ x: Nn3D?) { let r: any Nn3Q = x ?? Nn3D(); _ = r }
+func nn3_a4(_ x: Nn3D?) { let r: (any Nn3Q)? = x ?? x; _ = r }
+func nn3_a5(_ x: Nn3D?) { let r: Nn3C? = x ?? x; _ = r }
+func nn3_a6(_ x: Int?, _ y: Int) { let r: Any = x ?? y; _ = r }
+func nn3_a7(_ x: Int?, _ y: String?) { let r: Any = x ?? 1; _ = r; let s: Any = y ?? "a"; _ = s }
+func nn3_a8<T>(_ x: T?, _ y: T) { let r: Any = x ?? y; _ = r }
+func nn3_a9<T: Hashable>(_ x: T?, _ y: T) { let r: any Hashable = x ?? y; _ = r }
+func nn3_b1<T: Hashable>(_ x: T?) { let r: any Hashable = x ?? x; _ = r }
+func nn3_b2<T: Hashable>(_ x: T?) { let r: Any = x ?? x ?? nil; _ = r }
+func nn3_b3(_ x: Any) { }
+func nn3_b4(_ x: Int?) { nn3_b3(x ?? x); nn3_b3(x ?? nil); nn3_b3(x ?? 1) }
+func nn3_b5(_ x: Any?) { }
+func nn3_b6(_ x: Int?) { nn3_b5(x ?? x); nn3_b5(x ?? nil); nn3_b5(x ?? 1) }
+func nn3_b7(_ x: [Int]?) { let a: any Collection = x ?? []; _ = a; let b: any Sequence<Int> = x ?? [1]; _ = b }
+func nn3_b8(_ x: Int?) -> Any { x ?? x }
+func nn3_b9(_ x: Int?) -> Any { x ?? nil }
+func nn3_c1(_ x: (() -> Int)?) { let a: Any = x ?? { 1 }; _ = a; let b: Any = x ?? x; _ = b }
+func nn3_c2(_ x: Int?) { let a: Any = (x ?? x, x ?? nil); _ = a; let b: (Any, Any) = (x ?? x, x ?? nil); _ = b }
+func nn3_c3(_ x: Int, _ y: Double) { let a: Any = x + 1; let b: Any = y * 2; let c: any Equatable = x - 1; _ = (a, b, c); let d: any Numeric = -x; _ = d }
+func nn3_c4(_ x: Int?) { let a: Any = x == nil; _ = a; let b: Any = x.map { $0 + 1 } ?? 0; _ = b }
+func nn3_c5(_ x: Int?, _ b: Bool) { let a: Any = b ? x ?? x : nil; _ = a; let c: Any = b ? x ?? x : x; _ = c }
+
+class Mt4Base { typealias Me = Mt4Base; required init() { }; class Sub: Mt4Base { } }
+struct Mt4S { struct T { init() {} ; init(_ i: Int) {} }; typealias Me = Mt4S; typealias N = Int; init() {} ; static func mk() -> Mt4S.Type { Mt4S.self } }
+func mt4_a1() { let _: Mt4Base = .Me() }
+func mt4_a2() { let _: Mt4Base = .Sub() }
+func mt4_a3() { let _: Mt4S = .Me() }
+func mt4_a4() { let _: Mt4S = .Me.init() }
+func mt4_a5() { let _: Mt4S.Me = .Me() }
+func mt4_a6() { let _: Mt4S = .mk().init() }
+func mt4_a7(_ x: [Mt4S]) { let _: [Mt4S] = x + [.Me()] }
+enum Mt4E { typealias A = Mt4E; case b; init() { self = .b } }
+func mt4_a8() { let _: Mt4E = .A(); let _: Mt4E = .A.b }
+extension Optional { typealias W = Wrapped }
+func mt4_b1() { let _: Mt4S? = .Me() }
+func mt4_b2<T: RangeReplaceableCollection>(_ x: T.Type) { _ = T.self() }
+func mt4_b3<T: RangeReplaceableCollection>(_ x: T.Type) { _ = T.self.init() }
+func mt4_b4() { _ = Mt4S.self() }
+func mt4_b5<T: RangeReplaceableCollection>(_ x: T.Type) -> T { T.self() }
+func mt4_b6<T: Mt4Base>(_ x: T.Type) -> T { T.self() }
+
+class Mt5Base { required init() { } }
+protocol Mt5P { init() }
+extension Mt5P {
+  static func z1() -> Self { Self.self() }
+  static func z2() -> Self { return Self.self() }
+  static func z3() { _ = Self.self() }
+  static func z4() { let a = Self.self(); _ = a }
+  func z5() { _ = Self.self() }
+  func z6() { _ = Self.self.init() }
+}
+func mt5_b1<T: Mt5P>(_ x: T.Type) { _ = T.self() }
+func mt5_b2<T: Mt5P>(_ x: T.Type) -> T { T.self() }
+func mt5_b3<T: Mt5P>(_ x: T.Type) -> T { (T.self)() }
+func mt5_b4<T: Mt5P>(_ x: T.Type) -> T { (T).self() }
+func mt5_b5<T: Mt5P>(_ x: T.Type) { let a = T.self(); _ = a }
+func mt5_b6<T: Mt5P>(_ x: T.Type) -> (T, Int) { (T.self(), 1) }
+extension Mt5Base { func c1() { _ = Self.self() }; func c2() -> Self { Self.self() }; static func c3() { _ = Self.self() } }
+struct Mt5G<T: Mt5P> { func d1() -> T { T.self() }; func d2() { _ = T.self() }; func d3() { _ = Mt5G<T>.self() }; init() { } }
+
+protocol Op1W<E> { associatedtype E; var e: E { get } }
+func op1_q6<T: Op1W>(_ x: T) -> T.E { x.e }
+func op1_q7<T: Op1W>(_ x: T) -> [T.E] { [x.e] }
+func op1_q8<T: Op1W>(_ x: T) -> T.E? { x.e }
+func op1_q9<T: Op1W>(_ x: T) -> (T, T.E) { (x, x.e) }
+func op1_qa<T: Op1W>(_ x: T) -> T? { x }
+func op1_f(_ y: any Op1W) { let a = op1_q6(y); _ = a }
+func op1_g(_ y: any Op1W<Int>) { let a = op1_q6(y); _ = a }
+func op1_h(_ y: any Op1W<Int>) { let a = op1_q8(y); _ = a }
+func op1_i(_ y: any Op1W<Int>) { let a = op1_qa(y); _ = a }
+func op1_j(_ y: any Op1W<Int>) { let a = op1_q9(y); _ = a }
+func op1_k(_ y: any Op1W<Int>) { let a = op1_q7(y); _ = a }
+func op1_k2(_ y: any Op1W) { let a = op1_q7(y); _ = a }
+
+protocol Op2W<E> { associatedtype E; associatedtype G = Int; var e: E { get }; var g: G { get } }
+protocol Op2V: Op2W { func same(_ x: Self) -> Bool }
+class Op2C1 { }
+final class Op2CW<T>: Op2C1, Op2W { let e: T; var g: Int { 1 }; init(_ e: T) { self.e = e } }
+struct Op2Bx<T> { var t: T }
+func op2_a1<T: Op2W>(_ x: T, _ f: (T.E) -> Void) { f(x.e) }
+func op2_a2<T: Op2W>(_ x: T, _ e: T.E?) { }
+func op2_a3<T: Op2W>(_ x: T) -> Op2Bx<T.E> { Op2Bx(t: x.e) }
+func op2_a4<T: Op2W>(_ x: T) -> [String: T.E] { ["a": x.e] }
+func op2_a5<T: Op2W>(_ x: T) -> [T.G: Int] where T.G: Hashable { [x.g: 1] }
+func op2_a6<T: Op2W>(_ x: T) -> (T.E) -> Void { { _ in } }
+func op2_a7<T: Op2W>(_ x: T) -> () -> T.E { fatalError() }
+func op2_a8<T: Op2W>(_ x: T) -> T.E.Type { T.E.self }
+func op2_a9<T: Op2W>(_ x: T, _ y: inout T.E) { }
+func op2_b1<T: Op2W, U>(_ x: T, _ y: U) -> (T.E, U) { (x.e, y) }
+func op2_b2<T: Op2W>(_ x: T.Type) -> T.E.Type { T.E.self }
+func op2_b3<T: Op2W>(_ x: T?) -> T.E? { x?.e }
+func op2_b4<T: Op2V>(_ x: T, _ y: T) -> Bool { x.same(y) }
+func op2_b5<T: Op2W>(_ x: T) -> some Op2W { x }
+func op2_b6<T: Op2W>(_ x: T) -> T { x }
+func op2_t01(_ y: any Op2W<Int>) { op2_a1(y) { _ in }; op2_a2(y, nil); op2_a2(y, 1) }
+func op2_t02(_ y: any Op2W) { op2_a1(y) { _ in } }
+func op2_t04(_ y: any Op2W<Int>) { let a = op2_a3(y); _ = a }
+func op2_t06(_ y: any Op2W) { let a = op2_a4(y); _ = a }
+func op2_t08(_ y: any Op2W<Int>) { let a = op2_a6(y); _ = a }
+func op2_t10(_ y: any Op2W) { let a = op2_a7(y); _ = a }
+func op2_t11(_ y: any Op2W) { let a = op2_a8(y); _ = a }
+func op2_t12(_ y: any Op2W<Int>) { var i = 1; op2_a9(y, &i) }
+func op2_t14(_ y: any Op2W<Int>, _ z: any Op2W) { let a = op2_b1(y, z); _ = a; let b = op2_b1(z, y); _ = b }
+func op2_t15(_ y: any Op2W.Type, _ z: any Op2W<Int>.Type) { let a = op2_b2(y); _ = a; let b = op2_b2(z); _ = b }
+func op2_t16(_ y: any Op2W<Int>) { let a = op2_b3(y); _ = a }
+func op2_t18(_ y: any Op2W<Int>) { let a = op2_b5(y); _ = a }
+func op2_t19(_ y: any Op2C1 & Op2W<Int>) { let a = op2_b6(y); _ = a; let b = op2_a1(y) { _ in }; _ = b }
+func op2_t20(_ y: any Op2W<Int>) { let a = op2_b6(y).e; _ = a; let c = op2_b6(y).g; _ = c }
+
+protocol Op3W<E> { associatedtype E; var e: E { get } }
+func op3_b2<T: Op3W>(_ x: T.Type) -> T.E.Type { T.E.self }
+func op3_a8<T: Op3W>(_ x: T) -> T.E.Type { T.E.self }
+func op3_t1(_ z: any Op3W<Int>.Type) { let b = op3_b2(z); _ = b }
+func op3_t2(_ z: any Op3W.Type) { let b = op3_b2(z); _ = b }
+
+protocol DgaX { associatedtype A: DgaX; associatedtype E: DgaX; associatedtype B }
+protocol DgaY { associatedtype B: DgaX; associatedtype A }
+func dga_i1<T: DgaY, U: DgaX>(_ t: borrowing T, _ u: borrowing U, _ e: U.E) where U == T, T.B == U { }
+func dga_i2<T: DgaY, U: DgaX>(_ t: borrowing T, _ u: borrowing U, _ e: T.B.E) where U == T, T.B == U { }
+func dga_i3<T: DgaY>(_ t: borrowing T, _ e: T.E) where T.B == T { }
+func dga_i4<T: DgaY>(_ t: borrowing T, _ e: T.B.E) where T.B == T { }
+func dga_i5<T: DgaY, U: DgaX>(_ t: borrowing T, _ e: U.E) where T.B == U { }
+func dga_i6<T: DgaY, U>(_ t: borrowing T, _ e: U.E) where T.B == U { }
+func dga_need<T: DgaX>(_: borrowing T) { }
+func dga_i7<T: DgaY>(_ t: borrowing T) where T.B == T { dga_need(t) }
+func dga_i8<T: Sequence>(_ t: borrowing T, _ e: T.Element) where T.Iterator == T { }
+func dga_i9<T: Sequence>(_ t: T) where T.Iterator == T { var t = t; _ = t.next() }
+
+protocol DgbX { associatedtype A: DgbX; associatedtype E: DgbX; associatedtype B }
+protocol DgbY { associatedtype B: DgbX; associatedtype A }
+struct DgbG4<T: DgbY, U: DgbX> where U == T { func f<W>(_ w: W) where T.B == U, U.E: AnyObject { } }
+struct DgbG5<T: DgbY, U: DgbX> where U == T { func f<W>(_ w: W) where T.B == U { }; func g<W>(_ w: W, _ e: U.E) where T.B == U { } }
+struct DgbG6<T: DgbY, U: DgbX> where U == T { func f<W>(_ w: W) where U.E: AnyObject, T.B == U { } }
+struct DgbG7<T: DgbY, U: DgbX> where U == T { func f<W>(_ w: W) where T.B == U, T.E: AnyObject { } }
+func dgb_i1<T: DgbY, U: DgbX>(_ t: borrowing T, _ u: borrowing U) where U == T, T.B == U, U.E: AnyObject { }
+struct DgbG8<T: DgbY, U: DgbX> where U == T { func f() where T.B == T, T.E: AnyObject { } }
+struct DgbG9<T: DgbY & DgbX> { func f() where T.B == T, T.E: AnyObject { } }
+struct DgbGA<T: DgbY & DgbX> { func f() where T.B == T { }; func g(_ x: T.E) where T.B == T { } }
+
+protocol DgcX { associatedtype A: DgcX; associatedtype E: DgcX; associatedtype B }
+protocol DgcY { associatedtype B: DgcX; associatedtype A }
+func dgc_a1<T: DgcY & DgcX>(_ t: borrowing T, _ e: T.E) where T.B == T { }
+struct DgcG<T: DgcY & DgcX> { func a2(_ e: T.E) where T.B == T { } }
+struct DgcH<T: DgcY & DgcX> { func a3<W>(_ t: borrowing W, _ e: T.E) where T.B == T { } }
+extension DgcG where T.B == T { func a4(_ e: T.E) { } }
+func dgc_a5<T: DgcY>(_ t: borrowing T, _ e: T.E) where T: DgcX, T.B == T { }
+struct DgcK<T: DgcY> where T: DgcX { func a6(_ e: T.E) where T.B == T { }; func a7(_ e: T.B.E) where T.B == T { }; func a8() where T.B == T { } }
+
+func es2_a() { lazy var y = { 1 }; _ = y(); lazy var z = { (x: Int) in x }; _ = z(1); lazy var w: (Int) -> Int = { $0 }; _ = w }
+func es2_b(_ f: @escaping (Int) -> Int) { lazy var y = f; _ = y(1); _ = { lazy var q = f; _ = q(1); lazy var r = { 2 }; _ = r() } }
+func es2_g(_ x: Int) -> Int { x }
+func es2_c() { lazy var y = es2_g; _ = y(1); lazy var h = (es2_g, 1); _ = h.0(1) }
+
+struct Rt1H: Error { }
+func rt1_hh() throws(Rt1H) -> Int { 1 }
+func rt1_gg() throws -> Int { 1 }
+func rt1_run<X>(_ f: () throws -> X) rethrows -> X { try f() }
+func rt1_runt<X, Y: Error>(_ f: () throws(Y) -> X) throws(Y) -> X { try f() }
+func rt1_a1(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try ia.map { v -> String in return s }; return true } }
+func rt1_a2(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try ia.map { v in return s }; return true } }
+func rt1_a3(_ ia: [Int], _ s: String) throws { _ = try rt1_run { let a = 1; return a } }
+func rt1_a4(_ ia: [Int], _ s: String) throws { _ = try rt1_run { try ia.map { v -> String in return s } } }
+func rt1_a5(_ ia: [Int], _ s: String) throws { _ = try rt1_run { try 1 } }
+func rt1_a6(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try 1; return 2 } }
+func rt1_a7(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try rt1_run { 1 }; return 2 } }
+func rt1_a8(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try rt1_runt { 1 }; return 2 } }
+func rt1_a9(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try rt1_runt { () throws(Rt1H) in try rt1_hh() }; return 2 } }
+func rt1_b1(_ ia: [Int], _ s: String) throws { _ = try ia.map { v -> Int in return 1 } }
+func rt1_b2(_ ia: [Int], _ s: String) throws { _ = try ia.map { v -> Int in _ = try ia.map { $0 }; return 1 } }
+func rt1_b3(_ ia: [Int], _ s: String) throws { _ = try ia.filter { v -> Bool in _ = try ia.map { $0 }; return true } }
+func rt1_b4(_ ia: [Int], _ s: String) throws { _ = try rt1_run { do { _ = try rt1_gg() } catch { }; return true } }
+func rt1_b5(_ ia: [Int], _ s: String) throws { _ = try rt1_run { do { } catch is Rt1H { }; return true } }
+func rt1_b6(_ ia: [Int], _ s: String) throws { _ = try rt1_run { () throws -> Int in 1 } }
+func rt1_b7(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try ia.map { v -> String in _ = try ia.map { $0 }; return s }; return true } }
+func rt1_b8(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try ia.map { v -> String in return s } } }
+func rt1_b9(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try ia.map { (v: Int) -> String in return s }; return true } }
+func rt1_c1(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try ia.map { v in let q = 1; return s }; return true } }
+func rt1_c2(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = try ia.filter { v in let q = 1; return true }; return true } }
+func rt1_c3(_ ia: [Int], _ s: String) throws { _ = try rt1_run { _ = ia.map { v -> String in return s }; return true } }
+func rt1_c4(_ ia: [Int], _ s: String) { _ = rt1_run { _ = ia.map { v -> String in return s }; return true } }
+
+func rt2_gg() throws -> Int { 1 }
+func rt2_run<X>(_ f: () throws -> X) rethrows -> X { try f() }
+func rt2_run1<X>(_ f: (Int) throws -> X) rethrows -> X { try f(1) }
+func rt2_rnn(_ f: (Int) throws -> Bool) rethrows -> Int { _ = try f(1); return 1 }
+extension Array { func rf(_ f: (Element) throws -> Bool) rethrows -> Int { _ = try f(self[0]); return 1 } }
+func rt2_a1(_ ia: [Int]) throws { _ = try rt2_run1 { v in _ = try 1; return true } }
+func rt2_a2(_ ia: [Int]) throws { _ = try rt2_rnn { v in _ = try 1; return true } }
+func rt2_a3(_ ia: [Int]) throws { _ = try ia.rf { v in _ = try 1; return true } }
+func rt2_a4(_ ia: [Int]) throws { _ = try ia.filter { v in _ = try 1; return true } }
+func rt2_a5(_ ia: [Int]) throws { _ = try ia.filter { v in try true } }
+func rt2_a6(_ ia: [Int]) throws { _ = try ia.first { v in _ = try 1; return true } }
+func rt2_a7(_ ia: [Int]) throws { _ = try ia.contains { v in _ = try 1; return true } }
+func rt2_a8(_ ia: [Int]) throws { _ = try ia.sorted { v, w in _ = try 1; return true } }
+func rt2_a9(_ ia: [Int]) throws { _ = try ia.reduce(0) { v, w in _ = try 1; return 1 } }
+func rt2_b1(_ ia: [Int]) throws { _ = try rt2_rnn { v in _ = try 1; return true } }
+func rt2_b2(_ ia: [Int]) throws { _ = try rt2_rnn { v in try true } }
+func rt2_b3(_ ia: [Int]) throws { _ = try rt2_rnn { v in do { _ = try rt2_gg() } catch { }; return true } }
+func rt2_b4(_ ia: [Int]) throws { _ = try rt2_rnn { v in do { _ = try rt2_gg() } catch { _ = try 1 }; return true } }
+func rt2_b5(_ ia: [Int]) throws { _ = try rt2_rnn({ (v: Int) throws -> Bool in return true }) }
+func rt2_b6(_ ia: [Int]) throws { _ = try rt2_rnn { v in defer { }; return try! 1 == 1 } }
+func rt2_b7(_ ia: [Int]) throws { _ = try rt2_rnn { v in do { _ = try 1 } catch where v > 1 { }; return true } }
+func rt2_b8(_ ia: [Int]) throws { _ = try rt2_rnn { v in do { _ = try 1 } catch let e as any Error { }; return true } }
+func rt2_b9(_ ia: [Int], _ o: Int?) throws { _ = try o.map { v in _ = try 1; return 2 } }
+func rt2_c1(_ ia: [Int], _ o: Int?) throws { _ = try o.flatMap { v in _ = try 1; return 2 } }
+
+func lo1_ta() throws -> String { "" }
+struct Lo1F: Error {}
+func lo1_tf() throws(Lo1F) -> Int { 1 }
+func lo1_a1() throws { var n = 0; var v: String = try lo1_ta() { didSet { n += 1 } }; v = "" }
+func lo1_a2() throws { var n = 0; var v = try lo1_ta() { didSet { n += 1 } }; v = "" }
+func lo1_a4() throws { var v: String { try! lo1_ta() }; _ = v }
+func lo1_a5() throws(Lo1F) { var n = 0; var v = try lo1_tf() { willSet { n += 1 } }; v = 2 }
+func lo1_a8() { do { var n = 0; var v = try lo1_ta() { willSet { n += 1 } }; v = "" } catch { } }
+func lo1_a9() throws { let f = { var n = 0; var v = try lo1_ta() { willSet { n += 1 } }; v = "" }; try f() }
+
+enum Tc1F: Error { case x, y(Int) }
+struct Tc1H: Error { }
+func tc1_a1() { do { } catch Tc1F.x { } }
+func tc1_a2() throws { do { } catch Tc1F.x { } }
+func tc1_a3() { do { } catch { } }
+func tc1_a4() { do { } catch Tc1F.x { } catch { } }
+func tc1_a5(_ b: Bool) { do { } catch where b { } }
+func tc1_a9(_ b: Bool) { do { do { } catch where b { } } catch { _ = error } }
+func tc1_b2(_ b: Bool) { do throws(Tc1H) { } catch where b { } }
+func tc1_b3(_ b: Bool) { do throws(Tc1H) { } catch { } }
+func tc1_b4(_ b: Bool) { do throws(Tc1F) { } catch Tc1F.x { } }
+func tc1_b5(_ b: Bool) { do throws(Tc1F) { } catch .x { } catch .y { } }
+func tc1_b6(_ b: Bool) { do { } catch is Tc1H { } catch let e as Tc1F { _ = e } catch let e { _ = e } }
+func tc1_b7(_ b: Bool) { let f = { do { } catch Tc1F.x { } }; f() }
+func tc1_b8(_ b: Bool) { let f = { do { } catch where b { } }; f() }
+func tc1_b9(_ b: Bool) { let f = { do { } catch where b { }; return 1 }; _ = f() }
+func tc1_c1(_ b: Bool, _ an: Any) throws { do { _ = 1 } catch where b { if b, let v5 = an as? Int { } } }
+func tc1_c2(_ b: Bool, _ an: Any) throws { do { do { var v3 = !b } } catch where b { if b, let v5 = an as? Int { } } }
+func tc1_c3(_ b: Bool, _ an: Any) throws { do throws(Tc1H) { do { var v3 = !b } } catch where b { if b, let v5 = an as? Int { } } }
+func tc1_c4(_ b: Bool, _ an: Any) throws { do throws(Tc1H) { } catch where b { } }
+enum Tc1N: Int { case a, b }
+func tc1_c6(_ b: Bool, _ an: Any) throws { if case Tc1N.b = .b, let v5 = an as? Int { } }
+func tc1_c7(_ b: Bool, _ an: Any) throws { if case Tc1N.b = .b { } }
+func tc1_c8(_ b: Bool, _ an: Any) throws { if case .b = Tc1N.b { }; switch Tc1N.b { case .b: break; default: break } }
+
+enum Tc2F: Error { case x, y(Int) }
+struct Tc2H: Error { }
+func tc2_a3(_ b: Bool) throws(Tc2H) { do { do { } catch is Tc2F { } } catch { } }
+func tc2_a5(_ b: Bool) throws(Tc2H) { do { } }
+func tc2_a7(_ b: Bool) { let f = { () in do { } catch where b { } }; f() }
+func tc2_a9(_ b: Bool) { do { do { } catch where b { } } catch { let e: any Error = error } }
+func tc2_b1(_ b: Bool) { do throws(Tc2H) { do { } catch { } } catch { } }
+func tc2_b3(_ b: Bool) { do throws(Tc2H) { do throws(Tc2H) { } catch where b { } } catch { } }
+func tc2_b5(_ b: Bool) throws(any Error) { do { } catch where b { } }
+func tc2_b9(_ b: Bool) { defer { do { } catch where b { } } }
+func tc2_c1(_ b: Bool) throws(Tc2H) { do throws(Tc2H) { } catch where b { } }
+func tc2_c3(_ b: Bool) { do throws(Tc2F) { } catch where b { } }
+
+func ln1_a1(_ i: Int, x: [Int]) { struct V<X> { var v: X; func map<Y>(_ f: (X) -> Y) -> V<Y> { V<Y>(v: f(v)) } }; let n = V(v: i).map { [$0] }; _ = n.v }
+func ln1_a2(_ i: Int) { func l(_ i: Int = 1) -> Int? { enum V { case a(Int), b; var it: Int { 1 } }; let v = V.a(i); return v.it }; _ = l() }
+func ln1_a3(_ i: Int) throws { func l(_ i: Int) throws -> Int { struct V { var p = 1; func get() -> Int { p } }; let v = V(); return v.get() }; _ = try l(1) }
+
+func ln2_b3(_ i: Int) -> Set<Int> { struct V { var v: Int }; let n = V(v: i); return [n.v] }
+
+extension FixedWidthInteger {
+  func a1<N: FixedWidthInteger>(_ n: N) -> Self { return (self &<< ((n &+ 1) &>> 1)) &<< (n &>> 1) }
+  func a2<N: FixedWidthInteger>(_ n: N) -> Self { return self &<< (n &>> 1) }
+  func a3<N: FixedWidthInteger>(_ n: N) -> N { return n &>> 1 }
+  func a4<N: FixedWidthInteger>(_ n: N) { let x = n &>> 1; _ = x }
+  func a5<N: FixedWidthInteger>(_ n: N) -> Self { return self << (n >> 1) }
+}
+
+class Sg1C1: Sg1P1 { }
+protocol Sg1P1 { }
+protocol Sg1P2: Sg1C2 { }
+class Sg1C2: Sg1P2 { }
+func sg1_a1<T: Sg1C2 & Sg1P2>(_: T) { }
+func sg1_a2<T: Sg1C1 & Sg1P1>(_: T) { }
+protocol Sg1Q1 { associatedtype E: Sg1Q1 where E.B == E; associatedtype B }
+struct Sg1G1<T: Sg1Q1, U: Sg1Q1> { func h<W>(_ w: W) where T.E.B == W { }; func i<W: Sg1Q1>(_ w: W) where W.E == T.E.B { } }
+protocol Sg1R1 { associatedtype A: Sg1R1 where Self.A == Self.A.A }
+protocol Sg1R2 { associatedtype B: Sg1R1 where Self == Self.B.A }
+func sg1_b1<T: Sg1R1, U: Sg1R2>(_: T, _: U) where T.A.A == U.B.A, T.A.A: AnyObject { }
+func sg1_b2<T: Sg1R1, U: Sg1R1>(_: T, _: U) where T.A.A == U.A.A { }
+func sg1_b3<T: Sg1R1, U>(_: T, _: U) where T.A.A.A == U { }
+protocol Sg1X1 { associatedtype B: Sg1X1 }
+protocol Sg1X2: Sg1X1 { associatedtype E }
+extension Sg1X1 where Self.B: Hashable, Self.B.B == Self, Self.B: Sg1X2 { func g0<T: Sg1X1>(_: T) where Self.B: AnyObject { } }
+func sg1_c1<T: Sg1X1, U: Sg1X1>(_: T, _: U) where T.B == U.B, T.B.B == T { }
+func sg1_c2<T: Sequence, U: Sequence>(_: T, _: U) where T.Iterator.Element == U, U.Element == T.Element { }
+func sg1_c3<T: Collection>(_: T) where T.SubSequence == T, T.Element: Equatable { }
+func sg1_c4<T: Collection>(_: T) where T.SubSequence.SubSequence: Hashable { }
+protocol Sg1Y1 { associatedtype A: Sg1Y1, AnyObject where Self.E == Self; associatedtype E }
+protocol Sg1Y2 { associatedtype E: Sg1Y1, Sequence; associatedtype A }
+func sg1_d1<T: Sg1Y2>(_: T) where T == T.E, T: Sg1Y1 { }
+func sg1_d2<T: Sg1Y2 & Sg1Y1>(_: T) { }
+func sg1_d3<T: Sg1Y2, U: Sg1Y1>(_: T, _: U) where T.E == U { }
+func sg1_d4<T: Sg1Y2, U: Sg1Y1>(_: T, _: U) where T.E == U, U.E == T.E { }
+
+struct En1ES<Base: Sequence> { var _base: Base; init(_ b: Base) { _base = b } }
+extension En1ES {
+  struct Iterator { var _base: Base.Iterator; var _count = 0 }
+}
+extension En1ES.Iterator: IteratorProtocol, Sequence {
+  typealias Element = (offset: Int, element: Base.Element)
+  mutating func next() -> Element? { fatalError() }
+}
+extension En1ES: Sequence {
+  func makeIterator() -> Iterator { fatalError() }
+}
+extension En1ES: Collection where Base: Collection {
+  struct Index { let base: Base.Index; let offset: Int }
+  var startIndex: Index { fatalError() }
+  var endIndex: Index { fatalError() }
+  var count: Int { _base.count }
+  var isEmpty: Bool { _base.isEmpty }
+  func index(after index: Index) -> Index { fatalError() }
+  func index(_ i: Index, offsetBy distance: Int) -> Index { fatalError() }
+  func distance(from start: Index, to end: Index) -> Int { fatalError() }
+  subscript(_ position: Index) -> Element { fatalError() }
+}
+extension En1ES.Index: Comparable where Base: Collection {
+  static func ==(lhs: Self, rhs: Self) -> Bool { return lhs.base == rhs.base }
+  static func <(lhs: Self, rhs: Self) -> Bool { return lhs.base < rhs.base }
+}
+
+protocol Ox2W<E> { associatedtype E; var e: E { get } }
+func ox2_a1<T: Ox2W>(_ x: T, _ f: (T.E) -> Void) { f(x.e) }
+func ox2_a2<T: Ox2W>(_ x: T, _ f: @escaping (T.E) -> Void) { f(x.e) }
+func ox2_a3<T: Ox2W>(_ x: T, _ f: (T) -> Void) { f(x) }
+func ox2_a4<T: Ox2W>(_ x: T, _ f: (Int) -> T.E) { }
+func ox2_h(_ a: Any) { }
+func ox2_t1(_ y: any Ox2W) { ox2_a1(y) { _ in } }
+func ox2_t2(_ y: any Ox2W) { ox2_a2(y) { _ in } }
+func ox2_t3(_ y: any Ox2W) { ox2_a3(y) { _ in } }
+func ox2_t4(_ y: any Ox2W) { ox2_a1(y) { z in ox2_h(z) } }
+func ox2_t5(_ y: any Ox2W) { ox2_a1(y, ox2_h) }
+func ox2_t6(_ y: any Ox2W) { ox2_a3(y, ox2_h) }
+func ox2_t7(_ y: any Ox2W, _ f: (Any) -> Void) { ox2_a1(y, f) }
+func ox2_b1<T: Ox2W>(_ x: T, _ f: (T) -> Int, _ ox2_g: (T.E, Int) -> T?) { }
+func ox2_b2<T: Ox2W>(_ f: (T) -> Void, _ x: T) { f(x) }
+func ox2_b3<T: Ox2W>(_ x: T, _ f: ((T, T.E)) -> Void) { }
+func ox2_b4<T: Ox2W>(_ x: T, _ f: ([T], T.E?) -> Void) { }
+func ox2_b5<T: Ox2W>(_ x: T, _ f: ((T) -> Void) -> Void) { }
+func ox2_b6<T: Ox2W>(_ x: T, _ f: (T.Type) -> Void) { }
+func ox2_g<T: Ox2W>(_ x: T) { }
+func ox2_k<T>(_ x: T) { }
+func ox2_t8(_ y: any Ox2W) { ox2_a3(y, ox2_g) }
+func ox2_t9(_ y: any Ox2W) { ox2_a3(y, ox2_k) }
+func ox2_tb(_ y: any Ox2W) { ox2_b3(y) { p in ox2_k(p) } }
+func ox2_tc(_ y: any Ox2W) { ox2_b4(y) { p, q in ox2_k(p); ox2_k(q) } }
+func ox2_td(_ y: any Ox2W) { ox2_b6(y) { p in ox2_k(p) } }
+func ox2_te(_ y: any Ox2W) { ox2_a3(y) { z in ox2_g(z) } }
+func ox2_tf(_ y: any Ox2W) { ox2_a3(y) { ox2_a1($0) { _ in } } }
+func ox2_tg(_ y: any Ox2W<Int>) { ox2_a1(y) { let n: Int = $0; _ = n }; ox2_a3(y) { _ = $0.e + 1 } }
+
+enum ArE: Error { case a(Int), b, c(x: Int), d(Int, y: Int), e((Int, Int)), f(x: (Int, Int)) }
+func ar_p1(_ e: ArE) -> Int { if case .a(b: let k) = e { k } else { 0 } }
+func ar_p2(_ e: ArE) -> Int { if case .a(b: 1) = e { 1 } else { 0 } }
+func ar_p4(_ e: ArE) -> Int { if case .c(let k) = e { k } else { 0 } }
+func ar_p7(_ e: ArE) -> Int { if case .e(b: let k) = e { k.0 } else { 0 } }
+func ar_p8(_ e: ArE) -> Int { if case let .a(b: k) = e { k } else { 0 } }
+func ar_p9(_ e: Int?) -> Int { if case .some(b: let k) = e { k } else { 0 } }
+func ar_q3(_ e: ArE) -> Int { if case .f(x: (let k, _)) = e { k } else { 0 } }
+func ar_q4(_ e: ArE) -> Int { if case .e(b: (let k, _)) = e { k } else { 0 } }
+func ar_q5(_ e: ArE) -> Int { if case .a((b: let k)) = e { k } else { 0 } }
+func ar_q6(_ e: ArE) throws(ArE) -> Int { do throws(ArE) { throw e } catch .a(b: let k) where k > 6 { return k } catch .d(1, y: let k), .c(let k) { return k } catch { throw e } }
+func ar_r2(_ x: Int) { var a = 1; (a, _) = (1, 2); (_) = 1; _ = a }
+func ar_r3(_ x: Int?) { _? = x; (_, _) = (x, 1) }
+func ar_a1() -> [Int] { [_]([1, 2]) }
+func ar_a2() -> [String: Int] { [String: _](uniqueKeysWithValues: [("a", 1)]) }
+func ar_a3() -> [Int] { Array<_>([1]) }
+func ar_a4() { let x: [_] = [1]; _ = x }
+func ar_a6() -> Int? { Optional<_>(1) }
+func ar_a7() { let f: (_) -> Int = { (x: Int) in x }; _ = f }
+func ar_a8(_ x: Int?) { let y = x as _?; _ = y }
+func ar_a9() -> Int { [_](repeating: 1, count: 2).count }
+
+func ba_gen<T: Comparable>(_ a: [T]) -> some RandomAccessCollection<T> { a.sorted() }
+func ba_same<T>(_ a: T, _ b: T) -> Bool { true }
+func ba_one<T>(_ a: T) -> T { a }
+func ba_t1() { _ = ba_same(ba_gen([1]), ba_gen([2])) }
+func ba_t2() { _ = [ba_gen([1]), ba_gen([2])] }
+func ba_t3(_ b: Bool) { _ = b ? ba_gen([1]) : ba_gen([2]) }
+func ba_t4() { _ = ba_same(ba_gen([1 as Int]), ba_gen([2 as Int])) }
+func ba_t5() { _ = ba_one(ba_gen([1])) }
+func ba_t6(_ b: Bool) { var x = ba_gen([1]); x = ba_gen([2]); _ = x }
+func ba_t7() { _ = ba_gen([1]).elementsEqual(ba_gen([2])) }
+func ba_t9(_ b: Bool) { let r = { b ? ba_gen([1]) : ba_gen([1]) }; _ = r() }
+func ba_hs(_ x: some Equatable & Hashable) -> some Hashable { [x] }
+func ba_u1() { _ = ba_hs(1) == ba_hs(2) }
+func ba_u2() { _ = ba_hs("a") == ba_hs("b") }
+func ba_u3() { _ = ba_hs(1 as Int) == ba_hs(2 as Int) }
+func ba_u4() { let a = ba_gen([1]).dropFirst(), b = ba_gen([2]).dropFirst(); _ = ba_same(a, b); _ = ba_same(ba_gen([1]).dropFirst(), ba_gen([2]).dropFirst()); _ = [ba_gen([1]).indices, ba_gen([3]).indices] }
+struct BaGx<T> { let t: T; func o() -> some Collection<T> { [t] }; var p: some Equatable { 1 }; static func q<U>(_ u: U) -> (some Equatable, some Collection<U>) { (1, [u]) } }
+func ba_u6() { _ = ba_same(BaGx(t: 1).o(), BaGx(t: 2).o()); _ = BaGx(t: 1).p == BaGx(t: 2).p; _ = ba_same(BaGx<Int>.q(1), BaGx<Int>.q(2)) }
+func ba_u8<T>(_ t: T) -> Bool { BaGx(t: t).p == BaGx(t: t).p }
+func ba_u9() { let d = [1: ba_gen([1])]; _ = d[1] ?? ba_gen([2]); let o: Optional = ba_gen([1]); if let o, ba_same(o, ba_gen([3])) { }; var s = [ba_gen([1])]; s.append(ba_gen([1, 2])); s[0] = ba_gen([]); _ = s }
+
+// bb
+func bb_a1(_ b: Bool) -> (some Sequence<Int>)? { b ? [1, 2] : nil }
+func bb_a2() -> [some Equatable & Hashable] { [1, 2] }
+func bb_a3() -> (some Equatable, [String: some Comparable]) { ("a", ["x": 1]) }
+func bb_a5() -> some Equatable { if bb_a6() { return 1 }; return 2 }
+func bb_a6() -> Bool { true }
+func bb_a7(_ n: Int) -> some Collection<Int> { guard n > 0 else { return [] as [Int] }; return [n] + bb_a7(n - 1) }
+func bb_b1() -> Int { bb_a1(true)?.reduce(0, +) ?? (bb_a1(false) == nil ? 0 : 1) }
+func bb_b2() -> Bool { let x = bb_a2(); return x[0] == x[1] && Set(x).contains(x[0]) && x.first == bb_a2().last }
+func bb_b3() -> Bool { let (p, d) = bb_a3(); return p == bb_a3().0 && d["x"]! < bb_a3().1["x"]! }
+func bb_b5() -> Int { let c = bb_a7(3); var n = 0; for x in c { n += x }; return n + c.count + (c.first ?? 0) }
+class BbA { init() { }; func f() -> some Sequence<Int> { [1] }; var v: some Hashable { get { 1 } }; final func g<T: Hashable>(_ t: T) -> some Hashable { [t: 1] } }
+class BbB: BbA { func h() -> Int { f().max() ?? v.hashValue + g("a").hashValue } }
+func bb_b6(_ b: BbB) -> Bool { b.v == BbB().v && b.g(1) == BbA().g(2) }
+struct BbS<T: Equatable> { let t: T; var o: some Equatable { t }; func with(_ f: (Self) -> some Equatable) -> Bool { f(self) == f(self) } }
+func bb_b7() -> Bool { BbS(t: 1).o == BbS(t: 2).o && BbS(t: "a").with { $0.o } && BbS(t: 1).with { [$0.t] } }
+func bb_b8(_ a: some Collection<Int>, _ b: some Collection<Int>) -> Bool { a.elementsEqual(b) && a.count == b.count }
+func bb_b9() -> Bool { bb_b8([1], bb_a7(1)) && bb_b8(bb_a7(1), bb_a7(2)) && bb_b8(1..<3, [1, 2][...]) }
+func bb_c1(_ x: some Collection<some Comparable>) -> Bool { x.max() == x.min() }
+func bb_c2() -> Bool { bb_c1([1, 2]) && bb_c1(["a"]) && bb_c1(bb_a7(2)) }
+let bb_c3: some Collection<String> = ["a", "b"]
+func bb_c4() -> String { bb_c3.joined() + bb_c3.map { $0 + "!" }[0] + (bb_c3.randomElementless ?? "") }
+extension Collection { var randomElementless: Element? { first } ; func pairs() -> some Sequence<(Element, Element)> { zip(self, dropFirst()) } }
+func bb_c5() -> Int { [1, 2, 3].pairs().map { $0 * $1 }.reduce(0, +) + bb_a7(3).pairs().reduce(into: 0) { $0 += $1.0 } }
+enum BbE { case a(Int); var s: some StringProtocol { switch self { case .a(let n): "\(n)" } }; static var all: some Collection<BbE> { [.a(1), .a(2)] } }
+func bb_c6() -> [String] { BbE.all.map { String($0.s) + $0.s.uppercased() } + [BbE.a(1).s + "x"] }
+protocol BbP { associatedtype BbA: Equatable; func a() -> BbA; var b: BbA { get } }
+struct BbR: BbP { typealias BbA = Int; func a() -> Int { 1 }; var b: Int { 2 } }
+func bb_c7(_ p: some BbP) -> Bool { p.a() == p.b && [p.a()] == [p.b] }
+func bb_c8() -> some BbP { BbR() }
+func bb_c9() -> Bool { bb_c7(bb_c8()) && bb_c8().a() == bb_c8().b && bb_c7(BbR()) }
+func bb_d1(_ xs: [any BbP]) -> [Bool] { xs.map { bb_c7($0) } + xs.map { x in bb_c7(x) } }
+func bb_d2() -> some BbP { bb_d3(BbR()) }
+func bb_d3<T: BbP>(_ t: T) -> some BbP { t }
+
+// bc
+func bc_s1() -> some StringProtocol { "ab" }
+func bc_s2() -> some BinaryInteger { 3 }
+func bc_s3() -> some FixedWidthInteger & SignedInteger { 3 }
+func bc_s4() -> some RawRepresentable<Int> { BcR.a }
+enum BcR: Int { case a = 1 }
+func bc_t1() -> String { let s = bc_s1(); return s + "x" + s.uppercased() + String(s.reversed()) + "\(s.first == "a")" + s.map { "\($0)-" }.joined() + s.split(separator: "a").joined() }
+func bc_t2() -> Int { let n = bc_s2(), m = bc_s3(); return Int(n) + Int(n * 2) + Int(m.magnitude) + Int(m &+ 1) + n.words.count + (m > 1 ? 1 : 0) + (n == 3 ? 1 : 0) }
+func bc_t3() -> Int { bc_s4().rawValue + (BcR(rawValue: bc_s4().rawValue)?.rawValue ?? 0) }
+func bc_t4() -> Bool { bc_s1().utf8.first == 97 && bc_s1().prefix(1) == "a" && bc_s1().dropFirst().contains("b") && bc_s1().unicodeScalars.count == 2 }
+func bc_t5(_ a: some StringProtocol, _ b: some StringProtocol) -> Bool { a == b && a.first == b.first && (a + "x") == "abx" && Substring(a) < Substring(b) }
+func bc_t6() -> some Sequence<Character> { bc_s1().lazy.filter { $0 != "a" } }
+func bc_t7() -> Int { bc_t6().reduce(0) { n, c in c == "b" ? n + 1 : n } }
+func bc_t8(_ x: any StringProtocol) -> Int { x.count + (x.first == "a" ? 1 : 0) + x.uppercased().count + String(x).count }
+
+// bd
+// What protocols say of their associated types, seen through existentials and parameters.
+protocol BdSrc { associatedtype El: Hashable; associatedtype Sub: BdSrc where Sub.El == El; var head: El? { get }; var sub: Sub { get }; associatedtype Fixed: Sequence where Fixed.Element == Int; var fixed: Fixed { get } }
+struct BdSr: BdSrc { var head: String?; var sub: BdSr { self }; var fixed: [Int] { [1] } }
+func bd_a1(_ s: some BdSrc) -> Bool { s.head == s.sub.head && s.sub.sub.head == s.head && s.fixed.reduce(0, +) == s.sub.fixed.max() }
+func bd_a2(_ s: any BdSrc) -> Int { s.fixed.reduce(0) { $0 + $1 } }
+func bd_a3() -> some BdSrc { BdSr() }
+func bd_a4() -> Int { let s = bd_a3(); return s.fixed.reduce(0, +) + s.sub.fixed.map { $0 + 1 }[0] + (s.head == s.sub.sub.head ? 1 : 0) }
+func bd_a5(_ s: any BdSrc) -> Bool { s.sub.head == nil && s.head?.hashValue != 3 }
+func bd_a6(_ x: any Collection<Int>) -> Int { x.reduce(0, +) + (x.first ?? 0) + x.map { $0 * 2 }.count + x.sorted()[0] }
+func bd_a7(_ x: any Sequence<String>) -> String { x.joined() + x.map { $0 + "a" }.joined(separator: ",") + (x.max() ?? "") + (x.first { $0 == "a" } ?? "") }
+func bd_a8(_ x: any BinaryInteger) -> Int { Int(x) + x.words.count + x.trailingZeroBitCount }
+func bd_a9(_ x: any StringProtocol) -> Bool { x.first == "a" && x.contains("b") && x.map { $0 == "x" }.isEmpty && x.utf8.count == 1 }
+func bd_b1(_ d: any RawRepresentable<Int>) -> Int { d.rawValue + 1 }
+func bd_b2(_ s: any SetAlgebra<Int>) -> Bool { s.contains(1) || s.isEmpty }
+func bd_b3(_ x: any FixedWidthInteger, _ y: any FloatingPoint) -> String { "\(x.bitWidth) \(x.leadingZeroBitCount) \(y.isNaN) \(String(x, radix: 2))" }
+func bd_b4(_ x: any IteratorProtocol<Int>) -> Int? { var i = x; return i.next().map { $0 + 1 } }
+func bd_b5(_ x: any RandomAccessCollection<Character>) -> String { String(x) + x.reversed().map { String($0) }.joined() + String(x.first ?? "a") }
+func bd_b6(_ x: any Hashable, _ y: any Equatable, _ z: any Comparable) -> Bool { var h = Hasher(); x.hash(into: &h); return x.hashValue == h.finalize() }
+func bd_b7(_ x: any CaseIterable.Type, _ y: any Strideable) -> Int { x.allCases.count }
+func bd_b8(_ x: any Error & CustomStringConvertible) -> String { x.description + "\(x)" }
+func bd_b9(_ x: [any Numeric]) -> [String] { x.map { "\($0.magnitude)" } }

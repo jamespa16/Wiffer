@@ -12,6 +12,8 @@ private struct Text {
     var does: [Bool] = []
     /// It has more than one block.
     var branches: Set<Int32> = []
+    /// It writes to memory (`store`, `copy_addr`; in an outline not to its own stack).
+    var stores: Set<Int32> = []
     /// `[clang f]`: a C function's name.
     var shims: Set<Int32> = []
     /// The symbol of a name in SIL (`[asmname]`).
@@ -81,6 +83,7 @@ private func scan(_ path: String) -> Text? {
             // The expression of a debug_value has a body of its own, which nobody runs.
             if inDebug { inDebug = !has(l, "  }", at: 0); return }
             if has(l, "debug_value ", at: 2) { inDebug = l[l.count - 1] == 0x7b; return }
+            if has(l, "  store ", at: 0) || has(l, "  copy_addr ", at: 0) { t.stores.insert(current); return }
             // The comment after the instruction says who uses it.
             guard c == 0x20, l.count > 4, l[2] == 0x25 || has(l, "return ", at: 2) || has(l, "throw", at: 2) else { return }
             if l[2] != 0x25 { does = true; return }
@@ -184,9 +187,10 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
     for k in t.names.indices where t.uses[k] != nil { bodies[symbol(Int32(k))] = Int32(k) }
     // A trap is all there has to be of a function that does nothing but use functions that are
     // no more than one, and that were inlined into it. With a branch or any other use it isn't.
-    // Not seen: a store, or another instruction that names no function, that was lost in front
-    // of such a trap. The outline doesn't have those.
+    // Nor if it writes to memory before. Not seen in front of a trap: a call through a pointer,
+    // and in SIL of swiftc's a builtin that writes.
     func isTrap(_ k: Int32, _ seen: Set<Int32> = []) -> Bool {
+        if t.stores.contains(k) { return false }
         if !t.does[Int(k)] { return true }
         guard let uses = t.uses[Int(k)], !uses.isEmpty, !t.branches.contains(k), !seen.contains(k) else { return false }
         return uses.allSatisfy { u in

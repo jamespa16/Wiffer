@@ -1,0 +1,10 @@
+protocol R {}; protocol Q {}; extension Int: Q {}; protocol QE { associatedtype E }; extension Int: QE { typealias E = Int }
+func f1<U: R>(_: U) where U == Int {}  // ! no type for 'A' can satisfy both 'A == Swift.Int' and 'A : R'
+func f2<U: R & Q>(_: U) where U == Int {}  // ! no type for 'A' can satisfy both 'A == Swift.Int' and 'A : R'
+func f3<U: R & QE>(_: U) where U == Int {}  // ! no type for 'A' can satisfy both 'A == Swift.Int' and 'A : R'
+func f4<T, U: R>(_: T, _: U) where T == Int, U == T {}  // ! no type for 'B' can satisfy both 'B == Swift.Int' and 'B : R'
+func f5<T, U: R & Q>(_: T, _: U) where T == Int, U == T {}  // ! no type for 'B' can satisfy both 'B == Swift.Int' and 'B : R'
+func f6<T, U: R & QE>(_: T, _: U) where T == Int, U == T {}  // ! no type for 'B' can satisfy both 'B == Swift.Int' and 'B : R'
+func f7<T, U: R & Q>(_: T, _: U) where U == T, T == Int {}  // ! no type for 'B' can satisfy both 'B == Swift.Int' and 'B : R'
+func f8<T: R & Q, U>(_: T, _: U) where U == T, T == Int {}  // ! no type for 'A' can satisfy both 'A == Swift.Int' and 'A : R'
+func f9<T: R & Q, U>(_: T, _: U) where T == Int, T == U {}  // ! no type for 'A' can satisfy both 'A == Swift.Int' and 'A : R'

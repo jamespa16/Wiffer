@@ -1,0 +1,223 @@
+195-195	declref	(A) -> B | f
+195-198	call	B
+197-197	declref	A | x
+256-256	declref	(A) -> B | f
+256-259	call	B
+258-258	declref	A | x
+317-317	declref	(__owned A) -> B | f
+317-320	call	B
+319-319	declref	A | x
+343-343	declref	((Swift.Int, Swift.String), ((Swift.Int, Swift.String)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<(Swift.Int, Swift.String), Swift.Int>
+343-379	call	Swift.Int
+343-409	binary	Swift.Int
+343-441	binary	Swift.Int
+343-464	binary	Swift.Int
+345-352	tuple	(Swift.Int, Swift.String)
+346-346	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+349-349	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+355-379	closure	(Swift.Int, Swift.String) -> Swift.Int | captures()
+355-379	function_conversion	((Swift.Int, Swift.String)) -> Swift.Int
+367-367	declref	Swift.Int | a
+367-373	binary	Swift.Int
+369-369	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+369-369	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+369-369	type	Swift.Int.Type
+371-371	declref	Swift.String | b
+371-373	member_ref	Swift.Int | vendor/swift-stdlib/core/StringCharacterView.swift:1563
+381-381	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+381-381	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+381-381	type	Swift.Int.Type
+383-383	declref	((Swift.Int, Swift.String), ((Swift.Int, Swift.String)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<(Swift.Int, Swift.String), Swift.Int>
+383-409	call	Swift.Int
+385-392	tuple	(Swift.Int, Swift.String)
+386-386	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+389-389	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+395-409	closure	(Swift.Int, Swift.String) -> Swift.Int | captures()
+395-409	function_conversion	((Swift.Int, Swift.String)) -> Swift.Int
+407-407	declref	Swift.Int | a
+411-411	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+411-411	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+411-411	type	Swift.Int.Type
+413-413	declref	((Swift.Int, Swift.String), ((Swift.Int, Swift.String)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<(Swift.Int, Swift.String), Swift.Int>
+413-441	call	Swift.Int
+415-422	tuple	(Swift.Int, Swift.String)
+416-416	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+419-419	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+425-441	closure	(Swift.Int, Swift.String) -> Swift.Int | captures()
+425-441	function_conversion	((Swift.Int, Swift.String)) -> Swift.Int
+427-427	declref	Swift.Int | $0
+427-435	binary	Swift.Int
+430-430	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+430-430	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+430-430	type	Swift.Int.Type
+432-432	declref	Swift.String | $1
+432-435	member_ref	Swift.Int | vendor/swift-stdlib/core/StringCharacterView.swift:1563
+443-443	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+443-443	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+443-443	type	Swift.Int.Type
+445-445	declref	((Swift.Int, Swift.String), ((Swift.Int, Swift.String)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<(Swift.Int, Swift.String), Swift.Int>
+445-464	call	Swift.Int
+447-454	tuple	(Swift.Int, Swift.String)
+448-448	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+451-451	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+457-464	closure	((Swift.Int, Swift.String)) -> Swift.Int | captures()
+459-459	declref	(Swift.Int, Swift.String) | $0
+459-462	tuple_element	Swift.Int | .0
+487-487	declref	((Swift.Int, (Swift.Int, Swift.Int)), ((Swift.Int, (Swift.Int, Swift.Int))) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:202<(Swift.Int, (Swift.Int, Swift.Int)), Swift.Int>
+487-523	call	Swift.Int
+487-572	binary	Swift.Int
+487-603	binary	Swift.Int
+487-628	binary	Swift.Int
+490-500	tuple	(Swift.Int, (Swift.Int, Swift.Int))
+491-491	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+494-499	tuple	(Swift.Int, Swift.Int)
+495-495	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+498-498	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+503-523	closure	(Swift.Int, (Swift.Int, Swift.Int)) -> Swift.Int | captures()
+503-523	function_conversion	((Swift.Int, (Swift.Int, Swift.Int))) -> Swift.Int
+515-515	declref	Swift.Int | a
+515-521	binary	Swift.Int
+517-517	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+517-517	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+517-517	type	Swift.Int.Type
+519-519	declref	(Swift.Int, Swift.Int) | b
+519-521	tuple_element	Swift.Int | .0
+525-525	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+525-525	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+525-525	type	Swift.Int.Type
+527-527	declref	((Swift.Int, Swift.Int), ((Swift.Int, Swift.Int)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:202<(Swift.Int, Swift.Int), Swift.Int>
+527-572	call	Swift.Int
+530-535	tuple	(Swift.Int, Swift.Int)
+531-531	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+534-534	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+538-572	closure	(Swift.Int, Swift.Int) -> Swift.Int | captures()
+538-572	function_conversion	((Swift.Int, Swift.Int)) -> Swift.Int
+548	pattern_named	Swift.Int | c
+556-556	declref	Swift.Int | a
+566-566	declref	Swift.Int | c
+566-570	binary	Swift.Int
+568-568	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+568-568	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+568-568	type	Swift.Int.Type
+570-570	declref	Swift.Int | b
+574-574	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+574-574	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+574-574	type	Swift.Int.Type
+576-576	declref	((Swift.Int, Swift.Int), (__owned (Swift.Int, Swift.Int)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:263<(Swift.Int, Swift.Int), Swift.Int>
+576-603	call	Swift.Int
+579-584	tuple	(Swift.Int, Swift.Int)
+580-580	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+583-583	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+587-603	closure	(Swift.Int, Swift.Int) -> Swift.Int | captures()
+587-603	function_conversion	(__owned (Swift.Int, Swift.Int)) -> Swift.Int
+597-597	declref	Swift.Int | a
+597-601	binary	Swift.Int
+599-599	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+599-599	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+599-599	type	Swift.Int.Type
+601-601	declref	Swift.Int | b
+605-605	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+605-605	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+605-605	type	Swift.Int.Type
+607-607	declref	((Swift.Int, Swift.Int), (__owned (Swift.Int, Swift.Int)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:263<(Swift.Int, Swift.Int), Swift.Int>
+607-628	call	Swift.Int
+610-615	tuple	(Swift.Int, Swift.Int)
+611-611	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+614-614	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+618-628	closure	(Swift.Int, Swift.Int) -> Swift.Int | captures()
+618-628	function_conversion	(__owned (Swift.Int, Swift.Int)) -> Swift.Int
+620-620	declref	Swift.Int | $0
+620-625	binary	Swift.Int
+623-623	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+623-623	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+623-623	type	Swift.Int.Type
+625-625	declref	Swift.Int | $1
+651-651	declref	((), (()) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<(), Swift.Int>
+651-662	call	Swift.Int
+651-678	binary	Swift.Int
+651-693	binary	Swift.Int
+651-711	binary	Swift.Int
+653-654	tuple	()
+657-661	closure	() -> Swift.Int | captures()
+657-661	function_conversion	(()) -> Swift.Int
+659-659	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+664-664	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+664-664	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+664-664	type	Swift.Int.Type
+666-666	declref	((), (()) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:202<(), Swift.Int>
+666-678	call	Swift.Int
+669-670	tuple	()
+673-677	closure	() -> Swift.Int | captures()
+673-677	function_conversion	(()) -> Swift.Int
+675-675	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+680-680	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+680-680	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+680-680	type	Swift.Int.Type
+682-682	declref	(Swift.Int, (Swift.Int) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:202<Swift.Int, Swift.Int>
+682-693	call	Swift.Int
+685-685	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+688-693	closure	(Swift.Int) -> Swift.Int | captures()
+690-690	declref	Swift.Int | $0
+695-695	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+695-695	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+695-695	type	Swift.Int.Type
+697-697	declref	(Swift.Int, (Swift.Int) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<Swift.Int, Swift.Int>
+697-711	call	Swift.Int
+699-699	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+702-711	closure	(Swift.Int) -> Swift.Int | captures()
+709-709	declref	Swift.Int | x
+752-752	declref	Swift.Int | a
+791-791	declref	(Swift.Int, Swift.Int) | x
+791-793	tuple_element	Swift.Int | .0
+816-816	declref	((Swift.Int, Swift.Int), ((Swift.Int, Swift.Int)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:202<(Swift.Int, Swift.Int), Swift.Int>
+816-829	call	Swift.Int
+816-846	binary	Swift.Int
+816-862	binary	Swift.Int
+816-878	binary	Swift.Int
+816-927	binary	Swift.Int
+819-824	tuple	(Swift.Int, Swift.Int)
+820-820	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+823-823	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+827-827	declref	(Swift.Int, Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:715
+827-827	function_conversion	((Swift.Int, Swift.Int)) -> Swift.Int
+831-831	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+831-831	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+831-831	type	Swift.Int.Type
+833-833	declref	((Swift.Int, Swift.Int), ((Swift.Int, Swift.Int)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:202<(Swift.Int, Swift.Int), Swift.Int>
+833-846	call	Swift.Int
+836-841	tuple	(Swift.Int, Swift.Int)
+837-837	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+840-840	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+844-844	declref	((Swift.Int, Swift.Int)) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:757
+844-844	function_conversion	((Swift.Int, Swift.Int)) -> Swift.Int
+848-848	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+848-848	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+848-848	type	Swift.Int.Type
+850-850	declref	((Swift.Int, Swift.Int), ((Swift.Int, Swift.Int)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<(Swift.Int, Swift.Int), Swift.Int>
+850-862	call	Swift.Int
+852-857	tuple	(Swift.Int, Swift.Int)
+853-853	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+856-856	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+860-860	declref	((Swift.Int, Swift.Int)) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:757
+860-860	function_conversion	((Swift.Int, Swift.Int)) -> Swift.Int
+864-864	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+864-864	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+864-864	type	Swift.Int.Type
+866-866	declref	((Swift.Int, Swift.Int), ((Swift.Int, Swift.Int)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<(Swift.Int, Swift.Int), Swift.Int>
+866-878	call	Swift.Int
+868-873	tuple	(Swift.Int, Swift.Int)
+869-869	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+872-872	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+876-876	declref	(Swift.Int, Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:715
+876-876	function_conversion	((Swift.Int, Swift.Int)) -> Swift.Int
+880-880	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+880-880	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+880-880	type	Swift.Int.Type
+882-882	declref	((Swift.Int, Swift.Int), ((Swift.Int, Swift.Int)) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/borrowing.swift:121<(Swift.Int, Swift.Int), Swift.Int>
+882-927	call	Swift.Int
+884-889	tuple	(Swift.Int, Swift.Int)
+885-885	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+888-888	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+892-927	closure	((Swift.Int, Swift.Int)) -> Swift.Int | captures()
+923-923	declref	(Swift.Int, Swift.Int) | x
+923-925	tuple_element	Swift.Int | .0

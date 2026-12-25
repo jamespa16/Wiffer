@@ -1,0 +1,1338 @@
+1045	pattern_named	A.A5 | v
+1045	pattern_typed	A.A5
+1222	pattern_named	main.ClassBase_b | x
+1230-1230	declref	main.CA_b | e
+1230-1232	dot_syntax_call	() -> main.ClassBase_b
+1230-1240	archetype_to_super	main.CD_b<main.CA_b>
+1230-1240	call	main.ClassBase_b
+1230-1240	derived_to_base	main.ClassBase_b
+1230-1240	open_existential	main.ClassBase_b
+1232-1232	declref	(main.CA_b) -> () -> main.ClassBase_b | lib/swallow/tests/expr/superclasses.swift:897<main.CA_b>
+1243-1243	discard_assignment	main.ClassBase_b
+1243-1247	assign	()
+1247-1247	declref	main.ClassBase_b | x
+1278	pattern_named	main.ClassBase_b & main.CA_b | x
+1286-1286	declref	main.CA_b | e
+1286-1288	dot_syntax_call	() -> main.ClassBase_b & main.CA_b
+1286-1296	call	main.ClassBase_b & main.CA_b
+1286-1296	erasure	main.ClassBase_b & main.CA_b
+1286-1296	open_existential	main.ClassBase_b & main.CA_b
+1288-1288	declref	(main.CA_b) -> () -> main.ClassBase_b & main.CA_b | lib/swallow/tests/expr/superclasses.swift:919<main.CA_b>
+1299-1299	discard_assignment	main.ClassBase_b & main.CA_b
+1299-1303	assign	()
+1303-1303	declref	main.ClassBase_b & main.CA_b | x
+1334	pattern_named	main.CD_b<Swift.Int> | x
+1342-1342	declref	main.CA_b | e
+1342-1344	dot_syntax_call	() -> main.CD_b<Swift.Int>
+1342-1352	archetype_to_super	main.CE_b<main.CA_b>
+1342-1352	call	main.CD_b<Swift.Int>
+1342-1352	derived_to_base	main.CD_b<Swift.Int>
+1342-1352	open_existential	main.CD_b<Swift.Int>
+1344-1344	declref	(main.CA_b) -> () -> main.CD_b<Swift.Int> | lib/swallow/tests/expr/superclasses.swift:941<main.CA_b>
+1355-1355	discard_assignment	main.CD_b<Swift.Int>
+1355-1359	assign	()
+1359-1359	declref	main.CD_b<Swift.Int> | x
+1390	pattern_named	[Swift.String : main.ClassBase_b] | x
+1398-1398	declref	main.CA_b | e
+1398-1400	dot_syntax_call	() -> [Swift.String : main.ClassBase_b]
+1398-1409	call	[Swift.String : main.ClassBase_b]
+1398-1409	collection_upcast	[Swift.String : main.ClassBase_b]
+1398-1409	open_existential	[Swift.String : main.ClassBase_b]
+1400-1400	archetype_to_super	main.CD_b<main.CA_b>
+1400-1400	declref	(main.CA_b) -> () -> [Swift.String : main.ClassBase_b] | lib/swallow/tests/expr/superclasses.swift:963<main.CA_b>
+1400-1400	derived_to_base	main.ClassBase_b
+1412-1412	discard_assignment	[Swift.String : main.ClassBase_b]
+1412-1416	assign	()
+1416-1416	declref	[Swift.String : main.ClassBase_b] | x
+1447	pattern_named	[main.ClassBase_b & main.CA_b] | x
+1455-1455	declref	main.CA_b | e
+1455-1457	dot_syntax_call	() -> [main.ClassBase_b & main.CA_b]
+1455-1466	call	[main.ClassBase_b & main.CA_b]
+1455-1466	collection_upcast	[main.ClassBase_b & main.CA_b]
+1455-1466	open_existential	[main.ClassBase_b & main.CA_b]
+1457-1457	declref	(main.CA_b) -> () -> [main.ClassBase_b & main.CA_b] | lib/swallow/tests/expr/superclasses.swift:1022<main.CA_b>
+1457-1457	erasure	main.ClassBase_b & main.CA_b
+1469-1469	discard_assignment	[main.ClassBase_b & main.CA_b]
+1469-1473	assign	()
+1473-1473	declref	[main.ClassBase_b & main.CA_b] | x
+1504	pattern_named	main.ClassBase_b | x
+1512-1512	declref	main.CA_b | e
+1512-1514	archetype_to_super	main.CD_b<main.CA_b>
+1512-1514	derived_to_base	main.ClassBase_b
+1512-1514	member_ref	main.ClassBase_b | lib/swallow/tests/expr/superclasses.swift:1049<main.CA_b>
+1512-1514	open_existential	main.ClassBase_b
+1517-1517	discard_assignment	main.ClassBase_b
+1517-1521	assign	()
+1521-1521	declref	main.ClassBase_b | x
+1524	pattern_named	main.CD_b<Swift.Int> | y
+1532-1532	declref	main.CA_b | e
+1532-1535	archetype_to_super	main.CE_b<main.CA_b>
+1532-1535	derived_to_base	main.CD_b<Swift.Int>
+1532-1535	open_existential	main.CD_b<Swift.Int>
+1532-1535	subscript	main.CD_b<Swift.Int> | lib/swallow/tests/expr/superclasses.swift:1064<main.CA_b>
+1534-1534	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1538-1538	discard_assignment	main.CD_b<Swift.Int>
+1538-1542	assign	()
+1542-1542	declref	main.CD_b<Swift.Int> | y
+1573	pattern_named	main.CP_b | x
+1581-1581	declref	main.CP_b | e
+1581-1583	dot_syntax_call	() -> main.CP_b
+1581-1585	call	main.CP_b
+1581-1585	erasure	main.CP_b
+1581-1585	open_existential	main.CP_b
+1583-1583	declref	(main.CP_b) -> () -> main.CP_b | lib/swallow/tests/expr/superclasses.swift:1164<main.CP_b>
+1588-1588	discard_assignment	main.CP_b
+1588-1592	assign	()
+1592-1592	declref	main.CP_b | x
+1595-1595	discard_assignment	Any
+1595-1603	assign	()
+1599-1599	declref	main.CP_b | x
+1599-1601	dot_syntax_call	() -> Any
+1599-1603	call	Any
+1599-1603	erasure	Any
+1599-1603	open_existential	Any
+1601-1601	declref	(main.CP_b) -> () -> Any | lib/swallow/tests/expr/superclasses.swift:1179<main.CP_b>
+1639	pattern_named	any main.CP_b<Self.T == Swift.Int> | x
+1647-1647	declref	any main.CP_b<Self.T == Swift.Int> | e
+1647-1649	dot_syntax_call	() -> any main.CP_b<Self.T == Swift.Int>
+1647-1651	call	any main.CP_b<Self.T == Swift.Int>
+1647-1651	erasure	any main.CP_b<Self.T == Swift.Int>
+1647-1651	open_existential	any main.CP_b<Self.T == Swift.Int>
+1649-1649	declref	(any main.CP_b<Self.T == Swift.Int>) -> () -> any main.CP_b<Self.T == Swift.Int> | lib/swallow/tests/expr/superclasses.swift:1164<any main.CP_b<Self.T == Swift.Int>>
+1654-1654	discard_assignment	any main.CP_b<Self.T == Swift.Int>
+1654-1658	assign	()
+1658-1658	declref	any main.CP_b<Self.T == Swift.Int> | x
+1661-1661	discard_assignment	Swift.Int
+1661-1669	assign	()
+1665-1665	declref	any main.CP_b<Self.T == Swift.Int> | x
+1665-1667	dot_syntax_call	() -> Swift.Int
+1665-1669	call	Swift.Int
+1665-1669	open_existential	Swift.Int
+1667-1667	declref	(any main.CP_b<Self.T == Swift.Int>) -> () -> Swift.Int | lib/swallow/tests/expr/superclasses.swift:1179<any main.CP_b<Self.T == Swift.Int>>
+1737	pattern_named	A | t
+1737	pattern_typed	A
+1748-1748	declref	(@autoclosure () -> Swift.StaticString, file: Swift.StaticString, line: Swift.UInt) -> Swift.Never | vendor/swift-stdlib/core/Assert.swift:10832
+1748-1759	call	Swift.Never
+1748-1759	unreachable	A
+1758-1758	default_argument	() -> Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #0
+1758-1758	default_argument	Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #1
+1758-1758	default_argument	Swift.UInt | vendor/swift-stdlib/core/Assert.swift:10832 | #2
+1784-1784	declref	Self | self
+182-214	make_temporarily_escapable	()
+1997	pattern_named	A.A5 | y
+2005-2005	declref	A | x
+2005-2007	dot_syntax_call	() -> A.A5
+2005-2010	call	A.A5
+2007-2007	declref	(A) -> () -> A.A5 | lib/swallow/tests/expr/superclasses.swift:1950<A>
+2013	pattern_named	A | t
+2021-2021	archetype_to_super	main.CD_c<A>
+2021-2021	declref	A.A5 | y
+2021-2023	member_ref	A | lib/swallow/tests/expr/superclasses.swift:1741<A>
+2026-2026	discard_assignment	A
+2026-2030	assign	()
+2030-2030	declref	A | t
+2033-2033	archetype_to_super	main.CD_c<A>
+2033-2033	declref	A.A5 | y
+2033-2033	derived_to_base	main.ClassBase_c
+2033-2035	dot_syntax_call	() -> ()
+2033-2038	call	()
+2035-2035	declref	(main.ClassBase_c) -> () -> () | lib/swallow/tests/expr/superclasses.swift:1693
+2041	pattern_named	main.ClassBase_c | z
+2041	pattern_typed	main.ClassBase_c
+206-206	declref	() -> () | b
+2062-2062	archetype_to_super	main.CD_c<A>
+2062-2062	declref	A.A5 | y
+2062-2062	derived_to_base	main.ClassBase_c
+2065-2065	discard_assignment	main.ClassBase_c
+2065-2069	assign	()
+2069-2069	declref	main.ClassBase_c | z
+2072	pattern_named	main.CD_c<A> | w
+2072	pattern_typed	main.CD_c<A>
+2089-2089	archetype_to_super	main.CD_c<A>
+2089-2089	declref	A.A5 | y
+2092-2092	discard_assignment	main.CD_c<A>
+2092-2096	assign	()
+2096-2096	declref	main.CD_c<A> | w
+2128	pattern_named	A.A5 | y
+213-182	call	()
+213-213	declref	(() -> ()) -> () | f
+213-213	function_conversion	(() -> ()) -> ()
+2136-2136	declref	A | x
+2136-2138	dot_syntax_call	() -> A.A5
+2136-2141	call	A.A5
+2138-2138	declref	(A) -> () -> A.A5 | lib/swallow/tests/expr/superclasses.swift:1950<A>
+2144	pattern_named	A | t
+2152-2152	archetype_to_super	main.CD_c<A>
+2152-2152	declref	A.A5 | y
+2152-2154	member_ref	A | lib/swallow/tests/expr/superclasses.swift:1741<A>
+2157-2157	discard_assignment	A
+2157-2161	assign	()
+2161-2161	declref	A | t
+2164-2164	archetype_to_super	main.CD_c<A>
+2164-2164	declref	A.A5 | y
+2164-2164	derived_to_base	main.ClassBase_c
+2164-2166	dot_syntax_call	() -> ()
+2164-2169	call	()
+2166-2166	declref	(main.ClassBase_c) -> () -> () | lib/swallow/tests/expr/superclasses.swift:1693
+2172	pattern_named	main.ClassBase_c | z
+2172	pattern_typed	main.ClassBase_c
+2193-2193	archetype_to_super	main.CD_c<A>
+2193-2193	declref	A.A5 | y
+2193-2193	derived_to_base	main.ClassBase_c
+2196-2196	discard_assignment	main.ClassBase_c
+2196-2200	assign	()
+2200-2200	declref	main.ClassBase_c | z
+2231-2231	constructor_ref_call	() -> main.MK_c
+2231-2231	declref	(main.MK_c.Type) -> () -> main.MK_c | implicit MK_c.init()
+2231-2231	type	main.MK_c.Type
+2231-2236	call	main.MK_c
+2231-2236	underlying_to_opaque	<<opaque return type of main.mk_c>>.0
+2306-2306	constructor_ref_call	() -> main.MA_c
+2306-2306	declref	(main.MA_c.Type) -> () -> main.MA_c | implicit MA_c.init()
+2306-2306	type	main.MA_c.Type
+2306-2311	call	main.MA_c
+2331	pattern_named	<<opaque return type of main.mk_c>>.0.A5 | y
+2339-2339	declref	() -> <<opaque return type of main.mk_c>>.0 | lib/swallow/tests/expr/superclasses.swift:2204
+2339-2344	call	<<opaque return type of main.mk_c>>.0
+2339-2346	dot_syntax_call	() -> <<opaque return type of main.mk_c>>.0.A5
+2339-2349	call	<<opaque return type of main.mk_c>>.0.A5
+2346-2346	declref	(<<opaque return type of main.mk_c>>.0) -> () -> <<opaque return type of main.mk_c>>.0.A5 | lib/swallow/tests/expr/superclasses.swift:1950<<<opaque return type of main.mk_c>>.0>
+2352	pattern_named	<<opaque return type of main.mk_c>>.0 | t
+2360-2360	archetype_to_super	main.CD_c<<<opaque return type of main.mk_c>>.0>
+2360-2360	declref	<<opaque return type of main.mk_c>>.0.A5 | y
+2360-2362	member_ref	<<opaque return type of main.mk_c>>.0 | lib/swallow/tests/expr/superclasses.swift:1741<<<opaque return type of main.mk_c>>.0>
+2365-2365	discard_assignment	<<opaque return type of main.mk_c>>.0
+2365-2369	assign	()
+2369-2369	declref	<<opaque return type of main.mk_c>>.0 | t
+2372-2372	archetype_to_super	main.CD_c<<<opaque return type of main.mk_c>>.0>
+2372-2372	declref	<<opaque return type of main.mk_c>>.0.A5 | y
+2372-2372	derived_to_base	main.ClassBase_c
+2372-2374	dot_syntax_call	() -> ()
+2372-2377	call	()
+2374-2374	declref	(main.ClassBase_c) -> () -> () | lib/swallow/tests/expr/superclasses.swift:1693
+2380	pattern_named	main.ClassBase_c | z
+2380	pattern_typed	main.ClassBase_c
+2401-2401	archetype_to_super	main.CD_c<<<opaque return type of main.mk_c>>.0>
+2401-2401	declref	<<opaque return type of main.mk_c>>.0.A5 | y
+2401-2401	derived_to_base	main.ClassBase_c
+2404-2404	discard_assignment	main.ClassBase_c
+2404-2408	assign	()
+2408-2408	declref	main.ClassBase_c | z
+2411-2411	discard_assignment	<<opaque return type of main.mk_c>>.0.A5
+2411-2420	assign	()
+2415-2415	archetype_to_super	main.CD_c<<<opaque return type of main.mk_c>>.0>
+2415-2415	declref	<<opaque return type of main.mk_c>>.0.A5 | y
+2415-2417	dot_syntax_call	() -> main.CD_c<<<opaque return type of main.mk_c>>.0>
+2415-2420	call	main.CD_c<<<opaque return type of main.mk_c>>.0>
+2415-2420	covariant_return_conversion	<<opaque return type of main.mk_c>>.0.A5
+2417-2417	declref	(main.CD_c<<<opaque return type of main.mk_c>>.0>) -> () -> main.CD_c<<<opaque return type of main.mk_c>>.0> | lib/swallow/tests/expr/superclasses.swift:1764<<<opaque return type of main.mk_c>>.0>
+2451-2451	discard_assignment	Swift.Int
+2451-2457	assign	()
+2455-2455	archetype_to_super	main.CD_c<Swift.Int>
+2455-2455	declref	main.PT_c | x
+2455-2457	member_ref	Swift.Int | lib/swallow/tests/expr/superclasses.swift:1741<Swift.Int>
+2455-2457	open_existential	Swift.Int
+2460-2460	archetype_to_super	main.CD_c<Swift.Int>
+2460-2460	declref	main.PT_c | x
+2460-2460	derived_to_base	main.ClassBase_c
+2460-2462	dot_syntax_call	() -> ()
+2460-2465	call	()
+2460-2465	open_existential	()
+2462-2462	declref	(main.ClassBase_c) -> () -> () | lib/swallow/tests/expr/superclasses.swift:1693
+2468	pattern_named	main.ClassBase_c | z
+2468	pattern_typed	main.ClassBase_c
+2489-2489	archetype_to_super	main.CD_c<Swift.Int>
+2489-2489	declref	main.PT_c | x
+2489-2489	derived_to_base	main.ClassBase_c
+2489-2489	open_existential	main.ClassBase_c
+2492-2492	discard_assignment	main.ClassBase_c
+2492-2496	assign	()
+2496-2496	declref	main.ClassBase_c | z
+2499	pattern_named	main.CD_c<Swift.Int> | w
+2499	pattern_typed	main.CD_c<Swift.Int>
+2518-2518	archetype_to_super	main.CD_c<Swift.Int>
+2518-2518	declref	main.PT_c | x
+2518-2518	open_existential	main.CD_c<Swift.Int>
+2521-2521	discard_assignment	main.CD_c<Swift.Int>
+2521-2525	assign	()
+2525-2525	declref	main.CD_c<Swift.Int> | w
+2528-2528	discard_assignment	main.PT_c
+2528-2537	assign	()
+2532-2532	archetype_to_super	main.CD_c<Swift.Int>
+2532-2532	declref	main.PT_c | x
+2532-2534	dot_syntax_call	() -> main.CD_c<Swift.Int>
+2532-2537	call	main.CD_c<Swift.Int>
+2532-2537	covariant_return_conversion	main.PT_c
+2532-2537	erasure	main.PT_c
+2532-2537	open_existential	main.PT_c
+2534-2534	declref	(main.CD_c<Swift.Int>) -> () -> main.CD_c<Swift.Int> | lib/swallow/tests/expr/superclasses.swift:1764<Swift.Int>
+2596-2596	discard_assignment	A1
+2596-2607	assign	()
+260-260	declref	(((() -> ()) -> ())?) -> () | lib/swallow/tests/expr/superclasses.swift:270
+260-266	call	()
+2600-2600	declref	A1 | t
+2600-2602	dot_syntax_call	() -> A1.A5
+2600-2605	archetype_to_super	main.CD_c<A1>
+2600-2605	call	A1.A5
+2600-2607	member_ref	A1 | lib/swallow/tests/expr/superclasses.swift:1741<A1>
+2602-2602	declref	(A1) -> () -> A1.A5 | lib/swallow/tests/expr/superclasses.swift:1950<A1>
+2612-2612	declref	(A) -> () | f<A, A>
+2612-2615	call	()
+2614-2614	declref	A | u
+2646-2646	declref	(main.CB_c) -> () | lib/swallow/tests/expr/superclasses.swift:2656<main.CB_c>
+2646-2652	call	()
+2646-2652	open_existential	()
+265-265	bind_optional	(() -> ()) -> ()
+265-265	declref	((() -> ()) -> ())? | f
+265-265	function_conversion	(() -> ()) -> ()
+265-265	inject_into_optional	((() -> ()) -> ())?
+265-265	optional_evaluation	((() -> ()) -> ())?
+2651-2651	declref	main.CB_c | e
+2685-2685	discard_assignment	A
+2685-2696	assign	()
+2689-2689	declref	A | t
+2689-2691	dot_syntax_call	() -> A.A5
+2689-2694	archetype_to_super	main.CD_c<A>
+2689-2694	call	A.A5
+2689-2696	member_ref	A | lib/swallow/tests/expr/superclasses.swift:1741<A>
+2691-2691	declref	(A) -> () -> A.A5 | lib/swallow/tests/expr/superclasses.swift:1950<A>
+2743-2743	declref	(@autoclosure () -> Swift.StaticString, file: Swift.StaticString, line: Swift.UInt) -> Swift.Never | vendor/swift-stdlib/core/Assert.swift:10832
+2743-2754	call	Swift.Never
+2743-2754	unreachable	A
+2753-2753	default_argument	() -> Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #0
+2753-2753	default_argument	Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #1
+2753-2753	default_argument	Swift.UInt | vendor/swift-stdlib/core/Assert.swift:10832 | #2
+2775-2775	declref	(@autoclosure () -> Swift.StaticString, file: Swift.StaticString, line: Swift.UInt) -> Swift.Never | vendor/swift-stdlib/core/Assert.swift:10832
+2775-2786	call	Swift.Never
+2775-2786	unreachable	B
+2785-2785	default_argument	() -> Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #0
+2785-2785	default_argument	Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #1
+2785-2785	default_argument	Swift.UInt | vendor/swift-stdlib/core/Assert.swift:10832 | #2
+3136-3136	declref	(Swift.String.Type, Swift.String.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3004<Swift.String>
+3136-3169	call	()
+3147-3149	type	Swift.String.Type
+3147-3152	dot_self	Swift.String.Type
+3158-3158	type	Swift.String.Type
+3158-3165	dot_self	Swift.String.Type
+3172-3172	declref	(A.B1.Type, A.B1.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3004<A.B1>
+3172-3203	call	()
+3183-3185	type	A.B1.Type
+3183-3188	dot_self	A.B1.Type
+3194-3196	type	A.B1.Type
+3194-3199	dot_self	A.B1.Type
+3206-3206	declref	(main.Generic_d<Swift.Int, Swift.String, A.B1>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3048<A.B1>
+3206-3219	call	()
+3211-3213	type	A.X.Type
+3211-3215	dot_self	A.X.Type
+3211-3215	metatype_conversion	main.Generic_d<Swift.Int, Swift.String, A.B1>.Type
+3222	pattern_named	Swift.String | s
+3222	pattern_typed	Swift.String
+3238-3238	declref	A | t
+3238-3240	dot_syntax_call	() -> A.X
+3238-3242	archetype_to_super	main.Generic_d<Swift.Int, Swift.String, A.B1>
+3238-3242	call	A.X
+3238-3244	dot_syntax_call	() -> Swift.String
+3238-3246	call	Swift.String
+3240-3240	declref	(A) -> () -> A.X | lib/swallow/tests/expr/superclasses.swift:2888<A>
+3244-3244	declref	(main.Generic_d<Swift.Int, Swift.String, A.B1>) -> () -> Swift.String | lib/swallow/tests/expr/superclasses.swift:2759<Swift.Int, Swift.String, A.B1>
+3249-3249	discard_assignment	Swift.String
+3249-3253	assign	()
+3253-3253	declref	Swift.String | s
+3256	pattern_named	main.Generic_d<Swift.Int, Swift.String, A.B1> | g
+3256	pattern_typed	main.Generic_d<Swift.Int, Swift.String, A.B1>
+3294-3294	declref	A | t
+3294-3296	dot_syntax_call	() -> A.X
+3294-3298	archetype_to_super	main.Generic_d<Swift.Int, Swift.String, A.B1>
+3294-3298	call	A.X
+3296-3296	declref	(A) -> () -> A.X | lib/swallow/tests/expr/superclasses.swift:2888<A>
+3301-3301	discard_assignment	main.Generic_d<Swift.Int, Swift.String, A.B1>
+3301-3305	assign	()
+3305-3305	declref	main.Generic_d<Swift.Int, Swift.String, A.B1> | g
+3359-3359	declref	(main.Generic_d<Swift.Int, Swift.String, A.B1>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3048<A.B1>
+3359-3372	call	()
+3364-3366	type	A.X.Type
+3364-3368	dot_self	A.X.Type
+3364-3368	metatype_conversion	main.Generic_d<Swift.Int, Swift.String, A.B1>.Type
+3375-3375	discard_assignment	Swift.String
+3375-3387	assign	()
+3379-3379	declref	A | t
+3379-3381	dot_syntax_call	() -> A.X
+3379-3383	archetype_to_super	main.Generic_d<Swift.Int, Swift.String, A.B1>
+3379-3383	call	A.X
+3379-3385	dot_syntax_call	() -> Swift.String
+3379-3387	call	Swift.String
+3381-3381	declref	(A) -> () -> A.X | lib/swallow/tests/expr/superclasses.swift:2888<A>
+3385-3385	declref	(main.Generic_d<Swift.Int, Swift.String, A.B1>) -> () -> Swift.String | lib/swallow/tests/expr/superclasses.swift:2759<Swift.Int, Swift.String, A.B1>
+3526-3526	declref	(main.G_e<Swift.Int>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3430
+3526-3537	call	()
+3531-3531	type	A.Type
+3531-3533	dot_self	A.Type
+3531-3533	metatype_conversion	main.G_e<Swift.Int>.Type
+3540-3540	declref	(main.G_e<Swift.Int>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3461<Swift.Int>
+3540-3551	call	()
+3545-3545	type	A.Type
+3545-3547	dot_self	A.Type
+3545-3547	metatype_conversion	main.G_e<Swift.Int>.Type
+3554-3554	declref	(main.G_e<Swift.Int>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3430
+3554-3570	call	()
+3559-3569	metatype	A.Type
+3559-3569	metatype_conversion	main.G_e<Swift.Int>.Type
+3568-3568	declref	A | t
+3573-3573	declref	(main.G_e<Swift.Int>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3461<Swift.Int>
+3573-3589	call	()
+3578-3588	metatype	A.Type
+3578-3588	metatype_conversion	main.G_e<Swift.Int>.Type
+3587-3587	declref	A | t
+3592-3592	declref	(main.G_e<Swift.Int>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3430
+3592-3605	call	()
+3597-3597	type	main.H_e.Type
+3597-3601	dot_self	main.H_e.Type
+3597-3601	metatype_conversion	main.G_e<Swift.Int>.Type
+3608-3608	declref	(main.G_e<Swift.Int>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3461<Swift.Int>
+3608-3621	call	()
+3613-3613	type	main.H_e.Type
+3613-3617	dot_self	main.H_e.Type
+3613-3617	metatype_conversion	main.G_e<Swift.Int>.Type
+365-365	declref	((() -> ()) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:375
+365-371	call	()
+3657-3657	declref	(main.G_e<Swift.Int>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3430
+3657-3673	call	()
+3662-3672	metatype	A.Type
+3662-3672	metatype_conversion	main.G_e<Swift.Int>.Type
+3671-3671	declref	A | t
+3676-3676	declref	(main.G_e<Swift.Int>.Type) -> () | lib/swallow/tests/expr/superclasses.swift:3461<Swift.Int>
+3676-3692	call	()
+3681-3691	metatype	A.Type
+3681-3691	metatype_conversion	main.G_e<Swift.Int>.Type
+3690-3690	declref	A | t
+370-370	declref	(() -> ()) -> () | f
+370-370	function_conversion	(() -> ()) -> ()
+3785-3785	declref	Self | self
+3829-3829	declref	Self | self
+3829-3829	inject_into_optional	Self?
+3845	pattern_named	Self | v
+3845	pattern_typed	Self
+3866-3866	declref	Self | self
+3911-3911	declref	Self | self
+3996-3996	declref	(@autoclosure () -> Swift.StaticString, file: Swift.StaticString, line: Swift.UInt) -> Swift.Never | vendor/swift-stdlib/core/Assert.swift:10832
+3996-4007	call	Swift.Never
+3996-4007	unreachable	Self
+4006-4006	default_argument	() -> Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #0
+4006-4006	default_argument	Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #1
+4006-4006	default_argument	Swift.UInt | vendor/swift-stdlib/core/Assert.swift:10832 | #2
+4079-4079	archetype_to_super	main.C_f
+4079-4079	declref	main.C_f & main.P_f | p
+4079-4081	dot_syntax_call	() -> main.C_f
+4079-4083	archetype_to_super	main.C_f
+4079-4083	call	main.C_f
+4079-4083	covariant_return_conversion	main.C_f & main.P_f
+4079-4083	erasure	main.C_f & main.P_f
+4079-4083	open_existential	main.C_f & main.P_f
+4079-4085	dot_syntax_call	() -> ()
+4079-4088	call	()
+4079-4088	open_existential	()
+4081-4081	declref	(main.C_f) -> () -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3759
+4085-4085	declref	(main.C_f) -> () -> () | lib/swallow/tests/expr/superclasses.swift:3927
+4091-4091	archetype_to_super	main.C_f
+4091-4091	declref	main.C_f & main.P_f | p
+4091-4093	dot_syntax_call	() -> main.C_f
+4091-4095	call	main.C_f
+4091-4095	covariant_return_conversion	main.C_f & main.P_f
+4091-4095	erasure	main.C_f & main.P_f
+4091-4095	open_existential	main.C_f & main.P_f
+4091-4097	dot_syntax_call	() -> ()
+4091-4100	call	()
+4091-4100	open_existential	()
+4093-4093	declref	(main.C_f) -> () -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3759
+4097-4097	declref	(main.C_f & main.P_f) -> () -> () | lib/swallow/tests/expr/superclasses.swift:4035<main.C_f & main.P_f>
+4103-4103	archetype_to_super	main.C_f
+4103-4103	declref	main.C_f & main.P_f | p
+4103-4105	archetype_to_super	main.C_f
+4103-4105	covariant_return_conversion	main.C_f & main.P_f
+4103-4105	erasure	main.C_f & main.P_f
+4103-4105	member_ref	main.C_f | lib/swallow/tests/expr/superclasses.swift:3849
+4103-4105	open_existential	main.C_f & main.P_f
+4103-4107	dot_syntax_call	() -> ()
+4103-4110	call	()
+4103-4110	open_existential	()
+4107-4107	declref	(main.C_f) -> () -> () | lib/swallow/tests/expr/superclasses.swift:3927
+4113-4113	archetype_to_super	main.C_f
+4113-4113	declref	main.C_f & main.P_f | p
+4113-4115	covariant_return_conversion	main.C_f & main.P_f
+4113-4115	erasure	main.C_f & main.P_f
+4113-4115	member_ref	main.C_f | lib/swallow/tests/expr/superclasses.swift:3849
+4113-4115	open_existential	main.C_f & main.P_f
+4113-4117	dot_syntax_call	() -> ()
+4113-4120	call	()
+4113-4120	open_existential	()
+4117-4117	declref	(main.C_f & main.P_f) -> () -> () | lib/swallow/tests/expr/superclasses.swift:4035<main.C_f & main.P_f>
+4123-4123	archetype_to_super	main.C_f
+4123-4123	declref	main.C_f & main.P_f | p
+4123-4125	archetype_to_super	main.C_f
+4123-4125	covariant_return_conversion	main.C_f & main.P_f
+4123-4125	erasure	main.C_f & main.P_f
+4123-4125	open_existential	main.C_f & main.P_f
+4123-4125	subscript	main.C_f | lib/swallow/tests/expr/superclasses.swift:3882
+4123-4127	dot_syntax_call	() -> ()
+4123-4130	call	()
+4123-4130	open_existential	()
+4127-4127	declref	(main.C_f) -> () -> () | lib/swallow/tests/expr/superclasses.swift:3927
+4133-4133	archetype_to_super	main.C_f
+4133-4133	declref	main.C_f & main.P_f | p
+4133-4135	covariant_return_conversion	main.C_f & main.P_f
+4133-4135	erasure	main.C_f & main.P_f
+4133-4135	open_existential	main.C_f & main.P_f
+4133-4135	subscript	main.C_f | lib/swallow/tests/expr/superclasses.swift:3882
+4133-4137	dot_syntax_call	() -> ()
+4133-4140	call	()
+4133-4140	open_existential	()
+4137-4137	declref	(main.C_f & main.P_f) -> () -> () | lib/swallow/tests/expr/superclasses.swift:4035<main.C_f & main.P_f>
+4143-4143	archetype_to_super	main.C_f
+4143-4143	declref	main.C_f & main.P_f | p
+4143-4145	dot_syntax_call	() -> main.C_f?
+4143-4148	bind_optional	main.C_f & main.P_f
+4143-4148	call	main.C_f?
+4143-4148	covariant_return_conversion	(main.C_f & main.P_f)?
+4143-4148	erasure	main.C_f & main.P_f
+4143-4148	inject_into_optional	(main.C_f & main.P_f)?
+4143-4148	open_existential	(main.C_f & main.P_f)?
+4143-4148	optional_evaluation	(main.C_f & main.P_f)?
+4143-4149	bind_optional	main.C_f & main.P_f
+4143-4151	dot_syntax_call	() -> ()
+4143-4154	call	()
+4143-4154	inject_into_optional	()?
+4143-4154	open_existential	()
+4143-4154	optional_evaluation	()?
+4145-4145	declref	(main.C_f) -> () -> main.C_f? | lib/swallow/tests/expr/superclasses.swift:3801
+4151-4151	declref	(main.C_f & main.P_f) -> () -> () | lib/swallow/tests/expr/superclasses.swift:4035<main.C_f & main.P_f>
+4290-4290	discard_assignment	main.PC_f
+4290-4298	assign	()
+4294-4294	archetype_to_super	main.C_f
+4294-4294	declref	main.PC_f | p
+4294-4296	dot_syntax_call	() -> main.C_f
+4294-4298	call	main.C_f
+4294-4298	covariant_return_conversion	main.PC_f
+4294-4298	erasure	main.PC_f
+4294-4298	open_existential	main.PC_f
+4296-4296	declref	(main.C_f) -> () -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3759
+4301-4301	discard_assignment	main.PC_f
+4301-4317	assign	()
+4305-4305	declref	main.PC_f.Type | t
+4305-4305	metatype_conversion	main.C_f.Type
+4305-4307	constructor_ref_call	(r: ()) -> main.C_f
+4305-4317	call	main.C_f
+4305-4317	covariant_return_conversion	main.PC_f
+4305-4317	erasure	main.PC_f
+4305-4317	open_existential	main.PC_f
+4307-4307	declref	(main.C_f.Type) -> (()) -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3735
+4315-4316	tuple	()
+4320-4320	discard_assignment	main.PC_f
+4320-4329	assign	()
+4324-4324	declref	main.PC_f.Type | t
+4324-4324	metatype_conversion	main.C_f.Type
+4324-4326	dot_syntax_call	() -> main.C_f
+4324-4329	call	main.C_f
+4324-4329	covariant_return_conversion	main.PC_f
+4324-4329	erasure	main.PC_f
+4324-4329	open_existential	main.PC_f
+4326-4326	declref	(main.C_f.Type) -> () -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3976
+4332-4332	discard_assignment	main.C_f & main.P_f
+4332-4348	assign	()
+4336-4336	declref	main.C_f & main.P_f.Type | u
+4336-4336	metatype_conversion	main.C_f.Type
+4336-4338	constructor_ref_call	(r: ()) -> main.C_f
+4336-4348	call	main.C_f
+4336-4348	covariant_return_conversion	main.C_f & main.P_f
+4336-4348	erasure	main.C_f & main.P_f
+4336-4348	open_existential	main.C_f & main.P_f
+4338-4338	declref	(main.C_f.Type) -> (()) -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3735
+4346-4347	tuple	()
+4351-4351	discard_assignment	main.C_f & main.P_f
+4351-4360	assign	()
+4355-4355	declref	main.C_f & main.P_f.Type | u
+4355-4355	metatype_conversion	main.C_f.Type
+4355-4357	dot_syntax_call	() -> main.C_f
+4355-4360	call	main.C_f
+4355-4360	covariant_return_conversion	main.C_f & main.P_f
+4355-4360	erasure	main.C_f & main.P_f
+4355-4360	open_existential	main.C_f & main.P_f
+4357-4357	declref	(main.C_f.Type) -> () -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3976
+4396-4396	discard_assignment	main.PD_f
+4396-4411	assign	()
+4400-4400	declref	main.PD_f.Type | t
+4400-4402	constructor_ref_call	(q: Swift.Int) -> main.PD_f
+4400-4411	call	main.PD_f
+4400-4411	erasure	main.PD_f
+4400-4411	open_existential	main.PD_f
+4402-4402	declref	(main.PD_f.Protocol) -> (Swift.Int) -> main.PD_f | lib/swallow/tests/expr/superclasses.swift:4201<main.PD_f>
+4410-4410	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4448-4448	declref	Self | self
+4476-4476	declref	Self | self
+4484	pattern_named	Self | v
+4484	pattern_typed	Self
+4498-4498	declref	Self | self
+4555-4555	declref	Self | self
+4582-4582	discard_assignment	Self
+4582-4595	assign	()
+4586-4586	super_ref	main.B1_f
+4586-4592	dot_syntax_call	() -> main.B1_f
+4586-4595	call	main.B1_f
+4586-4595	covariant_return_conversion	Self
+4592-4592	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4456
+4598-4598	discard_assignment	Self
+4598-4611	assign	()
+4602-4602	super_ref	main.B1_f
+4602-4608	dot_syntax_call	() -> main.B1_f
+4602-4611	call	main.B1_f
+4602-4611	covariant_return_conversion	Self
+4608-4608	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4428
+4621-4621	super_ref	main.B1_f
+4621-4627	dot_syntax_call	() -> main.B1_f
+4621-4630	call	main.B1_f
+4621-4630	covariant_return_conversion	Self
+4627-4627	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4456
+4674-4674	declref	(arg: (main.D1_f) -> () -> main.D1_f) -> () | lib/swallow/tests/expr/superclasses.swift:4636<(main.D1_f) -> () -> main.D1_f>
+4674-4691	call	()
+4684-4684	type	main.D1_f.Type
+4684-4689	dot_syntax_base_ignored	(main.D1_f) -> () -> main.D1_f
+4689-4689	autoclosure	() -> main.D1_f
+4689-4689	autoclosure	(main.D1_f) -> () -> main.D1_f
+4689-4689	call	main.B1_f
+4689-4689	covariant_return_conversion	main.D1_f
+4689-4689	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4428
+4689-4689	declref	main.D1_f | self
+4689-4689	derived_to_base	main.B1_f
+4689-4689	dot_syntax_call	() -> main.B1_f
+4694-4694	declref	(arg: (main.D1_f) -> () -> main.D1_f) -> () | lib/swallow/tests/expr/superclasses.swift:4636<(main.D1_f) -> () -> main.D1_f>
+4694-4711	call	()
+4704-4704	type	main.D1_f.Type
+4704-4709	dot_syntax_base_ignored	(main.D1_f) -> () -> main.D1_f
+4709-4709	autoclosure	() -> main.D1_f
+4709-4709	autoclosure	(main.D1_f) -> () -> main.D1_f
+4709-4709	call	main.D1_f
+4709-4709	declref	(main.D1_f) -> () -> main.D1_f | lib/swallow/tests/expr/superclasses.swift:4535
+4709-4709	declref	main.D1_f | self
+4709-4709	dot_syntax_call	() -> main.D1_f
+4714-4714	discard_assignment	((main.D1_f) -> () -> main.D1_f).Type
+4714-4734	assign	()
+4718-4734	metatype	((main.D1_f) -> () -> main.D1_f).Type
+4727-4727	type	main.D1_f.Type
+4727-4732	dot_syntax_base_ignored	(main.D1_f) -> () -> main.D1_f
+4732-4732	autoclosure	() -> main.D1_f
+4732-4732	autoclosure	(main.D1_f) -> () -> main.D1_f
+4732-4732	call	main.B1_f
+4732-4732	covariant_return_conversion	main.D1_f
+4732-4732	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4428
+4732-4732	declref	main.D1_f | self
+4732-4732	derived_to_base	main.B1_f
+4732-4732	dot_syntax_call	() -> main.B1_f
+4737-4737	discard_assignment	main.D1_f
+4737-4757	assign	()
+4741-4741	type	main.D1_f.Type
+4741-4746	dot_syntax_base_ignored	(main.D1_f) -> () -> main.D1_f
+4741-4755	call	() -> main.D1_f
+4741-4757	call	main.D1_f
+4746-4746	autoclosure	() -> main.D1_f
+4746-4746	autoclosure	(main.D1_f) -> () -> main.D1_f
+4746-4746	call	main.B1_f
+4746-4746	covariant_return_conversion	main.D1_f
+4746-4746	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4428
+4746-4746	declref	main.D1_f | self
+4746-4746	derived_to_base	main.B1_f
+4746-4746	dot_syntax_call	() -> main.B1_f
+4749-4749	constructor_ref_call	() -> main.D1_f
+4749-4749	declref	(main.D1_f.Type) -> () -> main.D1_f | implicit D1_f.init()
+4749-4749	type	main.D1_f.Type
+4749-4754	call	main.D1_f
+4760	pattern_named	() -> main.D1_f | f
+4768-4768	constructor_ref_call	() -> main.D1_f
+4768-4768	declref	(main.D1_f.Type) -> () -> main.D1_f | implicit D1_f.init()
+4768-4768	type	main.D1_f.Type
+4768-4773	call	main.D1_f
+4768-4773	derived_to_base	main.B1_f
+4768-4775	covariant_function_conversion	() -> main.D1_f
+4768-4775	dot_syntax_call	() -> main.B1_f
+4775-4775	autoclosure	() -> main.B1_f
+4775-4775	autoclosure	(main.B1_f) -> () -> main.B1_f
+4775-4775	call	main.B1_f
+4775-4775	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4428
+4775-4775	declref	main.B1_f | self
+4775-4775	dot_syntax_call	() -> main.B1_f
+4779-4779	discard_assignment	main.D1_f
+4779-4785	assign	()
+4783-4783	declref	() -> main.D1_f | f
+4783-4785	call	main.D1_f
+4818-4818	discard_assignment	A
+4818-4827	assign	()
+4822-4822	archetype_to_super	main.D1_f
+4822-4822	declref	A | t
+4822-4822	derived_to_base	main.B1_f
+4822-4824	dot_syntax_call	() -> main.B1_f
+4822-4827	call	main.B1_f
+4822-4827	covariant_return_conversion	A
+4824-4824	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4428
+4830-4830	discard_assignment	A
+4830-4836	assign	()
+4834-4834	archetype_to_super	main.D1_f
+4834-4834	declref	A | t
+4834-4834	derived_to_base	main.B1_f
+4834-4836	covariant_return_conversion	A
+4834-4836	member_ref	main.B1_f | lib/swallow/tests/expr/superclasses.swift:4488
+4839	pattern_named	() -> A | f
+4847-4847	archetype_to_super	main.D1_f
+4847-4847	declref	A | t
+4847-4847	derived_to_base	main.B1_f
+4847-4849	covariant_function_conversion	() -> A
+4847-4849	dot_syntax_call	() -> main.B1_f
+4849-4849	autoclosure	() -> main.B1_f
+4849-4849	autoclosure	(main.B1_f) -> () -> main.B1_f
+4849-4849	call	main.B1_f
+4849-4849	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4428
+4849-4849	declref	main.B1_f | self
+4849-4849	dot_syntax_call	() -> main.B1_f
+4853-4853	discard_assignment	() -> A
+4853-4857	assign	()
+4857-4857	declref	() -> A | f
+4860-4860	discard_assignment	(A) -> () -> A
+4860-4866	assign	()
+4864-4864	type	A.Type
+4864-4866	dot_syntax_base_ignored	(A) -> () -> A
+4866-4866	archetype_to_super	main.D1_f
+4866-4866	autoclosure	() -> A
+4866-4866	autoclosure	(A) -> () -> A
+4866-4866	call	main.B1_f
+4866-4866	covariant_return_conversion	A
+4866-4866	declref	(main.B1_f) -> () -> main.B1_f | lib/swallow/tests/expr/superclasses.swift:4428
+4866-4866	declref	A | self
+4866-4866	derived_to_base	main.B1_f
+4866-4866	dot_syntax_call	() -> main.B1_f
+4918-4918	discard_assignment	A
+4918-4926	assign	()
+4922-4922	archetype_to_super	main.C_f
+4922-4922	declref	A | t
+4922-4924	dot_syntax_call	() -> main.C_f
+4922-4926	call	main.C_f
+4922-4926	covariant_return_conversion	A
+4924-4924	declref	(main.C_f) -> () -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3759
+4929-4929	discard_assignment	A
+4929-4938	assign	()
+4933-4933	declref	A.Type | m
+4933-4933	metatype_conversion	main.C_f.Type
+4933-4935	dot_syntax_call	() -> main.C_f
+4933-4938	call	main.C_f
+4933-4938	covariant_return_conversion	A
+4935-4935	declref	(main.C_f.Type) -> () -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3976
+4941-4941	discard_assignment	A
+4941-4957	assign	()
+4945-4945	declref	A.Type | m
+4945-4945	metatype_conversion	main.C_f.Type
+4945-4947	constructor_ref_call	(r: ()) -> main.C_f
+4945-4957	call	main.C_f
+4945-4957	covariant_return_conversion	A
+4947-4947	declref	(main.C_f.Type) -> (()) -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3735
+4955-4956	tuple	()
+4960-4960	discard_assignment	A
+4960-4971	assign	()
+4964-4964	constructor_ref_call	(r: ()) -> main.C_f
+4964-4964	declref	(main.C_f.Type) -> (()) -> main.C_f | lib/swallow/tests/expr/superclasses.swift:3735
+4964-4964	metatype_conversion	main.C_f.Type
+4964-4964	type	A.Type
+4964-4971	call	main.C_f
+4964-4971	covariant_return_conversion	A
+4969-4970	tuple	()
+515-515	declref	((() -> Swift.Int) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:426<Swift.Int>
+515-521	call	()
+520-520	declref	(() -> Swift.Int) -> () | f
+520-520	function_conversion	(() -> Swift.Int) -> ()
+5249-5249	declref	main.P_g.Type | cls
+5249-5253	dot_syntax_call	(setup: ((main.P_g) -> ())?) -> ()
+5249-5291	call	()
+5249-5291	open_existential	()
+5253-5253	declref	(main.P_g.Protocol) -> (((main.P_g) -> ())?) -> () | lib/swallow/tests/expr/superclasses.swift:5036<main.P_g>
+5266-5290	closure	(main.P_g) -> () | captures()
+5266-5290	function_conversion	(main.P_g) -> ()
+5266-5290	inject_into_optional	((main.P_g) -> ())?
+5324-5324	declref	main.P_g.Type | cls
+5324-5328	dot_syntax_call	(setup: ((main.P_g) -> ())?) -> ()
+5324-5349	call	()
+5324-5349	open_existential	()
+5328-5328	declref	(main.P_g.Protocol) -> (((main.P_g) -> ())?) -> () | lib/swallow/tests/expr/superclasses.swift:5036<main.P_g>
+5341-5348	closure	(main.P_g) -> () | captures()
+5341-5348	function_conversion	(main.P_g) -> ()
+5341-5348	inject_into_optional	((main.P_g) -> ())?
+5379-5379	declref	main.P_g | p
+5379-5381	dot_syntax_call	((main.P_g) -> ()) -> ()
+5379-5399	call	()
+5379-5399	open_existential	()
+5381-5381	declref	(main.P_g) -> ((main.P_g) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:5075<main.P_g>
+5385-5399	closure	(main.P_g) -> () | captures()
+5385-5399	function_conversion	(main.P_g) -> ()
+5392-5392	tuple	()
+5429-5429	declref	main.P_g | p
+5429-5431	dot_syntax_call	((main.P_g) -> ()) -> ()
+5429-5449	call	()
+5429-5449	open_existential	()
+5431-5431	declref	(main.P_g) -> ((main.P_g) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:5075<main.P_g>
+5435-5449	closure	(main.P_g) -> () | captures()
+5435-5449	function_conversion	(main.P_g) -> ()
+5479-5479	declref	main.P_g | p
+5479-5481	dot_syntax_call	((main.P_g?) -> ()) -> ()
+5479-5493	call	()
+5479-5493	open_existential	()
+5481-5481	declref	(main.P_g) -> ((main.P_g?) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:5109<main.P_g>
+5485-5492	closure	(main.P_g?) -> () | captures()
+5485-5492	function_conversion	(main.P_g?) -> ()
+5523-5523	declref	main.P_g | p
+5523-5525	dot_syntax_call	(([main.P_g]) -> Swift.Int) -> ()
+5523-5541	call	()
+5523-5541	open_existential	()
+5525-5525	declref	(main.P_g) -> (([main.P_g]) -> Swift.Int) -> () | lib/swallow/tests/expr/superclasses.swift:5154<main.P_g>
+5529-5540	closure	([main.P_g]) -> Swift.Int | captures()
+5529-5540	function_conversion	([main.P_g]) -> Swift.Int
+5531-5531	declref	[main.P_g] | $0
+5531-5534	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<main.P_g>
+5591-5591	declref	main.P_g | p
+5591-5593	dot_syntax_call	((main.P_g) -> ()) -> ()
+5591-5598	call	()
+5591-5598	open_existential	()
+5593-5593	declref	(main.P_g) -> ((main.P_g) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:5075<main.P_g>
+5597-5597	declref	(main.P_g) -> () | f
+5597-5597	function_conversion	(main.P_g) -> ()
+5659-5659	declref	main.P_g | p
+5659-5661	dot_syntax_call	((main.P_g?) -> ()) -> ()
+5659-5666	call	()
+5659-5666	open_existential	()
+5661-5661	declref	(main.P_g) -> ((main.P_g?) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:5109<main.P_g>
+5665-5665	declref	(main.P_g?) -> () | f
+5665-5665	function_conversion	(main.P_g?) -> ()
+579-579	declref	(@autoclosure () -> Swift.StaticString, file: Swift.StaticString, line: Swift.UInt) -> Swift.Never | vendor/swift-stdlib/core/Assert.swift:10832
+579-590	call	Swift.Never
+579-590	unreachable	B
+5804-5804	declref	main.Q_g | q
+5804-5806	dot_syntax_call	((main.Q_g) -> ()) -> ()
+5804-5824	call	()
+5804-5824	open_existential	()
+5806-5806	declref	(main.Q_g) -> ((main.Q_g) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:5703<main.Q_g>
+5810-5824	closure	(main.Q_g) -> () | captures()
+5810-5824	function_conversion	(main.Q_g) -> ()
+5817-5817	tuple	()
+5854-5854	declref	main.Q_g | q
+5854-5856	dot_syntax_call	((Any) -> Swift.Int, (Any?) -> ()) -> ()
+5854-5879	call	()
+5854-5879	open_existential	()
+5856-5856	declref	(main.Q_g) -> ((Any) -> Swift.Int, (Any?) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:5732<main.Q_g>
+5859-5868	closure	(Any) -> Swift.Int | captures()
+5859-5868	function_conversion	(Any) -> Swift.Int
+5866-5866	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5871-5878	closure	(Any?) -> () | captures()
+5871-5878	function_conversion	(Any?) -> ()
+589-589	default_argument	() -> Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #0
+589-589	default_argument	Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:10832 | #1
+589-589	default_argument	Swift.UInt | vendor/swift-stdlib/core/Assert.swift:10832 | #2
+5909-5909	declref	main.Q_g | q
+5909-5911	dot_syntax_call	((Any) -> Swift.Int, (Any?) -> ()) -> ()
+5909-5959	call	()
+5909-5959	open_existential	()
+5911-5911	declref	(main.Q_g) -> ((Any) -> Swift.Int, (Any?) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:5732<main.Q_g>
+5914-5948	closure	(Any) -> Swift.Int | captures()
+5914-5948	function_conversion	(Any) -> Swift.Int
+5921	pattern_named	Any | b
+5929-5929	declref	Any | a
+5932-5932	discard_assignment	Any
+5932-5936	assign	()
+5936-5936	declref	Any | b
+5946-5946	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5951-5958	closure	(Any?) -> () | captures()
+5951-5958	function_conversion	(Any?) -> ()
+6209-6209	declref	((Swift.Int, Swift.Int) -> Swift.Int) -> () | lib/swallow/tests/expr/superclasses.swift:6130
+6209-6215	call	()
+6214-6214	autoclosure	(Swift.Int, Swift.Int) -> Swift.Int
+6214-6214	call	Swift.Int
+6214-6214	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+6214-6214	declref	Swift.Int | lhs
+6214-6214	declref	Swift.Int | rhs
+6214-6214	dot_self	Swift.Int.Type
+6214-6214	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6214-6214	function_conversion	(Swift.Int, Swift.Int) -> Swift.Int
+6214-6214	type	Swift.Int.Type
+6233-6233	declref	((Swift.Int) -> Swift.Int) -> () | lib/swallow/tests/expr/superclasses.swift:6165
+6233-6239	call	()
+6238-6238	autoclosure	(Swift.Int) -> Swift.Int
+6238-6238	call	Swift.Int
+6238-6238	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/superclasses.swift:6037<Swift.Int>
+6238-6238	declref	Swift.Int | __argument1
+6238-6238	dot_self	Swift.Int.Type
+6238-6238	dot_syntax_call	(Swift.Int) -> Swift.Int
+6238-6238	function_conversion	(Swift.Int) -> Swift.Int
+6238-6238	type	Swift.Int.Type
+6257-6257	declref	((Swift.Int, Swift.Int) -> Swift.Int) -> () | lib/swallow/tests/expr/superclasses.swift:6130
+6257-6263	call	()
+6262-6262	autoclosure	(Swift.Int, Swift.Int) -> Swift.Int
+6262-6262	call	Swift.Int
+6262-6262	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+6262-6262	declref	Swift.Int | lhs
+6262-6262	declref	Swift.Int | rhs
+6262-6262	dot_self	Swift.Int.Type
+6262-6262	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6262-6262	function_conversion	(Swift.Int, Swift.Int) -> Swift.Int
+6262-6262	type	Swift.Int.Type
+6299-6299	discard_assignment	Swift.Int
+6299-6307	assign	()
+6303-6303	declref	Swift.Int | a
+6303-6307	binary	Swift.Int
+6305-6305	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+6305-6305	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6305-6305	type	Swift.Int.Type
+6307-6307	declref	Swift.Int | b
+6310-6310	discard_assignment	Swift.Int
+6310-6315	assign	()
+6314-6314	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/superclasses.swift:6037<Swift.Int>
+6314-6314	dot_syntax_call	(Swift.Int) -> Swift.Int
+6314-6314	type	Swift.Int.Type
+6314-6315	prefix_unary	Swift.Int
+6315-6315	declref	Swift.Int | a
+6318-6318	discard_assignment	Swift.Int
+6318-6326	assign	()
+6322-6322	declref	Swift.Int | a
+6322-6326	binary	Swift.Int
+6324-6324	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+6324-6324	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6324-6324	type	Swift.Int.Type
+6326-6326	declref	Swift.Int | b
+638-638	declref	((() -> Swift.Int) -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/superclasses.swift:525<Swift.Int, Swift.Int>
+638-644	call	Swift.Int
+6393-6393	declref	((Swift.Int, Swift.Int) -> Swift.Int, Swift.Int) -> () | lib/swallow/tests/expr/superclasses.swift:6330<Swift.Int>
+6393-6402	call	()
+6398-6398	autoclosure	(Swift.Int, Swift.Int) -> Swift.Int
+6398-6398	call	Swift.Int
+6398-6398	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+6398-6398	declref	Swift.Int | lhs
+6398-6398	declref	Swift.Int | rhs
+6398-6398	dot_self	Swift.Int.Type
+6398-6398	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6398-6398	function_conversion	(Swift.Int, Swift.Int) -> Swift.Int
+6398-6398	type	Swift.Int.Type
+6401-6401	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6405-6405	declref	((Swift.Int, Swift.Int) -> Swift.Int, Swift.Int) -> () | lib/swallow/tests/expr/superclasses.swift:6330<Swift.Int>
+6405-6414	call	()
+6410-6410	autoclosure	(Swift.Int, Swift.Int) -> Swift.Int
+6410-6410	call	Swift.Int
+6410-6410	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+6410-6410	declref	Swift.Int | lhs
+6410-6410	declref	Swift.Int | rhs
+6410-6410	dot_self	Swift.Int.Type
+6410-6410	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6410-6410	function_conversion	(Swift.Int, Swift.Int) -> Swift.Int
+6410-6410	type	Swift.Int.Type
+6413-6413	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+643-643	declref	(() -> Swift.Int) -> Swift.Int | f
+643-643	function_conversion	(() -> Swift.Int) -> Swift.Int
+6440	pattern_named	(Swift.Int) -> Swift.Int | f
+6440	pattern_typed	(Swift.Int) -> Swift.Int
+6463-6463	autoclosure	(Swift.Int) -> Swift.Int
+6463-6463	call	Swift.Int
+6463-6463	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/superclasses.swift:6037<Swift.Int>
+6463-6463	declref	Swift.Int | __argument1
+6463-6463	dot_self	Swift.Int.Type
+6463-6463	dot_syntax_call	(Swift.Int) -> Swift.Int
+6463-6463	type	Swift.Int.Type
+6467-6467	discard_assignment	(Swift.Int) -> Swift.Int
+6467-6471	assign	()
+6471-6471	declref	(Swift.Int) -> Swift.Int | f
+6474	pattern_named	(Swift.Int, Swift.Int) -> Swift.Int | g
+6474	pattern_typed	(Swift.Int, Swift.Int) -> Swift.Int
+6502-6502	autoclosure	(Swift.Int, Swift.Int) -> Swift.Int
+6502-6502	call	Swift.Int
+6502-6502	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+6502-6502	declref	Swift.Int | lhs
+6502-6502	declref	Swift.Int | rhs
+6502-6502	dot_self	Swift.Int.Type
+6502-6502	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6502-6502	type	Swift.Int.Type
+6506-6506	discard_assignment	(Swift.Int, Swift.Int) -> Swift.Int
+6506-6510	assign	()
+6510-6510	declref	(Swift.Int, Swift.Int) -> Swift.Int | g
+6763	pattern_named	A | u
+6763	pattern_typed	A
+6774-6774	integer_literal	A | vendor/swift-stdlib/core/IntegerTypes.swift:390156 | lib/swallow/tests/expr/superclasses.swift:6595
+6800-6800	string_literal	A | vendor/swift-stdlib/core/String.swift:35090 | lib/swallow/tests/expr/superclasses.swift:6642
+6837	pattern_named	A | k
+6837	pattern_typed	A
+6848-6848	integer_literal	A | vendor/swift-stdlib/core/IntegerTypes.swift:390156 | lib/swallow/tests/expr/superclasses.swift:6595
+6851-6851	discard_assignment	A
+6851-6855	assign	()
+6855-6855	declref	A | k
+6858	pattern_named	A | s
+6858	pattern_typed	A
+6869-6869	string_literal	A | vendor/swift-stdlib/core/String.swift:35090 | lib/swallow/tests/expr/superclasses.swift:6642
+6874-6874	discard_assignment	A
+6874-6878	assign	()
+6878-6878	declref	A | s
+6881	pattern_named	main.ID_i | g
+6881	pattern_typed	main.ID_i
+6895-6895	integer_literal	main.ID_i | vendor/swift-stdlib/core/IntegerTypes.swift:390156 | lib/swallow/tests/expr/superclasses.swift:6595
+6898-6898	discard_assignment	main.ID_i
+6898-6902	assign	()
+6902-6902	declref	main.ID_i | g
+6941	pattern_named	A | k
+6941	pattern_typed	A
+6952-6952	integer_literal	A | vendor/swift-stdlib/core/IntegerTypes.swift:390156 | lib/swallow/tests/expr/superclasses.swift:6595
+6955-6955	discard_assignment	A
+6955-6959	assign	()
+6959-6959	declref	A | k
+6962-6962	discard_assignment	[A]
+6962-6978	assign	()
+6966-6971	array	[A] | vendor/swift-stdlib/core/Array.swift:34249<A>
+6966-6978	coerce	[A]
+6967-6967	integer_literal	A | vendor/swift-stdlib/core/IntegerTypes.swift:390156 | lib/swallow/tests/expr/superclasses.swift:6595
+6970-6970	integer_literal	A | vendor/swift-stdlib/core/IntegerTypes.swift:390156 | lib/swallow/tests/expr/superclasses.swift:6595
+7009	pattern_named	main.ID_i | a
+7009	pattern_typed	main.ID_i
+7023-7023	integer_literal	main.ID_i | vendor/swift-stdlib/core/IntegerTypes.swift:390156 | lib/swallow/tests/expr/superclasses.swift:6595
+7033-7033	declref	main.ID_i | a
+7033-7033	underlying_to_opaque	<<opaque return type of main.f3_i>>.0
+7165	pattern_named	A | k
+7165	pattern_typed	A
+7176-7176	integer_literal	A | vendor/swift-stdlib/core/IntegerTypes.swift:300375 | lib/swallow/tests/expr/superclasses.swift:7090<Swift.String>
+7179-7179	discard_assignment	A
+7179-7183	assign	()
+7183-7183	declref	A | k
+7200	pattern_named	Swift.Int? | i
+7200	pattern_typed	Swift.Int?
+7214-7214	inject_into_optional	Swift.Int?
+7214-7214	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7235-7235	declref	main.S_j | self
+7262-7262	declref	main.S_j | self
+7262-7262	inject_into_optional	main.S_j?
+7381-7381	declref	A? | x
+7381-7381	load	A?
+7428-7428	declref	main.S_j | x
+7428-7428	load	main.S_j
+7467-7467	declref	Swift.Int | self
+7467-7467	inject_into_optional	Swift.Int?
+7517-7517	declref	Swift.Int | x
+7517-7517	load	Swift.Int
+7521	pattern_named	main.S_j? | s_j
+7521	pattern_typed	main.S_j?
+7537-7537	constructor_ref_call	() -> main.S_j
+7537-7537	declref	(main.S_j.Type) -> () -> main.S_j | implicit S_j.init()
+7537-7537	type	main.S_j.Type
+7537-7541	call	main.S_j
+7537-7541	inject_into_optional	main.S_j?
+7557-7557	discard_assignment	main.S_j?
+7557-7570	assign	()
+7561-7561	declref	main.S_j? | lib/swallow/tests/expr/superclasses.swift:7525
+7561-7564	bind_optional	main.S_j
+7561-7564	inout	inout main.S_j
+7561-7565	postfix_unary	main.S_j
+7561-7568	dot_syntax_call	() -> main.S_j
+7561-7570	call	main.S_j
+7561-7570	inject_into_optional	main.S_j?
+7561-7570	optional_evaluation	main.S_j?
+7565-7565	declref	(inout main.S_j) -> main.S_j | lib/swallow/tests/expr/superclasses.swift:7395
+7568-7568	declref	(main.S_j) -> () -> main.S_j | lib/swallow/tests/expr/superclasses.swift:7217
+7602-7602	discard_assignment	Swift.Int?
+7602-7615	assign	()
+7606-7606	declref	main.S_j | t
+7606-7608	member_ref	Swift.Int? | lib/swallow/tests/expr/superclasses.swift:7204
+7606-7609	force_value	Swift.Int
+7606-7609	inout	inout Swift.Int
+7606-7610	postfix_unary	Swift.Int
+7606-7613	dot_syntax_call	() -> Swift.Int?
+7606-7615	call	Swift.Int?
+7610-7610	declref	(inout Swift.Int) -> Swift.Int | lib/swallow/tests/expr/superclasses.swift:7484
+7613-7613	declref	(Swift.Int) -> () -> Swift.Int? | lib/swallow/tests/expr/superclasses.swift:7448
+7648-7648	discard_assignment	Swift.Int?
+7648-7657	assign	()
+7652-7652	declref	main.S_j? | t
+7652-7653	bind_optional	main.S_j
+7652-7655	member_ref	Swift.Int? | lib/swallow/tests/expr/superclasses.swift:7204
+7652-7656	bind_optional	Swift.Int
+7652-7656	inout	inout Swift.Int
+7652-7657	inject_into_optional	Swift.Int?
+7652-7657	optional_evaluation	Swift.Int?
+7652-7657	postfix_unary	Swift.Int
+7657-7657	declref	(inout Swift.Int) -> Swift.Int | lib/swallow/tests/expr/superclasses.swift:7484
+7691-7691	discard_assignment	main.S_j?
+7691-7707	assign	()
+7695-7695	declref	main.S_j? | t
+7695-7696	bind_optional	main.S_j
+7695-7696	inout	inout main.S_j
+7695-7697	postfix_unary	main.S_j
+7695-7700	dot_syntax_call	() -> main.S_j?
+7695-7702	call	main.S_j?
+7695-7703	bind_optional	main.S_j
+7695-7705	dot_syntax_call	() -> main.S_j
+7695-7707	call	main.S_j
+7695-7707	inject_into_optional	main.S_j?
+7695-7707	optional_evaluation	main.S_j?
+7697-7697	declref	(inout main.S_j) -> main.S_j | lib/swallow/tests/expr/superclasses.swift:7395
+7700-7700	declref	(main.S_j) -> () -> main.S_j? | lib/swallow/tests/expr/superclasses.swift:7243
+7705-7705	declref	(main.S_j) -> () -> main.S_j | lib/swallow/tests/expr/superclasses.swift:7217
+7738	pattern_named	main.S2_k? | i
+7738	pattern_typed	main.S2_k?
+7753-7753	nil_literal	main.S2_k?
+7780-7780	nil_literal	main.S2_k?
+7832-7832	declref	main.S2_k | s
+7881-7881	declref	main.S2_k | s
+7952-7952	discard_assignment	()?
+7952-7964	assign	()
+7956-7956	declref	main.S2_k? | s
+7956-7957	bind_optional	main.S2_k
+7956-7958	postfix_unary	main.S2_k
+7956-7962	dot_syntax_call	() -> ()
+7956-7964	call	()
+7956-7964	inject_into_optional	()?
+7956-7964	optional_evaluation	()?
+7958-7958	declref	(main.S2_k.Type) -> (main.S2_k) -> main.S2_k | lib/swallow/tests/expr/superclasses.swift:7802
+7958-7958	dot_syntax_call	(main.S2_k) -> main.S2_k
+7958-7958	type	main.S2_k.Type
+7962-7962	declref	(main.S2_k) -> () -> () | lib/swallow/tests/expr/superclasses.swift:7725
+7992-7992	discard_assignment	main.S2_k?
+7992-8001	assign	()
+7996-7996	declref	main.S2_k? | s
+7996-7997	bind_optional	main.S2_k
+7996-7999	member_ref	main.S2_k? | lib/swallow/tests/expr/superclasses.swift:7742
+7996-8000	bind_optional	main.S2_k
+7996-8001	inject_into_optional	main.S2_k?
+7996-8001	optional_evaluation	main.S2_k?
+7996-8001	postfix_unary	main.S2_k
+8001-8001	declref	(main.S2_k.Type) -> (main.S2_k) -> main.S2_k | lib/swallow/tests/expr/superclasses.swift:7802
+8001-8001	dot_syntax_call	(main.S2_k) -> main.S2_k
+8001-8001	type	main.S2_k.Type
+8031-8031	discard_assignment	main.S2_k?
+8031-8049	assign	()
+8035-8045	bind_optional	main.S2_k
+8035-8047	dot_syntax_call	() -> main.S2_k?
+8035-8049	call	main.S2_k?
+8035-8049	optional_evaluation	main.S2_k?
+8036-8036	declref	main.S2_k? | s
+8036-8037	bind_optional	main.S2_k
+8036-8039	member_ref	main.S2_k? | lib/swallow/tests/expr/superclasses.swift:7742
+8036-8040	bind_optional	main.S2_k
+8036-8041	inject_into_optional	main.S2_k?
+8036-8041	optional_evaluation	main.S2_k?
+8036-8041	postfix_unary	main.S2_k
+8041-8041	declref	(main.S2_k.Type) -> (main.S2_k) -> main.S2_k | lib/swallow/tests/expr/superclasses.swift:7802
+8041-8041	dot_syntax_call	(main.S2_k) -> main.S2_k
+8041-8041	type	main.S2_k.Type
+8047-8047	declref	(main.S2_k) -> () -> main.S2_k? | lib/swallow/tests/expr/superclasses.swift:7760
+8077	pattern_named	main.S2_k? | x
+8085-8085	declref	main.S2_k? | s
+8085-8086	bind_optional	main.S2_k
+8085-8087	inject_into_optional	main.S2_k?
+8085-8087	optional_evaluation	main.S2_k?
+8085-8087	postfix_unary	main.S2_k
+8087-8087	declref	(main.S2_k.Type) -> (main.S2_k) -> main.S2_k | lib/swallow/tests/expr/superclasses.swift:7802
+8087-8087	dot_syntax_call	(main.S2_k) -> main.S2_k
+8087-8087	type	main.S2_k.Type
+8092-8092	discard_assignment	main.S2_k?
+8092-8096	assign	()
+8096-8096	declref	main.S2_k? | x
+8123-8123	discard_assignment	()?
+8123-8142	assign	()
+8127-8127	declref	main.S2_k | s
+8127-8129	member_ref	main.S2_k? | lib/swallow/tests/expr/superclasses.swift:7742
+8127-8130	force_value	main.S2_k
+8127-8131	postfix_unary	main.S2_k
+8127-8135	dot_syntax_call	() -> main.S2_k?
+8127-8137	call	main.S2_k?
+8127-8138	bind_optional	main.S2_k
+8127-8140	dot_syntax_call	() -> ()
+8127-8142	call	()
+8127-8142	inject_into_optional	()?
+8127-8142	optional_evaluation	()?
+8131-8131	declref	(main.S2_k.Type) -> (main.S2_k) -> main.S2_k | lib/swallow/tests/expr/superclasses.swift:7802
+8131-8131	dot_syntax_call	(main.S2_k) -> main.S2_k
+8131-8131	type	main.S2_k.Type
+8135-8135	declref	(main.S2_k) -> () -> main.S2_k? | lib/swallow/tests/expr/superclasses.swift:7760
+8140-8140	declref	(main.S2_k) -> () -> () | lib/swallow/tests/expr/superclasses.swift:7725
+8146	pattern_named	Swift.Int | g_l
+8156-8156	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8229-8229	discard_assignment	Swift.Bool
+8229-8241	assign	()
+8233-8234	inout	inout Swift.Int
+8233-8234	inout_to_pointer	Swift.UnsafePointer<Swift.Int>
+8233-8241	binary	Swift.Bool
+8234-8234	declref	Swift.Int | lib/swallow/tests/expr/superclasses.swift:8150
+8238-8238	declref	(Swift.UnsafePointer<Swift.Int>.Type) -> (Swift.UnsafePointer<Swift.Int>, Swift.UnsafePointer<Swift.Int>) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.UnsafePointer<Swift.Int>>
+8238-8238	dot_syntax_call	(Swift.UnsafePointer<Swift.Int>, Swift.UnsafePointer<Swift.Int>) -> Swift.Bool
+8238-8238	type	Swift.UnsafePointer<Swift.Int>.Type
+8241-8241	declref	Swift.UnsafePointer<Swift.Int> | p
+8316-8316	discard_assignment	Swift.Bool
+8316-8326	assign	()
+8320-8320	declref	Swift.UnsafePointer<Swift.Int> | p
+8320-8326	binary	Swift.Bool
+8322-8322	declref	(Swift.UnsafePointer<Swift.Int>.Type) -> (Swift.UnsafePointer<Swift.Int>, Swift.UnsafePointer<Swift.Int>) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.UnsafePointer<Swift.Int>>
+8322-8322	dot_syntax_call	(Swift.UnsafePointer<Swift.Int>, Swift.UnsafePointer<Swift.Int>) -> Swift.Bool
+8322-8322	type	Swift.UnsafePointer<Swift.Int>.Type
+8325-8326	inout	inout Swift.Int
+8325-8326	inout_to_pointer	Swift.UnsafePointer<Swift.Int>
+8326-8326	declref	Swift.Int | lib/swallow/tests/expr/superclasses.swift:8150
+8403-8403	discard_assignment	Swift.Bool
+8403-8415	assign	()
+8407-8408	inout	inout Swift.Int
+8407-8408	inout_to_pointer	Swift.UnsafeMutablePointer<Swift.Int>
+8407-8415	binary	Swift.Bool
+8408-8408	declref	Swift.Int | lib/swallow/tests/expr/superclasses.swift:8150
+8412-8412	declref	(Swift.UnsafeMutablePointer<Swift.Int>.Type) -> (Swift.UnsafeMutablePointer<Swift.Int>, Swift.UnsafeMutablePointer<Swift.Int>) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.UnsafeMutablePointer<Swift.Int>>
+8412-8412	dot_syntax_call	(Swift.UnsafeMutablePointer<Swift.Int>, Swift.UnsafeMutablePointer<Swift.Int>) -> Swift.Bool
+8412-8412	type	Swift.UnsafeMutablePointer<Swift.Int>.Type
+8415-8415	declref	Swift.UnsafeMutablePointer<Swift.Int> | q
+8490-8490	discard_assignment	Swift.Bool
+8490-8500	assign	()
+8494-8494	declref	Swift.UnsafeMutablePointer<Swift.Int> | q
+8494-8500	binary	Swift.Bool
+8496-8496	declref	(Swift.UnsafeMutablePointer<Swift.Int>.Type) -> (Swift.UnsafeMutablePointer<Swift.Int>, Swift.UnsafeMutablePointer<Swift.Int>) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:8354<Swift.UnsafeMutablePointer<Swift.Int>>
+8496-8496	dot_syntax_call	(Swift.UnsafeMutablePointer<Swift.Int>, Swift.UnsafeMutablePointer<Swift.Int>) -> Swift.Bool
+8496-8496	type	Swift.UnsafeMutablePointer<Swift.Int>.Type
+8499-8500	inout	inout Swift.Int
+8499-8500	inout_to_pointer	Swift.UnsafeMutablePointer<Swift.Int>
+8500-8500	declref	Swift.Int | lib/swallow/tests/expr/superclasses.swift:8150
+8706-8706	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8839-8839	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8890-8890	declref	A.C.D | b
+8949-8949	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9150-9150	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9177	pattern_named	(inout Swift.Int) -> () | f
+9177	pattern_typed	(inout Swift.Int) -> ()
+9206-9206	declref	Swift.Bool | b
+9206-9234	ternary	(inout Swift.Int) -> ()
+9210-9220	closure	(inout Swift.Int) -> () | captures()
+9212-9212	declref	Swift.Int | $0
+9212-9212	inout	inout Swift.Int
+9212-9218	binary	()
+9215-9215	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+9215-9215	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+9215-9215	type	Swift.Int.Type
+9218-9218	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9224-9234	closure	(inout Swift.Int) -> () | captures()
+9226-9226	declref	Swift.Int | $0
+9226-9226	inout	inout Swift.Int
+9226-9232	binary	()
+9229-9229	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407971
+9229-9229	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+9229-9229	type	Swift.Int.Type
+9232-9232	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9237-9237	discard_assignment	(inout Swift.Int) -> ()
+9237-9241	assign	()
+9241-9241	declref	(inout Swift.Int) -> () | f
+9268	pattern_named	(inout Swift.Int) -> () | f
+9268	pattern_typed	(inout Swift.Int) -> ()
+9297-9297	declref	Swift.Bool | b
+9297-9323	ternary	(inout Swift.Int) -> ()
+9301-9310	closure	(inout Swift.Int) -> () | captures()
+9303-9303	declref	Swift.Int | $0
+9303-9308	assign	()
+9308-9308	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9314-9323	closure	(inout Swift.Int) -> () | captures()
+9316-9316	declref	Swift.Int | $0
+9316-9321	assign	()
+9321-9321	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9326-9326	discard_assignment	(inout Swift.Int) -> ()
+9326-9330	assign	()
+9330-9330	declref	(inout Swift.Int) -> () | f
+9357	pattern_named	(inout Swift.Int) -> () | f
+9357	pattern_typed	(inout Swift.Int) -> ()
+9386-9386	declref	Swift.Bool | b
+9386-9448	ternary	(inout Swift.Int) -> ()
+9390-9417	closure	(inout Swift.Int) -> () | captures()
+9410-9410	declref	Swift.Int | x
+9410-9410	inout	inout Swift.Int
+9410-9415	binary	()
+9412-9412	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+9412-9412	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+9412-9412	type	Swift.Int.Type
+9415-9415	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9421-9448	closure	(inout Swift.Int) -> () | captures()
+9441-9441	declref	Swift.Int | x
+9441-9441	inout	inout Swift.Int
+9441-9446	binary	()
+9443-9443	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407971
+9443-9443	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+9443-9443	type	Swift.Int.Type
+9446-9446	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9451-9451	discard_assignment	(inout Swift.Int) -> ()
+9451-9455	assign	()
+9455-9455	declref	(inout Swift.Int) -> () | f
+9482	pattern_named	((inout Swift.Int) -> ())? | f
+9482	pattern_typed	((inout Swift.Int) -> ())?
+9514-9514	declref	Swift.Bool | b
+9514-9531	ternary	((inout Swift.Int) -> ())?
+9518-9527	closure	(inout Swift.Int) -> () | captures()
+9518-9527	inject_into_optional	((inout Swift.Int) -> ())?
+9520-9520	declref	Swift.Int | $0
+9520-9525	assign	()
+9525-9525	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9531-9531	nil_literal	((inout Swift.Int) -> ())?
+9536-9536	discard_assignment	((inout Swift.Int) -> ())?
+9536-9540	assign	()
+9540-9540	declref	((inout Swift.Int) -> ())? | f
+9567	pattern_named	((inout Swift.Int) -> ())? | f
+9567	pattern_typed	((inout Swift.Int) -> ())?
+9598-9598	declref	((inout Swift.Int) -> ())? | f
+9598-9620	assign	()
+9602-9602	declref	Swift.Bool | b
+9602-9620	ternary	((inout Swift.Int) -> ())?
+9606-9616	closure	(inout Swift.Int) -> () | captures()
+9606-9616	inject_into_optional	((inout Swift.Int) -> ())?
+9608-9608	declref	Swift.Int | $0
+9608-9608	inout	inout Swift.Int
+9608-9614	binary	()
+9611-9611	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+9611-9611	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+9611-9611	type	Swift.Int.Type
+9614-9614	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9620-9620	nil_literal	((inout Swift.Int) -> ())?
+9625-9625	discard_assignment	((inout Swift.Int) -> ())?
+9625-9629	assign	()
+9629-9629	declref	((inout Swift.Int) -> ())? | f
+9629-9629	load	((inout Swift.Int) -> ())?
+9632	pattern_named	((inout Swift.Int) -> ())? | g
+9632	pattern_typed	((inout Swift.Int) -> ())?
+9632-9660	nil_literal	((inout Swift.Int) -> ())?
+9663-9663	declref	((inout Swift.Int) -> ())? | g
+9663-9686	assign	()
+9667-9667	declref	Swift.Bool | b
+9667-9686	ternary	((inout Swift.Int) -> ())?
+9671-9671	nil_literal	((inout Swift.Int) -> ())?
+9677-9686	closure	(inout Swift.Int) -> () | captures()
+9677-9686	inject_into_optional	((inout Swift.Int) -> ())?
+9679-9679	declref	Swift.Int | $0
+9679-9684	assign	()
+9684-9684	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9689-9689	discard_assignment	((inout Swift.Int) -> ())?
+9689-9693	assign	()
+9693-9693	declref	((inout Swift.Int) -> ())? | g
+9693-9693	load	((inout Swift.Int) -> ())?
+9720	pattern_named	((Swift.Int) -> Swift.Int)? | f
+9720	pattern_typed	((Swift.Int) -> Swift.Int)?
+9745-9745	declref	Swift.Bool | b
+9745-9762	ternary	((Swift.Int) -> Swift.Int)?
+9749-9758	closure	(Swift.Int) -> Swift.Int | captures()
+9749-9758	inject_into_optional	((Swift.Int) -> Swift.Int)?
+9751-9751	declref	Swift.Int | $0
+9751-9756	binary	Swift.Int
+9754-9754	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9754-9754	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9754-9754	type	Swift.Int.Type
+9756-9756	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9762-9762	nil_literal	((Swift.Int) -> Swift.Int)?
+9767-9767	discard_assignment	((Swift.Int) -> Swift.Int)?
+9767-9771	assign	()
+9771-9771	declref	((Swift.Int) -> Swift.Int)? | f
+9849-9849	declref	(Swift.Bool, (inout Swift.Int) -> ()) -> () | lib/swallow/tests/expr/superclasses.swift:9775
+9849-9883	call	()
+9854-9854	declref	Swift.Bool | b
+9857-9857	declref	Swift.Bool | b
+9857-9882	function_conversion	(inout Swift.Int) -> ()
+9857-9882	ternary	(inout Swift.Int) -> ()
+9861-9871	closure	(inout Swift.Int) -> () | captures()
+9863-9863	declref	Swift.Int | $0
+9863-9863	inout	inout Swift.Int
+9863-9869	binary	()
+9866-9866	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+9866-9866	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+9866-9866	type	Swift.Int.Type
+9869-9869	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9875-9882	closure	(inout Swift.Int) -> () | captures()

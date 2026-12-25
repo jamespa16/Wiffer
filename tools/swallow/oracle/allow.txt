@@ -6,3 +6,4 @@ type	EncodedScalar\n    swiftc:  (Swift.)?CollectionOfOne<(Swift.)?Unicode.ASCII
 params	didSet	params\n    swiftc:  \(_: .*\)\n    swallow: \(\)$	whether a didSet uses oldValue is in its body, which swiftc skipped
 type	swiftc:  some .*\n    swallow: <<opaque return type of	upstream's debugging output names an opaque type by its constraint
 type	swiftc:  .*[A-Za-z]\.(Element|Index)>	upstream prints the typealias (X.Index), we the type
+type	swiftc:  \(some [^()]*\)\.(\w+)\n    swallow: <<opaque return type of [^\n]*>>\.\d+\.\1$	upstream's debugging output names an opaque type by its constraint

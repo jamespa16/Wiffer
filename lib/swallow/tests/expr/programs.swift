@@ -913,3 +913,91 @@ struct ApQueueAP<T>: Sequence, IteratorProtocol, CustomStringConvertible where T
 func apRunAP() -> Int { let v = ApViewAP(ApViewAP(), ApButtonAP()), m = ApModelAP(); v.delegate = m; let off = m.on("state") { m in if m.state.isBusy { m.name = "busy" } }; m.step(); off(); v.size = (10, 20); v.subs.first?.onTap?(); let b = v.find { $0 is ApButtonAP } as? ApButtonAP; b?.label += "!"; ApModelAP.all[ObjectIdentifier(m)] = m
   var q = ApQueueAP([3, 1, 2]); q.push(0); var t = 0; while let x = q.next() { t = t * 10 + x }; let s = q[safe: 3] ?? t; let z = zip([1, 2], ["a", "b"]).reduce(into: [:]) { $0[$1.1] = $1.0 }; let g = Dictionary(grouping: [1, 2, 3]) { $0 % 2 == 0 }; return s + (z["a"] ?? 0) + (g[true]?.count ?? 0) + (type(of: v).kind.count) + (b.map { $0.size.h } ?? 0) + v.big.count }
 func apTreeAP() { indirect enum E { case n(Int), add(E, E), neg(E) }; func ev(_ e: E) -> Int { switch e { case let .n(x): x; case let .add(a, b): ev(a) + ev(b); case .neg(let e): -ev(e) } }; _ = ev(.add(.n(1), .neg(.n(2)))); let ops: [(String, (Int, Int) -> Int)] = [("+", +), ("-", -), ("max", max), ("&", { $0 & $1 })]; for (n, o) in ops { _ = (n, o(3, 4)) }; let k = ops.first { $0.0 == "max" }?.1(1, 2); _ = k.flatMap { $0 > 1 ? $0 : nil } }
+// Which operator, which variable first, and what throws in a capture list.
+class DrK { subscript(i: Int) -> Int { get { 1 } set { } }; subscript<T>(t: T) -> T { get { t } set { } } }
+func drAppend(_ k: DrK) { k["s"] += "t" }
+func drHold(_ h: ((Int) -> Int)?, _ o: Int?, _ i: Int) -> (Int) -> Int { h ?? { [n = (o ?? i)] y in n + y } }
+func drR(_ f: () throws -> Int) rethrows -> Int { try f() }
+func drA(_ f: @autoclosure () -> (Int) -> Int) -> Int { f()(1) }
+func drB(_ f: @autoclosure () throws -> (Int) -> Int) rethrows -> Int { try f()(1) }
+func drC(_ o: Int?, _ i: Int) -> Int { drA({ [n = (o ?? i)] y in n + y }) + drB({ [n = (o ?? i)] y in n + y }) + drB({ [n = drR { i }] y in n + y }) }
+func drD(_ o: Int?, _ i: Int) -> Int { let g = { [n = (o ?? i)] (y: Int) in n + y }; return g(1) + drB({ y in (o ?? i) + y }) + drB({ [n = i] y in n + y }) }
+// An element of a tuple made in place is a value, and `((), ())` is a tuple.
+struct DrS { var s = ""; var n = 1 }
+func drE(_ s: DrS, _ q: Bool) { var s = s; let t = (s, q).0.s; _ = t; s = DrS(); _ = (s, 1).0; let u = (a: s.s, b: s).b.n; _ = u; s.n = 2; var p = (s, 1); p.0.n = 3; _ = p.0.n; let q = p.0; _ = q }
+func drF() { var y = ((), ()); y = ((), ()); _ = y; var z: () = (); z = (); _ = z; var w: ((), Int) = ((), 1); w = ((), 2); _ = w }
+// `Self` as an argument of a generic type.
+class DrSelf { func a() -> Self { [self][0] }; func b(_ i: Int) -> Self { let q: [Self] = [self]; return q[i] }; func c() -> Self? { let q: [Self] = [self]; return q.first }
+  func d() -> Self { func l(_ z: Self) -> [Self] { [z] }; let u = l(self); return u[0] }; func e() -> Self { let q: [Int: Self] = [1: self]; return q[1]! }; func f() -> Self { let q: (Self, Int) = (self, 1); return q.0 } }
+// A closure that is directly the value of a `throws(E)` function type has that in its own type.
+enum DsF: Error { case x }
+func dsA<T>(_ t: T) -> (T) throws(DsF) -> T { return { p in p } }
+func dsB() { let z: (DrS) throws(DsF) -> DrS = { p in p }; _ = z; let y: (DrS) throws(DsF) -> DrS = { (p: DrS) -> DrS in p }; _ = y; var w: (DrS) throws(DsF) -> DrS = { $0 }; w = { p in p }; w = { p in DrS() }; _ = w }
+func dsC(_ x: (DrS) throws(DsF) -> DrS) { dsC { p in p }; dsC { (p) -> DrS in p }; dsC({ $0 }) }
+func dsD() -> (DrS) throws(DsF) -> DrS { { p in p } }
+func dsE(_ x: (DrS) throws -> DrS) { dsE { p in p }; let z: (DrS) throws -> DrS = { p in p }; _ = z }
+func dsG() -> ((DrS) throws(DsF) -> DrS)? { let k: ((DrS) throws(DsF) -> DrS, Int) = ({ p in p }, 1); _ = k; let a: [(DrS) throws(DsF) -> DrS] = [{ p in p }]; _ = a; return { p in p } }
+// Variables whose getter throws, a protocol in a function, and members that share a name.
+var dsV: Int { get throws { 1 } }
+func dsH() throws -> Int { var l: Int { get throws(DsF) { throw .x } }; return try dsV + l }
+func dsI() -> Int { protocol DsS { var a: Int { get } }; struct Q: DsS { var a: Int }; func f<T: DsS>(_ t: T) -> Int { _ = t; return 1 }; return f(Q(a: 1)) }
+struct DsCyc { static func pick(_ p: Bool) -> Int { 1 }; static let pick = DsCyc.pick(true); var size: Int { 1 }; func size(of x: Int) -> Int { x + size } }
+// A closure with a capture list that is one expression is solved with what is around it.
+class DsK<T> { var v: T; var o: T?; init(_ v: T) { self.v = v; o = v } }
+func dsM(_ i: Int, _ st: DrS, _ c: DrK?, _ o: Int?) -> Int? { let a: Int? = DsK({ [n = st.n] y in n + y }).o?(1); let b: Int? = DsK({ [i] y in 1 + y }).o?(1); let d: Int? = DsK({ [i] y in y }).o?(1)
+  let e: Int? = DsK({ [n = (o ?? i), weak c] y in n + y + (c?[1] ?? 0) }).o?(1); let f = [1, 2].map { [o] x in [3].map { [x, k = x + 1] z in (o ?? x) + z + k } }; return a! + b! + d! + e! + f[0][0] }
+func dsN<U>(_ t: U, _ a: (U) -> Int) {}
+func dsO(_ s: DrS) { dsN({ p1 in s }, { (p2: @escaping (Int) throws(DsF) -> DrS) -> Int in 1 }) }
+// The types of protocols: of `any P` itself, and of the types that conform.
+protocol DtQ {}
+protocol DtP { associatedtype A where A == any DtP; func m(_: A.Type); func n(_: A) -> A; var p: A.Type { get } }
+typealias DtX = DtQ
+typealias DtY = any DtQ
+struct DtG<T> { typealias A = T; var t: T; func m() -> T.Type { T.self }; func n() -> A.Type { A.self } }
+struct DtS: DtQ {}
+func dtA(_ e: any DtP, _ g: DtG<any DtQ>) { let a = e.m, b = e.n, c = e.p, d = g.m(), f = g.n(); _ = (a, b, c, d, f); e.m(e.p); e.m((any DtP).self) }
+func dtB(_ a: DtX.Type, _ b: DtY.Type, _ c: DtG<any DtQ>.A.Type, _ d: Any.Type, _ e: AnyObject.Type, _ f: (DtQ & AnyObject).Type) { var a = a; a = DtS.self; var b = b; b = (any DtQ).self; b = DtY.self; b = c; var d = d; d = a; d = b; d = e; _ = f; a = f; _ = (a, b, d) }
+func dtC() { let a = DtX.Type.self, b = DtY.Type.self, c = (DtQ & AnyObject).self, d = Any.Type.self, e = (any DtQ).Type.self; _ = (a, b, c, d, e) }
+func dtD<T: DtP>(_ t: T.A.Type, _ e: T) { var t = t; t = e.p; t = (any DtP).self; e.m(t) }
+// A type parameter that is known to be a type, as written in a body.
+struct DuG<K: Hashable> { var k: K; var s: Set<K>; init(k: K) { self.k = k; s = [k] } }
+extension DuG where K == Int {
+  func a() -> Set<Int> { let x: Set<K> = [1]; return x }
+  func b() -> Int { let y: K = 1; return y }
+  func c() -> [K] { let y: [K] = [1, k]; return y }
+  func d() -> K? { let y: K? = 1; return y }
+  func e() -> (K, K) { return (1, k + 1) }
+  func f(_ x: K) -> Int { x + k }
+  func g() -> Set<K> { s.union([1, 2]) }
+  func h() -> [K: K] { [1: 2] }
+  func i() -> Int { let f = { (x: K) -> K in x + 1 }; return f(k) + f(3) }
+  func j() -> K { K(5) + K.max }
+  func l() -> [K] { [K](repeating: 0, count: 2) + Array<K>() + (1...3).map { $0 } }
+  init() { self.init(k: 1); s = [2]; k = 7 }
+  func m() -> Bool { (k as Any) is K }
+}
+func duN<T: Collection>(_ t: T) -> Int where T.Element == Int { let y: T.Element = 1; let z: [T.Element] = [1, y]; var s: Set<T.Element> = [2]; s.insert(y); return z[0] + (t.first ?? 0) + s.count }
+extension Dictionary where Key == String, Value == Int { func duO() -> [Key: Value] { var d: [Key: Value] = ["a": 1]; d["b"] = 2; let e: Set<Key> = ["x"]; let f: [(Key, Value)] = [("a", 1)]; _ = (e, f); return d } }
+extension Set where Element == Int { func duP() -> Set<Element> { let x: Set<Element> = [1]; let y: Set = [2]; return x.union(y).union(self) } }
+protocol DvP { associatedtype A; associatedtype B: DvP; func a() -> A; func b() -> B }
+struct DvI: DvP { func a() -> Int { 1 }; func b() -> DvI { self } }
+func dvF1<T: DvP, U>(_ t: T, _ u: U) where T.A == U { let x: T.A = u; let y: U = t.a(); let z: [T.A] = [x, y]; _ = z; let w: (T.A, U) = (y, x); _ = w }
+func dvF2<T: DvP>(_ t: T) where T.B == DvI { let x: T.B = t.b(); _ = x.a() + 1; let y: T.B.A = 3; let z: T.B.B.A = y; _ = z; _ = T.B(); _ = T.B.self; let g = { (q: T.B.A) -> T.B in DvI() }; _ = g(2) }
+func dvF3<T: DvP, U: DvP>(_ t: T, _ u: U) where T.A == U.B, U.B: DvP { let x: T.A = u.b(); let y: U.B = t.a(); let z: T.A.A = x.a(); let w: U.B.A = z; _ = (y, w) }
+func dvF4<T, U>(_ t: T, _ u: U) where T == U { let x: T = u; let y: U = t; let z: [T] = [x, y]; let w: [U] = z; _ = w }
+extension DvP where A == Int, B == Self { func g() -> A { let x: A = 1; let y: B = self; let z: Self = b(); let w: B.A = y.a() + z.a(); return x + w }; typealias Al = [A]; func h() -> Al { let x: Al = [1]; let y: Self.Al = x; let z: B.Al = y; return z } }
+struct DvW<T> { typealias L = [T]; typealias M<X> = (T, X); struct N { var t: T }; enum E { case a(T) }; static func s(_ t: T) -> T { t } }
+extension DvW where T == String { func g() -> L { let x: L = ["a"]; let y: M<Int> = ("b", 1); let z: N = N(t: "c"); let e: E = .a("d"); let e2 = E.a("x"); let v: DvW = DvW(); let w: Self = v; _ = (e, e2, w); return x + [y.0, z.t, Self.s("e"), DvW.s("f"), DvW<T>.s("g")] } }
+class DvQ<T> { var t: T; required init(_ t: T) { self.t = t } }
+extension DvQ where T == Int { func g() -> Self { let x: Self = self; let y: DvQ = x; let z: DvQ<T> = y; _ = z; return x }; func h() -> Int { let x: DvQ<T> = Self(3); let y: T = x.t; let c: (T) -> T = { $0 + 1 }; return c(y) } }
+class DvR: DvQ<Int> { func k() -> Int { let x: DvQ<Int> = self; return x.h() + g().t } }
+func dvF5<T>(_ x: T, _ y: Any) where T == Int { let a = y as? T; let b = y is [T]; switch y { case let z as T: _ = z + 1; case is T.Type: break; default: break }; for i: T in [1, 2] { _ = i + 1 }; _ = (a ?? 1, b); let (p, q): (T, T?) = (1, nil); _ = (p, q); lazy var l: T = 3; _ = l; var c: T { 4 }; _ = c; func lf(_ t: T) -> T { let u: T = t + 1; return u }; _ = lf(2) }
+func dvF6<S: Sequence>(_ s: S) -> [S.Element] where S.Element == (Int, String) { var out: [S.Element] = []; for x: S.Element in s { out.append((x.0 + 1, x.1)) }; let c: S.Element = (1, "a"); out.append(c); return out }
+func dvF7<E: Error, T>(_ f: () throws(E) -> T) -> T? where E == Never { let r: Result<T, E> = .success(f()); switch r { case .success(let t): return t } }
+// `weak` makes an optional of what it is given.
+class DwB { init() {} }
+func dwK() -> DwB { DwB() }
+func dwO() -> DwB? { DwB() }
+struct DwT { weak var a = dwK(); weak var b = dwO(); weak var c: DwB? = dwK() }
+class DwU { weak var a = dwK(); static weak var s = dwK() }
+func dwL() { weak var a = dwK(); weak var b = dwO(); let k = DwB(); weak var c = k; _ = (a, b, c); a = nil; unowned let u = k; _ = u; weak var z = k as DwB?; _ = z; if let c { _ = c } }

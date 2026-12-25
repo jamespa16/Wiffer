@@ -214,6 +214,7 @@ extension SgnFunction {
         if n.kind == .closure {
             let c = body.closures[Int(n.value)]
             s.params = c.params
+            s.paramFlags = c.paramFlags
             // What the capture list makes is a variable of this function.
             for x in c.captureList where !captureLists.contains(x.decl.id) { try emitCaptureList(x.decl, x.value) }
             let own = throughAccessors(c.captures)

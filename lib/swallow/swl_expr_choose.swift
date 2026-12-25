@@ -59,16 +59,14 @@ extension SwlExprChecker {
         var list: [Int32] = []
         for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .disjunction { list.append(id) }
         if list.isEmpty { return nil }
-        // Those that convert in the order of when they were looked at.
-        let places = list.indices.filter { !constraints[Int(list[$0])].b.isNone }
-        if places.count > 1 {
-            var sets = places.map { list[$0] }
-            sets.sort { looked[Int($0)] != looked[Int($1)] ? looked[Int($0)] < looked[Int($1)] : $0 < $1 }
-            for (i, at) in places.enumerated() { list[at] = sets[i] }
-        }
+        // In the order of when they were looked at: which of them is best isn't transitive.
+        list.sort { looked[Int($0)] != looked[Int($1)] ? looked[Int($0)] < looked[Int($1)] : $0 < $1 }
         var infos: [Info] = []
         chains.removeAll(keepingCapacity: true)
         for id in list { infos.append(info(id)); if failed { return nil } }
+        #if SWL_TRACE
+        trace("sets " + list.indices.map { "@\(body[constraints[Int(list[$0])].loc.node].start) \(infos[$0].score.map { String($0) } ?? "-")/\(infos[$0].favored.count)/\(activeCount(list[$0]))" }.joined(separator: ", "))
+        #endif
         var best = 0
         for i in list.indices.dropFirst() where isBefore(list[i], infos[i], list[best], infos[best]) { best = i }
         return (list[best], infos[best].favored)
@@ -131,6 +129,12 @@ extension SwlExprChecker {
         base = withoutOptionals(base)
         if isMaking { return object(type) == nil ? base : optional(base) }
         return types.transform(type) { self.types.kind($0) == .dynamicSelf ? base : nil }
+    }
+    /// What a variable can be, with the type of a key path whose parts are known.
+    private func finalBindings(of v: Int) -> SwlBindingSet {
+        var b = bindings(of: v)
+        if isKeyPath(b) { _ = finalize(keyPath: &b) }
+        return b
     }
 
     private func info(_ id: Int32) -> Info {
@@ -235,7 +239,7 @@ extension SwlExprChecker {
             if isVariable(type) {
                 let v = vars[index(type)]
                 if v.param >= 0 || v.loc.part == .ternary { candidates.append([]); continue }
-                let b = self.bindings(of: index(type))
+                let b = finalBindings(of: index(type))
                 for x in b.bindings { found.append(Candidate(type: wrapped(x.type))) }
                 for l in b.literals where !l.type.isNone { found.append(Candidate(type: wrapped(l.type), isLiteral: true)) }
                 if v.loc.part == .result { let chain = chainType(v.loc.node); if !chain.isNone { found.append(Candidate(type: chain, isLiteral: true)) } }
@@ -248,13 +252,13 @@ extension SwlExprChecker {
         var results: [SwlType] = []
         let name = types.text(overloadDecl(list[0])?.name ?? .empty)
         if isVariable(wanted) {
-            let b = self.bindings(of: index(wanted))
+            let b = finalBindings(of: index(wanted))
             if !b.isViable, name == "??" {
                 for x in varLists[index(wanted)] where x >= floor && states[Int(x)] != .retired && constraints[Int(x)].kind == .optionalObject && resolved(constraints[Int(x)].a) == wanted { return Info() }
             }
             for x in b.bindings { results.append(x.type) }
             for (other, _) in b.subtypeOf where vars[other].loc.part == .ternary && body[vars[other].loc.node].kind == .ternary {
-                for x in self.bindings(of: other).bindings { results.append(x.type) }
+                for x in finalBindings(of: other).bindings { results.append(x.type) }
             }
         } else { results.append(wanted) }
         if isKnown, let info = known.info, known.candidates == candidates, known.results == results { return info }
@@ -325,8 +329,8 @@ extension SwlExprChecker {
         }
         var argument = children[1]
         while body[argument].kind == .paren { argument = body[argument].first }
-        var type = types.functionParams(application(of: id)!.a).first?.type ?? .error
-        type = simplify(rvalue(simplify(type)))
+        // As it was when the constraints were made: what came out since doesn't count.
+        var type = rvalue(part(argument))
         let kind = body[argument].kind
         var isLiteral = false
         switch kind {
@@ -490,7 +494,12 @@ extension SwlExprChecker {
             let score = match(s, d, i, a, b, options)
             return score > 0 && isOp && nb > na ? score - 10 : score
         }
-        if types.kind(param) == .existential, !isOpen, !hasVariables(candidate), i >= 0 || !types.isTypeParameter(candidate), fits(candidate, existential: param) { return isOp ? 90 : 100 }
+        if types.kind(param) == .existential, !isOpen, !hasVariables(candidate) {
+            // The overload's own T: every protocol is good, but nothing says that it is a class.
+            if i < 0, types.isTypeParameter(candidate) {
+                if !SwlExistentialFlags(rawValue: types.payload(param)).contains(.anyObject), SwlType(id: types.operand(param, 0)).isNone { return isOp ? 90 : 100 }
+            } else if fits(candidate, existential: param) { return isOp ? 90 : 100 }
+        }
         if behavior(param) == .class, isSubclass(candidate, param, SwlPattern(signature: s, isSource: i < 0)) { return 100 }
         if options.contains(.onParam), behavior(candidate) == .array, pointerKind(param) != nil { return 100 }
         if types.kind(candidate) == .tuple, types.kind(param) == .tuple, types.operandCount(candidate) == types.operandCount(param) { return 100 }
@@ -605,6 +614,8 @@ extension SwlExprChecker {
             if i == 1 { score.add(.forceUnchecked); forcedNodes.append(c.loc.node) }
             require(.bind, c.a, choice.base, c.loc)
         case .result: require(.bind, c.a, choice.base, c.loc)
+        case .coercion: require(.conversion, c.a, choice.base, c.loc)
+        case .bridging: failed = true
         case .direction:
             var call = c
             call.kind = .applicable
@@ -648,7 +659,8 @@ final class SwlChoiceStep: SwlStep {
         if let tried {
             c.undo(to: tried.mark)
             self.tried = nil
-            note(c, tried.choice, goals[goals.count - 1].solutions[tried.solutions...])
+            let goal = goals[goals.count - 1]
+            note(c, tried.choice, goal.solutions[tried.solutions...], goal.base.score)
         }
         while part < parts.count {
             if at == 0, let last, last.score[.unavailable] == before[.unavailable] { return false }
@@ -678,9 +690,11 @@ final class SwlChoiceStep: SwlStep {
         return false
     }
     /// What a choice led to.
-    private func note(_ c: SwlExprChecker, _ i: Int, _ solutions: ArraySlice<SwlSolution>) {
+    private func note(_ c: SwlExprChecker, _ i: Int, _ solutions: ArraySlice<SwlSolution>, _ around: SwlScore) {
         guard var top = solutions.first?.score else { return }
         for s in solutions where s.score < top { top = s.score }
+        // A solution of a part has only the part's score; `before` is all of it.
+        top = top + around
         last = (i, top)
         guard let d = c.overloadDecl(list[i]), c.isOperator(d), !c.isGeneric(d) else { return }
         let params = c.sema.params(of: d)
