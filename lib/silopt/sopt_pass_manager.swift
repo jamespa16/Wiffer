@@ -311,6 +311,8 @@ public final class SoptPassManager {
   /// Runs the passes. Neighbouring function passes run function by function: all of them on
   /// one function, then on the next.
   public func run(_ passes: [SoptPass]) {
+    // What was erased before is none of the first pass's doing.
+    if nesting == 0 { flushDeleted(reports: false) }
     var i = 0
     while i < passes.count && passesRun < options.maxPasses {
       let count = runOnDemand(passes[i...])
@@ -470,7 +472,7 @@ public final class SoptPassManager {
 
   /// Frees what the pass erased. Analyses are full of addresses: none may be left that knows
   /// something that goes, even if the pass forgot to say so.
-  private func flushDeleted() {
+  private func flushDeleted(reports: Bool = true) {
     // The pass outside of this one may hold some of it.
     if nesting > 0 { return }
     droppedCallees.removeAll()
@@ -480,7 +482,7 @@ public final class SoptPassManager {
       let knowsBlocks = i.dominators != nil || i.postDominators != nil || i.loops != nil || i.deadEnds != nil
         || i.coldBlocks != nil || i.shortestPaths != nil
       if !(n.lostInstructions && i.alias != nil) && !(n.lostBlocks && knowsBlocks) { continue }
-      if options.verifyEach { report("erased \(n.lostBlocks && knowsBlocks ? "blocks" : "instructions") without saying so", f) }
+      if options.verifyEach && reports { report("erased \(n.lostBlocks && knowsBlocks ? "blocks" : "instructions") without saying so", f) }
       invalidate(f, SoptPassManager.everything)
     }
     droppedAliasCaches.removeAll()

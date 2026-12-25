@@ -39,9 +39,9 @@ extension BridgedInstruction {
       }
     default: return nil
     }
-    // StackDeallocation::getAllocationOperand looks through dependences.
+    // StackDeallocation::getAllocationOperand: a variable for the address is a move of it.
     var v = operand(0).obj
-    while v.getAs(NsilValueNode.self).nodeKind == .singleValueInstruction && nsilInst(v).nsilKind == .markDependenceInst {
+    while v.getAs(NsilValueNode.self).nodeKind == .singleValueInstruction && nsilInst(v).nsilKind == .moveValueInst {
       v = nsilInst(v).nsilOperands![0].value!
     }
     guard let d = BridgedValue(obj: v).nsilDefiningInstruction, d.nsilStackAllocation != nil else { return nil }

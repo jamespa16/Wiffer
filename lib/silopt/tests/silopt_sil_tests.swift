@@ -1165,6 +1165,27 @@ private func stTestBounds(_ t: Tests, _ library: StxTypeTable) {
         }
     }
 
+    // The address of memory from builtin "stackAlloc" in a variable, inside of an alloc_stack.
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    import SwiftShims
+    sil [ossa] @temporary : $@convention(thin) (Builtin.Word) -> () {
+    bb0(%0 : $Builtin.Word):
+      %1 = alloc_stack $Int
+      %2 = builtin "stackAlloc"(%0 : $Builtin.Word, %0 : $Builtin.Word, %0 : $Builtin.Word) : $Builtin.RawPointer
+      %3 = move_value [var_decl] %2 : $Builtin.RawPointer
+      debug_value %3 : $Builtin.RawPointer, let, name "address"
+      %5 = builtin "stackDealloc"(%3 : $Builtin.RawPointer) : $()
+      extend_lifetime %3 : $Builtin.RawPointer
+      dealloc_stack %1 : $*Int
+      %8 = tuple ()
+      return %8 : $()
+    }
+    """, ["silgen-cleanup", "mandatory-allocbox-to-stack"]) { f in
+        t.check(stHas(f["temporary"], "stackDealloc"), "it is one of the function's allocations", f["temporary"] ?? "")
+    }
+
     // Objects that are only written to.
     func dead(_ name: String, _ make: String, _ uses: String) -> String {
         """
