@@ -11,6 +11,7 @@ hello
 hexdump
 host
 iotest
+js
 ls
 nc
 nettest
