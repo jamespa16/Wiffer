@@ -123,7 +123,9 @@ extension SoptPassManager {
   /// From here on, what is still set aside is only declared, and so is what came back only to be
   /// inlined.
   func endOnDemand() {
-    guard let d = onDemand else { return }
+    library?.before = [:]
+    library?.keepsCopies = false
+    guard let d = onDemand else { return module.dropSetAside() }
     for f in Array(module.functions) where d.isUnvisited(f) { module.setAsideAgain(f) }
     module.dropSetAside()
     onDemand = nil

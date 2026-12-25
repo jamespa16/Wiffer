@@ -24,6 +24,8 @@ final class SoptLibrary {
   /// Generic functions as they were before. The library's own copies are made from these: there
   /// "mandatory-performance-optimizations" comes before the other passes.
   var before: [SwiftObject: SwiftObject] = [:]
+  /// Until the first "sil-deadfuncelim", which would take what they refer to for needed.
+  var keepsCopies = true
   /// What that pass knows about functions of the library, and what it found for later.
   var worklist = FunctionWorklist(), handledDeinitTypes = Set<Type>(), history = SpecializationHistory()
   init(_ p: [SoptPass]) { passes = p }
@@ -90,7 +92,7 @@ extension SoptPassManager {
         // In a circle nobody comes first: in the order of the names.
         for p in component.count == 1 ? component : component.sorted(by: { $0.getAs(Function.self).name.string < $1.getAs(Function.self).name.string }) {
           let g = p.getAs(Function.self)
-          if g.isGeneric {
+          if g.isGeneric && l.keepsCopies {
             let copy = module.makeCopy(of: g)
             soptCopyAttributes(g.bridged.node, to: copy.bridged.node)
             l.before[p] = SwiftObject(copy)

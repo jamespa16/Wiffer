@@ -114,27 +114,27 @@ func stTestOnDemand(_ t: Tests, _ library: StxTypeTable) {
     stSameOnDemand(t, library, stOnDemandLibrary([]), ["lib_unused", "lib_c"], without: ["lib_a", "lib_b"], linked: ["lib_unused", "lib_c"], "by name")
 
     // Specialisation: only the copy is needed.
-    let generic = stOnDemandStart + """
-    sil [ossa] @lib_generic : $@convention(thin) <T> (@in_guaranteed T) -> @out T {
+    let generic = { (linkage: String) in stOnDemandStart + """
+    sil \(linkage)[ossa] @lib_generic : $@convention(thin) <T> (@in_guaranteed T) -> @out T {
     bb0(%0 : $*T, %1 : $*T):
       copy_addr %1 to [init] %0
       %3 = function_ref @lib_other : $@convention(thin) <T> (@in_guaranteed T) -> ()
       %4 = apply %3<T>(%1) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
       return %4
     }
-    sil [ossa] @lib_other : $@convention(thin) <T> (@in_guaranteed T) -> () {
+    sil \(linkage)[ossa] @lib_other : $@convention(thin) <T> (@in_guaranteed T) -> () {
     bb0(%1 : $*T):
       %3 = function_ref @lib_plain : $@convention(thin) () -> ()
       %4 = apply %3() : $@convention(thin) () -> ()
       return %4
     }
-    sil [ossa] @lib_plain : $@convention(thin) () -> () {
+    sil \(linkage)[ossa] @lib_plain : $@convention(thin) () -> () {
     bb0:
       %1 = function_ref @opaque : $@convention(thin) () -> ()
       %2 = apply %1() : $@convention(thin) () -> ()
       return %2
     }
-    sil [ossa] @lib_never : $@convention(thin) () -> () {
+    sil \(linkage)[ossa] @lib_never : $@convention(thin) () -> () {
     bb0:
       %1 = function_ref @lib_plain : $@convention(thin) () -> ()
       %2 = apply %1() : $@convention(thin) () -> ()
@@ -152,8 +152,10 @@ func stTestOnDemand(_ t: Tests, _ library: StxTypeTable) {
       dealloc_stack %1
       return %6
     }
-    """
-    stSameOnDemand(t, library, generic, ["user", "lib_plain"], without: ["lib_never"], "specialisation")
+    """ }
+    stSameOnDemand(t, library, generic(""), ["user", "lib_plain"], without: ["lib_never"], "specialisation")
+    // As the compiler has them: the generic functions go, and nothing may refer to them any more.
+    stSameOnDemand(t, library, generic("shared "), ["user", "lib_plain"], without: ["lib_never", "lib_generic", "lib_other"], "specialisation, then only for the module")
 
     // A global's static initialiser and one that runs once.
     let globals = stOnDemandStart + """
