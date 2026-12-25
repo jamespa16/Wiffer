@@ -1278,9 +1278,10 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   64th test, inside Wiffer). Executed instructions against `swiftc`'s build through LLVM: json
   +20 %, regex +30 %, richards +13 %, strings +5 %.
 - **The kernel by our compiler (2026-12-25)** boots, and with 27 programs of ours the whole
-  harness passes, BIOS and UEFI. The builds don't make it yet: `WIFFER_COMPILER=swallow` still
-  takes `swiftc`'s. It is slower in places: from selftest's FAT32 checks to the 1 GiB mount it
-  takes 1.74 s against 0.96 s.
+  harness passes, BIOS and UEFI. `WIFFER_COMPILER=swallow` makes it with the programs, in
+  `build.sh` and `wbuild`; `swallow-programs` leaves it to `swiftc`. It is slower in places: from
+  selftest's FAT32 checks to the 1 GiB mount it takes 1.54 s against 0.97 s. Most of that is in
+  loops that only fill memory.
 - **Errors of another type:** a `throws(SomeError)` function value used as plain `throws`, and
   an override that throws another type than its method, get thunks. Before, the caller would
   have misread the error, and the verifier in `lib/silload` accepted it.
