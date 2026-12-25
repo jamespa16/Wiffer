@@ -27,7 +27,7 @@ func c3() { for i in 5 { } }  // ! for-in loop requires 'Swift.Int' to conform t
 func c4() { var a = [1]; a.append("x"); a[0] = nil; a["k"] = 1 }  // ! cannot assign value of type '_' to type 'Swift.Int' | no subscript of '[Swift.Int]' takes arguments of type (Swift.String) | no way to call this with arguments of type (Swift.String)
 func c5() { let s = "abc"; _ = s[0]; _ = s.length }  // ! no subscript of 'Swift.String' takes arguments of type (Swift.Int) | value of type 'Swift.String' has no member 'length'
 func c6() { let x = 1; let x = 2; _ = x }  // ! invalid redeclaration of 'x'
-func c7() { let f = { x in x }; _ = f }  // ! pattern cannot match values of type '(<<error type>>) -> <<error type>>'
+func c7() { let f = { x in x }; _ = f }  // ! failed to produce a type for this expression
 func c8() -> String { "a" + 1 }  // ! operator '+' cannot be applied to operands of type 'Swift.String' and 'Swift.Int'
 func c9() -> Int { 1.5 }  // ! cannot convert value of type 'Swift.Double' to return type 'Swift.Int'
 func d1() -> Double { let i = 1; return i * 2.0 }  // ! operator '*' cannot be applied to operands of type 'Swift.Int' and 'Swift.Double'

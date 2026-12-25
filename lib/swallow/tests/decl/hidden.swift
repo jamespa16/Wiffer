@@ -37,7 +37,7 @@ func b6(_ g: @escaping (()) -> Void) { fd(g) }  // ! no way to call this with ar
 func b7() -> Int { for i in 0..<3 { } ; return i }  // ! cannot find 'i' in scope
 func b8(_ x: Int) -> Int { return if x == 1 { 2 } else { print("") ; 3; } }  // ! non-expression branch of 'if' expression may only end with a 'throw'
 struct Fw { func callAsFunction(_ x: Int) {} }
-func b9() { let c = { x in }; _ = c }  // ! pattern cannot match values of type '(<<error type>>) -> ()'
+func b9() { let c = { x in }; _ = c }  // ! failed to produce a type for this expression
 func c1(_ x: [Int: Int]) { for (k, i, v) in x { print(k, i, v) } }  // ! tuple pattern has the wrong length for tuple type '(key: Swift.Int, value: Swift.Int)'
 func c2(_ x: any P<Int>) {}  // ! protocol type 'P' specialized with too many type arguments (got 1, but expected 0)
 func c3() -> any P4<some P> { fatalError() }  // ! 'some' types cannot be used in constraints on existential types

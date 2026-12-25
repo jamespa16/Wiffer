@@ -23,7 +23,7 @@ func b6() { let x: Dictionary<Int, _>.Element = (1, 2); _ = x }
 func b7() { let x: R5<_> = S5(1, CT()); let y: R6<_> = [1]; _ = x; _ = y }
 func b8() { let x: Result<_, _> = Result<Int, Er>.success(1); _ = x }
 struct Er: Error {}
-func b9() { let c = { (a: S5<_, _>) -> S5<_, CT> in a }; _ = c(S5(1, CT())) }  // ! pattern cannot match values of type '(<<error type>>) -> <<error type>>'
+func b9() { let c = { (a: S5<_, _>) -> S5<_, CT> in a }; _ = c(S5(1, CT())) }  // ! failed to produce a type for this expression
 func c1() { let x: Set<_> = [1, 2]; let y = Set<_>([1, 2]); _ = x; _ = y }
 func c2() { let x: (S5<_, _>, Int) = (S5(1, CT()), 1); _ = x }
 func c3() { let x: D1 = D1(); let y: C1<_> = x; _ = y }

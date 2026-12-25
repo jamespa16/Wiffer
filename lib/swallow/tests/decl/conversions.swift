@@ -20,7 +20,7 @@ func cv7(_ a: [Int]) { cvLater(a) }  // ! no way to call this with arguments of 
 func cv8(_ a: [Int]) { 1 <+~> a }  // ! operator '<+~>' cannot be applied to operands of type 'Swift.Int' and '[Swift.Int]'
 func cv9(_ i: inout Int) { _ = &i + 1 }  // ! operator '+' cannot be applied to operands of type 'Swift.Int' and 'Swift.Int'
 func cv10(_ f: @escaping () -> Void) { let g: () -> Void = { f }; _ = g }  // ! function is unused
-func cv11() { let f = { x in let y = x; _ = y }; _ = f }  // ! pattern cannot match values of type '(<<error type>>) -> ()'
+func cv11() { let f = { x in let y = x; _ = y }; _ = f }  // ! failed to produce a type for this expression
 func cv12(_ a: inout [Int]) { let p: UnsafePointer<Int> = &a; _ = p }  // ! '&' may only be used to pass an argument to an inout parameter
 func cv13(_ a: [Int]?) { cvPointer(a) }  // ! no way to call this with arguments of type ([Swift.Int]?)
 func cv14(_ b: Bool, _ a: CvB) { let x: CvB = b ? a : CvA(); _ = x }  // ! cannot convert value of type 'conversions.CvA' to specified type 'conversions.CvB'

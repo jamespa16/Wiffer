@@ -68,7 +68,7 @@ let z = F.b("a")  // ! no way to call this with arguments of type (Swift.String)
 _ = (x, y, z)
 }
 func a7() {
-let f = { x in x }  // ! pattern cannot match values of type '(<<error type>>) -> <<error type>>'
+let f = { x in x }  // ! failed to produce a type for this expression
 let g = { $0 + $1 }  // ! ambiguous use of '+(_:_:)'
 let h: (Int) -> Int = { "a" }  // ! contextual closure type '(Swift.Int) -> Swift.Int' expects 1 argument, but 0 were used in closure body
 let i: (Int) -> Int = { x, y in x }  // ! contextual closure type '(Swift.Int) -> Swift.Int' expects 1 argument, but 2 were used in closure body
@@ -96,7 +96,7 @@ t.foo  // ! value of type 'A' has no member 'foo'
 t == t  // ! operator '==' cannot be applied to operands of type 'A' and 'A'
 t + t  // ! operator '+' cannot be applied to operands of type 'A' and 'A'
 let x: Int = t  // ! cannot convert value of type 'A' to specified type 'Swift.Int'
-let y = t as Int  // ! pattern cannot match values of type '<<error type>>'
+let y = t as Int  // ! failed to produce a type for this expression
 let z: T = 1  // ! cannot convert value of type 'Swift.Int' to specified type 'A'
 T()  // ! no way to call this with arguments of type ()
 T.foo  // ! type 'A' has no member 'foo'
@@ -120,7 +120,7 @@ b1(T1(), [T1()])  // ! no way to call this with arguments of type (mixtures.T1, 
 b1(1, 2)  // ! no way to call this with arguments of type (Swift.Int, Swift.Int)
 b1<Int, [Int]>(1, [1])
 a9<Int>(1)
-let f = a9  // ! pattern cannot match values of type '(<<error type>>) -> ()'
+let f = a9  // ! failed to produce a type for this expression
 _ = f
 let g: (Int) -> Void = a9
 g("a")  // ! no way to call this with arguments of type (Swift.String)
@@ -187,7 +187,7 @@ K.g()  // ! no way to call this with arguments of type ()
 K.g(k)  // ! function is unused
 K().g(1)  // ! no way to call this with arguments of type ()
 let j: J = k  // ! cannot convert value of type 'mixtures.K' to specified type 'mixtures.J'
-let l = k as J  // ! pattern cannot match values of type '<<error type>>'
+let l = k as J  // ! failed to produce a type for this expression
 let m = k as! String
 let n: K = J()
 _ = (j, l, m, n)

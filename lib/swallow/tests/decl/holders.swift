@@ -11,7 +11,7 @@ func a8(_ p: any P) { let x: Int = p.f() ; _ = x }  // ! cannot convert value of
 struct S { let a: Int; mutating func g() { a = 2 }; func h() { b = 1 }; var b = 0 }  // ! cannot assign to property: 'a' is a 'let' constant | cannot assign to property: 'self' is immutable
 func a9() { let s = S(a: 1); s.b = 2; s.g(); S.g() }  // ! cannot assign to property: 's' is a 'let' constant | cannot use mutating member on immutable value: 's' is a 'let' constant | no way to call this with arguments of type ()
 func b1() { [1, 2].map { $1 } }  // ! no way to call this with arguments of type ((_, _) -> _)
-func b2() { let f = { x in x }; _ = f }  // ! pattern cannot match values of type '(<<error type>>) -> <<error type>>'
+func b2() { let f = { x in x }; _ = f }  // ! failed to produce a type for this expression
 func b3(_ f: () -> Void) -> () -> Void { f }  // ! using non-escaping function in a context expecting an '@escaping' closure
 func b4(_ x: inout Int) { let c = { x += 1 }; c(); let d: () -> Void = { x += 1 }; let e = d; _ = e }
 func b5() { guard let x = Int("1") else { }; _ = x }

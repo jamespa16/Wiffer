@@ -43,7 +43,7 @@ struct IA<T> {}
 func g1() { _ = IA<[Int of 3]>() }  // ! type 'Swift.InlineArray<Swift.Int, 3>' does not conform to protocol 'Copyable'
 func g2() { let _: [Int of 3] = [1, 2, 3] }  // ! cannot convert value of type '[Swift.Int]' to specified type 'Swift.InlineArray<Swift.Int, 3>'
 func ov(int: Int, string: String) {}; func ov(int: Int, string: Int) {}
-func g3() { let _ = ov(int:string:) as (Int, Int) -> Void; let _ = ov(int:string:) as Int }  // ! pattern cannot match values of type '<<error type>>'
+func g3() { let _ = ov(int:string:) as (Int, Int) -> Void; let _ = ov(int:string:) as Int }  // ! failed to produce a type for this expression
 func g4() { let _ = ov(int:string:) }  // ! ambiguous use of 'ov(int:string:)'
 struct MG { var m: Int { mutating get { 1 } }; subscript(i: Int) -> Int { mutating get { 1 } }; var s: MGi { mutating get { MGi() } } }
 struct MGi { var a = 1 }

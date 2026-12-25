@@ -14,9 +14,9 @@ func f12() -> some Equatable { fatalError() }
 var g13: some Equatable  // ! global 'var' declaration requires an initializer expression or an explicitly stated getter | property declares an opaque return type, but has no initializer expression from which to infer an underlying type
 var g14: some Equatable { fatalError() }
 func f15() -> some Equatable { nil }  // ! cannot convert value of type '<<error type>>' to return type '<<opaque return type of values.f15>>.0'
-class C16 { var a = Self.b; static let b = 1 }  // ! covariant 'Self' type cannot be referenced from a stored property initializer | pattern cannot match values of type '<<error type>>'
-class C17 { static let b = 1; static var c = Self.b; let d: Int = Self.b }  // ! cannot convert value of type '<<error type>>' to specified type 'Swift.Int' | covariant 'Self' type cannot be referenced from a stored property initializer | covariant 'Self' type cannot be referenced from a stored property initializer | pattern cannot match values of type '<<error type>>'
-final class C18 { static let b = 1; var a = Self.b }  // ! covariant 'Self' type cannot be referenced from a stored property initializer | pattern cannot match values of type '<<error type>>'
+class C16 { var a = Self.b; static let b = 1 }  // ! covariant 'Self' type cannot be referenced from a stored property initializer | failed to produce a type for this expression
+class C17 { static let b = 1; static var c = Self.b; let d: Int = Self.b }  // ! cannot convert value of type '<<error type>>' to specified type 'Swift.Int' | covariant 'Self' type cannot be referenced from a stored property initializer | covariant 'Self' type cannot be referenced from a stored property initializer | failed to produce a type for this expression
+final class C18 { static let b = 1; var a = Self.b }  // ! covariant 'Self' type cannot be referenced from a stored property initializer | failed to produce a type for this expression
 struct S19 { static let b = 1; var a = Self.b }
 class C20 { lazy var a = Self.b; static let b = 1 }
 protocol P21 { associatedtype A }
