@@ -11,6 +11,8 @@
 # x:<program>, x:lib/<library>, x:<file>.swift: every expression, pattern and loop of the bodies of that
 # program, or of one library or file by itself (expressions.py), with the time for each.
 # x:stdlib: those of the stdlib's own bodies. x:kernel: with shims/Bridge.swift for bridge.h.
+# compiler: those of our compiler's own sources, all its libraries as one module (SH10), a
+# twelfth of the files at a time: about 5 minutes, 1.4 GB of memory and 400 MB of disk.
 #
 # The files of each program are in build/silcorpus/cmd (tools/swallow/silcorpus), or
 # $SILCORPUS/cmd. Everything made is in build/oracle; delete it after changing what is
@@ -98,11 +100,29 @@ bodies() {
 }
 stdlib() { echo "=== stdlib"; oracle Swift --stdlib "@$O/Swift.list"; facts Swift "" "$O/Swift"; differences Swift; }
 
+compiler() {
+  local n=compiler p f=lib/swallow/shims/SwiftShims.swift k=12 flags=(--module main --flag=-parse-as-library --flag=-package-name --flag=swallow)
+  echo "=== expressions of our compiler"
+  # shellcheck disable=SC2046
+  ls lib/{asm,codegen,nativesil,silgen,silload,sillower,silopt,siltext,swallow}/*.swift $(cat lib/{nativesil,silopt,swallow}/SRCS) > $O/$n.list
+  [[ -f $O/Swift.usrs ]] || python3 $T/expressions.py usrs $O/Swift.usrs --stdlib "@$O/Swift.list"
+  python3 $T/expressions.py usrs $O/$n.usrs "${flags[@]}" "@$O/$n.list"
+  $O/swallow-facts "${CONDITIONS[@]}" --package-name swallow --expressions --facts main --module SwiftShims $f --module Swift "@$O/Swift.list" --module main "@$O/$n.list" > $O/$n.y 2> $O/$n.xdiag || status=1
+  tail -1 $O/$n.xdiag; if ! grep -q '^0 errors' $O/$n.xdiag; then grep ' error: ' $O/$n.xdiag | head -5; status=1; fi
+  for ((p = 1; p <= k; p++)); do
+    python3 $T/expressions.py facts $O/$n.px --usrs $O/Swift.usrs --usrs $O/$n.usrs "${flags[@]}" --part $p/$k "@$O/$n.list"
+    awk -F: -v p=$p -v k=$k 'FNR == NR { if ((FNR - 1) % k == p - 1) w[$0] = 1; next } $1 in w' $O/$n.list $O/$n.y > $O/$n.py
+    python3 $T/expressions.py diff $O/$n.px $O/$n.py --show "${SHOW:-5}" --allow $T/allow-expressions.txt | { grep -v ' 0 different$' || true; } || status=1
+  done
+  rm $O/$n.y $O/$n.px $O/$n.py $O/$n.usrs
+}
+
 [[ $# -gt 0 ]] || set -- stdlib cases
 [[ "$1" != all ]] || set -- stdlib cases swallow $(ls "$CMD") reached
 for what in "$@"; do
   case "$what" in
   build) ;;
+  compiler) compiler ;;
   stdlib) stdlib ;;
   cases) echo "=== cases"; python3 $T/cases.py $O/swallow-facts $O/Swift.list $O/cases || status=1 ;;
   reached)

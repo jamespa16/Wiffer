@@ -27,9 +27,22 @@ extension SwlExprChecker {
     private func bind(_ v: Int, _ type: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc, isFirst: Bool) -> SwlMatchResult {
         var type = type
         let options = vars[v].options
+        // What a closure's parameter is inside is what it is outside. Upstream gives the
+        // variable that type as it is: those inside of it can still be places.
         if kind == .bindParam {
-            if isFirst, isLValue(type) { type = inout_(types.typeOperand(type, 0)) }
-            else if !isFirst, isInout(type) { type = lvalue(types.typeOperand(type, 0)) }
+            type = simplify(type)
+            if isVariableOrMember(type), !isVariable(type) { return .unsolved }
+            if occurs(v, in: type) { return .failed }
+            if types.flags(type).contains(.hasError) || types.overflowed { return .failed }
+            if isFirst, isLValue(type) {
+                guard options.contains(.inout) else { return .failed }
+                type = inout_(types.typeOperand(type, 0))
+            } else if !isFirst, isInout(type) {
+                guard options.contains(.lvalue) else { return .failed }
+                type = lvalue(types.typeOperand(type, 0))
+            }
+            assign(v, type)
+            return .solved
         }
         if isLValue(type), !options.contains(.lvalue) {
             if kind != .equal { return .failed }
@@ -70,8 +83,8 @@ extension SwlExprChecker {
             guard kind.strength == 0 else { return .unsolved }
             if va, vb {
                 let x = index(a), y = index(b)
-                if kind == .bindParam { return .unsolved }
-                if vars[x].options.contains(.lvalue) != vars[y].options.contains(.lvalue), kind == .equal { return .unsolved }
+                if kind == .bindParam, vars[x].options.contains(.inout), vars[y].options.contains(.lvalue) { return .unsolved }
+                if kind != .bindParam, vars[x].options.contains(.lvalue) != vars[y].options.contains(.lvalue), kind == .equal { return .unsolved }
                 if vars[x].closure >= 0 || vars[y].closure >= 0 { return .unsolved }
                 merge(x, y)
                 return .solved

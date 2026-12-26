@@ -414,6 +414,14 @@ extension SwlExprChecker {
             if vars[Int(v)].options.contains(.subtype) || isConstructor { out.preferred.append((vars[Int(v)].serial, isConstructor, type)) }
             if Int(v) < base.vars { out.fixed.append((v, type)) }
         }
+        // What only the statements inside mention, `{ if $0 == x { 1 } else { 2 } }`: a
+        // variable from around it that wasn't in scope when this search began.
+        if isNested {
+            work += (trail.count - base.trail) / 16
+            for e in trail[base.trail...] where (e.op == .fixed || e.op == .parent) && Int(e.index) < base.vars && !scopeVars.contains(e.index) {
+                out.fixed.append((e.index, settled(types.variable(Int(e.index)))))
+            }
+        }
         for var o in overloads[base.overloads...] {
             o.type = settled(o.type)
             o.choice.base = o.choice.base.isNone ? .none : settled(o.choice.base)
@@ -559,10 +567,14 @@ extension SwlExprChecker {
         floor = savedFloor
         bestScore = savedBest
         let added = score
-        score = savedScore + added
+        score = savedScore
         guard solutions.count == 1 else { failed = true; return }
         for id in used where states[Int(id)] != .retired { retire(id) }
-        commit(solutions[0])
+        commit(solutions[0], addingScore: false)
+        // What a statement converts says nothing about what is around the closure
+        // (upstream's updateScoreAfterConjunction).
+        score.add(.hole, added[.hole] + solutions[0].score[.hole])
+        score.add(.unavailable, added[.unavailable] + solutions[0].score[.unavailable])
         simplifyAll()
         if target.pattern >= 0, !failed, let type = typed.last(where: { $0.node == target.node })?.type { bind(pattern: target.pattern, simplify(patternType(target, simplify(type)))) }
     }

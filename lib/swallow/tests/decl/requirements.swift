@@ -100,6 +100,8 @@ func dg8_r6<T: Dg8X>(_: T) where T.A: Dg8D<T> { }
 func dg8_r7<T: Dg8X>(_: T) where T: Dg8D<[T.E]> { }  // ! superclass constraint 'A' : 'requirements.Dg8D<[A.E]>' is recursive
 func dg8_r8<T: Dg8X, U: Dg8X>(_: T, _: U) where T: Dg8D<U.E>, U: Dg8D<T.E> { }
 func dg8_r9<T: Dg8X, U: Dg8X>(_: T, _: U) where T == U, T: Dg8D<U.E> { }  // ! superclass constraint 'A' : 'requirements.Dg8D<B.E>' is recursive
+protocol Dg8Y2 { associatedtype E: Dg8Y2 }
+func dg8_r10<T: Dg8Y2>(_: T) where T.E.E: Dg8D<T.E.E>, T == T.E.E { }
 func dg8_q1<T: Dg8X>(_: T) where T == [T.E] { }  // ! self-referential generic requirement
 func dg8_q2<T: Dg8X, U: Dg8X>(_: T, _: U) where T == [U.E], U == [T.E] { }  // ! 'E' is not a member type of type 'A' | 'E' is not a member type of type 'B' | no type for 'A' can meet the requirements: it would contain itself
 func dg8_q3<T, U: Dg8X>(_: T, _: U) where T == [U.A], T: Dg8X { }  // ! no type for 'A' can satisfy both 'A == [B.A]' and 'A : Dg8X'

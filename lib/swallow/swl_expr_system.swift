@@ -37,6 +37,18 @@ struct SwlVar {
     var linked: Int32 = 1
     /// No other variable of the expression has or had this number; places are used again.
     var serial: Int32 = 0
+    /// What was left out when it was the best to try next, for as long as nothing else is
+    /// said of it (`SwlLeftOut`). Going back leaves it as it is.
+    var leftOut = SwlLeftOut()
+}
+
+/// Upstream keeps what it knows of a variable until a constraint of it changes, and leaves
+/// the default `Any` or an integer literal out of that when it is the best to try next. If
+/// something else is tried instead, a list of choices, they are still gone afterwards.
+struct SwlLeftOut {
+    var any = false, integer = false
+    /// When that was, how many constraints the variable had, and the next one's number.
+    var at: Int32 = 0, count: Int32 = 0, next: Int32 = 0
 }
 
 enum SwlConstraintKind: UInt8 {
@@ -85,6 +97,17 @@ enum SwlConstraintKind: UInt8 {
     case keyPathApplication
 }
 
+/// The types that a constraint was made with, and when it was last said: to the variable that
+/// is its first side, the one that is its second, and to any other in it.
+struct SwlOrigin {
+    var a: SwlType, b: SwlType
+    var at: Int32, atA: Int32, atB: Int32
+    init(a: SwlType, b: SwlType, at: Int32) {
+        (self.a, self.b) = (a, b)
+        (self.at, atA, atB) = (at, at, at)
+    }
+}
+
 struct SwlConstraint {
     var kind: SwlConstraintKind
     var a: SwlType
@@ -130,7 +153,7 @@ struct SwlChoice {
 }
 
 struct SwlTrail {
-    enum Op: UInt8 { case fixed, parent, options, literal, list, state, looked, linked, types, local, disabled, closureType, overload }
+    enum Op: UInt8 { case fixed, parent, options, literal, list, added, state, looked, linked, types, local, disabled, closureType, overload }
     var op: Op
     var index: Int32
     var a: Int32 = 0
@@ -229,7 +252,7 @@ extension SwlExprChecker {
         if vars.count >= SwlExprChecker.maxVariables { isTooComplex = true; failed = true }
         serials += 1
         vars.append(SwlVar(loc: loc, options: options, parent: id, serial: serials))
-        varLists.append([])
+        varLists.append([]); nodes.append([]); classes.append([])
         scopeVars.append(id)
         return types.variable(Int(id))
     }
@@ -371,8 +394,8 @@ extension SwlExprChecker {
         vars[id].fixed = type
         vars[id].fixedAt = now
         connect(id, type)
-        lookAgain(id)
         activate(id)
+        lookAgain(id)
     }
     func merge(_ a: Int, _ b: Int, activates: Bool = true) {
         if a == b { return }
@@ -389,9 +412,11 @@ extension SwlExprChecker {
         }
         trail.append(SwlTrail(op: .parent, index: Int32(drop), a: vars[drop].parent))
         vars[drop].parent = Int32(keep)
+        classes[keep].append(Int32(drop))
+        classes[keep] += classes[drop]
         vars[drop].fixedAt = now
         link(keep, drop)
-        if activates { activate(drop); activate(keep) }
+        if activates { activate(keep); activate(drop) }
         noteList(keep)
         varLists[keep] += varLists[drop]
     }
@@ -410,7 +435,7 @@ extension SwlExprChecker {
             // With many of them it is the last ones that matter.
             if again.count == 16 { break }
         }
-        if !again.isEmpty { worklist.insert(contentsOf: again, at: 0) }
+        worklist += again.reversed()
     }
     /// Whether a set has other variables than the one that it is for: ways to convert, and
     /// members of a type that isn't known in full.
@@ -449,12 +474,37 @@ extension SwlExprChecker {
             if types.kind(t) == .variable { link(id, index(t)) } else { types.forEachOperand(t) { stack.append($0) } }
         }
     }
+    /// Its own constraints first, then those of each variable that it stands for, then what
+    /// came to mention it when another variable got its type (upstream's gatherAllConstraints).
     private func activate(_ id: Int) {
-        for c in varLists[id] where states[Int(c)] == .waiting && c >= floor {
+        func one(_ c: Int32) {
+            if states[Int(c)] != .waiting || c < floor { return }
             trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
             states[Int(c)] = .active
             worklist.append(c)
         }
+        for c in nodes[id] { one(c) }
+        for v in classes[id] { for c in nodes[Int(v)] { one(c) } }
+        for c in varLists[id] { one(c) }
+    }
+    private func mentionRange(_ id: Int) -> Range<Int> {
+        Int(mentionsFrom[id])..<(id + 1 < mentionsFrom.count ? Int(mentionsFrom[id + 1]) : mentions.count)
+    }
+    private func enterNodes(_ id: Int32) {
+        for k in mentionRange(Int(id)) {
+            let v = Int(mentions[k].variable)
+            mentions[k].at = Int32(nodes[v].count)
+            nodes[v].append(id)
+        }
+    }
+    private func leaveNodes(_ id: Int32) { for k in mentionRange(Int(id)) { leaveNode(k, id) } }
+    private func leaveNode(_ k: Int, _ id: Int32) {
+        let v = Int(mentions[k].variable), last = nodes[v].removeLast()
+        if last == id { return }
+        nodes[v][Int(mentions[k].at)] = last
+        let range = mentionRange(Int(last))
+        work += range.count / 64
+        for other in range where mentions[other].variable == mentions[k].variable { mentions[other].at = mentions[k].at; break }
     }
 
     // MARK: Constraints
@@ -475,13 +525,19 @@ extension SwlExprChecker {
     func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
         let id = Int32(constraints.count)
         constraints.append(c)
-        origins.append((c.a, c.b, now))
+        origins.append(SwlOrigin(a: c.a, b: c.b, at: now))
         states.append(active ? .active : .waiting)
         looks += 1
         // Negative until it was looked at for the first time: that doesn't move it.
         looked.append(active ? -looks : looks)
         if canMove(c) { conversionSets.append(id) }
-        varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
+        mentionsFrom.append(Int32(mentions.count))
+        varsOfConstraint(c) { v in
+            trail.append(SwlTrail(op: .added, index: Int32(v), a: Int32(mentions.count)))
+            varLists[v].append(id)
+            mentions.append((Int32(v), Int32(nodes[v].count)))
+            nodes[v].append(id)
+        }
         scopeConstraints.append(id)
         if active { worklist.append(id) }
         return id
@@ -504,6 +560,7 @@ extension SwlExprChecker {
     }
     func retire(_ id: Int32) {
         trail.append(SwlTrail(op: .state, index: id, a: Int32(states[Int(id)].rawValue)))
+        if states[Int(id)] != .retired { leaveNodes(id) }
         states[Int(id)] = .retired
     }
     func setTypes(_ id: Int32, _ a: SwlType, _ b: SwlType) {
@@ -538,17 +595,19 @@ extension SwlExprChecker {
 
     /// Looks at every constraint whose variables changed, until nothing changes.
     func simplifyAll() {
-        while !worklist.isEmpty {
-            let id = worklist.removeLast()
-            if failed { worklist.removeAll(keepingCapacity: true); return }
+        while workAt < worklist.count {
+            let id = worklist[workAt]
+            workAt += 1
+            if failed { dropWork(); return }
             if states[Int(id)] != .active { continue }
             work += 1
-            if work > sema.workLimit { isTooComplex = true; failed = true; worklist.removeAll(); return }
+            if work > sema.workLimit { isTooComplex = true; failed = true; dropWork(); return }
             // A type that was too large is an error, whatever a constraint expects of it.
             if types.overflowed { failed = true; continue }
             switch simplify(id) {
             case .solved: retire(id)
-            case .failed: failed = true
+            // It goes, too, and is the last one when this is undone (retireFailedConstraint).
+            case .failed: failed = true; retire(id)
             case .unsolved:
                 if states[Int(id)] == .active {
                     trail.append(SwlTrail(op: .state, index: id, a: Int32(SwlConstraintState.active.rawValue)))
@@ -566,7 +625,11 @@ extension SwlExprChecker {
             }
         }
         if types.overflowed { failed = true }
-        if failed { worklist.removeAll(keepingCapacity: true) }
+        dropWork()
+    }
+    func dropWork() {
+        worklist.removeAll(keepingCapacity: true)
+        workAt = 0
     }
 
     func noteLook(_ id: Int32) {
@@ -651,13 +714,30 @@ extension SwlExprChecker {
                 scopeVars: scopeVars.count, scopeConstraints: scopeConstraints.count, score: score)
     }
     /// The time, for what comes after what: it doesn't go back when something is undone.
-    private var now: Int32 { undone + Int32(trail.count) }
+    var now: Int32 { undone + Int32(trail.count) }
     /// What a constraint said of a variable was taken back, and is said again now that this
     /// is undone: upstream puts it behind what the variable has (SolverTrail::Change::undo).
-    private func sayAgain(_ id: Int, _ time: inout Int32) {
+    /// Not so for a variable that had its type then (`except`: whose type goes now): what is
+    /// said of that one stays as it is.
+    private func sayAgain(_ id: Int, except: Int = -1, _ time: inout Int32) {
         if id >= origins.count { return }
         time += 1
+        func hears(_ t: SwlType) -> Bool {
+            guard let v = side(t) else { return true }
+            return v != except && vars[v].fixed.isNone
+        }
         origins[id].at = time
+        if hears(origins[id].a) { origins[id].atA = time }
+        if hears(origins[id].b) { origins[id].atB = time }
+    }
+    /// The variable that is one side of a constraint, or its optional or address.
+    func side(_ t: SwlType) -> Int? {
+        var t = t
+        while !t.isNone, hasVariables(t) {
+            if types.kind(t) == .variable { return find(index(t)) }
+            if types.kind(t) == .lvalue { t = types.typeOperand(t, 0) } else if let inner = object(t) { t = inner } else { return nil }
+        }
+        return nil
     }
     /// The same for what depended on a variable that has no type any more.
     private func sayAgain(of v: Int, _ time: inout Int32) {
@@ -667,7 +747,7 @@ extension SwlExprChecker {
             switch c.kind {
             case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:
                 let a = resolved(c.a), b = resolved(c.b)
-                if isVariable(a) && index(a) != v || isVariable(b) && index(b) != v { sayAgain(Int(id), &time) }
+                if isVariable(a) && index(a) != v || isVariable(b) && index(b) != v { sayAgain(Int(id), except: v, &time) }
             default: break
             }
         }
@@ -680,13 +760,25 @@ extension SwlExprChecker {
             let i = Int(e.index)
             switch e.op {
             case .fixed: vars[i].fixed = .none; if i < m.vars { sayAgain(of: i, &time) }
-            case .parent: vars[i].parent = e.a; if i < m.vars { sayAgain(of: i, &time) }
+            case .parent:
+                let stood = Int(vars[i].parent)
+                classes[stood].removeLast(1 + classes[i].count)
+                vars[i].parent = e.a
+                if i < m.vars { sayAgain(of: i, &time) }
             case .options: vars[i].options = SwlVarOptions(rawValue: UInt8(e.a))
             case .literal: vars[i].literal = e.a
             case .overload: overloadIndex[e.index] = e.a < 0 ? nil : e.a
-            case .list: varLists[i].removeLast(varLists[i].count - Int(e.a))
+            case .added:
+                leaveNode(Int(e.a), varLists[i].removeLast())
+                vars[i].leftOut = SwlLeftOut()
+            case .list:
+                varLists[i].removeLast(varLists[i].count - Int(e.a))
+                vars[i].leftOut = SwlLeftOut()
             case .state:
-                if states[i] == .retired, i < m.constraints { sayAgain(i, &time) }
+                if states[i] == .retired {
+                    if i < m.constraints { sayAgain(i, &time) }
+                    if e.a != Int32(SwlConstraintState.retired.rawValue) { enterNodes(e.index) }
+                }
                 states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
             case .looked: looked[i] = e.a
             case .linked: vars[i].link = -1; vars[Int(e.a)].linked -= vars[i].linked
@@ -698,8 +790,14 @@ extension SwlExprChecker {
         }
         vars.removeLast(vars.count - m.vars)
         varLists.removeLast(varLists.count - m.vars)
+        nodes.removeLast(nodes.count - m.vars)
+        classes.removeLast(classes.count - m.vars)
         constraints.removeLast(constraints.count - m.constraints)
         origins.removeLast(origins.count - m.constraints)
+        if mentionsFrom.count > m.constraints {
+            mentions.removeLast(mentions.count - Int(mentionsFrom[m.constraints]))
+            mentionsFrom.removeLast(mentionsFrom.count - m.constraints)
+        }
         states.removeLast(states.count - m.constraints)
         looked.removeLast(looked.count - m.constraints)
         while let last = conversionSets.last, last >= m.constraints { conversionSets.removeLast() }
@@ -723,7 +821,7 @@ extension SwlExprChecker {
         scopeConstraints.removeLast(max(0, scopeConstraints.count - m.scopeConstraints))
         score = m.score
         failed = isTooComplex
-        worklist.removeAll(keepingCapacity: true)
+        dropWork()
     }
 
     func setLocal(_ decl: SwlDecl, _ type: SwlType) {
@@ -756,10 +854,11 @@ extension SwlExprChecker {
     /// Nothing is left of the last expression.
     func reset() {
         vars.removeAll(keepingCapacity: true); varLists.removeAll(keepingCapacity: true)
+        nodes.removeAll(keepingCapacity: true); classes.removeAll(keepingCapacity: true); mentions.removeAll(keepingCapacity: true); mentionsFrom.removeAll(keepingCapacity: true)
         constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
         matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
-        trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
+        trail.removeAll(keepingCapacity: true); dropWork()
         looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); newestAnalysed = -1; chains.removeAll()

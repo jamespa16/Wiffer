@@ -467,3 +467,23 @@ func lbw6(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (y: q, z: r)) in x { _
 func nilw1() { let a: Int? = .some(nil!); _ = a }  // ! 'nil' literal cannot be force unwrapped
 func nilw2(_ o: Int?) { let e: Int = o ?? nil!; _ = e }  // ! 'nil' literal cannot be force unwrapped
 func nilw3() { let g: Int = [(nil)!][0]; _ = g }  // ! 'nil' literal cannot be force unwrapped
+
+// The first of the two that say the element type of the outer array decides, and the arrays have only `Any` in common.
+class EqA: Equatable { static func == (a: EqA, b: EqA) -> Bool { a === b } }
+class EqB: EqA {}
+final class EqC: EqB {}
+func order1(_ a: [EqC], _ b: EqB, _ c: EqC) -> Int? { [a, [c, b]].firstIndex(of: a) }  // ! no way to call this with arguments of type ([main.EqC])
+func order2(_ a: [EqC], _ b: EqB, _ c: EqC) -> Int? { [[c, b], a].firstIndex(of: a) }  // ! no way to call this with arguments of type ([main.EqC])
+func order3(_ a: [EqC], _ b: EqB, _ c: EqC) -> Bool { [a, [b]].contains(a) }  // ! no way to call this with arguments of type ([main.EqC])
+func order4(_ a: [EqC], _ b: EqB, _ c: EqC) -> Bool { [a, [b]].contains([b]) }  // ! no way to call this with arguments of type ([main.EqB])
+// What the statements of a closure convert doesn't say which function is meant.
+func inner1(_ f: (Int) -> Int?) -> Int { 1 }
+func inner1(_ f: (Int) -> Int) -> String { "" }
+func inner1u(_ b: Bool) { let r = inner1 { x in if b { return x }; return 1 }; _ = r }  // ! ambiguous use of 'inner1(_:)'
+func inner2(_ f: (Int8) -> Int8?) -> Int { 1 }
+func inner2(_ f: (Int) -> Any) -> String { "" }
+func inner2u(_ b: Bool) { let r = inner2 { x in if b { return x }; return x }; _ = r }  // ! ambiguous use of 'inner2(_:)'
+func inner3(_ f: (Int) -> Double) -> Int { 1 }
+func inner3(_ f: (Int) -> Int?) -> String { "" }
+func inner3u(_ b: Bool) { let r = inner3 { x in if b { return 1 }; return 2 }; _ = r }  // ! ambiguous use of 'inner3(_:)'
+func inner4u(_ b: Bool) { let r = inner3 { x in let y: Any = 1; _ = y; return 2 }; _ = r }  // ! ambiguous use of 'inner3(_:)'

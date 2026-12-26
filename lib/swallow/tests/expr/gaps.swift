@@ -1147,3 +1147,100 @@ func inConditions(_ t: InCondition, _ o: InCondition?, _ x: [Int]) -> Int {
     let r = { z -> Int in if z > x.reduce(7) { $0 + $1 } { return z }; return 1 }; _ = r
     return if InCondition.make(1) { 2 }.a.count > 1 { 1 } else if case let n? = t.g(1) { $0 }?.a.first, n > 0 { n } else { 0 }
 }
+
+// The best variable to try next loses its default `Any`, or an integer literal among
+// floating-point ones, also if a list of choices is tried instead: the elements' type is
+// then decided before the closure's parameter.
+enum LeftOut {
+    class D: Hashable {
+        static func == (a: D, b: D) -> Bool { a === b }
+        func hash(into h: inout Hasher) {}
+    }
+    class N: D {}
+    class M: D {}
+    final class T: N {}
+    static func two(_ a: N, _ b: N, _ d: N) -> Bool { [a, b].contains(where: { $0 == d }) }
+    static func apart(_ a: N, _ b: M, _ d: N) -> Bool { [a, b].contains(where: { $0 == d }) }
+    static func turned(_ a: N, _ b: N, _ d: N) -> Bool { [a, b].contains { $0 == d || d == $0 } }
+    static func filtered(_ a: N, _ b: N, _ d: N) -> Int { [a, b].filter { $0 == d }.count }
+    static func first(_ a: N, _ b: N, _ d: N) -> N? { [a, b].first { $0 == d } }
+    static func values(_ a: N, _ b: N, _ d: N) -> [Int: N] { [1: a, 2: b].filter { $0.value == d } }
+    static func below(_ a: N, _ b: T, _ d: T) -> Bool { [a, b, d].allSatisfy { $0 == d } }
+    static func optional(_ a: N, _ b: N?, _ d: N) -> Bool { [a, b].contains { $0 == d } }
+    static func mapped(_ a: N, _ b: N, _ d: N) -> Bool { [a, b].map { $0 }.contains { $0 == d } }
+    static func above(_ a: N, _ b: N, _ d: D) -> Bool { [a, b].contains { x in x == d && x != a } }
+    static func numbers(_ a: Double) -> Bool { [1, 2.5].contains { a * $0 > 1 } }
+    static func most(_ a: Double) -> Double { max(1, 2.5, a * 2) - min(1, 0.5) }
+}
+
+// What says a variable's type first decides where it is looked for: constraints that have
+// something new are worked through in their order, as swiftc does.
+enum InOrder {
+    class A: Equatable {
+        var l: [B] { [] }
+        static func == (a: A, b: A) -> Bool { a === b }
+    }
+    class B: A {}
+    final class C: B {}
+    enum N: Int { case a, b }
+    static func index(_ a: [B], _ b: B, _ c: C) -> Int? { [a, [c, b]].firstIndex(of: a) }
+    static func has(_ a: [C], _ c: C) -> Bool { [a, [c]].contains(a) }
+    static func has(_ a: [B], _ c: C) -> Bool { [[c], a].contains([c]) }
+    static func upcast(_ a: [C], _ b: B, _ c: C) -> Bool { zip([a], [[c, b]]).contains { $0.0 == $0.1 } }
+    static func element(_ t: ([C], n: [C]), _ x: [[C]]) -> ([B], [B], [B]) { (t.0, t.n, x[0]) }
+    // The statements inside decide the parameter's type, and nothing around them knows it.
+    static func inside(_ n: N, _ i: Int8) {
+        let a = Optional(.a).map { if $0 == N(rawValue: 1)! { 1 } else { 2 } }
+        let b = Optional(.a).map { x in if n == .b { 0 } else if x == n { 1 } else { 2 } }
+        let c = Optional(1).map { x in if x == i { 1 } else { 2 } }
+        let d = Optional(1).map { x in if x > 0 { x } else { i } }
+        let e = [1, 2].map { x in if i == x { "a" } else { "b" } }
+        _ = (a, b, c, d, e)
+    }
+}
+
+// Where the elements of an array are converted: at the name, the subscript or the `?` that gives it.
+enum Upcasts {
+    class B { var l: [C] { [] }; func m() -> [C] { [] } }
+    final class C: B {}
+    struct T { var t: ([C], n: [C]); var s: [[C]]; var o: [C]? { nil }; var all: T? { nil } }
+    static func plain(_ t: ([C], n: [C]), _ b: C, _ u: T, _ w: Bool) {
+        let a: [B] = t.0, c: [B] = b.l, d: [B] = b.m(), e: [B] = u.t.0, f: [B] = u.s[0], g: [B] = (t.n)
+        let h: [B] = u.s.first!, i: [B] = w ? t.0 : b.l, j: [B] = u.s[0].map { $0 }, k: [B] = u.s.first ?? []
+        let l: [String: B] = ["a": b] as [String: C], m: [B] = t.0 + b.l, n: Set<Int> = []
+        _ = (a, c, d, e, f, g, h, i, j, k, l, m, n)
+    }
+    static func optional(_ u: T, _ o: T?, _ x: ([C], n: [C])?, _ s: [[C]]?) {
+        let a: [B] = u.all!.s[0], b: [B] = u.o!, c: [B]? = o?.s[0], d: [B]? = o?.o, e: [B] = x!.1, f: [B]? = x?.0
+        let g: [B] = (u.o)!, h: [B]? = s?.first, i: [B] = s![0], j: [B]? = u.o, k: [B]? = u.o!, l: [B]? = s?[0]
+        let m: [B]? = u.s.first, n: [B]? = x?.n, p: [B]? = (u.o), q: [B]? = o.flatMap { $0.o }
+        _ = (a, b, c, d, e, f, g, h, i, j, k, l, m, n, p, q)
+    }
+}
+
+// A closure's parameter that something is done with inside: what is wanted of it there
+// says nothing about the elements of a literal outside.
+enum Inside {
+    class A { var p = 1; var o: A? { nil } }
+    final class B: A {}
+    static func literal(_ b: B, _ w: Bool, _ s: [String]) {
+        let c = [b, b].map { $0?.p }, d = [b, b].compactMap { $0?.p }, e = [b, A()].map { $0?.o?.p }
+        let f = [b, A(), w ? b : B()].filter { $0?.p == 1 }
+        let h: [Any] = [s.first, "x"].compactMap { if w { return $0 }; return nil }
+        let i = [[b], []].map { $0?.count }, j = Set([1, 2]).map { ($0 as Int?)! }
+        _ = (c, d, e, f, h, i, j)
+    }
+    // Where every branch throws there is no value, and `()` is what it is.
+    enum E: Error { case e }
+    static func run<T>(_ f: () throws -> T) rethrows -> T { try f() }
+    static func branches(_ w: Bool) throws {
+        let a: Any = if w { throw E.e } else { throw E.e }
+        let b: Any? = switch w { case true: throw E.e; case false: throw E.e }
+        let c: Any = if w { throw E.e } else { if w { throw E.e } else { throw E.e } }
+        let d: Any = try run { if w { throw E.e } else { throw E.e } }
+        let e: Any = try run { return if w { throw E.e } else { throw E.e } }
+        let f = try [1].map { _ in if w { throw E.e } else { throw E.e } }
+        let g: Int = try run { if w { throw E.e } else { throw E.e } }
+        _ = (a, b, c, d, e, f, g)
+    }
+}

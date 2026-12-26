@@ -251,6 +251,8 @@ extension SwlExprChecker {
             return v
         case .ifExpr, .switchExpr:
             let v = fresh(loc)
+            // Where every branch throws, the value is `()`, whatever is wanted of it.
+            if hasNoValue(node.first) { require(.bind, v, .void, loc) }
             if node.flags.contains(.impliedResult), closure >= 0, singleValue(body.closures[Int(closure)].node) == id {
                 // All that a closure has in it, without `return`: a statement after all if
                 // its branches don't go together.

@@ -42,6 +42,8 @@ struct SwlBindingSet {
     var delayedApplications: [Int32] = []
     /// `T.Element` and `T.ArrayLiteralElement`, where something says what they are.
     var elementTypes: [SwlType] = []
+    /// Others had something to add: upstream makes it anew the next time.
+    var isMixed = false
 
     var exactCount: Int { bindings.reduce(0) { $0 + ($1.kind == .exact ? 1 : 0) } }
     var isViable: Bool { !bindings.isEmpty || literals.contains(where: \.isViable) || !defaults.isEmpty }
@@ -142,7 +144,7 @@ extension SwlExprChecker {
         if potential.count < 2 { for b in potential { add(b, to: &out) } }
         else {
             var order: [(at: Int32, index: Int)] = []
-            for i in potential.indices { order.append((lastChange(potential[i].source), i)) }
+            for i in potential.indices { order.append((lastChange(potential[i].source, of: v), i)) }
             order.sort { $0.at != $1.at ? $0.at < $1.at : $0.index < $1.index }
             for o in order { add(potential[o.index], to: &out) }
         }
@@ -187,11 +189,11 @@ extension SwlExprChecker {
         let assoc = sema.decls[Int(types.payload(t))], name = types.text(assoc.name)
         return name == "Element" && assoc.parent === proto("Sequence") || name == "ArrayLiteralElement" && assoc.parent === proto("ExpressibleByArrayLiteral")
     }
-    /// When a constraint was made, or when the last variable in it got its type.
-    private func lastChange(_ id: Int32) -> Int32 {
+    /// When a constraint was made, or when the last variable in it got its type, as `variable` sees it.
+    private func lastChange(_ id: Int32, of variable: Int) -> Int32 {
         guard id >= 0 else { return 0 }
         let o = origins[Int(id)]
-        var out = o.at, stack = [o.a, o.b], steps = 0
+        var out = side(o.a) == variable ? o.atA : side(o.b) == variable ? o.atB : o.at, stack = [o.a, o.b], steps = 0
         while let t = stack.popLast() {
             if t.id < 0 || !hasVariables(t) { continue }
             steps += 1
@@ -462,6 +464,7 @@ extension SwlExprChecker {
                     var new = b
                     new.type = type
                     add(new, to: &out)
+                    out.isMixed = true
                 }
                 break
             }
@@ -536,6 +539,7 @@ extension SwlExprChecker {
             if Int(vars[v].parent) != v || !vars[v].fixed.isNone { continue }
             place[v] = sets.count
             sets.append(bindings(of: v))
+            leaveOut(&sets[sets.count - 1])
             work += varLists[v].count / 8 + 1
         }
         var best: Int?
@@ -543,8 +547,8 @@ extension SwlExprChecker {
         // What a literal's variable converts to can be the literal's type.
         for i in sets.indices {
             switch vars[sets[i].variable].loc.part {
-            case .keyPathRoot: inferRoot(&sets[i], sets, place)
-            case .keyPathType: if !finalize(keyPath: &sets[i]) { continue }
+            case .keyPathRoot: inferRoot(&sets[i], sets, place); sets[i].isMixed = true
+            case .keyPathType: sets[i].isMixed = true; if !finalize(keyPath: &sets[i]) { continue }
             default: break
             }
             if vars[sets[i].variable].loc.part == .memberBase, !sets[i].isViable { inferBase(&sets[i], sets, place) }
@@ -556,10 +560,12 @@ extension SwlExprChecker {
                     l.isDirect = false
                     l.isCovered = false
                     sets[i].literals.append(l)
+                    sets[i].isMixed = true
                 }
                 if constraints[Int(source)].kind == .subtype {
                     for b in sets[j].bindings where (b.kind == .exact || b.kind == .supertypes) && !occurs(sets[i].variable, in: b.type) && !isVariableOrMember(rvalue(b.type)) {
                         add(SwlBinding(type: b.type, kind: .supertypes, source: b.source), to: &sets[i])
+                        sets[i].isMixed = true
                     }
                 }
             }
@@ -574,13 +580,47 @@ extension SwlExprChecker {
         }
         guard let best else { return nil }
         var out = sets[best]
+        var left = SwlLeftOut()
         // An integer among floating-point literals is one of them.
         if let i = out.literals.firstIndex(where: { sema.decls[Int($0.proto)] === proto("ExpressibleByIntegerLiteral") }),
-           out.literals.contains(where: { sema.decls[Int($0.proto)] === proto("ExpressibleByFloatLiteral") }) { out.literals.remove(at: i) }
+           out.literals.contains(where: { sema.decls[Int($0.proto)] === proto("ExpressibleByFloatLiteral") }) {
+            out.literals.remove(at: i)
+            left.integer = true
+        }
         if !out.defaults.isEmpty, out.literals.isEmpty, out.bindings.contains(where: { $0.kind == .supertypes }), !out.bindings.contains(where: { $0.kind == .supertypes && hasVariables($0.type) }) {
-            out.defaults.removeAll { constraints[Int($0)].kind == .defaultable && (constraints[Int($0)].b == types.existential([]) || isNominal(constraints[Int($0)].b, anyHashableDecl)) }
+            let count = out.defaults.count
+            out.defaults.removeAll { isAnyDefault($0) }
+            left.any = out.defaults.count < count
+        }
+        if !out.isMixed, left.any || left.integer {
+            let old = vars[out.variable].leftOut
+            left.any = left.any || old.any
+            left.integer = left.integer || old.integer
+            left.at = now
+            left.count = liveCount(out.variable)
+            left.next = Int32(constraints.count)
+            vars[out.variable].leftOut = left
         }
         return out
+    }
+    private func isAnyDefault(_ id: Int32) -> Bool {
+        let c = constraints[Int(id)]
+        return c.kind == .defaultable && (c.b == types.existential([]) || isNominal(c.b, anyHashableDecl))
+    }
+    private func liveCount(_ v: Int) -> Int32 {
+        work += varLists[v].count / 16
+        return varLists[v].reduce(0) { states[Int($1)] == .retired ? $0 : $0 + 1 }
+    }
+    /// What was left out of these before, unless something new is said of the variable.
+    private func leaveOut(_ s: inout SwlBindingSet) {
+        let v = s.variable, left = vars[v].leftOut
+        if !left.any && !left.integer { return }
+        if liveCount(v) != left.count || varLists[v].contains(where: { states[Int($0)] != .retired && ($0 >= left.next || lastChange($0, of: v) > left.at) }) {
+            vars[v].leftOut = SwlLeftOut()
+            return
+        }
+        if left.any { s.defaults.removeAll { isAnyDefault($0) } }
+        if left.integer { s.literals.removeAll { sema.decls[Int($0.proto)] === proto("ExpressibleByIntegerLiteral") } }
     }
     /// `.member` where only protocols are known of the result.
     private func inferBase(_ s: inout SwlBindingSet, _ sets: [SwlBindingSet], _ place: SwlPlaces) {
