@@ -567,10 +567,14 @@ extension SwlExprChecker {
         floor = savedFloor
         bestScore = savedBest
         let added = score
-        score = savedScore + added
+        score = savedScore
         guard solutions.count == 1 else { failed = true; return }
         for id in used where states[Int(id)] != .retired { retire(id) }
-        commit(solutions[0])
+        commit(solutions[0], addingScore: false)
+        // What a statement converts says nothing about what is around the closure
+        // (upstream's updateScoreAfterConjunction).
+        score.add(.hole, added[.hole] + solutions[0].score[.hole])
+        score.add(.unavailable, added[.unavailable] + solutions[0].score[.unavailable])
         simplifyAll()
         if target.pattern >= 0, !failed, let type = typed.last(where: { $0.node == target.node })?.type { bind(pattern: target.pattern, simplify(patternType(target, simplify(type)))) }
     }

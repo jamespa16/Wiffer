@@ -434,7 +434,7 @@ def compare(seed, folder):
     # It stops at a unit that it crashes on, with no errors for the later ones.
     theirs, crashed = swiftc()
     every = list(lines)
-    for _ in range(5):
+    for _ in range(20):
         if not crashed:
             break
         some = sorted({unit[i] for i in range(len(lines)) if lines[i]} - {0})

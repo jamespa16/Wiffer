@@ -1164,15 +1164,8 @@ extension SwlExprChecker {
             branchType = isVariableOrMember(type) ? .none : type
             branchWhole = type
             branchTypes = []
-            // Where every branch throws, the value is `()`, whatever is wanted.
-            if hasNoValue(body[c.extra].first) {
-                branchType = .none
-                check(body[c.extra].first)
-                if !failed { require(.equal, .void, c.a, c.loc) }
-                return
-            }
             check(body[c.extra].first)
-            if failed || !branchType.isNone { return }
+            if failed || !branchType.isNone || hasNoValue(body[c.extra].first) { return }
             if branchTypes.isEmpty { failed = true; return }
             let joined = join(branchTypes, SwlLoc(node: c.extra))
             require(branchTypes.count == 1 ? .conversion : .equal, joined, c.a, c.loc)

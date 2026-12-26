@@ -231,12 +231,17 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
 
 Refused though right: naming an associated type inside or before a type that conforms to two
 unrelated protocols with different defaults for it, without a typealias (in `swiftc` the
-answer depends on what is asked first); what `swiftc` finds no solution for either, but then takes in
-its second attempt, which looks for what to report: `Optional(p).map { b ? c : $0 }` with `p: any P`
-and a `c` of a class that conforms to it (upstream says that it shouldn't: `salvage`); a nested type whose outer type's arguments are left out where only
-the context gives them, a local generic typealias without arguments, and members of
-`any P & C` that use an associated type which only `C`, or another protocol, says. The
-parser refuses `infix operator +++; func f() { }` on one line.
+answer depends on what is asked first); what `swiftc` finds no solution for either, but
+then takes in its second attempt, which looks for what to report:
+`Optional(p).map { b ? c : $0 }` with `p: any P` and a `c` of a class that conforms to it
+(upstream says that it shouldn't: `salvage`); a nested type whose outer type's arguments
+are left out where only the context gives them, a local generic typealias without
+arguments, and members of `any P & C` that use an associated type which only `C`, or
+another protocol, says. The parser refuses `infix operator +++; func f() { }` on one line.
+
+Refused, though `swiftc` takes it: a typealias with an argument that isn't what it wants, in
+the signature of something generic: `func f<T>(_: T, _: G.Q<Int>)` with
+`typealias Q<U: Sequence> = U.Element` in `G`. Without the `T` it is an error there, too.
 
 Statements are allowed in `main.swift`, and in a module's only file; anywhere else they
 are errors. `package` needs `SwlSema.packageName`, as swiftc needs `-package-name`.

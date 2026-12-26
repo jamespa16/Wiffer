@@ -476,3 +476,14 @@ func order1(_ a: [EqC], _ b: EqB, _ c: EqC) -> Int? { [a, [c, b]].firstIndex(of:
 func order2(_ a: [EqC], _ b: EqB, _ c: EqC) -> Int? { [[c, b], a].firstIndex(of: a) }  // ! no way to call this with arguments of type ([main.EqC])
 func order3(_ a: [EqC], _ b: EqB, _ c: EqC) -> Bool { [a, [b]].contains(a) }  // ! no way to call this with arguments of type ([main.EqC])
 func order4(_ a: [EqC], _ b: EqB, _ c: EqC) -> Bool { [a, [b]].contains([b]) }  // ! no way to call this with arguments of type ([main.EqB])
+// What the statements of a closure convert doesn't say which function is meant.
+func inner1(_ f: (Int) -> Int?) -> Int { 1 }
+func inner1(_ f: (Int) -> Int) -> String { "" }
+func inner1u(_ b: Bool) { let r = inner1 { x in if b { return x }; return 1 }; _ = r }  // ! ambiguous use of 'inner1(_:)'
+func inner2(_ f: (Int8) -> Int8?) -> Int { 1 }
+func inner2(_ f: (Int) -> Any) -> String { "" }
+func inner2u(_ b: Bool) { let r = inner2 { x in if b { return x }; return x }; _ = r }  // ! ambiguous use of 'inner2(_:)'
+func inner3(_ f: (Int) -> Double) -> Int { 1 }
+func inner3(_ f: (Int) -> Int?) -> String { "" }
+func inner3u(_ b: Bool) { let r = inner3 { x in if b { return 1 }; return 2 }; _ = r }  // ! ambiguous use of 'inner3(_:)'
+func inner4u(_ b: Bool) { let r = inner3 { x in let y: Any = 1; _ = y; return 2 }; _ = r }  // ! ambiguous use of 'inner3(_:)'

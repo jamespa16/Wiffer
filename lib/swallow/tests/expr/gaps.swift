@@ -1217,3 +1217,30 @@ enum Upcasts {
         _ = (a, b, c, d, e, f, g, h, i, j, k, l, m, n, p, q)
     }
 }
+
+// A closure's parameter that something is done with inside: what is wanted of it there
+// says nothing about the elements of a literal outside.
+enum Inside {
+    class A { var p = 1; var o: A? { nil } }
+    final class B: A {}
+    static func literal(_ b: B, _ w: Bool, _ s: [String]) {
+        let c = [b, b].map { $0?.p }, d = [b, b].compactMap { $0?.p }, e = [b, A()].map { $0?.o?.p }
+        let f = [b, A(), w ? b : B()].filter { $0?.p == 1 }
+        let h: [Any] = [s.first, "x"].compactMap { if w { return $0 }; return nil }
+        let i = [[b], []].map { $0?.count }, j = Set([1, 2]).map { ($0 as Int?)! }
+        _ = (c, d, e, f, h, i, j)
+    }
+    // Where every branch throws there is no value, and `()` is what it is.
+    enum E: Error { case e }
+    static func run<T>(_ f: () throws -> T) rethrows -> T { try f() }
+    static func branches(_ w: Bool) throws {
+        let a: Any = if w { throw E.e } else { throw E.e }
+        let b: Any? = switch w { case true: throw E.e; case false: throw E.e }
+        let c: Any = if w { throw E.e } else { if w { throw E.e } else { throw E.e } }
+        let d: Any = try run { if w { throw E.e } else { throw E.e } }
+        let e: Any = try run { return if w { throw E.e } else { throw E.e } }
+        let f = try [1].map { _ in if w { throw E.e } else { throw E.e } }
+        let g: Int = try run { if w { throw E.e } else { throw E.e } }
+        _ = (a, b, c, d, e, f, g)
+    }
+}

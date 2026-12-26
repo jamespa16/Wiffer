@@ -759,10 +759,13 @@ extension SwlSema {
         if system.gaveUp { return }
         for r in list where r.kind == .superclass && types.isTypeParameter(r.subject) && (decl.kind != .protocol || r.subject != types.param(0, 0)) && types.flags(r.type).contains(.hasParam) {
             let word = system.reduce(term(for: r.subject))
-            let isInside = types.contains(r.type) { t in
-                guard self.types.isTypeParameter(t) else { return false }
+            // `T.E` in `Base<T.E>`, not the `T` that it is said with.
+            var isInside = false
+            _ = types.transform(r.type) { t in
+                guard self.types.isTypeParameter(t) else { return nil }
                 let part = system.reduce(self.term(for: t))
-                return part.count > word.count && part.starts(with: word)
+                if part.count > word.count && part.starts(with: word) { isInside = true }
+                return t
             }
             if isInside { report("superclass constraint '\(shown(r.subject))' : '\(shown(r.type))' is recursive", decl, id: "circular") }
         }
