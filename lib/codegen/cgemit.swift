@@ -10,6 +10,7 @@
 //   spill slots and stack slots
 //   outgoing stack arguments          <- rsp, 16-byte aligned
 //
+// The prologue may come after the entry (frame.swift): blocks before it are "bare".
 // rsp stays put after the prologue and everything is addressed from it. In a
 // "dynamic" function (allocas, coroutines and their callers) rsp moves:
 // the frame is addressed from rbp and stack arguments are pushed around
@@ -22,6 +23,7 @@ final class CgCompiler {
     private let mir = CgMIR()
     private let alloc: CgAllocator
     private let forwarder: CgForwarder
+    private let frames: CgFramePlacer
     private var selector: CgSelector? = nil
     private let emitter: CgCodeEmitter
 
@@ -32,7 +34,8 @@ final class CgCompiler {
         self.module = module
         alloc = CgAllocator(mir)
         forwarder = CgForwarder(mir)
-        emitter = CgCodeEmitter(module, mir)
+        frames = CgFramePlacer(mir)
+        emitter = CgCodeEmitter(module, mir, frames)
     }
 
     func compile(_ f: CgFunction) throws(CgError) {
@@ -49,11 +52,13 @@ final class CgCompiler {
                 try alloc.run(noSSE: f.noSSE, framePointer: true)
             }
             if module.options.optimize { forwarder.run(alloc.moves, slots: alloc.slotSizes, place: { alloc.parameterLocation($0) }, home: { alloc.slot(of: $0) }) }
+            frames.run(alloc.moves, saved: module.options.optimize && !module.options.framePointers ? alloc.usedCalleeSaved : nil)
+            if frames.start != 0 { module.stats.lateFrames += 1; module.stats.copiedReturns += frames.copies }
             inspect?(f, mir, alloc.moves)
             if module.options.check {
                 let c = CgChecker(mir)
                 for k in 0..<mir.params.count { c.paramLoc[mir.params[k]] = alloc.parameterLocation(mir.params[k]) }
-                try c.check(alloc.moves, slots: alloc.slotSizes, reserved: rbp ? 1 << 5 : 0, saved: alloc.usedCalleeSaved)
+                try c.check(alloc.moves, slots: alloc.slotSizes, reserved: rbp ? 1 << 5 : 0, saved: alloc.usedCalleeSaved, frames)
             }
             try emitter.emit(f, alloc)
         } catch {
@@ -78,6 +83,7 @@ final class CgCodeEmitter {
     private unowned(unsafe) let module: CgModule
     private let m: CgMIR
     private let e = AsmEmitter()
+    private let frames: CgFramePlacer
     private let resolver = CgMoveResolver()
     private let placer: CgPlacer
     private let slotOffset = CgVec<Int32>(), spillOffset = CgVec<Int32>()
@@ -93,12 +99,14 @@ final class CgCodeEmitter {
     /// The carry flag differs between the returns, and an epilogue is worth a jump.
     private var hasTwoReturns = false
     private let slotUses = CgVec<Int32>()
+    /// The block that is being written has no frame.
+    private var bare = false
     private var adjust: Int32 = 0           // bytes pushed at the moment
     private var trapLabel: Int32 = -1
     private var traps: [(label: Int32, inst: Int32)] = []
     private var moves: CgVec<CgMove>
 
-    init(_ module: CgModule, _ m: CgMIR) { self.module = module; self.m = m; moves = CgVec<CgMove>(); placer = CgPlacer(m) }
+    init(_ module: CgModule, _ m: CgMIR, _ frames: CgFramePlacer) { self.module = module; self.m = m; self.frames = frames; moves = CgVec<CgMove>(); placer = CgPlacer(m) }
 
     // MARK: The function
 
@@ -114,11 +122,14 @@ final class CgCodeEmitter {
 
         placer.run(thread)
 
-        prologue()
+        bare = frames.start != 0
+        if !bare { prologue() }
         hasTwoReturns = returnsDiffer()
         for k in 0..<placer.sequence.count {
             let b = placer.sequence[k], blk = m.blocks[b]
             e.bind(b)
+            bare = frames.isBare(b)
+            if b == frames.start && b != 0 { prologue(); e.mark() }
             let follower = k + 1 < placer.sequence.count ? placer.sequence[k + 1] : -1
             let end = blk.first + blk.count
             var i = blk.first, mv = Int(moveAt[b])
@@ -263,7 +274,7 @@ final class CgCodeEmitter {
             var at = Int32(b), steps = 0
             while true {
                 let x = m.blocks[at]
-                let empty = at != 0 && x.count == 2 && !hasMoves[at] && m.insts[x.first + 1].op == .jmp
+                let empty = at != 0 && at != frames.start && x.count == 2 && !hasMoves[at] && m.insts[x.first + 1].op == .jmp
                 if !empty || steps > 16 { break }
                 at = Int32(m.insts[x.first + 1].imm)
                 steps += 1
@@ -352,6 +363,7 @@ final class CgCodeEmitter {
     /// `r11`: it holds something (the target of a tail call, the threw flag).
     /// Flags are set after this, or `flags`: before it, and they stay.
     private func epilogue(r11: Bool, flags: Bool = false) {
+        if bare { return }
         if dynamic {
             for (k, r) in saved.enumerated() { e.movLoad(8, r, .mem(5, savedOffset(k))) }
             e.mov(8, .reg(4), 5)
@@ -370,6 +382,7 @@ final class CgCodeEmitter {
         for r in saved { size += dynamic ? 4 : r < 8 ? 1 : 2 }
         if size < 6 { return false }
         for k in 0..<placer.sequence.count {
+            if frames.isBare(placer.sequence[k]) { continue }
             let b = m.blocks[placer.sequence[k]]
             for i in b.first..<(b.first + b.count) where m.insts[i].op == .ret {
                 if let c = first, c != UInt8(truncatingIfNeeded: m.insts[i].cc) { return true }
@@ -384,7 +397,7 @@ final class CgCodeEmitter {
         dynamic ? .mem(5, off - frameSize - pushed + 8) : basedOnRBP ? .mem(5, off - bias) : .mem(4, off + adjust)
     }
     private func incoming(_ off: Int32) -> AsmRM {
-        dynamic ? .mem(5, 16 + off) : .mem(4, frameSize + pushed + 8 + off + adjust)
+        dynamic ? .mem(5, 16 + off) : .mem(4, (bare ? 0 : frameSize + pushed) + 8 + off + adjust)
     }
     private func spill(_ loc: Int32, _ plus: Int32 = 0) -> AsmRM { frame(spillOffset[loc - cgSlotBase] + plus) }
     private func place(_ loc: Int32) -> AsmRM { loc < 32 ? .reg(Int(loc) & 15) : spill(loc) }

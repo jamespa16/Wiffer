@@ -15,17 +15,17 @@ final class CgChecker {
     private let resolver = CgMoveResolver()
     private var state: [Int32] = []
     private var problem = ""
-    private var unsaved: UInt32 = 0
+    private var unsaved: UInt32 = 0, hasFrame = true
     /// The states have settled: look for problems.
     private var final = false
 
     init(_ m: CgMIR) { self.m = m }
 
-    func check(_ moves: CgVec<CgMove>, slots: CgVec<UInt8>, reserved: UInt32, saved: UInt32) throws(CgError) {
+    func check(_ moves: CgVec<CgMove>, slots: CgVec<UInt8>, reserved: UInt32, saved: UInt32, _ frames: CgFramePlacer) throws(CgError) {
         let nl = Int(cgSlotBase) + slots.count, nb = m.blocks.count
         resolver.prepare(slots: slots.count)
         problem = ""
-        unsaved = CgReg.calleeSaved & ~saved
+        try frame(frames)
         // Moves per gap.
         let at = CgVec<Int32>()
         at.fill(0, m.insts.count * 2 + 1)
@@ -44,9 +44,11 @@ final class CgChecker {
         func run(_ b: Int) {
             state = inState[b]!
             let blk = m.blocks[b]
+            hasFrame = !frames.isBare(Int32(b))
+            unsaved = CgReg.calleeSaved & ~(hasFrame ? saved : 0)
             for i in Int(blk.first)..<Int(blk.first + blk.count) {
                 gap(moves, at, 2 * i, i)
-                if final { reads(i) }
+                if final { reads(i); if !hasFrame && touchesFrame(i) && problem == "" { problem = "the frame is used before it is made" } }
                 writes(i, reserved)
                 gap(moves, at, 2 * i + 1, i)
                 if final && problem != "" { problem = "inst \(i) (op \(m.insts[i].op.rawValue)) in block \(b): " + problem; return }
@@ -88,6 +90,30 @@ final class CgChecker {
         }
     }
 
+    /// The frame is made on every way to a block that isn't bare, once, and on none to one that is.
+    private func frame(_ frames: CgFramePlacer) throws(CgError) {
+        if frames.start == 0 { return }
+        if !frames.isBare(0) || frames.isBare(frames.start) { throw CgError("checker: the function begins without a frame, and its frame's block with it") }
+        for b in 0..<Int32(m.blocks.count) {
+            let x = m.blocks[b]
+            for k in x.succStart..<(x.succStart + x.succCount) {
+                let s = m.succs[k]
+                if s == frames.start ? !frames.isBare(b) : frames.isBare(b) != frames.isBare(s) { throw CgError("checker: block \(b) leads to \(s) with another frame") }
+            }
+        }
+    }
+    /// What the instruction does with the frame, in a block without one.
+    private func touchesFrame(_ i: Int) -> Bool {
+        let x = m.insts[i]
+        switch x.op {
+        case .call, .callR, .callM, .adjustSP, .alloca, .saveSP, .restoreSP, .machine, .yield, .coend: return true
+        default: break
+        }
+        if x.memKind == .slot || x.memKind == .outArg { return true }
+        for k in x.opStart..<(x.opStart + Int32(x.opCount)) where m.operands[k].loc >= cgSlotBase { return true }
+        return false
+    }
+
     /// The parameter locations the allocator chose (its only claim used
     /// here; a wrong one shows up as a failed read).
     var paramLoc: [Int32: Int32] = [:]
@@ -100,6 +126,9 @@ final class CgChecker {
         var temp: Int32 = -1
         for k in 0..<resolver.steps.count {
             let s = resolver.steps[k]
+            if final && !hasFrame && (s.src >= cgSlotBase || s.dst >= cgSlotBase || (s.kind == .remat && m.vregs[s.vreg].remat >= 0 && m.remats[m.vregs[s.vreg].remat].kind == .slot)) && problem == "" {
+                problem = "a move uses the frame before it is made"
+            }
             if s.kind != .save { written(s.dst, s.kind == .remat || s.kind == .restore ? s.vreg : state[Int(s.src)]) }
             if s.kind == .swap { written(s.src, state[Int(s.dst)]) }
             switch s.kind {
