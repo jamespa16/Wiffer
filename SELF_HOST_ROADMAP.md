@@ -1151,6 +1151,16 @@ read what they write. js, over ten random layouts: -0.2% (json), -0.1% (regex), 
 -0.2% (strings) of the instructions, -1.3, -0.3, -3.1 and -0.7% of the blocks. The browser with three
 pages: -0.15% and -0.4%. The programs are 0.3% bigger.
 
+**As built, work repeated in loops (2026-12-26):** shifts by constants that undo each other, the masks
+between them and the mask of a shift's count fold into one operation if no bit that counts is lost
+(`lib/codegen/optimizer.swift`, `shifted`): stepping a `String.Index` was four of them. What is the same
+in every round and takes three instructions or more is computed in front of the loop
+(`lib/codegen/hoist.swift`), and a branch that goes the same way every time and only chooses between
+such values becomes a select there: a small or a large string, in every loop over one. Loads, what can
+trap and error paths stay. js, over ten random layouts: -1.1% (json), -0.5% (regex), 0.0% (richards) and
+-0.1% (strings) of the instructions. The browser with three pages: -4.0% of the instructions, -3.3% of
+the blocks. The programs are 0.1% smaller.
+
 ---
 
 ## Phase SH7: declarations, types, generics

@@ -170,6 +170,7 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
     if f.noSSE { for p in sig.params where p.type.isSSE { throw CgError("\(name): SSE parameter in a noSSE function") } }
 
     // Dominators (Cooper, Harvey, Kennedy), then every use.
+    f.verifierBlockOf.removeAll()       // (Instructions may have moved since the last time.)
     let cfg = CgCFG()
     cfg.build(f, layout: false)
     let order = cfg.order, dom = CgDominators()
