@@ -487,6 +487,61 @@ func stTestMandatory(_ t: Tests) {
         }
     }
 
+    t.section("a method of a class asked twice")
+    let asked = """
+    import Builtin
+    class Base { class func count() -> Builtin.Int64; class func mark() -> Builtin.Int64 }
+    sil_global @marks : $Builtin.Int64
+    sil [ossa] @base_count : $@convention(method) (@thick Base.Type) -> Builtin.Int64 {
+    bb0(%0 : $@thick Base.Type):
+      %1 = integer_literal $Builtin.Int64, 3
+      return %1 : $Builtin.Int64
+    }
+    sil [ossa] @base_mark : $@convention(method) (@thick Base.Type) -> Builtin.Int64 {
+    bb0(%0 : $@thick Base.Type):
+      %1 = integer_literal $Builtin.Int64, 3
+      %2 = global_addr @marks : $*Builtin.Int64
+      store %1 to [trivial] %2 : $*Builtin.Int64
+      return %1 : $Builtin.Int64
+    }
+    sil_vtable Base {
+      #Base.count: (Base.Type) -> () -> Builtin.Int64 : @base_count
+      #Base.mark: (Base.Type) -> () -> Builtin.Int64 : @base_mark
+    }
+
+    """ + [("same", "count", "%0"), ("other", "count", "%1"), ("marks", "mark", "%0")].map { (f, m, second) in """
+    sil [ossa] @\(f) : $@convention(thin) (@thick Base.Type, @thick Base.Type) -> Builtin.Int64 {
+    bb0(%0 : $@thick Base.Type, %1 : $@thick Base.Type):
+      %2 = class_method %0 : $@thick Base.Type, #Base.\(m) : (Base.Type) -> () -> Builtin.Int64, $@convention(method) (@thick Base.Type) -> Builtin.Int64
+      %3 = apply %2(%0) : $@convention(method) (@thick Base.Type) -> Builtin.Int64
+      %4 = class_method \(second) : $@thick Base.Type, #Base.\(m) : (Base.Type) -> () -> Builtin.Int64, $@convention(method) (@thick Base.Type) -> Builtin.Int64
+      %5 = apply %4(\(second)) : $@convention(method) (@thick Base.Type) -> Builtin.Int64
+      %6 = builtin "xor_Int64"(%3 : $Builtin.Int64, %5 : $Builtin.Int64) : $Builtin.Int64
+      return %6 : $Builtin.Int64
+    }
+
+    """ }.joined()
+    func calls(_ l: SldLoader, _ name: String) -> [ApplyInst] { l.module.function(named: name)?.instructions.compactMap { $0 as? ApplyInst } ?? [] }
+    stMandatory(t, library, asked, ["compute-side-effects", "common-subexpression-elimination"]) { l in
+        t.equal(calls(l, "same").count, 1, "once is enough")
+        t.equal(calls(l, "other").count, 2, "of another class")
+        t.equal(calls(l, "marks").count, 2, "a method that does something")
+    }
+    // The pass forgets the last call, or all of them: only one that another answers may go.
+    for (name, all, lost) in [("same", false, 0), ("same", true, 2), ("other", false, 1), ("marks", false, 1)] {
+        stMandatory(t, library, asked, ["compute-side-effects"]) { l in
+            guard let f = l.module.function(named: name) else { t.check(false, name); return }
+            let m = SoptPassManager(l.module, SoptOptions())
+            m.watchesCalls = true
+            m.runPass(FunctionPass(name: "common-subexpression-elimination") { f, c in
+                let a = calls(l, name)
+                for x in all ? a : [a[1]] { x.uses.replaceAll(with: Undef.get(type: x.type, c), c); c.erase(instruction: x) }
+            }, on: f)
+            t.equal(m.lostCalls.count, lost, name + (all ? ", both" : ""))
+            m.watchesCalls = false
+        }
+    }
+
     // What only a debug_value names goes, and the function that has it changes.
     t.section("dead functions in debug_values")
     stMandatory(t, library, """
