@@ -24,6 +24,7 @@ final class CgCompiler {
     private let alloc: CgAllocator
     private let forwarder: CgForwarder
     private let frames: CgFramePlacer
+    private let turner: CgLoopTurner
     private var selector: CgSelector? = nil
     private let emitter: CgCodeEmitter
 
@@ -35,6 +36,7 @@ final class CgCompiler {
         alloc = CgAllocator(mir)
         forwarder = CgForwarder(mir)
         frames = CgFramePlacer(mir)
+        turner = CgLoopTurner(mir, frames)
         emitter = CgCodeEmitter(module, mir, frames)
     }
 
@@ -54,6 +56,7 @@ final class CgCompiler {
             if module.options.optimize { forwarder.run(alloc.moves, slots: alloc.slotSizes, place: { alloc.parameterLocation($0) }, home: { alloc.slot(of: $0) }) }
             frames.run(alloc.moves, saved: module.options.optimize && !module.options.framePointers ? alloc.usedCalleeSaved : nil)
             if frames.start != 0 { module.stats.lateFrames += 1; module.stats.copiedReturns += frames.copies }
+            if module.options.optimize { turner.run(alloc.moves); module.stats.turnedTests += turner.tests; module.stats.hoistedMoves += turner.hoisted }
             inspect?(f, mir, alloc.moves)
             if module.options.check {
                 let c = CgChecker(mir)
@@ -143,11 +146,19 @@ final class CgCodeEmitter {
                     e.jcc(x.cc ^ 1, thread[Int32(m.insts[i + 1].imm)])
                     break
                 }
+                if x.op == .jcc && i + 2 == end && thread[Int32(m.insts[i + 1].imm)] != follower && isRound(b, m.insts[i + 1], x) {
+                    // Neither does: the way around the loop gets the condition, the way out the jump.
+                    e.jcc(x.cc ^ 1, thread[Int32(m.insts[i + 1].imm)])
+                    e.endWithJump(thread[Int32(x.imm)], isNext: false)
+                    if placer.isWritten(thread[Int32(x.imm)], by: k) { module.stats.jumpsBack += 1 }
+                    break
+                }
                 carry = (x.op == .aluRI) && readsCarry(after: i)
                 switch x.op {
                 case .jmp where i + 1 == end:
                     let to = thread[Int32(x.imm)]
                     e.endWithJump(to, isNext: to == follower)
+                    if to != follower && placer.isWritten(to, by: k) { module.stats.jumpsBack += 1 }
                 case .ret, .tail, .tailR, .trap: inst(x); e.end()
                 default: inst(x)
                 }
@@ -178,6 +189,12 @@ final class CgCodeEmitter {
         module.stats.moves += moves.count
         module.stats.rematerialised += alloc.remats
         module.stats.frameBytes += Int(frameSize + pushed)
+    }
+
+    /// The jump stays in the loop of `b`, and the condition leaves it.
+    private func isRound(_ b: Int32, _ jump: CgMInst, _ x: CgMInst) -> Bool {
+        let stay = m.blocks[thread[Int32(jump.imm)]], out = m.blocks[thread[Int32(x.imm)]]
+        return module.options.optimize && stay.depth == m.blocks[b].depth && !stay.cold && (out.depth < stay.depth || out.cold)
     }
 
     /// inc and dec leave the carry flag as it was: whether somebody wants what `add` puts there.

@@ -79,6 +79,8 @@ struct CgStats {
     var frameBytes = 0
     /// Functions whose frame isn't made at the entry, and the returns written twice for that.
     var lateFrames = 0, copiedReturns = 0
+    /// Unconditional jumps to what was written before them; loops' tests written twice, moves put in front of a condition.
+    var jumpsBack = 0, turnedTests = 0, hoistedMoves = 0
     var inlinedCalls = 0
     var mergedFunctions = 0, mergedBytes = 0
 }

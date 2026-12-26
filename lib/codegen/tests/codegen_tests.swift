@@ -137,6 +137,7 @@ func ttOneSeed(_ seed: UInt64, _ opt: GenOptions, _ options: CgOptions, runs: In
         stats.functions += p.m.stats.functions; stats.irInsts += p.m.stats.irInsts
         stats.codeBytes += p.m.stats.codeBytes; stats.spilledValues += p.m.stats.spilledValues
         stats.reloads += p.m.stats.reloads; stats.lateFrames += p.m.stats.lateFrames; stats.copiedReturns += p.m.stats.copiedReturns
+        stats.turnedTests += p.m.stats.turnedTests; stats.hoistedMoves += p.m.stats.hoistedMoves
         for k in 0..<runs {
             let x = TInput(a: k == 0 ? 0 : g.rng.next(), b: k == 1 ? ~0 : g.rng.next() >> UInt64(g.rng.below(60)), c: Double(g.rng.below(1000)) - 300.25)
             let arena = (0..<Gen.arenaSize).map { _ in UInt8(truncatingIfNeeded: g.rng.next()) }
@@ -161,6 +162,7 @@ func libTests(_ t: Tests) {
         allocationTests(t)
         fillTests(t)
         frameTests(t)
+        loopTests(t)
         noSSETests(t)
         repeatTests(t)
         mutationTests(t)
@@ -204,7 +206,7 @@ private func randomTests(_ t: Tests) {
             if bad > 12 { break }
         } else { t.check(true, "seed \(s)") }
     }
-    print("codegen: random: \(stats.functions) functions, \(stats.irInsts) IR instructions, \(stats.codeBytes) bytes, \(stats.spilledValues) spilled, \(stats.reloads) reloads, \(stats.lateFrames) frames made late, \(stats.copiedReturns) returns written twice; \(ttSkipped) programs cut short (too many steps)")
+    print("codegen: random: \(stats.functions) functions, \(stats.irInsts) IR instructions, \(stats.codeBytes) bytes, \(stats.spilledValues) spilled, \(stats.reloads) reloads, \(stats.lateFrames) frames made late, \(stats.copiedReturns) returns and \(stats.turnedTests) loop tests written twice, \(stats.hoistedMoves) moves hoisted; \(ttSkipped) programs cut short (too many steps)")
 }
 
 private func smokeTests(_ t: Tests) {
