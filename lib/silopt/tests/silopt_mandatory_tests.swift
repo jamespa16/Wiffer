@@ -198,6 +198,51 @@ func stTestMandatory(_ t: Tests) {
         t.equal(names(l), ["deeper", "in_table", "main", "public", "shared", "swift_runtime"], "all that can be reached, and the runtime")
         t.equal(l.module.function(named: "swift_runtime")?.linkage == .public, true, "nothing removes the runtime")
     }
+    func tableNames(_ l: SldLoader, _ isMeant: (BridgedLinkage) -> Bool) -> [String] {
+        l.module.witnessTables.filter { isMeant($0.linkage) }.map { nsilDescribe($0.conformance.getType()) }.sorted { $0 < $1 }
+    }
+    // Another module's tables, of what goes into existentials: a struct, and a class that has the
+    // conformance from two classes further up.
+    let tables = """
+    import Builtin
+    import Swift
+    protocol Counts { func count() -> Int }
+    struct Cell : Counts { func count() -> Int }
+    struct Other : Counts { func count() -> Int }
+    class Base : Counts { func count() -> Int }
+    class Middle : Base {}
+    class Leaf : Middle {}
+    sil shared @cell_count : $@convention(witness_method: Counts) (@in_guaranteed Cell) -> Int
+    sil shared @other_count : $@convention(witness_method: Counts) (@in_guaranteed Other) -> Int
+    sil shared @base_count : $@convention(witness_method: Counts) (@in_guaranteed Base) -> Int
+    sil_witness_table public_external Cell: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self) -> () -> Int : @cell_count
+    }
+    sil_witness_table public_external Other: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self) -> () -> Int : @other_count
+    }
+    sil_witness_table public_external Base: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self) -> () -> Int : @base_count
+    }
+    sil @cell : $@convention(thin) (Cell) -> @out any Counts {
+    bb0(%0 : $*any Counts, %1 : $Cell):
+      %2 = init_existential_addr %0 : $*any Counts, $Cell
+      store %1 to %2 : $*Cell
+      %4 = tuple ()
+      return %4 : $()
+    }
+    sil @leaf : $@convention(thin) (@owned Leaf) -> @out any Counts {
+    bb0(%0 : $*any Counts, %1 : $Leaf):
+      %2 = init_existential_addr %0 : $*any Counts, $Leaf
+      store %1 to %2 : $*Leaf
+      %4 = tuple ()
+      return %4 : $()
+    }
+    """
+    stMandatory(t, library, tables, ["mandatory-linker"], bodies: "", { $0.isEmbedded = true }) { l in
+        t.equal(tableNames(l) { $0 == .Shared }, ["Base", "Cell"], "tables that existentials need stay, also a superclass's")
+        t.equal(tableNames(l) { $0 == .PublicExternal }, ["Other"], "the others are still external")
+    }
     // A variable whose address goes to a callee that is a barrier for deinits is lexical from
     // then on, also what a closure captures (@inout_aliasable), but not what is modified (@inout).
     // A callee whose effects say that it's none changes nothing.

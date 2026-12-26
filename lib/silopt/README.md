@@ -173,8 +173,10 @@ module's (`sopt_ondemand.swift`), and the passes from `mandatory-inlining` up to
 - on the program's own functions, always, also on those that nothing calls: each error in them is
   reported;
 - on the library's only when something needs the body: a call from a function that is needed, a
-  specialisation, the vtable or deinit of a class of which there is an object, the witness table of
-  a value in an existential, a key path, a global's initialiser, a name in `linkedFunctions`.
+  specialisation, the vtable or deinit of a class of which there is an object or that a key path,
+  a cast or a metatype names, the witness table of a value in an existential (it becomes `shared`,
+  or it would go as a dead external one), a key path, a global's initialiser, a name in
+  `linkedFunctions`.
   **Errors in library functions that nothing needs are not reported.** They have no bodies after
   `sil-deadfuncelim`.
 

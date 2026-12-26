@@ -139,8 +139,8 @@ extension BridgedPassContext {
       }
       let selfOnly = Array(mine.dropFirst())
       // A witness for a class has the class as an extra first parameter; a default witness
-      // is generic over Self.
-      let first = parameters.first.map { signature.superclass(of: $0).type != nil } ?? false
+      // is generic over Self. The type's own first parameter can have a superclass, too.
+      let first = parameters.count == base.replacements.count + selfOnly.count + 1 && signature.superclass(of: parameters[0]).type != nil
       let all: [BridgedASTType]
       if first { all = mine.prefix(1) + base.replacements + selfOnly }
       else if base.replacements.isEmpty && mine.count == parameters.count { all = mine }
