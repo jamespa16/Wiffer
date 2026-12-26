@@ -1147,3 +1147,28 @@ func inConditions(_ t: InCondition, _ o: InCondition?, _ x: [Int]) -> Int {
     let r = { z -> Int in if z > x.reduce(7) { $0 + $1 } { return z }; return 1 }; _ = r
     return if InCondition.make(1) { 2 }.a.count > 1 { 1 } else if case let n? = t.g(1) { $0 }?.a.first, n > 0 { n } else { 0 }
 }
+
+// The best variable to try next loses its default `Any`, or an integer literal among
+// floating-point ones, also if a list of choices is tried instead: the elements' type is
+// then decided before the closure's parameter.
+enum LeftOut {
+    class D: Hashable {
+        static func == (a: D, b: D) -> Bool { a === b }
+        func hash(into h: inout Hasher) {}
+    }
+    class N: D {}
+    class M: D {}
+    final class T: N {}
+    static func two(_ a: N, _ b: N, _ d: N) -> Bool { [a, b].contains(where: { $0 == d }) }
+    static func apart(_ a: N, _ b: M, _ d: N) -> Bool { [a, b].contains(where: { $0 == d }) }
+    static func turned(_ a: N, _ b: N, _ d: N) -> Bool { [a, b].contains { $0 == d || d == $0 } }
+    static func filtered(_ a: N, _ b: N, _ d: N) -> Int { [a, b].filter { $0 == d }.count }
+    static func first(_ a: N, _ b: N, _ d: N) -> N? { [a, b].first { $0 == d } }
+    static func values(_ a: N, _ b: N, _ d: N) -> [Int: N] { [1: a, 2: b].filter { $0.value == d } }
+    static func below(_ a: N, _ b: T, _ d: T) -> Bool { [a, b, d].allSatisfy { $0 == d } }
+    static func optional(_ a: N, _ b: N?, _ d: N) -> Bool { [a, b].contains { $0 == d } }
+    static func mapped(_ a: N, _ b: N, _ d: N) -> Bool { [a, b].map { $0 }.contains { $0 == d } }
+    static func above(_ a: N, _ b: N, _ d: D) -> Bool { [a, b].contains { x in x == d && x != a } }
+    static func numbers(_ a: Double) -> Bool { [1, 2.5].contains { a * $0 > 1 } }
+    static func most(_ a: Double) -> Double { max(1, 2.5, a * 2) - min(1, 0.5) }
+}

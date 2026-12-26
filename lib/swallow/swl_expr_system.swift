@@ -37,6 +37,18 @@ struct SwlVar {
     var linked: Int32 = 1
     /// No other variable of the expression has or had this number; places are used again.
     var serial: Int32 = 0
+    /// What was left out when it was the best to try next, for as long as nothing else is
+    /// said of it (`SwlLeftOut`). Going back leaves it as it is.
+    var leftOut = SwlLeftOut()
+}
+
+/// Upstream keeps what it knows of a variable until a constraint of it changes, and leaves
+/// the default `Any` or an integer literal out of that when it is the best to try next. If
+/// something else is tried instead, a list of choices, they are still gone afterwards.
+struct SwlLeftOut {
+    var any = false, integer = false
+    /// When that was, how many constraints the variable had, and the next one's number.
+    var at: Int32 = 0, count: Int32 = 0, next: Int32 = 0
 }
 
 enum SwlConstraintKind: UInt8 {
@@ -651,7 +663,7 @@ extension SwlExprChecker {
                 scopeVars: scopeVars.count, scopeConstraints: scopeConstraints.count, score: score)
     }
     /// The time, for what comes after what: it doesn't go back when something is undone.
-    private var now: Int32 { undone + Int32(trail.count) }
+    var now: Int32 { undone + Int32(trail.count) }
     /// What a constraint said of a variable was taken back, and is said again now that this
     /// is undone: upstream puts it behind what the variable has (SolverTrail::Change::undo).
     private func sayAgain(_ id: Int, _ time: inout Int32) {
@@ -684,7 +696,9 @@ extension SwlExprChecker {
             case .options: vars[i].options = SwlVarOptions(rawValue: UInt8(e.a))
             case .literal: vars[i].literal = e.a
             case .overload: overloadIndex[e.index] = e.a < 0 ? nil : e.a
-            case .list: varLists[i].removeLast(varLists[i].count - Int(e.a))
+            case .list:
+                varLists[i].removeLast(varLists[i].count - Int(e.a))
+                vars[i].leftOut = SwlLeftOut()
             case .state:
                 if states[i] == .retired, i < m.constraints { sayAgain(i, &time) }
                 states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
