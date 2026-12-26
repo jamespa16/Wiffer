@@ -542,6 +542,36 @@ func stTestMandatory(_ t: Tests) {
         }
     }
 
+    // The conformance that a class inherits has no substitutions of its own.
+    t.section("the witness table of an inherited conformance")
+    stMandatory(t, library, """
+    import Builtin
+    import Swift
+    protocol Holds : AnyObject { associatedtype Unit; func unit() -> Unit }
+    class Base<T> : Holds { typealias Unit = T; func unit() -> T }
+    class Derived : Base<Int> {}
+    sil [ossa] @Base_unit : $@convention(witness_method: Holds) <T> (@guaranteed Base<T>) -> @out T {
+    bb0(%0 : $*T, %1 : @guaranteed $Base<T>):
+      unreachable
+    }
+    sil_witness_table <T> Base<T>: Holds module main {
+      associated_type Unit: T
+      method #Holds.unit: <Self where Self : Holds> (Self) -> () -> Self.Unit : @Base_unit
+    }
+    sil_vtable Base {}
+    sil_vtable Derived {}
+    sil [ossa] @hides : $@convention(thin) (@owned Derived) -> @owned any Holds {
+    bb0(%0 : @owned $Derived):
+      %1 = init_existential_ref %0 : $Derived : $Derived, $any Holds
+      return %1 : $any Holds
+    }
+    """, ["mandatory-performance-optimizations"]) { l in
+        let made = l.module.witnessTables.filter { $0.isSpecialized }
+        t.equal(made.count, 1, "one table")
+        let types = (made.first?.entries ?? []).compactMap { e -> String? in if case .associatedType(_, let w) = e.storage { return nsilDescribe(w.getRawType()) } else { return nil } }
+        t.equal(types, ["Int"], "the associated type")
+    }
+
     // What only a debug_value names goes, and the function that has it changes.
     t.section("dead functions in debug_values")
     stMandatory(t, library, """
