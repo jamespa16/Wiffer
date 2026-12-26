@@ -255,6 +255,7 @@ extension SwlExprChecker {
         checkSelfAssignments()
         checkInitialisers()
         checkInlined()
+        body.argumentEnds = [:]
     }
 
     // MARK: Inlined elsewhere

@@ -225,6 +225,8 @@ extension SwlSema {
     /// the most in the stdlib and our programs is 0.4 million.
     static let maxMinimizing = 30_000_000
     static let maxTermLength = 24
+    /// A longer word doesn't get a type that its end has already.
+    static let maxOwnLength = 8
 
     // MARK: Words and types
 
@@ -510,9 +512,18 @@ extension SwlSema {
         /// of the protocols the word conforms to.
         func concretize() -> Bool {
             var found = false
+            var words: [(Int32, SwlTerm, SwlProperties)] = []
             for (node, term) in system.propertyTerms.sorted(by: { $0.key < $1.key }) {
-                guard let own = system.properties[node] else { continue }
-                let type = own.concrete.isNone ? own.superclass : own.concrete
+                if let own = system.properties[node] { words.append((node, term, own)) }
+            }
+            // A word whose end says its type, and that conforms to more than its end does.
+            for rule in system.rules where !rule.isDeleted && rule.right.count > SwlSema.maxOwnLength && rule.left.count == rule.right.count + 1 && swlHasPrefix(rule.left, rule.right[...]) {
+                guard rewriteSymbols.entries[Int(rule.left.last!)].kind == .proto, let node = system.node(rule.right) else { continue }
+                if let own = system.properties[node], !own.concrete.isNone || !own.superclass.isNone { continue }
+                words.append((node, rule.right, properties(of: rule.right, in: system)))
+            }
+            for (node, term, known) in words {
+                let type = known.concrete.isNone ? known.superclass : known.concrete
                 if type.isNone { continue }
                 for proto in protocols(of: term, in: system) {
                     let key = UInt64(UInt32(bitPattern: node)) << 32 | UInt64(UInt32(bitPattern: proto.id))
@@ -556,6 +567,10 @@ extension SwlSema {
                     if properties(of: system.reduce(term), in: system).anyObject { continue }
                     addProperty(term) { $0.anyObject = true }
                 case .concrete(let term, let type):
+                    // The same with `A.IndexDistance == Int` of a collection. Short words get it all the
+                    // same: what looks for contradictions starts from what they have themselves.
+                    let word = system.reduce(term)
+                    if word.count > SwlSema.maxOwnLength, properties(of: word, in: system).concrete == type { continue }
                     addProperty(term) { p in
                         var conflict: (SwlType, SwlType)?
                         if p.concrete.isNone {
@@ -568,6 +583,8 @@ extension SwlSema {
                         if let conflict { system.conflict = conflict }
                     }
                 case .superclass(let term, let type):
+                    let word = system.reduce(term)
+                    if word.count > SwlSema.maxOwnLength, properties(of: word, in: system).superclass == type { continue }
                     addProperty(term) { p in
                         var conflict: (SwlType, SwlType)?
                         if p.superclass.isNone {

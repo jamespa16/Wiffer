@@ -1052,3 +1052,98 @@ func bd_b6(_ x: any Hashable, _ y: any Equatable, _ z: any Comparable) -> Bool {
 func bd_b7(_ x: any CaseIterable.Type, _ y: any Strideable) -> Int { x.allCases.count }
 func bd_b8(_ x: any Error & CustomStringConvertible) -> String { x.description + "\(x)" }
 func bd_b9(_ x: [any Numeric]) -> [String] { x.map { "\($0.magnitude)" } }
+
+// `S(1) { }` where no initializer takes the closure is `S(1).callAsFunction { }`.
+enum CallAs {
+    struct S { var n = 0; init() { }; init(_ n: Int) { self.n = n }; init(name: Int, _ n: Int = 2) { self.n = name + n }
+        func callAsFunction(_ f: () -> Int) -> Int { f() + n }
+        func callAsFunction(_ f: (Int) -> Int, other: (Int) -> Int) -> Int { f(n) + other(1) } }
+    struct G<T> { var a: T; init(_ a: T) { self.a = a }; func callAsFunction<U>(_ f: (T) -> U) -> U { f(a) } }
+    struct Q { init(_ f: () -> Void) { f() }; init(a: Int) { }; func callAsFunction(_ f: () -> Void) { f() } }
+    struct R { var n = 0; func callAsFunction(b: Int = 4, _ f: () throws -> Void) rethrows -> R { try f(); return self } }
+    enum Bad: Error { case a }
+    static func t() throws {
+        let a = S() { 1 }, b = S(3) { 2 }, c = S(name: 1) { 2 }, d = S { 4 }
+        let e = S(1) { $0 } other: { $0 + 1 }
+        let g = G(1) { $0 + 1 }, h = G("a") { [$0] }, i = G.init(2) { $0 + 5 }
+        Q { }
+        Q(a: 1) { }
+        let k = R() { }, l = R(n: 2) { }.n
+        let m = try R { throw Bad.a }
+        let n: Int? = S() { 1 }, o = [S() { 1 }, S(2) { 3 }]
+        let p = S() { S() { 2 } }, q = (S() { 1 }) + 2
+        _ = (a, b, c, d, e, g, h, i, k, l, m, n, o, p, q)
+    }
+}
+
+// An expression as a pattern says what the value is.
+enum ValuePatterns {
+    static func f1(_ n: Int) -> Bool { if case 1 = .max { return true }; return n == 1 }
+    static func f3() -> Bool { if case 1.5 = 2 { return true }; return false }
+    static func f4() -> Bool { if case 1 = 2 { return true }; if case "a" = "b" { return false }; return false }
+    static func f5(_ c: Character) -> Bool { if case "a" = c { return true }; if case 1...3 = 2 { return false }; return false }
+    static func f6() -> Bool { guard case UInt8(3) = .max else { return false }; while case 2 = 3 { break }; return true }
+    static func f7() -> Int { let c = { () -> Int in if case 1 = .max { return 1 }; return 2 }; return c() }
+    static func g<T>(_ a: Int) -> T? { nil }
+    static func f8() -> Bool { if case 1 = g(1) { return true }; return false }
+    static func f9() -> Bool { if case nil = g(1) as Int? { return true }; if case true = .random() { return true }; return false }
+}
+
+// Local variables with an opaque type.
+enum LocalOpaques {
+    static func f1(_ ys: [Int]) -> Int { let w: some Collection<Int> = ys; return w.count }
+    static func f2(_ ys: [Int]) -> Int { let w: some Collection<Int> = ys.lazy.map { $0 + 1 }, v: some Sequence = ys.lazy.filter { $0 > 1 }; _ = v; return w.reduce(0, +) }
+    static func f5(_ b: Bool) { var a: (some Comparable)? = b ? 1 : nil; a = nil; _ = a }
+}
+
+// Only a warning in swiftc.
+@frozen enum FrozenInternal: UInt8, CaseIterable { case a }
+
+// What a parameter asks of a generic parameter, with a word before its type.
+enum ParameterSources {
+    struct R1<S: IteratorProtocol<UInt8>> { var s: S }
+    struct R2<S: IteratorProtocol> where S.Element == UInt8 { var s: S }
+    struct R3<S: IteratorProtocol> { var s: S }
+    static func a<S>(_ r: inout R1<S>) -> UInt8? { r.s.next() }
+    static func b<S>(_ r: inout R2<S>) -> UInt8? { r.s.next() }
+    static func c<S>(_ r: inout R3<S>) -> S.Element? { r.s.next() }
+    static func d<T>(_ s: consuming Set<T>, _ d: borrowing [T: Int]) -> Int { s.count + d.count }
+    static func e<T>(_ s: inout Set<T>, _ x: T) { s.insert(x) }
+}
+// `yield(x)` in a coroutine is the statement, elsewhere a call.
+struct YieldCell { var y = 1, z = (1, 2)
+    var x: Int { _read { yield(y) } _modify { yield(&y) } }
+    var both: (Int, Int) { _read { yield (z) } _modify { yield(&z) } }
+    subscript(i: Int) -> Int { _read { if i == 0 { yield(y) } else { yield(z.0 + i) } } _modify { defer { y += 1 }; yield(&z.1) } } }
+func yield(_ x: Int) -> Int { x }
+func yieldAll(_ c: inout YieldCell) -> Int { c.x += 1; c[1] = 4; c.both.0 = 3; return yield(c.x) + c[0] }
+// An `if` or `switch` whose branches all throw is `()`.
+enum NoValue: Error { case x }
+func noValues(_ n: Int, _ b: Bool) throws { let v1 = switch n { case 1: throw NoValue.x; default: throw NoValue.x }; let v2 = if b { throw NoValue.x } else { throw NoValue.x }; let v3: Void = if b { throw NoValue.x } else { throw NoValue.x }; _ = v1; _ = (v2, v3) }
+func someValues(_ n: Int, _ b: Bool) throws -> Int { let v = if b { switch n { case 1: throw NoValue.x; default: 3 } } else { throw NoValue.x }; return v }
+// A pattern that says what a literal is, in a condition of a branch that is itself a value or in a closure.
+func literalPatterns(_ i: Int) -> Bool {
+    let a = if case 3... = 1 { true } else { false }, b = if case ...3 = 1, case 1...3 = i { 1 } else { 2 }
+    let c = { if case 3... = 1 { return true }; return false }
+    return if case 3... = 1 { a } else { b == 1 && c() }
+}
+// Which way of converting to an Optional is found first depends on what was tried before.
+protocol TriedP { var p: Int { get } }
+final class TriedC { func id<T>(_ t: T) -> T { t } }
+func tried(_ x: some TriedP) -> Int { x.p }
+func tried(_ x: any TriedP, k: Int = 1) -> any TriedP { x }
+func triedAll(_ b: Bool, _ c: TriedC?, _ s: some TriedP, _ i: Int) {
+    let r1: Int?? = b ? nil : c?.id(tried(s)); let r2: Int?? = b ? nil : c?.id(i); let r3: Int?? = b ? c?.id(1) : c?.id(i); _ = (r1, r2, r3)
+}
+// In a condition the parser takes `f(1)` and the closure after it for two calls.
+struct InCondition { var a = [1]; func g(_ i: Int, _ f: (Int) -> Int) -> InCondition? { self }; subscript(i: Int, f: (Int) -> Bool) -> Int { i }
+  static func make(_ i: Int, f: () -> Int) -> InCondition { InCondition() } }
+func inCondition<T>(_ t: T, _ g: (T, Int) -> T) -> T { t }
+func inConditions(_ t: InCondition, _ o: InCondition?, _ x: [Int]) -> Int {
+    if t[1] { $0 > 1 } > 2 { }; if t.g(1) { $0 } != nil { }; if let u = t.g(2) { $0 + 1 } { _ = u }; if x.contains { $0 > 1 } { }
+    if let u = o?.g(1) { $0 } { _ = u }; while inCondition(1) { $0 + $1 } > 3, x.isEmpty { }; guard inCondition(2) { a, b in a * b } == 4 else { return 0 }
+    for i in x.reduce(into: [Int]()) { $0.append($1) } { _ = i }; for i in x.sorted(by: >) where inCondition(i) { $0 + $1 } > 1 { _ = i }
+    switch inCondition("a") { a, _ in a } { case "a": break; default: break }
+    let r = { z -> Int in if z > x.reduce(7) { $0 + $1 } { return z }; return 1 }; _ = r
+    return if InCondition.make(1) { 2 }.a.count > 1 { 1 } else if case let n? = t.g(1) { $0 }?.a.first, n > 0 { n } else { 0 }
+}

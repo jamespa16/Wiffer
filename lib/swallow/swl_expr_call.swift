@@ -207,7 +207,9 @@ extension SwlExprChecker {
         }
         let own = isOp ? [SwlName](repeating: .empty, count: labels.count) : labels
         if isOp { for i in p.params.indices { p.params[i].label = .empty } }
-        guard let found = matchArguments(own, p, trailing: isOp ? nil : trailing, forward: forward) else { return .failed }
+        var wanted = result(c.a), match = matchArguments(own, p, trailing: isOp ? nil : trailing, forward: forward)
+        if match == nil, !isOp, let trailing, let split = split(c, function, p, chosen, labels, trailing) { (match, wanted) = split }
+        guard let found = match else { return .failed }
         if c.trailing == .forward { score.add(.forwardTrailing) }
         matches.append(SwlMatch(loc: c.loc, arguments: found, function: function, isForward: forward))
         let arguments = types.functionParams(c.a)
@@ -264,7 +266,34 @@ extension SwlExprChecker {
             made = erased(made, opened)
             if types.flags(made).contains(.hasError) { return .failed }
         }
-        return later(.bind, made, result(c.a), c.loc.with(.result))
+        return later(.bind, made, wanted, c.loc.with(.result))
+    }
+    /// `S(1) { }` where no parameter of the initializer takes the closure is
+    /// `S(1).callAsFunction { }`. (Port of what upstream's simplifyApplicableFnConstraint does when the
+    /// arguments don't match.) The call around it is a node of its own from here on; it has the
+    /// closures as its arguments, which the first call has as well until the solution is applied.
+    private func split(_ c: SwlConstraint, _ function: SwlType, _ p: Parameters, _ chosen: SwlOverload?, _ labels: [SwlName], _ trailing: Int) -> ([[Int32]], SwlType)? {
+        let node = c.loc.node
+        guard body[node].kind == .call, let chosen, chosen.choice.kind == .decl, sema.decls[Int(chosen.choice.decl)].kind == .initializer, hasCallAsFunction(result(function)),
+              let found = matchArguments(Array(labels[..<trailing]), p, trailing: nil, forward: true) else { return nil }
+        let outer: Int32
+        if let known = splits[node] { outer = known } else {
+            let range = SwlRange(Int(body[node].start), Int(body[node].end))
+            outer = body.add(.call, range, [], .implicit)
+            let callee = body.add(.none, range, [], .implicit)
+            body[callee].next = argumentNode(node, trailing)
+            body[outer].first = callee
+            splits[node] = outer
+            setParent(outer, parent(node))
+        }
+        let callable = fresh(SwlLoc(node: outer), .noescape)
+        let closures = types.function(Array(types.functionParams(c.a)[trailing...]), result(c.a))
+        add(SwlConstraint(kind: .applicable, a: closures, b: callable, loc: SwlLoc(node: outer, part: .function)), active: true)
+        return (found, callable)
+    }
+    private func hasCallAsFunction(_ type: SwlType) -> Bool {
+        let t = resolved(type)
+        return [.nominal, .param, .member, .existential, .dynamicSelf].contains(types.kind(t)) && !members(types.name("callAsFunction"), of: t).isEmpty
     }
     /// `any P` for a T, what is known of a `T.E`, or `any` of what it conforms to.
     private func erased(_ whole: SwlType, _ opened: [SwlOpenedParameter]) -> SwlType {
@@ -462,6 +491,10 @@ extension SwlExprChecker {
         let node = call.loc.node
         let isOp = isOperator(node)
         let (labels, trailing) = written(node)
+        // A closure behind it can be for `callAsFunction` of what is made: then all of them count,
+        // but not for `S.init() { }`.
+        if trailing != nil, c.loc.part == .constructor, let first = choices[Int(c.extra)].first, first.kind == .decl, sema.decls[Int(first.decl)].kind == .initializer,
+           let nominal = sema.decls[Int(first.decl)].nominalParent, hasCallAsFunction(sema.selfType(of: nominal)) { return }
         var common = SwlType.none, isCommon = true
         for (i, choice) in choices[Int(c.extra)].enumerated() where !isDisabled(c.extra, i) {
             guard choice.kind == .decl else { isCommon = false; continue }

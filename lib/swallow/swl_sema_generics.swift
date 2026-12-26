@@ -215,8 +215,12 @@ extension SwlSema {
         silent.isSilent = true
         silent.opaqueOwner = decl
         var out: [SwlType] = []
-        func add(_ syntax: TypeSyntax) {
+        func add(_ syntax: TypeSyntax, _ place: SwlTypePlace? = nil) {
             if syntax.is(SomeOrAnyTypeSyntax.self) { return }
+            // `inout Set<T>` can only stand where a parameter does.
+            let outer = silent.place
+            if let place { silent.place = place }
+            defer { silent.place = outer }
             silent.aliases = SwlAliasUses()
             let type = resolveParameter(syntax, silent).type
             inferRequirements(from: silent.aliases!, &asked)
@@ -229,7 +233,7 @@ extension SwlSema {
             out.append(types.function([], .void, throwing: type, .throwing))
         }
         func add(_ signature: FunctionSignatureSyntax) {
-            for p in signature.parameterClause.parameters { add(p.type) }
+            for p in signature.parameterClause.parameters { add(p.type, .parameter) }
             if let type = signature.effectSpecifiers?.throwsClause?.type { thrown(type) }
             if let type = signature.returnClause?.type, !hasOpaqueResult(type) { add(type) }
         }
@@ -238,7 +242,7 @@ extension SwlSema {
         case .initializer: if let f = decl.syntax?.as(InitializerDeclSyntax.self) { add(f.signature) }
         case .subscript:
             if let f = decl.syntax?.as(SubscriptDeclSyntax.self) {
-                for p in f.parameterClause.parameters { add(p.type) }
+                for p in f.parameterClause.parameters { add(p.type, .subscriptParameter) }
                 if !hasOpaqueResult(f.returnClause.type) { add(f.returnClause.type) }
                 for accessor in decl.accessors { if let type = accessor.syntax?.as(AccessorDeclSyntax.self)?.effectSpecifiers?.throwsClause?.type { thrown(type) } }
             }
@@ -855,7 +859,9 @@ extension SwlSema {
         if system.gaveUp { return [] }
         var out: [SwlRequirement] = []
         for (_, term) in system.propertyTerms.sorted(by: { $0.key < $1.key }) {
-            let type = properties(of: term, in: system).concrete
+            var type = properties(of: term, in: system).concrete
+            // `T.A == [U.B]` is written with names, which the system knows by now.
+            if !type.isNone, types.flags(type).contains(.hasNameMember) { type = reduce(type, in: system) }
             if type.isNone || !types.flags(type).contains(.hasParam) || !types.flags(type).isDisjoint(with: [.hasError, .hasNameMember]) { continue }
             for proto in protocols(of: term, in: system) where !isInvertible(proto) {
                 guard let conformance = conformance(of: type, to: proto, allowMissing: true) else { continue }
