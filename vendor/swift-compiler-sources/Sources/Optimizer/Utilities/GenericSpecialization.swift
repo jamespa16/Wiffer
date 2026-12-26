@@ -453,7 +453,7 @@ private func specializeWitnessTable(for conformance: Conformance,
       specializeWitnessTable(for: baseConf, visited: &visited, errorLocation, &history, context)
       return .baseProtocol(requirement: requirement, witness: baseConf)
     case .associatedType(let requirement, let witness):
-      let substType = witness.subst(with: conformance.specializedSubstitutions)
+      let substType = witness.subst(with: substitutions)
       return .associatedType(requirement: requirement, witness: substType)
     case .associatedConformance(let requirement, let assocConf):
       // TODO: once we have the API, replace this with:

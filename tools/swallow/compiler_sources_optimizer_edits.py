@@ -69,6 +69,8 @@ OPTIMIZER_EDITS = {
     'Optimizer/Utilities/GenericSpecialization.swift': [
         ('hidden-function', 'func specializeVTable(forClassType classType: Type,\n',
          'func optSpecializeVTable(forClassType classType: Type,\n', 1),
+        ('inherited-type', 'let substType = witness.subst(with: conformance.specializedSubstitutions)',
+         'let substType = witness.subst(with: substitutions)', 1),
     ],
     'Optimizer/ModulePasses/MandatoryPerformanceOptimizations.swift': [
         ('hidden-function', ' specializeVTable(forClassType:', ' optSpecializeVTable(forClassType:', 2),

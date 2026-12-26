@@ -96,6 +96,9 @@ within a module.
   tracing enums.
 - **diagnostic-arguments** (EmbeddedSwiftDiagnostics): a diagnostic's arguments as
   text, without a cast to `CustomStringConvertible`.
+- **inherited-type** (GenericSpecialization): the associated types of an inherited
+  conformance's witness table take the substitutions of the superclass's
+  conformance, as its methods do. An inherited conformance has none itself.
 - **user-twice** (SimplifyGlobalValue): a debug_value of an object and of its
   upcast is one user found twice. Upstream erases it twice.
 - **fast** (AliasAnalysis, RedundantLoadElimination, OptUtils,
