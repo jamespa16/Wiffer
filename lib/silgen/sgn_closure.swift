@@ -469,6 +469,8 @@ extension SgnFunction {
             guard e.info(c).shape.captures.isEmpty else { throw error("internal error: a C function that captures") }
             return SgnValue(try functionRef(e.function(k)))
         }
+        var c = c
+        if c.isForeign { c.isForeign = false; c.isNative = true }
         // Its captures decide its type.
         let g = e.function(c), i = e.info(c), f = i.type.node.function!
         let fn = try functionRef(g)
