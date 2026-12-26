@@ -67,8 +67,59 @@ OPTIMIZER_EDITS = {
         ('autodiff', Cut('private extension BasicBlock {\n  func getBranchTracingEnumArg', None), '', 1),
     ],
     'Optimizer/Utilities/GenericSpecialization.swift': [
+        ('direct-overrides', '      if !origVTable.entries.contains(where: { $0.implementation.isGeneric }) {\n        // The vtable (of the non-generic class) doesn\'t contain any generic functions (from a generic base class).\n        return\n      }\n      let newEntries = specializeEntries(of: origVTable, notifyNewFunction)\n',
+         '      let newEntries = specializeEntries(of: origVTable, classType, notifyNewFunction)\n      if newEntries.count == origVTable.entries.count,\n         !zip(newEntries, origVTable.entries).contains(where: { $0.implementation != $1.implementation }) {\n        // Neither generic functions (from a generic base class) nor thunks that override some.\n        return\n      }\n', 1),
+        ('direct-overrides', 'let newEntries = specializeEntries(of: origVTable, notifyNewFunction)', 'let newEntries = specializeEntries(of: origVTable, classType, notifyNewFunction)', 1),
+        ('direct-overrides', '  private func specializeEntries(of vTable: VTable, _ notifyNewFunction: (Function) -> ()) -> [VTable.Entry] {\n    return vTable.entries.compactMap { entry in\n      if !entry.implementation.isGeneric {\n        return entry\n      }\n',
+         '''  /// The class in the hierarchy of `classType` that `method` is declared in.
+  private func declaringType(of method: DeclRef, from classType: Type) -> Type? {
+    var parent = method.decl.bridged.getParent().decl
+    while let p = parent, !(p is ClassDecl) {
+      parent = p.bridged.getParent().decl
+    }
+    var type: Type? = classType
+    while let t = type, t.nominal !== parent {
+      type = t.superClassType
+    }
+    return type
+  }
+
+  /// `entry`, which is not generic. If it overrides a method of a generic class, it is a thunk
+  /// with the conventions of the generic method, but the calls have the type of the specialized
+  /// one (`convertIndirectToDirect` below).
+  private func convertOverride(_ entry: VTable.Entry, _ classType: Type,
+                               _ notifyNewFunction: (Function) -> ()) -> VTable.Entry {
+    guard let declaringType = declaringType(of: entry.methodDecl, from: classType),
+          declaringType.isGenericAtAnyLevel else {
+      return entry
+    }
+    guard let converted = context.specialize(function: entry.implementation, for: SubstitutionMap(),
+                                             convertIndirectToDirect: true, isMandatory: true) else {
+      context.diagnosticEngine.diagnose(.cannot_specialize_class, classType, at: errorLocation)
+      return entry
+    }
+    if converted == entry.implementation {
+      return entry
+    }
+    notifyNewFunction(converted)
+    context.deserializeAllCallees(of: converted, mode: .allFunctions)
+    converted.set(linkage: .public, context)
+    converted.set(isSerialized: false, context)
+    return VTable.Entry(kind: entry.kind, isNonOverridden: entry.isNonOverridden,
+                        methodDecl: entry.methodDecl, implementation: converted)
+  }
+
+  private func specializeEntries(of vTable: VTable, _ classType: Type,
+                                 _ notifyNewFunction: (Function) -> ()) -> [VTable.Entry] {
+    return vTable.entries.compactMap { entry in
+      if !entry.implementation.isGeneric {
+        return convertOverride(entry, classType, notifyNewFunction)
+      }
+''', 1),
         ('hidden-function', 'func specializeVTable(forClassType classType: Type,\n',
          'func optSpecializeVTable(forClassType classType: Type,\n', 1),
+        ('inherited-type', 'let substType = witness.subst(with: conformance.specializedSubstitutions)',
+         'let substType = witness.subst(with: substitutions)', 1),
     ],
     'Optimizer/ModulePasses/MandatoryPerformanceOptimizations.swift': [
         ('hidden-function', ' specializeVTable(forClassType:', ' optSpecializeVTable(forClassType:', 2),

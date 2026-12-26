@@ -204,22 +204,62 @@ private struct VTableSpecializer {
       if !history.insertVTable(for: classType, of: classDecl, errorLocation: errorLocation, context) {
         return
       }
-      let newEntries = specializeEntries(of: origVTable, notifyNewFunction)
+      let newEntries = specializeEntries(of: origVTable, classType, notifyNewFunction)
       context.createSpecializedVTable(entries: newEntries, for: classType, isSerialized: false)
     } else {
-      if !origVTable.entries.contains(where: { $0.implementation.isGeneric }) {
-        // The vtable (of the non-generic class) doesn't contain any generic functions (from a generic base class).
+      let newEntries = specializeEntries(of: origVTable, classType, notifyNewFunction)
+      if newEntries.count == origVTable.entries.count,
+         !zip(newEntries, origVTable.entries).contains(where: { $0.implementation != $1.implementation }) {
+        // Neither generic functions (from a generic base class) nor thunks that override some.
         return
       }
-      let newEntries = specializeEntries(of: origVTable, notifyNewFunction)
       context.replaceVTableEntries(of: origVTable, with: newEntries)
     }
   }
 
-  private func specializeEntries(of vTable: VTable, _ notifyNewFunction: (Function) -> ()) -> [VTable.Entry] {
+  /// The class in the hierarchy of `classType` that `method` is declared in.
+  private func declaringType(of method: DeclRef, from classType: Type) -> Type? {
+    var parent = method.decl.bridged.getParent().decl
+    while let p = parent, !(p is ClassDecl) {
+      parent = p.bridged.getParent().decl
+    }
+    var type: Type? = classType
+    while let t = type, t.nominal !== parent {
+      type = t.superClassType
+    }
+    return type
+  }
+
+  /// `entry`, which is not generic. If it overrides a method of a generic class, it is a thunk
+  /// with the conventions of the generic method, but the calls have the type of the specialized
+  /// one (`convertIndirectToDirect` below).
+  private func convertOverride(_ entry: VTable.Entry, _ classType: Type,
+                               _ notifyNewFunction: (Function) -> ()) -> VTable.Entry {
+    guard let declaringType = declaringType(of: entry.methodDecl, from: classType),
+          declaringType.isGenericAtAnyLevel else {
+      return entry
+    }
+    guard let converted = context.specialize(function: entry.implementation, for: SubstitutionMap(),
+                                             convertIndirectToDirect: true, isMandatory: true) else {
+      context.diagnosticEngine.diagnose(.cannot_specialize_class, classType, at: errorLocation)
+      return entry
+    }
+    if converted == entry.implementation {
+      return entry
+    }
+    notifyNewFunction(converted)
+    context.deserializeAllCallees(of: converted, mode: .allFunctions)
+    converted.set(linkage: .public, context)
+    converted.set(isSerialized: false, context)
+    return VTable.Entry(kind: entry.kind, isNonOverridden: entry.isNonOverridden,
+                        methodDecl: entry.methodDecl, implementation: converted)
+  }
+
+  private func specializeEntries(of vTable: VTable, _ classType: Type,
+                                 _ notifyNewFunction: (Function) -> ()) -> [VTable.Entry] {
     return vTable.entries.compactMap { entry in
       if !entry.implementation.isGeneric {
-        return entry
+        return convertOverride(entry, classType, notifyNewFunction)
       }
       let baseType = baseTypesOfMethods[entry.implementation]!
       let classContextSubs = baseType.contextSubstitutionMap
@@ -453,7 +493,7 @@ private func specializeWitnessTable(for conformance: Conformance,
       specializeWitnessTable(for: baseConf, visited: &visited, errorLocation, &history, context)
       return .baseProtocol(requirement: requirement, witness: baseConf)
     case .associatedType(let requirement, let witness):
-      let substType = witness.subst(with: conformance.specializedSubstitutions)
+      let substType = witness.subst(with: substitutions)
       return .associatedType(requirement: requirement, witness: substType)
     case .associatedConformance(let requirement, let assocConf):
       // TODO: once we have the API, replace this with:

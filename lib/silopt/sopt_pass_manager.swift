@@ -551,6 +551,8 @@ public final class SoptPassManager {
         if let f = e.callee?.getAs(Function.self), currentPass == "high-level-common-subexpression-elimination",
            f.bridged.node.nsilSemanticsAttrs.contains(where: { $0.hasPrefix("array.") }),
            e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
+        // A method of a class twice.
+        if e.callee == nil, currentPass == "common-subexpression-elimination" || currentPass == "high-level-common-subexpression-elimination", isAnsweredByOther(e) { continue }
         // A key path that is written down, and the access that takes the call's place.
         if l.takesCopy(of: e) || e.asksForOffset && l.takesEnum(of: e) { continue }
         if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
@@ -567,6 +569,20 @@ public final class SoptPassManager {
     l.enumsMade = []
     l.copiesMade = []
     l.inlined = nil
+  }
+
+  /// Whether the caller still has the same call of a class's method, and none of the methods that
+  /// it may be has an effect. That is what CSE has to ask before it takes the result of the first.
+  private func isAnsweredByOther(_ e: NsilCallLog.Erased) -> Bool {
+    guard let method = e.method else { return false }
+    let f = e.caller.getAs(Function.self)
+    let analysis = FunctionPassContext(_bridged: SoptContext(self, function: f).bridged).calleeAnalysis
+    return f.instructions.contains { i in
+      guard let a = i as? ApplyInst, let m = a.callee as? ClassMethodInst, m.member.bridged.isEqualTo(method),
+            a.arguments.count == e.methodArguments.count else { return false }
+      for (x, y) in zip(a.arguments, e.methodArguments) where x.bridged.obj != y { return false }
+      return analysis.getSideEffects(ofApply: a).getMemBehavior(observeRetains: false) == .None
+    }
   }
 
   /// Checks the function with sopt_verify.swift and lib/silload's verifier, and that no cached

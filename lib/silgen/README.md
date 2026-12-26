@@ -90,7 +90,8 @@ when its fix comes in.
 
 - Collection casts with `as?`; parameterised existentials (`any Q<Int>`); key paths with
   subscripts, AnyKeyPath, PartialKeyPath; tuples nested deeper than 50; weak in a value without
-  an address; some conversions of function types; C parameter forms; tuples yielded; derived
+  an address; some conversions of function types, such as a closure's object as a protocol that isn't
+  only for classes, or one protocol as another; C parameter forms; tuples yielded; derived
   CodingKey; parameter packs.
 - From the checker: property wrappers, dynamicMemberLookup, dynamicCallable.
 - stdlib: 10 functions (casts of an existential to a native object, makeBorrow,
@@ -100,7 +101,8 @@ when its fix comes in.
 
 - No swift_willThrowTyped for generic errors (a debugger hook) and no temporary for them; no
   destroy_addr of an enum in memory in the branch where it has no payload (nothing is alive
-  there); order in thunks.
+  there); order in thunks; the name of an inherited initialiser's tuple parameter in
+  memory.
 - A `borrowing` copyable parameter that is consumed as a whole (an error in Swift) is taken out of
   its wrapper earlier; a `consuming` tuple before its element's address is taken (the passes
   trap on `tuple_element_addr` of a wrapped tuple); a closure that returns a captured one (an error in Swift) loads it first.

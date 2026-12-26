@@ -24,7 +24,7 @@ func libTests(_ t: Tests) {
                  "eventreaders", "extensionkinds", "chainedwrites", "indexedwrites", "foreigninits", "tupleparams", "nestedtuples", "loopelements",
                  "generictuples", "genericenums", "payloadless", "yieldedplaces", "yieldedvalues", "hardware", "queues", "views",
                  "shapes", "textkinds", "numerics", "interpreters", "valuegenerics", "slottables", "parameterkinds", "keptfunctions",
-                 "visitors", "packets", "nodelists", "genericinits", "genericinits2", "registries", "calendars", "typedthunks", "thrownkinds",
+                 "visitors", "packets", "nodelists", "genericinits", "genericinits2", "inheritedinits", "classresults", "registries", "calendars", "typedthunks", "thrownkinds",
                  "autoclosures", "results", "components", "pictures", "inflaters", "documenttrees", "valuetuples", "pathreads", "jsontrees", "ringqueues",
                  "matrices2", "calculators", "networkcards", "filesystems", "graphs", "textcodecs",
                  "arenas", "classbound", "classbound2", "combinators", "observables", "commandtables", "codecpairs", "leases", "halfwaythrows", "classtables", "leasefields",

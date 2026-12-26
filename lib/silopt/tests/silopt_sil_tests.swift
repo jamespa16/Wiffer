@@ -1403,6 +1403,53 @@ private func stTestInheritedWitness(_ t: Tests, _ library: StxTypeTable) {
             t.check(stHas(b, "function_ref @base_count") && !stHas(b, "witness_method $") && stHas(b, "upcast %0 : $@thick \(c).Type to $@thick Base.Type") == (c != "Base"), c, b ?? "")
         }
     }
+    // From a generic superclass: the witness's parameters are the superclass's, not the class.
+    sil = """
+    import Builtin
+    import Swift
+    protocol Counts {
+      static func count() -> Builtin.Int64
+      func add<U>(_ u: U) -> Builtin.Int64
+    }
+    class Box<T> : Counts { class func count() -> Builtin.Int64; func add<U>(_ u: U) -> Builtin.Int64 }
+    class Two<A, B> : Box<(B, A)> {}
+    class Half<B> : Two<Builtin.Int8, B> {}
+    class Leaf : Half<Builtin.Int16> {}
+    class Bytes : Box<Builtin.Int8> {}
+    sil @box_count : $@convention(witness_method: Counts) <τ_0_0> (@thick Box<τ_0_0>.Type) -> Builtin.Int64
+    sil @box_add : $@convention(witness_method: Counts) <τ_0_0><τ_1_0> (@in_guaranteed τ_1_0, @in_guaranteed Box<τ_0_0>) -> Builtin.Int64
+    sil_witness_table hidden <T> Box<T>: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self.Type) -> () -> Builtin.Int64 : @box_count
+      method #Counts.add: <Self where Self : Counts><U> (Self) -> (U) -> Builtin.Int64 : @box_add
+    }
+
+    """
+    let types = [("box", "Box<Builtin.Int8>", "Builtin.Int8"), ("bytes", "Bytes", "Builtin.Int8"), ("two", "Two<Builtin.Int8, Builtin.Int32>", "(Builtin.Int32, Builtin.Int8)"),
+                 ("half", "Half<Builtin.Int64>", "(Builtin.Int64, Builtin.Int8)"), ("leaf", "Leaf", "(Builtin.Int16, Builtin.Int8)")]
+    for (n, c, _) in types {
+        sil += """
+        sil [ossa] @count_\(n) : $@convention(thin) (@thick \(c).Type) -> Builtin.Int64 {
+        bb0(%0 : $@thick \(c).Type):
+          %1 = witness_method $\(c), #Counts.count : <Self where Self : Counts> (Self.Type) -> () -> Builtin.Int64 : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts> (@thick τ_0_0.Type) -> Builtin.Int64
+          %2 = apply %1<\(c)>(%0) : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts> (@thick τ_0_0.Type) -> Builtin.Int64
+          return %2 : $Builtin.Int64
+        }
+        sil [ossa] @add_\(n) : $@convention(thin) (@in_guaranteed Builtin.Word, @in_guaranteed \(c)) -> Builtin.Int64 {
+        bb0(%0 : $*Builtin.Word, %1 : $*\(c)):
+          %2 = witness_method $\(c), #Counts.add : <Self where Self : Counts><U> (Self) -> (U) -> Builtin.Int64 : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts><τ_1_0> (@in_guaranteed τ_1_0, @in_guaranteed τ_0_0) -> Builtin.Int64
+          %3 = apply %2<\(c), Builtin.Word>(%0, %1) : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts><τ_1_0> (@in_guaranteed τ_1_0, @in_guaranteed τ_0_0) -> Builtin.Int64
+          return %3 : $Builtin.Int64
+        }
+
+        """
+    }
+    stRun(t, library, sil, ["devirtualizer"]) { f in
+        for (n, _, a) in types {
+            let count = f["count_" + n], add = f["add_" + n]
+            t.check(stHas(count, "function_ref @box_count") && stHas(count, "<\(a)>(") && !stHas(count, "witness_method $"), "count of " + n, count ?? "")
+            t.check(stHas(add, "function_ref @box_add") && stHas(add, "<\(a), Builtin.Word>(") && !stHas(add, "witness_method $"), "add of " + n, add ?? "")
+        }
+    }
 }
 
 /// destroy-addr-hoisting: what upstream's tests don't show.
