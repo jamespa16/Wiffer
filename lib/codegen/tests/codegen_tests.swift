@@ -167,6 +167,7 @@ func libTests(_ t: Tests) {
         frameTests(t)
         loopTests(t)
         shiftTests(t)
+        partTests(t)
         hoistTests(t)
         noSSETests(t)
         repeatTests(t)

@@ -73,6 +73,66 @@ func shiftTests(_ t: Tests) {
     t.check(wrong == 0 && fewer > 200, "chains of shifts", "\(fewer) of 400 are shorter")
 }
 
+/// Comparisons of a part of something with a constant (select.swift, `compareLow`).
+func partTests(_ t: Tests) {
+    t.section("comparisons of a part")
+    let i64 = CgType.i64, masks: [Int64] = [0xff, 0xffff_ffff, 0x7f, 0xffff, 0x7fff_ffff]
+    let numbers: [Int64] = [0, 1, 0x7f, 0x80, 0xff, 0x100, 0xffff, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0x1_0000_0000]
+    let codes: [CgCC] = [.eq, .ne, .ult, .uge, .ule, .ugt, .slt, .sge, .sle, .sgt]
+    var rng: UInt64 = 0x5eed_0002, wrong = 0
+    func random(_ n: Int) -> Int { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return Int(rng % UInt64(n)) }
+    for (at, cc) in codes.enumerated() {
+        for (k, mask) in masks.enumerated() {
+          for optimize in [true, false] {
+            var o = CgOptions(check: true)
+            o.optimize = optimize
+            let m = CgModule(o), p = TProgram(m)
+            do throws(CgError) {
+                var all: [(Int32, Int64)] = []
+                for (j, c) in numbers.enumerated() {
+                    for isLoad in [false, true] {
+                        let f = CgFunction(m), type = !isLoad && j % 3 == 1 && mask <= 0x7fff_ffff && c <= 0x7fff_ffff ? CgType.i32 : i64
+                        f.begin(symbol: m.symbol("f\(all.count)"), sig: try m.signature(CgSignature(.c, [CgParam(i64), CgParam(i64), CgParam(i64), CgParam(.f64)], [i64])))
+                        let x = isLoad ? f.atomicLoad(i64, f.arg(0), .monotonic) : type == i64 ? f.arg(1) : f.conv(.trunc, f.arg(1), to: type)
+                        let y = f.bin(.and, x, f.iconst(type, mask)), yes = f.icmp(cc, y, f.iconst(type, c)), kind = random(5)
+                        if kind == 4 {
+                            // The condition twice, in one block
+                            f.ret([f.bin(.xor, f.select(yes, f.arg(1), f.arg(2)), f.select(yes, f.arg(2), f.iconst(i64, 77)))])
+                        } else if kind == 0 {
+                            // The condition twice, and something that writes to where it was read
+                            let a = f.block(), b = f.block()
+                            f.br(yes, a, [], b, [])
+                            f.start(a)
+                            f.store(f.arg(2), f.arg(0))
+                            f.ret([f.conv(.zext, yes, to: i64)])
+                            f.start(b)
+                            f.ret([f.iconst(i64, 9)])
+                        } else {
+                            if kind == 1 { f.store(f.arg(2), f.arg(0)) }
+                            let r = f.conv(.zext, yes, to: i64)
+                            f.ret([kind == 2 ? f.bin(.add, r, type == i64 ? y : f.conv(.zext, y, to: i64)) : r])
+                        }
+                        p.know(f)
+                        try m.compile(f)
+                        all.append((f.symbol, c))
+                    }
+                }
+                if let e = p.link() { throw CgError(e) }
+                for (f, c) in all {
+                    for d: Int64 in [-1, 0, 1] {
+                        for high: Int64 in [0, 0x100, 0x7300_0000_0000, .min] {
+                            let v = UInt64(bitPattern: (c + d) ^ high), bytes = (0..<8).map { UInt8(truncatingIfNeeded: v >> UInt64(8 * $0)) }
+                            if let e = ttCompare(p, f, TInput(a: v, b: 5, c: 0), arena: bytes), wrong < 5 { wrong += 1; t.check(false, "comparison \(at), mask \(k)", hex64(v) + " with " + hex64(UInt64(c)) + ": " + e) }
+                        }
+                    }
+                }
+            } catch { t.check(false, "comparison \(at), mask \(k)", error.message) }
+          }
+        }
+    }
+    t.check(wrong == 0, "comparisons of a part")
+}
+
 func hoistTests(_ t: Tests) {
     t.section("in front of loops")
     let i64 = CgType.i64
