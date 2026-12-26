@@ -13,7 +13,7 @@
 // passes leave, for `silroute check`. SWALLOW_EAGER=1: the library's functions get the mandatory
 // passes whether something needs them or not. SWALLOW_LIBRARY=1: programs get them as they are in
 // their sources, without the library's own passes. SWALLOW_DEBUGINFO=1: debug_values stay
-// until the end, for --sil. SWALLOW_TIMES=1 prints how long each part and
+// until the end, for --sil. SWALLOW_MESSAGES=n: so many of the checker's messages, not 100. SWALLOW_TIMES=1 prints how long each part and
 // pass takes.
 
 private var cmpStart: UInt = 0
@@ -123,7 +123,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     cmpLap("SILGen, the library: \(module.functions.count) functions")
     if getenv("SWALLOW_TIMES") != nil { print("  \(cmpInstructions(module)) instructions") }
     let messages = front.diagnostics + sema.diagnostics
-    for d in messages.prefix(100) { print(front.format(d)) }
+    for d in messages.prefix(getenv("SWALLOW_MESSAGES").flatMap { Int(String(cString: $0)) } ?? 100) { print(front.format(d)) }
+    if messages.count > 100 { print("\(messages.count) messages of the checker") }
     // One of these anywhere, and there is no object.
     var isBroken = !emitter.errors.isEmpty || messages.contains { $0.severity == .error }
     for x in emitter.errors {
