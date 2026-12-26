@@ -134,7 +134,7 @@ extension SwlExprChecker {
         switch k {
         case .nominal, .pack, .packExpansion, .reference, .dynamicSelf, .member:
             for i in 0..<types.operandCount(a) {
-                require(.bind, types.typeOperand(a, i), types.typeOperand(b, i), loc)
+                require(.bind, types.typeOperand(a, i), types.typeOperand(b, i), loc.inner())
                 if failed { return .failed }
             }
             return .solved
@@ -142,7 +142,7 @@ extension SwlExprChecker {
             // What one function gives is one type where its parameters are the same.
             guard types.operand(a, 0) == types.operand(b, 0) else { return .failed }
             for i in 1..<types.operandCount(a) {
-                require(.bind, types.typeOperand(a, i), types.typeOperand(b, i), loc)
+                require(.bind, types.typeOperand(a, i), types.typeOperand(b, i), loc.inner())
                 if failed { return .failed }
             }
             return .solved
@@ -173,7 +173,7 @@ extension SwlExprChecker {
                 if kind.strength == 1 { if !q.label.isEmpty, x.contains(where: { $0.label == q.label }) { return .failed } }
                 else if !p.label.isEmpty, !q.label.isEmpty { return .failed }
             }
-            require(kind.inner, p.type, q.type, loc)
+            require(kind.inner, p.type, q.type, loc.inner())
             if failed { return .failed }
         }
         return .solved
@@ -439,12 +439,12 @@ extension SwlExprChecker {
         case .arrayUpcast, .setUpcast:
             score.add(.collectionUpcast)
             note()
-            return later(kind.inner, argument(a, 0), argument(b, 0), loc)
+            return later(kind.inner, argument(a, 0), argument(b, 0), loc.inner())
         case .dictionaryUpcast:
             score.add(.collectionUpcast)
             note()
-            require(kind.inner, argument(a, 0), argument(b, 0), loc)
-            return failed ? .failed : later(kind.inner, argument(a, 1), argument(b, 1), loc)
+            require(kind.inner, argument(a, 0), argument(b, 0), loc.inner())
+            return failed ? .failed : later(kind.inner, argument(a, 1), argument(b, 1), loc.inner())
         case .anyHashable:
             score.add(.userConversion)
             note()
@@ -456,9 +456,7 @@ extension SwlExprChecker {
     /// What a pointer to `from` can point to: the same, or anything if it's raw.
     private func payload(_ loc: SwlLoc) -> SwlLoc {
         if loc.part == .contextual || loc.part == .branch { return loc.with(.optionalPayload) }
-        var loc = loc
-        if loc.part == .argument { loc.inOptional = true }
-        return loc
+        return loc.inner()
     }
     private func pointees(_ from: SwlType, _ pointer: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
         if types.operandCount(pointer) == 0 || resolved(pointee(pointer)) == .void {

@@ -493,3 +493,9 @@ func inner5u(_ b: Bool, _ l: [Int?]) { let r: Any = inner5 { x in switch b { cas
 func inner6(_ f: (Any) throws -> Any) rethrows -> Bool { true }
 func inner6(_ f: (()?) throws -> ()) rethrows -> Int { 1 }
 func inner6u(_ b: Bool) { let r = inner6 { x in if b { return }; _ = 1 }; _ = r }  // ! ambiguous use of 'inner6(_:)'
+func literals<T>(_ a: T, _ b: T, _ g: () -> T) {}
+func literals2<T>(_ a: T, _ b: (T, Int)) {}
+func literals1u(_ l: [Int]) { literals([1, 2], ["a"]) { l } }  // ! no way to call this with arguments of type ([Swift.Int], [Swift.String], () -> [Swift.Int])
+func literals2u(_ l: [Int]) { literals2(["a"], (l, 1)) }  // ! no way to call this with arguments of type ([Swift.String], ([Swift.Int], Swift.Int))
+func literals3<T>(_ a: T, _ g: () -> T) {}
+func literals3u(_ l: [String]) { literals3([1, 2]) { l } }  // ! no way to call this with arguments of type ([Swift.Int], () -> [Swift.String])

@@ -1320,4 +1320,19 @@ enum Open {
         let g = { (w: Bool) throws(Worse) -> Int in try { (u: Bool) throws(Worse) in if u { try f(u) } else { throw .no } }(w) }
         return try at(&n) { (n) throws(Bad) in if case .file = n { [(try? g(true)) ?? 0] } else { throw .no } }
     }
+    // Only what is an argument itself is tried with other elements, not what a closure
+    // gives or what is in a tuple.
+    static func q<T>(_ a: T, _ b: (T, Int)) {}
+    static func q2<T>(_ a: T, _ b: (T, T)) -> T { a }
+    static func s<T>(_ a: T, _ g: () -> T) {}
+    static func s2<T>(_ a: T, _ b: T, _ g: () -> T) {}
+    static func s3<T>(_ g: () -> T, _ h: () -> T) -> T { g() }
+    static func s4<T>(_ a: [T], _ b: T) {}
+    class D: A {}
+    static func elements(_ b: [B], _ d: [D], _ m: [String: B], _ n: [String: D]) {
+        q([1], (["a"], 1)); q(b, (d, 1)); _ = q2(b, (d, d)); q(m, (n, 1))
+        s2(b, d) { b }; s2(b, [D()]) { d }; s(b) { d }; s(m) { n }; s4([b], d); s4([[1]], ["a"])
+        let x = s3({ b }, { d }), y: [A] = s3({ b }, { d })
+        _ = (x, y)
+    }
 }

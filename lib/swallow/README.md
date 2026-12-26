@@ -225,8 +225,6 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
   (`nonisolated`, global actors; `async` and `await` are errors), `@_extern`, `@_rawLayout`, `@_lifetime`, `@const`.
 - What `@_specialize` and `@_typeEraser` are given.
 - Definite initialisation, exclusivity and moves are SH9's.
-- Two array literals for one `T` of which one is what a closure gives, and whose elements
-  have only `Any` in common: `f([1, 2]) { strings }`.
 - An internal typealias as a written type inside an `@inlinable` function.
 - `swiftc`'s warnings.
 

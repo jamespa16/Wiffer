@@ -719,8 +719,9 @@ extension SwlExprChecker {
             if b.kind == .subtypes, let inner = object(b.type), !(isResult && inner != .void && !isVariableOrMember(inner)), body[v.loc.node].kind != .ifExpr, body[v.loc.node].kind != .switchExpr {
                 if !isVariable(inner) || options(inner).contains(.lvalue) == v.options.contains(.lvalue) { add(b, inner, .subtypes) }
             }
-            // Not for `T?`: `f(ints, [c])` has no `T` then.
-            if b.source >= 0, constraints[Int(b.source)].loc.part == .argument, !constraints[Int(b.source)].loc.inOptional, !hasVariables(b.type), [.array, .dictionary, .set].contains(behavior(b.type)) {
+            // Not for `T?`: `f(ints, [c])` has no `T` then. Nor for what a closure that is
+            // the argument gives: `f([1], ["a"]) { ints }`.
+            if b.source >= 0, constraints[Int(b.source)].loc.part == .argument, !constraints[Int(b.source)].loc.isInner, !constraints[Int(b.source)].loc.inFunction, !hasVariables(b.type), [.array, .dictionary, .set].contains(behavior(b.type)) {
                 add(b, openUnbound(types.nominal(decl(b.type)), v.loc), b.kind)
             }
             if b.kind == .supertypes {
