@@ -917,9 +917,11 @@ upstream and our own verifier:
   the library's passes before the program copies or inlines it, whatever it calls first. Two long
   arrays of strings in js are static data now (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`);
   that needed `deadobject-elim` (`sopt_dead_object.swift`), which leaves objects with a
-  reference count to the other passes. wc's and fetch's code is 2 % smaller, js's 1 %. At -Onone
+  reference count to the other passes. wc's code is 5 % smaller, js's and browse's 1.5 %, the
+  kernel's 0.6 %, and the peaks a little lower. At -Onone
   upstream's library bodies are optimised as well, ours aren't: nothing that we build uses it.
-- **`SWALLOW_VERIFY=1`** verifies after each pass, and has nothing to say about the programs.
+- **`SWALLOW_VERIFY=1`** verifies after each pass, and finds nothing in the 30 programs and the
+  kernel: about 25 s for a small one, 4 minutes for js, 9 for browse.
 - **`destroy-addr-hoisting`, done (2026-12-25):** memory is destroyed right after its last use, or
   the last `load [copy]` or `copy_addr` takes it. js's code is 0.9 % smaller, vktest's 3.5 %. Variables at the end of a scope are still destroyed in a
   slightly different order than `swiftc`'s, each once; Swift doesn't promise an order.
