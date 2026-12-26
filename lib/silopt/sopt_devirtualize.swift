@@ -128,7 +128,15 @@ extension BridgedPassContext {
     if f.isGeneric {
       let signature = f.bridged.node.signature, parameters = signature.getGenericParams().types
       let mine = original.replacements
-      let base = conformance.isSpecializedConformance() ? conformance.getSpecializedSubstitutions() : BridgedSubstitutionMap()
+      // Those of the type that states the conformance: a class can inherit it from a generic
+      // superclass, and then the arguments are the superclass's.
+      var base = BridgedSubstitutionMap(), c = conformance, steps = 0
+      while steps < 1000 {
+        if c.isInheritedConformance() { c = c.getInheritedConformance() }
+        else if c.isSpecializedConformance() { base = c.getSpecializedSubstitutions().subst(base); c = c.getGenericConformance() }
+        else { break }
+        steps += 1
+      }
       let selfOnly = Array(mine.dropFirst())
       // A witness for a class has the class as an extra first parameter; a default witness
       // is generic over Self.

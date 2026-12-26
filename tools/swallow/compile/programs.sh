@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# programs.sh [program...]: /bin programs from source by our compiler alone (build.sh's swallow)
+# programs.sh [program...]: /bin programs, or ../silroute/answers/<program>.swift, from source by our compiler alone (build.sh's swallow)
 # and by swiftc, both -Osize (LEVEL) and linked with wld, run in the interpreter (slwrun) with the same
 # arguments, and what they say compared. Default: hello cat wc ls nc. programs.py does the
 # same in QEMU with what this leaves in $W.
@@ -45,9 +45,11 @@ EOF
 }
 bad=0
 for n; do
-  D="$W/$n"; mkdir -p "$D"
-  if [[ ! -f "$D/up.o" || -n "$(find "user/$n/main.swift" "${LIB[@]}" -newer "$D/up.o")" ]]; then
-    if ! ${H[@]+"${H[@]}"} swiftc "${SFLAGS[@]}" -module-name "$n" -emit-ir "user/$n/main.swift" "${LIB[@]}" -o "$D/up.ll" 2> "$D/up.log" ||
+  D="$W/$n" M="user/$n/main.swift"; mkdir -p "$D"
+  # The small programs of answers.sh, too. Top-level code is only allowed in main.swift.
+  if [[ ! -f "$M" && -f "tools/swallow/silroute/answers/$n.swift" ]]; then M="$D/main.swift"; cmp -s "tools/swallow/silroute/answers/$n.swift" "$M" || cp "tools/swallow/silroute/answers/$n.swift" "$M"; fi
+  if [[ ! -f "$D/up.o" || -n "$(find "$M" "${LIB[@]}" -newer "$D/up.o")" ]]; then
+    if ! ${H[@]+"${H[@]}"} swiftc "${SFLAGS[@]}" -module-name "$n" -emit-ir "$M" "${LIB[@]}" -o "$D/up.ll" 2> "$D/up.log" ||
        ! clang -target x86_64-unknown-none-elf "$COPT" -fPIC -ffunction-sections -Wno-override-module -c "$D/up.ll" -o "$D/up.o" 2>> "$D/up.log"; then
       echo "BAD  $n: swiftc failed"; grep -m3 error: "$D/up.log"; bad=$((bad + 1)); continue
     fi
@@ -56,7 +58,7 @@ for n; do
   rm -f "$D/our.o" "$D/our.elf"
   # shellcheck disable=SC2086
   if ! SWALLOW_TIMES=1 ${H[@]+"${H[@]}"} perl -e 'alarm shift; exec @ARGV' "${LIMIT:-600}" "$O/swallow" ${OURS[@]+"${OURS[@]}"} ${FLAGS:-} -o "$D/our.o" --outline "$D/our.outline" \
-    --stdlib "@$O/stdlib.list" --module "$n" "user/$n/main.swift" "${LIB[@]}" > "$D/our.log" 2>&1 || [[ ! -f "$D/our.o" ]]; then
+    --stdlib "@$O/stdlib.list" --module "$n" "$M" "${LIB[@]}" > "$D/our.log" 2>&1 || [[ ! -f "$D/our.o" ]]; then
     echo "BAD  $n: no object"; grep -E '^after|^raw: |^canonical: .*[^s]$|^optimized: .*[^s]$|error|^not lowered|^no object|^can.t' "$D/our.log" | cut -c1-260 | head "-${N:-20}"; bad=$((bad + 1)); continue
   fi
   ok=1
