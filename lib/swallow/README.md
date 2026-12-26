@@ -233,7 +233,7 @@ Refused though right: naming an associated type inside or before a type that con
 unrelated protocols with different defaults for it, without a typealias (in `swiftc` the
 answer depends on what is asked first); what `swiftc` finds no solution for either, but then takes in
 its second attempt, which looks for what to report: `Optional(p).map { b ? c : $0 }` with `p: any P`
-and a `c` of a class that conforms to it; a nested type whose outer type's arguments are left out where only
+and a `c` of a class that conforms to it (upstream says that it shouldn't: `salvage`); a nested type whose outer type's arguments are left out where only
 the context gives them, a local generic typealias without arguments, and members of
 `any P & C` that use an associated type which only `C`, or another protocol, says. The
 parser refuses `infix operator +++; func f() { }` on one line.

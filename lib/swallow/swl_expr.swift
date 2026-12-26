@@ -216,6 +216,15 @@ final class SwlExprChecker {
     var constraints: [SwlConstraint] = []
     var states: [SwlConstraintState] = []
     var varLists: [[Int32]] = []
+    /// The live constraints made with each variable, in upstream's order (ConstraintGraphNode):
+    /// one that goes changes places with the last, one that comes back is the last.
+    var nodes: [[Int32]] = []
+    /// The variables that each constraint was made with, and where it is in their nodes: from
+    /// `mentionsFrom` of it to that of the next.
+    var mentions: [(variable: Int32, at: Int32)] = []
+    var mentionsFrom: [Int32] = []
+    /// The other variables that each one stands for, in the order that they came.
+    var classes: [[Int32]] = []
     /// In which look at a variable's constraints (`look`) each was last seen: once in each.
     var lookedAt: [Int] = [], look = 0
     /// The sets of ways to convert one type to another, and when each constraint was last

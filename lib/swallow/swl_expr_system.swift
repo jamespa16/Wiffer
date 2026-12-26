@@ -153,7 +153,7 @@ struct SwlChoice {
 }
 
 struct SwlTrail {
-    enum Op: UInt8 { case fixed, parent, options, literal, list, state, looked, linked, types, local, disabled, closureType, overload }
+    enum Op: UInt8 { case fixed, parent, options, literal, list, added, state, looked, linked, types, local, disabled, closureType, overload }
     var op: Op
     var index: Int32
     var a: Int32 = 0
@@ -252,7 +252,7 @@ extension SwlExprChecker {
         if vars.count >= SwlExprChecker.maxVariables { isTooComplex = true; failed = true }
         serials += 1
         vars.append(SwlVar(loc: loc, options: options, parent: id, serial: serials))
-        varLists.append([])
+        varLists.append([]); nodes.append([]); classes.append([])
         scopeVars.append(id)
         return types.variable(Int(id))
     }
@@ -412,6 +412,8 @@ extension SwlExprChecker {
         }
         trail.append(SwlTrail(op: .parent, index: Int32(drop), a: vars[drop].parent))
         vars[drop].parent = Int32(keep)
+        classes[keep].append(Int32(drop))
+        classes[keep] += classes[drop]
         vars[drop].fixedAt = now
         link(keep, drop)
         if activates { activate(keep); activate(drop) }
@@ -472,12 +474,37 @@ extension SwlExprChecker {
             if types.kind(t) == .variable { link(id, index(t)) } else { types.forEachOperand(t) { stack.append($0) } }
         }
     }
+    /// Its own constraints first, then those of each variable that it stands for, then what
+    /// came to mention it when another variable got its type (upstream's gatherAllConstraints).
     private func activate(_ id: Int) {
-        for c in varLists[id] where states[Int(c)] == .waiting && c >= floor {
+        func one(_ c: Int32) {
+            if states[Int(c)] != .waiting || c < floor { return }
             trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
             states[Int(c)] = .active
             worklist.append(c)
         }
+        for c in nodes[id] { one(c) }
+        for v in classes[id] { for c in nodes[Int(v)] { one(c) } }
+        for c in varLists[id] { one(c) }
+    }
+    private func mentionRange(_ id: Int) -> Range<Int> {
+        Int(mentionsFrom[id])..<(id + 1 < mentionsFrom.count ? Int(mentionsFrom[id + 1]) : mentions.count)
+    }
+    private func enterNodes(_ id: Int32) {
+        for k in mentionRange(Int(id)) {
+            let v = Int(mentions[k].variable)
+            mentions[k].at = Int32(nodes[v].count)
+            nodes[v].append(id)
+        }
+    }
+    private func leaveNodes(_ id: Int32) { for k in mentionRange(Int(id)) { leaveNode(k, id) } }
+    private func leaveNode(_ k: Int, _ id: Int32) {
+        let v = Int(mentions[k].variable), last = nodes[v].removeLast()
+        if last == id { return }
+        nodes[v][Int(mentions[k].at)] = last
+        let range = mentionRange(Int(last))
+        work += range.count / 64
+        for other in range where mentions[other].variable == mentions[k].variable { mentions[other].at = mentions[k].at; break }
     }
 
     // MARK: Constraints
@@ -504,7 +531,13 @@ extension SwlExprChecker {
         // Negative until it was looked at for the first time: that doesn't move it.
         looked.append(active ? -looks : looks)
         if canMove(c) { conversionSets.append(id) }
-        varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
+        mentionsFrom.append(Int32(mentions.count))
+        varsOfConstraint(c) { v in
+            trail.append(SwlTrail(op: .added, index: Int32(v), a: Int32(mentions.count)))
+            varLists[v].append(id)
+            mentions.append((Int32(v), Int32(nodes[v].count)))
+            nodes[v].append(id)
+        }
         scopeConstraints.append(id)
         if active { worklist.append(id) }
         return id
@@ -527,6 +560,7 @@ extension SwlExprChecker {
     }
     func retire(_ id: Int32) {
         trail.append(SwlTrail(op: .state, index: id, a: Int32(states[Int(id)].rawValue)))
+        if states[Int(id)] != .retired { leaveNodes(id) }
         states[Int(id)] = .retired
     }
     func setTypes(_ id: Int32, _ a: SwlType, _ b: SwlType) {
@@ -572,7 +606,8 @@ extension SwlExprChecker {
             if types.overflowed { failed = true; continue }
             switch simplify(id) {
             case .solved: retire(id)
-            case .failed: failed = true
+            // It goes, too, and is the last one when this is undone (retireFailedConstraint).
+            case .failed: failed = true; retire(id)
             case .unsolved:
                 if states[Int(id)] == .active {
                     trail.append(SwlTrail(op: .state, index: id, a: Int32(SwlConstraintState.active.rawValue)))
@@ -725,15 +760,25 @@ extension SwlExprChecker {
             let i = Int(e.index)
             switch e.op {
             case .fixed: vars[i].fixed = .none; if i < m.vars { sayAgain(of: i, &time) }
-            case .parent: vars[i].parent = e.a; if i < m.vars { sayAgain(of: i, &time) }
+            case .parent:
+                let stood = Int(vars[i].parent)
+                classes[stood].removeLast(1 + classes[i].count)
+                vars[i].parent = e.a
+                if i < m.vars { sayAgain(of: i, &time) }
             case .options: vars[i].options = SwlVarOptions(rawValue: UInt8(e.a))
             case .literal: vars[i].literal = e.a
             case .overload: overloadIndex[e.index] = e.a < 0 ? nil : e.a
+            case .added:
+                leaveNode(Int(e.a), varLists[i].removeLast())
+                vars[i].leftOut = SwlLeftOut()
             case .list:
                 varLists[i].removeLast(varLists[i].count - Int(e.a))
                 vars[i].leftOut = SwlLeftOut()
             case .state:
-                if states[i] == .retired, i < m.constraints { sayAgain(i, &time) }
+                if states[i] == .retired {
+                    if i < m.constraints { sayAgain(i, &time) }
+                    if e.a != Int32(SwlConstraintState.retired.rawValue) { enterNodes(e.index) }
+                }
                 states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
             case .looked: looked[i] = e.a
             case .linked: vars[i].link = -1; vars[Int(e.a)].linked -= vars[i].linked
@@ -745,8 +790,14 @@ extension SwlExprChecker {
         }
         vars.removeLast(vars.count - m.vars)
         varLists.removeLast(varLists.count - m.vars)
+        nodes.removeLast(nodes.count - m.vars)
+        classes.removeLast(classes.count - m.vars)
         constraints.removeLast(constraints.count - m.constraints)
         origins.removeLast(origins.count - m.constraints)
+        if mentionsFrom.count > m.constraints {
+            mentions.removeLast(mentions.count - Int(mentionsFrom[m.constraints]))
+            mentionsFrom.removeLast(mentionsFrom.count - m.constraints)
+        }
         states.removeLast(states.count - m.constraints)
         looked.removeLast(looked.count - m.constraints)
         while let last = conversionSets.last, last >= m.constraints { conversionSets.removeLast() }
@@ -803,6 +854,7 @@ extension SwlExprChecker {
     /// Nothing is left of the last expression.
     func reset() {
         vars.removeAll(keepingCapacity: true); varLists.removeAll(keepingCapacity: true)
+        nodes.removeAll(keepingCapacity: true); classes.removeAll(keepingCapacity: true); mentions.removeAll(keepingCapacity: true); mentionsFrom.removeAll(keepingCapacity: true)
         constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
         matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
