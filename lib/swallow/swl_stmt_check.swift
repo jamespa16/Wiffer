@@ -1164,6 +1164,12 @@ extension SwlExprChecker {
             body[body.child(c.extra, 2)].type = simplify(c.a)
             run(SwlGoal(node: c.extra, wanted: boolType, purpose: .condition))
         case .statementBody:
+            // What is thrown in a branch is for the closure to throw, not for a `do` around it.
+            if let own = statementClosures[c.extra], own != closure, let info = closureInfo[own] {
+                closure = own
+                caught = []
+                resultType = result(simplify(info))
+            }
             let type = simplify(c.a)
             // A type that is known in part helps each branch: `if let x = if b { f() } else { nil }`.
             branchType = isVariableOrMember(type) ? .none : type

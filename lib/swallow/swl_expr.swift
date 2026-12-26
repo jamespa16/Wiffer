@@ -282,6 +282,9 @@ final class SwlExprChecker {
     var givenTypes: [Int32: SwlType] = [:]
     /// The local variables that a string with interpolations uses, by its `tap`.
     var tapUses: [Int32: [Int32]] = [:]
+    /// The closure that an `if` or `switch` expression is directly in: its branches are
+    /// solved later, perhaps from outside of the closure.
+    var statementClosures: [Int32: Int32] = [:]
     var hasEscapingAutoclosure = false
     var selves = SwlSelves()
     /// The closures with `[weak self]`.

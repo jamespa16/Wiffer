@@ -260,6 +260,7 @@ extension SwlExprChecker {
                 add(SwlConstraint(kind: .disjunction, a: v, b: .none, loc: loc, extra: Int32(choices.count - 1)))
             }
             noteUses(id)
+            if closure >= 0 { statementClosures[id] = closure }
             add(SwlConstraint(kind: .statementBody, a: v, b: .none, loc: loc, extra: id))
             return v
         case .matchVariable: return node.type

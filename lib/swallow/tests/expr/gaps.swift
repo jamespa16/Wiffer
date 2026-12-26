@@ -1301,4 +1301,23 @@ enum Open {
     }
     static func n(_ f: (String) throws -> Any) rethrows -> Int { 1 }
     static func n<T>(_ f: (String) -> T) -> Bool { true }
+    // What a branch throws is what its closure throws, whatever is around the call.
+    enum Bad: Error { case no }
+    enum Worse: Error { case no, other }
+    enum Node { case file([UInt8]), folder }
+    static func at<T>(_ n: inout Node, _ f: (inout Node) throws(Bad) -> T) throws(Bad) -> T { try f(&n) }
+    static func throwing(_ v: Node, _ w: Bool) -> Int? {
+        var n = v
+        do throws(Worse) {
+            let c = try? at(&n) { (n) throws(Bad) in switch n { case .file(let b): b.count; case .folder: throw .no } }
+            if c == nil { throw .other }
+        } catch { return nil }
+        return try? at(&n) { (n) throws(Bad) in if case .file(let b) = n { b.count } else { throw .no } }
+    }
+    static func inClosures(_ v: Node) throws(Bad) -> [Int] {
+        var n = v
+        let f = { (w: Bool) throws(Worse) in if w { 1 } else { throw .other } }
+        let g = { (w: Bool) throws(Worse) -> Int in try { (u: Bool) throws(Worse) in if u { try f(u) } else { throw .no } }(w) }
+        return try at(&n) { (n) throws(Bad) in if case .file = n { [(try? g(true)) ?? 0] } else { throw .no } }
+    }
 }
