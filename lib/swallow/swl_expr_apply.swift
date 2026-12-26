@@ -31,18 +31,19 @@ extension SwlExprChecker {
         for (closure, type) in closureInfo { returnVoid(from: body.closures[Int(closure)].node, result(simplify(type))) }
     }
 
-    /// In a closure of several statements whose result is a `()?`, `return` returns a `()`,
-    /// and so does its end. (addImplicitVoidReturn)
+    /// In a closure of several statements whose result is `()`, a `return` that had no value
+    /// has none again; where it is a `()?`, the closure's end returns one, too.
+    /// (visitReturnStmt, addImplicitVoidReturn)
     private func returnVoid(from closure: Int32, _ type: SwlType) {
-        guard object(type) != nil, withoutOptionals(type) == .void, !body[closure].flags.contains(.single) else { return }
+        guard withoutOptionals(type) == .void, !body[closure].flags.contains(.single) else { return }
         func value(at place: Int32) -> Int32 { coerce(make(.tuple, [], .void, at: place), type) }
         let statements = body.children(closure)
         var stack = statements
         while let at = stack.popLast() {
-            if body[at].kind == .returnStmt, body[at].first < 0 { body.setChildren(at, [value(at: at)]) }
+            if body[at].kind == .returnStmt { if type == .void, body[at].first >= 0, isNothing(body[at].first) { body.setChildren(at, []) } }
             else if body[at].kind.isStatement, body[at].kind != .localDecl { stack += body.children(at) }
         }
-        if statements.last.map({ body[$0].kind == .returnStmt }) == true { return }
+        guard type != .void, statements.last.map({ body[$0].kind == .returnStmt }) != true else { return }
         body.setChildren(closure, statements + [make(.returnStmt, [value(at: closure)], .none, at: closure)])
     }
 

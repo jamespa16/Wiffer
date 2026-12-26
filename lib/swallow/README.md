@@ -194,8 +194,9 @@ with `swiftc`'s typed tree. They don't occur in js, browse, the kernel or the st
 whose trees are equal. What was in this list and works now is in `tests/expr/gaps.swift`.
 `tools/swallow/oracle/pairs.py` finds more of them: every value where every type is
 wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bodies
-(`s1`, ...), values that decide a type together with a closure (`k1`, ...), calls of generic functions whose parameters depend on each other (`a0` to
-`a35`), with `swiftc`'s answer for each. `declare.py` does the same for
+(`s1`, ...), values that decide a type together with a closure (`k1`, ...), overloaded functions with
+a closure (`o1`, ...), calls of generic functions whose parameters depend on each other
+(`a0` to `a35`), with `swiftc`'s answer for each. `declare.py` does the same for
 declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
 generic signatures (`g1`), also with the library's types and typealiases (`h1`).
 `mutate.py` takes a valid file and changes a token in copies of its functions and types.

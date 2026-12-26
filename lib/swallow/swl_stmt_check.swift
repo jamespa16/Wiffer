@@ -865,7 +865,9 @@ extension SwlExprChecker {
 
     private func checkReturn(_ id: Int32, _ children: [Int32]) {
         if closure >= 0, isNested {
-            guard let value = children.first else { require(.conversion, .void, resultType, SwlLoc(node: id, part: .contextual)); return }
+            // `return` gives a `()`, which can be an `Any` or be in an optional.
+            let value = children.first ?? body.add(.tuple, SwlRange(Int(body[id].start), Int(body[id].start)), [], .implicit)
+            if children.isEmpty { body.setChildren(id, [value]) }
             run(SwlGoal(node: value, wanted: resultType, purpose: .closureResult))
             return
         }
@@ -974,9 +976,12 @@ extension SwlExprChecker {
                 t.wanted = openOpaques(in: t.wanted, loc, pattern: t.pattern)
             }
             if !t.wanted.isNone { t.wanted = t.opensParameters ? openParameters(in: t.wanted, loc) : openUnbounds(in: t.wanted, loc) }
-            isInBranch = t.purpose == .branch
+            // Of a closure whose result isn't written, and of a branch, upstream knows a variable
+            // here, whatever its type is by now: `[]` is not at once the array that is wanted.
+            let outer = isWantedOpen
+            isWantedOpen = t.purpose == .branch || t.purpose == .closureResult && closure >= 0 && body.closures[Int(closure)].resultType.isNone
             let v = generate(t.node, t.wanted)
-            isInBranch = false
+            isWantedOpen = outer
             if failed { return }
             if v.isError { failed = true; return }
             // `_ a: @autoclosure () -> T = { ... }`: swiftc takes the parameter's own function
@@ -1159,6 +1164,12 @@ extension SwlExprChecker {
             body[body.child(c.extra, 2)].type = simplify(c.a)
             run(SwlGoal(node: c.extra, wanted: boolType, purpose: .condition))
         case .statementBody:
+            // What is thrown in a branch is for the closure to throw, not for a `do` around it.
+            if let own = statementClosures[c.extra], own != closure, let info = closureInfo[own] {
+                closure = own
+                caught = []
+                resultType = result(simplify(info))
+            }
             let type = simplify(c.a)
             // A type that is known in part helps each branch: `if let x = if b { f() } else { nil }`.
             branchType = isVariableOrMember(type) ? .none : type
@@ -1167,9 +1178,7 @@ extension SwlExprChecker {
             check(body[c.extra].first)
             if failed || !branchType.isNone || hasNoValue(body[c.extra].first) { return }
             if branchTypes.isEmpty { failed = true; return }
-            let joined = join(branchTypes, SwlLoc(node: c.extra))
-            require(branchTypes.count == 1 ? .conversion : .equal, joined, c.a, c.loc)
-            simplifyAll()
+            solveNested(SwlGoal(node: c.extra, purpose: .branch), joined: c)
         default: failed = true
         }
     }
@@ -1219,11 +1228,13 @@ extension SwlExprChecker {
     func returnsValue(_ id: Int32) -> Bool {
         switch body[id].kind {
         case .failStmt: return true
-        case .returnStmt: return body[id].first >= 0
+        case .returnStmt: return body[id].first >= 0 && !isNothing(body[id].first)
         case .closure, .localDecl: return false
         default: return body[id].kind.isStatement && body.children(id).contains { returnsValue($0) }
         }
     }
+    /// The `()` of a `return` that has no value.
+    func isNothing(_ id: Int32) -> Bool { body[id].kind == .tuple && body[id].first < 0 && body[id].flags.contains(.implicit) }
     /// What had to wait for the end of the expression around it.
     func runPending() {
         while !pendingLocals.isEmpty || !pendingSwitches.isEmpty {

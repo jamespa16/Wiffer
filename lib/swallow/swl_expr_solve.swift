@@ -390,7 +390,7 @@ extension SwlExprChecker {
         if tapUses.isEmpty { return }
         // What a string interpolates decides its part, not the type of the string.
         func uses(_ tap: Int32) { for d in tapUses[tap] ?? [] { if let t = localTypes[d] { variables(in: t, f) } } }
-        if c.kind == .tapBody { uses(c.extra) } else { varsOfConstraint(c) { if vars[$0].isTap { uses(vars[$0].closure) } } }
+        if c.kind == .tapBody || c.kind == .statementBody { uses(c.extra) } else { varsOfConstraint(c) { if vars[$0].isTap { uses(vars[$0].closure) } } }
     }
 
     // MARK: Solutions
@@ -537,7 +537,9 @@ extension SwlExprChecker {
 
     /// Checks one expression in the middle of a closure's body: what it finds becomes
     /// part of the state around it.
-    func solveNested(_ given: SwlGoal) {
+    /// With `joined` it is the types of an expression's branches, with nothing of what is
+    /// around it: they decide what they have in common by themselves (upstream's TypeJoinExpr).
+    func solveNested(_ given: SwlGoal, joined: SwlConstraint? = nil) {
         var target = given
         let savedVars = scopeVars, savedConstraints = scopeConstraints, savedFloor = floor, savedBest = bestScore, savedScore = score
         scopeVars = []
@@ -547,10 +549,13 @@ extension SwlExprChecker {
         score = SwlScore()
         let firstVar = Int32(vars.count)
         let hadParts = typed.count
-        generate(&target)
+        if let c = joined {
+            require(branchTypes.count == 1 ? .conversion : .equal, join(branchTypes, SwlLoc(node: c.extra)), c.a, c.loc)
+            simplifyAll()
+        } else { generate(&target) }
         if types.overflowed { failed = true }
         target.isNested = true
-        targets.append(target)
+        if joined == nil { targets.append(target) }
         var solutions: [SwlSolution] = []
         if !failed {
             scopeVars = outerVariables(before: Int(firstVar), parts: hadParts) + scopeVars

@@ -1255,6 +1255,7 @@ extension SwlExprChecker {
                 markResults(value)
                 body.setChildren(statements[0], [value])
                 body[statements[0]].flags = [.implicit, .single]
+                body[id].flags.insert(.single)
             }
         }
         body.closures[Int(index)].captureList = captured

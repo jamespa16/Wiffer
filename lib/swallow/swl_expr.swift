@@ -104,8 +104,9 @@ final class SwlExprChecker {
     // MARK: Names (swl_expr_make.swift)
     var scopes: [(name: SwlName, decl: SwlDecl, closure: Int32)] = []
     var selfDecl: SwlDecl?
-    /// Constraints are being made for the value of a branch of an `if` or `switch`.
-    var isInBranch = false
+    /// What is wanted of the value that constraints are being made for is only a variable to
+    /// upstream, which looks at it when it makes some of them.
+    var isWantedOpen = false
     /// The closure being made or checked, or -1.
     var closure: Int32 = -1
     /// What is applied belongs to a default argument, whose function gives it as escaping.
@@ -281,6 +282,9 @@ final class SwlExprChecker {
     var givenTypes: [Int32: SwlType] = [:]
     /// The local variables that a string with interpolations uses, by its `tap`.
     var tapUses: [Int32: [Int32]] = [:]
+    /// The closure that an `if` or `switch` expression is directly in: its branches are
+    /// solved later, perhaps from outside of the closure.
+    var statementClosures: [Int32: Int32] = [:]
     var hasEscapingAutoclosure = false
     var selves = SwlSelves()
     /// The closures with `[weak self]`.

@@ -259,6 +259,8 @@ extension SwlExprChecker {
                 choices.append([SwlChoice(kind: .result, base: resultType, isFavored: true), SwlChoice(kind: .result, base: .void)])
                 add(SwlConstraint(kind: .disjunction, a: v, b: .none, loc: loc, extra: Int32(choices.count - 1)))
             }
+            noteUses(id)
+            if closure >= 0 { statementClosures[id] = closure }
             add(SwlConstraint(kind: .statementBody, a: v, b: .none, loc: loc, extra: id))
             return v
         case .matchVariable: return node.type
@@ -277,13 +279,16 @@ extension SwlExprChecker {
         c.isDisfavored = sema.usability(of: d).contains(.disfavored)
         return c
     }
-    /// The local variables in a string's interpolations, whose types may be to be found.
+    /// The local variables in a string's interpolations, or in the statement of an `if` or
+    /// `switch` expression, whose types may be to be found: the statement is solved together
+    /// with what says something of them.
     private func noteUses(_ tap: Int32) {
         if localTypes.isEmpty || tapUses[tap] != nil { return }
         var found: [Int32] = [], stack = [tap]
         while let id = stack.popLast() {
             if body[id].kind == .declRef, localTypes[body[id].decl] != nil, !found.contains(body[id].decl) { found.append(body[id].decl) }
             stack += body.children(id)
+            if body[id].kind == .closure { stack += body.closures[Int(body[id].value)].captureList.map(\.value).filter { $0 >= 0 } }
         }
         if !found.isEmpty { tapUses[tap] = found }
     }
@@ -353,7 +358,7 @@ extension SwlExprChecker {
         guard let p = proto("ExpressibleByArrayLiteral"), let assoc = sema.associatedType(types.name("ArrayLiteralElement"), in: p) else { return bad(id, "array literals need the standard library") }
         let elements = body.children(id).enumerated().map { i, c in (type: part(c), loc: loc.with(.element, i)) }
         if failed { return .error }
-        if !wanted.isNone, behavior(wanted) == .array || isInlineArray(wanted) {
+        if !wanted.isNone, !isWantedOpen, behavior(wanted) == .array || isInlineArray(wanted) {
             add(SwlConstraint(kind: .literal, a: wanted, b: .none, loc: loc, proto: p.id), active: true)
             _ = join(elements, loc, types.typeOperand(wanted, types.operandCount(wanted) - 1))
             return wanted
@@ -373,7 +378,7 @@ extension SwlExprChecker {
         let list = body.children(id).map { ($0, part($0)) }
         if failed { return .error }
         var out = wanted
-        if wanted.isNone || behavior(wanted) != .dictionary {
+        if wanted.isNone || isWantedOpen || behavior(wanted) != .dictionary {
             out = fresh(loc, [.subtype, .noescape])
             vars[index(out)].literal = p.id
         }
@@ -498,9 +503,9 @@ extension SwlExprChecker {
         }
         var flags: SwlFunctionFlags = .escaping
         var thrown = SwlType.none
-        let known = types.kind(wanted.isNone ? .void : wanted) == .function ? wanted : .none
+        let known = types.kind(wanted.isNone || isWantedOpen ? .void : wanted) == .function ? wanted : .none
         if closure.hasExplicitThrows { flags.insert(.throwing); if closure.throwsClause != types.anyError { thrown = closure.throwsClause } }
-        else if !known.isNone, functionFlags(known).contains(.throwing), types.operand(known, 1) >= 0, closure.parent < 0, !isInBranch {
+        else if !known.isNone, functionFlags(known).contains(.throwing), types.operand(known, 1) >= 0, closure.parent < 0 {
             // `let f: () throws(E) -> () = { }`: also if nothing in it throws. Inside of a
             // closure and in a branch the closure is what it is by itself, and converted.
             flags.insert(.throwing)

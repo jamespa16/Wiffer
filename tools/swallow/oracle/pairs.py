@@ -9,6 +9,7 @@ Swallow refuse what swiftc refuses, and are the typed trees of the rest the same
                                done with one value of a type), p0-p5 (patterns) and r0, r1, ... (expressions
                                put together at random, as many as you like), s0, s1, ... (statements)
                                and k0, k1, ... (values that decide a type together, with a closure)
+                               and o0, o1, ... (overloaded functions with a closure)
 
 Nothing in it differs between two runs: a form's number is its seed. After compare.sh build and a run
 of compare.sh x:... (for build/oracle/Swift.usrs); FACTS=another binary. About a minute and
@@ -344,6 +345,50 @@ def joined(seed, count=700):
     return out
 
 
+# Overloaded functions that take a closure, often one of several statements: which one is meant, and
+# what the closure's parameter and result are (forms o0, o1, ...). What is converted inside mustn't count.
+OVER = [([v.strip() for v in a.split('¦')], [v.strip() for v in b.split('¦')]) for a, b in (
+    ('Int¦Int¦Int?¦Double¦Any¦UInt8¦T¦T?', 'x¦x¦1¦i¦2.5¦oi¦nil¦d¦x + 1¦u¦(x, 1).0¦ia.first¦x as Any¦-1¦Int("1")'),
+    ('A¦B¦C¦B?¦C?¦any P¦Any¦AnyObject¦T¦T?', 'x¦x¦c¦bb¦a¦oc¦nil¦C()¦ap¦x as Any¦ac.first¦x as? C¦a as? B¦q(x, c)'),
+    ('String¦String?¦Substring¦Any¦T¦[String]¦Character', 'x¦x¦"a"¦s¦os¦nil¦sub¦"\\(x)"¦ch¦sa¦sa.first¦[]'),
+    ('[Int]¦[Double]¦[Any]¦[Int]?¦[T]¦T¦Set<Int>', 'x¦x¦ia¦[1]¦[]¦[i, 2.5]¦nil¦set¦ia.map { $0 }¦io¦[x].first'),
+    ('()¦Int¦Any¦T¦Bool¦()?', 'x¦()¦1¦b¦i¦print("")¦nil¦x == 1¦!b'),
+    ('(Int) -> Int¦(Int) -> Int?¦(Int) -> Any¦() -> Int¦T', 'x¦fi¦{ $0 }¦{ $0 + 1 }¦{ 1 }¦{ _ in nil }¦{ y in if b { return y }; return 1 }'))]
+OVER_CLOSURES = '''x in E¦x in E¦x in if b { return E }; return E¦x in if b { return E }; return E¦x in let y = E; return y¦x in let y: T = E; _ = y; return E¦x in let y = E; _ = y; return E¦
+x in switch b { case true: return E; default: return E }¦x in guard b else { return E }; return E¦x in var y = E; y = E; return y¦x in if b { E } else { E }¦x in for z in [E, E] { if b { return z } }; return E¦
+x in do { return E }¦x in _ = E; return E¦x -> T in return E¦x -> T in let y = E; return y¦(x: T) in E¦(x: T) in if b { return E }; return E¦x in switch b { case true: E; default: E }¦
+x in if let y = Optional(E) { return y }; return E¦x in return b ? E : E¦x in let y = { E }; return y()¦x in let y = { if b { return E }; return E }; return y()¦x in _ = [E, E]; return E¦x in if b { return }; _ = E¦x in _ = E¦x in func h() -> T { E }; return h()'''.replace('\n', '').split('¦')
+
+
+def overloaded(seed, count=600):
+    r, out, sets = random.Random(seed), [], []
+    for k in range(90):
+        types, values = r.choice(OVER)
+        value, n = r.random() < 0.4, r.choice((2, 2, 2, 3))
+        seen = set()
+        for result in r.sample(('Int', 'String', 'Bool', 'Double'), n):
+            took, gave = r.choice(types), r.choice(types)
+            effect = r.choice(('',) * 8 + (' throws', ' throws'))
+            one = r.choice((took, took, r.choice(types))) if value else ''
+            if (took, gave, one) in seen:
+                continue
+            seen.add((took, gave, one))
+            uses = any(re.search(r'\bT\b', t) for t in (took, gave, one))
+            # What a `T` is has to be in the parameters.
+            sets.append('%sfunc w%d%s(%s_ f: (%s) %s-> %s)%s -> %s { fatalError() }' % (r.choice(('',) * 12 + ('@_disfavoredOverload ',)), k, '<T>' if uses else '', '_ v: %s, ' % one if value else '',
+                                                                                   took, effect.strip() + ' ' if effect else '', gave, ' rethrows' if effect else '', result))
+        sets.append((k, types, values, value))
+    known = [s for s in sets if isinstance(s, tuple)]
+    while len(out) < count:
+        k, types, values, value = r.choice(known)
+        def one(m): return r.choice([t for t in types if 'T' not in t]) if m[0] == 'T' else r.choice(values)
+        text = re.sub(r'\b[ET]\b', one, r.choice(OVER_CLOSURES))
+        call = 'w%d(%s{ %s })' % (k, r.choice([v for v in values if 'x' not in v]) + ', ' if value else '', text)
+        line = r.choice(('_ = %s',) * 3 + ('let r = %s; _ = r', 'let r: Int = %s; _ = r', 'let r: Any = %s; _ = r', 'let r = [%s]; _ = r')) % call
+        out.append(f'func u{len(out)}({PARAMETERS}) throws {{ {line} }}')
+    return [s for s in sets if isinstance(s, str)], out
+
+
 STATEMENT_PRELUDE = '''enum F: Error { case x, y(Int), z(a: Int, String?) }
 struct H: Error { var n = 0 }
 indirect enum T { case leaf, one(Int), two(T, T), named(l: T, r: Int?), f((Int) -> Int) }
@@ -628,6 +673,9 @@ def program(form):
         return PRELUDE + CHAIN_PRELUDE + STATEMENT_PRELUDE + '\n'.join(bodies(int(form[1:]))) + '\n'
     if form[0] == 'r':
         return PRELUDE + MIXED_PRELUDE + '\n'.join(mixed(int(form[1:]))) + '\n'
+    if form[0] == 'o':
+        sets, lines = overloaded(int(form[1:]))
+        return PRELUDE + PAIR_PRELUDE + '\n'.join(sets + lines) + '\n'
     if form[0] == 'k':
         return PRELUDE + JOINED_PRELUDE + '\n'.join(joined(int(form[1:]))) + '\n'
     prelude, number = PRELUDE, int(form.lstrip('actvp'))
@@ -712,8 +760,14 @@ def compare(form, folder):
         sys.exit('swiftc refuses the declarations: ' + str(theirs))
     for n in sorted(set(theirs) - set(ours)):
         print('silent:', statement(lines[n - 1]), '|', theirs[n])
-    for n in sorted(set(ours) - set(theirs)):
-        print('ours:', statement(lines[n - 1]), '|', ours[n])
+    def salvaged(n):
+        """Whether swiftc finds an answer only in its second attempt, which looks for what to report."""
+        with open(path, 'w') as f:
+            f.write('\n'.join(t for k, t in enumerate(lines, 1) if k == n or not t.startswith('func u')))
+        return 'Attempting to salvage' in ''.join(run(['swiftc', '-frontend', '-typecheck', '-debug-constraints', *TARGET, path], 300))
+    only = sorted(set(ours) - set(theirs))
+    for n in only:
+        print('ours:', statement(lines[n - 1]), '|', ours[n] + (" (swiftc's second attempt)" if len(only) <= 40 and salvaged(n) else ''))
     print(f'{len(theirs)} refused by swiftc, {len(set(theirs) & set(ours))} of them by both, {len(set(ours) - set(theirs))} only by Swallow', flush=True)
     # The trees of what both accept, each line where it was.
     for n in set(theirs) | set(ours):

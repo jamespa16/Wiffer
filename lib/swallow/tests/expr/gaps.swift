@@ -1244,3 +1244,80 @@ enum Inside {
         _ = (a, b, c, d, e, f, g)
     }
 }
+
+// Where a closure's result isn't written, and in a branch, an array literal isn't at once
+// the array that is wanted: its elements can still be `Any`.
+enum Open {
+    static func a<T>(_ f: ([T]) -> [Double]) -> Bool { true }
+    static func a<T>(_ f: ([Double]) -> [T]) -> Double { 1 }
+    static func b<T>(_ f: ([T]) throws -> [T]) rethrows -> String { "" }
+    static func c<K: Hashable, V>(_ f: ([K: V]) throws -> [K: V]) rethrows -> String { "" }
+    static func d(_ f: (()) -> ()?) -> String { "" }
+    static func d<T>(_ f: (T) -> ()?) -> Double { 1 }
+    static func d<T>(_ f: (T) -> T) -> Int { 1 }
+    static func e(_ f: () -> [Any]) -> Int { 1 }
+    static func use(_ w: Bool, _ i: Int, _ l: [Int], _ m: [Int: Int]) {
+        let v = a { x in let y = x; _ = y; return [] }
+        let x = b { x in if w { [i, 2.5] } else { l.map { $0 } } }, y = b { x in if w { [i] } else { l } }
+        let z = b { _ in return [i, 2.5] }, z2 = b { _ -> [Any] in [i, 2.5] }
+        let c1 = c { _ in if w { [1: i, 2: "a"] } else { m } }, c2 = c { _ in return [1: 1, 2: 2.5] }
+        // The only statement of a closure, as an expression, is one with what is around it.
+        let d1 = d { x in switch w { case true: print(""); default: w } }, d2 = d { x in if w { () } else { print("") } }
+        let e1 = e { if w { [] } else { [i, "a"] } }, e2: [Any] = if w { [i, "a"] } else { [] }
+        _ = (v, x, y, z, z2, c1, c2, d1, d2, e1, e2)
+    }
+    // What the branches say of a closure's parameter is known outside of them.
+    protocol P {}
+    class A {}
+    class B: A, P {}
+    final class C: B {}
+    static func f<T>(_ f: (T) -> UInt8) -> Int { 1 }
+    static func f<T>(_ v: [T], _ f: ([Any]) -> [Int]) -> Double { 1 }
+    static func f<T>(_ v: [Int], _ f: ([T]) -> [Double]) -> Int { 1 }
+    static func g<T>(_ f: (() -> Int) -> T) -> Bool { true }
+    static func g<T>(_ f: (T) -> (Int) -> Int) -> Double { 1 }
+    static func g(_ f: ((Int) -> Int) -> (Int) -> Int?) -> Int { 1 }
+    static func h(_ f: (Set<Int>) throws -> [Int]) rethrows -> Double { 1 }
+    static func h<T>(_ f: ([T]) -> [Any]) -> String { "" }
+    static func branches(_ w: Bool, _ i: Int, _ l: [Int]) {
+        let a: Int = f { x in if w { x } else { x + 1 } }, b = f(l) { x in switch w { case true: x; default: x } }
+        let c = g { x in if w { x } else { { $0 } } }, d = h { x in switch w { case true: [i, 2.5]; default: x } }
+        _ = (a, b, c, d)
+    }
+    // `return` gives a `()`, which can be an `Any`.
+    static func j(_ f: (Int) -> Any) -> Int { 1 }
+    static func j<T>(_ f: (Int) throws -> T) rethrows -> Bool { true }
+    static func k(_ f: (Int) -> Any?) {}
+    static func m(_ v: AnyObject, _ f: (C) -> any P) -> Int { 1 }
+    static func m<T>(_ v: B, _ f: (C?) -> T?) -> String { "" }
+    static func returns(_ w: Bool, _ p: any P, _ v: B) {
+        let a = j { x in _ = x; return }, b = j { x in if w { return }; return 1 }
+        k { x in if w { return }; return }
+        // Only what becomes an `Any` counts as that, not an `AnyObject`.
+        let c = m(v) { x in let y = p; return y }
+        // A `return` without a value in it says nothing about which function is better, either.
+        let d = n { x in if w { return }; _ = x }
+        _ = (a, b, c, d)
+    }
+    static func n(_ f: (String) throws -> Any) rethrows -> Int { 1 }
+    static func n<T>(_ f: (String) -> T) -> Bool { true }
+    // What a branch throws is what its closure throws, whatever is around the call.
+    enum Bad: Error { case no }
+    enum Worse: Error { case no, other }
+    enum Node { case file([UInt8]), folder }
+    static func at<T>(_ n: inout Node, _ f: (inout Node) throws(Bad) -> T) throws(Bad) -> T { try f(&n) }
+    static func throwing(_ v: Node, _ w: Bool) -> Int? {
+        var n = v
+        do throws(Worse) {
+            let c = try? at(&n) { (n) throws(Bad) in switch n { case .file(let b): b.count; case .folder: throw .no } }
+            if c == nil { throw .other }
+        } catch { return nil }
+        return try? at(&n) { (n) throws(Bad) in if case .file(let b) = n { b.count } else { throw .no } }
+    }
+    static func inClosures(_ v: Node) throws(Bad) -> [Int] {
+        var n = v
+        let f = { (w: Bool) throws(Worse) in if w { 1 } else { throw .other } }
+        let g = { (w: Bool) throws(Worse) -> Int in try { (u: Bool) throws(Worse) in if u { try f(u) } else { throw .no } }(w) }
+        return try at(&n) { (n) throws(Bad) in if case .file = n { [(try? g(true)) ?? 0] } else { throw .no } }
+    }
+}
