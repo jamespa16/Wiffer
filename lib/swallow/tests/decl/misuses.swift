@@ -64,7 +64,7 @@ func ufd<T: UfBase>(_ t: T.Type) { let _: T = .init(); _ = T.self.init(); _ = T.
 protocol UfP { init() ; associatedtype A: UfP }
 extension UfP { static func z() { _ = Self(); _ = A(); _ = Self.A(); _ = A.self() }; func y() { _ = Self.init() } }
 extension UfBase { func w() { _ = Self(); _ = Self.self.init() } }
-func uga(_ x: (Int) -> Int) { let y: some Any = x; _ = y }  // ! cannot convert value of type '(Swift.Int) -> Swift.Int' to specified type '<<opaque return type of misuses.uga(_:).y>>.0'
+func uga(_ x: (Int) -> Int) { let y: some Any = x; _ = y }  // ! return type of 'y' requires that '(Swift.Int) -> Swift.Int' conform to 'Any'
 func ugb(_ x: (Int) -> Int) -> some Any { x }  // ! return type of 'ugb(_:)' requires that '(Swift.Int) -> Swift.Int' conform to 'Any'
 func ugc(_ x: (Int) -> Int) { func g() -> some Any { x }; _ = g() }  // ! return type of 'g()' requires that '(Swift.Int) -> Swift.Int' conform to 'Any'
 func ugd(_ x: (Int) -> Int) { lazy var y = x; _ = y }  // ! the 'get' accessor cannot return a nonescapable result

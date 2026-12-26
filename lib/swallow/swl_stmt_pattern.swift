@@ -145,8 +145,9 @@ extension SwlExprChecker {
             // `case nil` for what isn't optional was converted when it was solved.
             if body[subject].kind == .matchVariable { body[subject].type = type }
             let target = SwlGoal(node: match, wanted: boolType, purpose: .condition)
-            if isOpen { solveNested(target) }
-            else if !isNestedTarget(match) { pendingMatches.append(target) }
+            // Done already where the pattern said what the value is.
+            if isNestedTarget(match) { return }
+            if isOpen { solveNested(target) } else { pendingMatches.append(target) }
         default: break
         }
     }

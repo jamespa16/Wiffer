@@ -509,7 +509,7 @@ extension SwlExprChecker {
     /// The closure or string to look into next: the first in the source.
     @inline(never) private func selectBody() -> Int32? {
         var best: Int32?
-        for id in scopeConstraints where states[Int(id)] != .retired && [.closureBody, .tapBody, .statementBody].contains(constraints[Int(id)].kind) {
+        for id in scopeConstraints where states[Int(id)] != .retired && [.closureBody, .tapBody, .statementBody, .patternBody].contains(constraints[Int(id)].kind) {
             if best == nil || body[constraints[Int(id)].loc.node].start < body[constraints[Int(best!)].loc.node].start { best = id }
         }
         return best
@@ -577,6 +577,7 @@ extension SwlExprChecker {
             return !failed
         }
         reset()
+        hasPatternBody = false
         outermost = target.node
         #if SWL_TRACE
         swlTraces = Int(body[target.node].start) <= swlTracedPlace && swlTracedPlace <= Int(body[target.node].end)
@@ -624,6 +625,12 @@ extension SwlExprChecker {
             runMatches()
             runPending()
             return true
+        }
+        if hasPatternBody, !isReported, !types.overflowed, !isTooComplex {
+            // What is wrong is said better by the value, or by the pattern with that.
+            solvesPattern = false
+            defer { solvesPattern = true }
+            return run(given)
         }
         if target.pattern >= 0 { poison(target.pattern) }
         body[target.node].type = .error

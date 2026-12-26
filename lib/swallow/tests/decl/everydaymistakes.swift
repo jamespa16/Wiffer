@@ -60,7 +60,7 @@ func a57(_ a: [Int]) { a.append(1) }  // ! cannot use mutating member on immutab
 func a58(_ a: [Int]) { _ = a.sorted(by: { $0 }) }  // ! no way to call this with arguments of type ((_) -> _)
 func a59(_ a: [P1]) { _ = a.sorted() }  // ! no way to call this with arguments of type ()
 func a60(_ a: [P1]) { _ = a.max(by: \.a) }  // ! failed to produce a type for this expression
-func a61() { let s: some Q1 = 1; _ = s }  // ! cannot convert value of type 'Swift.Int' to specified type '<<opaque return type of everydaymistakes.a61().s>>.0'
+func a61() { let s: some Q1 = 1; _ = s }  // ! return type of 's' requires that 'Swift.Int' conform to 'everydaymistakes.Q1'
 struct A62: Q1 { }  // ! type 'everydaymistakes.A62' does not conform to protocol 'Q1': can't infer 'T' | type 'everydaymistakes.A62' does not conform to protocol 'Q1': nothing witnesses 'q()'
 struct A63: Q1 { func q() { }; func q() -> Int { 1 } }  // ! type 'everydaymistakes.A63' does not conform to protocol 'Q1': 'T' could be more than one type
 class A64: K1 { override func z() { } }  // ! 'z()' does not override any member of its superclass

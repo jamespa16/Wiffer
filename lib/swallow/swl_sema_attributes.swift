@@ -66,7 +66,7 @@ extension SwlSema {
             guard words.count == 1, let n = swlIntegerValue(words[0]), n > 0 else { return say("alignment value must be a positive integer literal") }
             if n & (n - 1) != 0 { say("alignment value must be a power of two") }
         case "available": checkAvailable(syntax, words, decl, say)
-        case "frozen": if access(of: decl) < .package, !has(decl, names.usableFromInline) { say("'@frozen' can only be applied to '@usableFromInline', package, or public declarations, but '\(types.text(decl.name))' is \(access(of: decl).text)") }
+        case "frozen": if decl.kind != .enum, access(of: decl) < .package, !has(decl, names.usableFromInline) { say("'@frozen' can only be applied to '@usableFromInline', package, or public declarations, but '\(types.text(decl.name))' is \(access(of: decl).text)") }
         case "_implements": checkImplements(syntax, words, decl, say)
         case "nonobjc": if decl.nominalParent?.kind != .class && decl.extended?.kind != .class { say("only class members and extensions of classes can be declared '@nonobjc'") }
         case "objcMembers": say("Objective-C interoperability is disabled")

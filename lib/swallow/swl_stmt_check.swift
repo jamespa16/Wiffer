@@ -50,8 +50,8 @@ extension SwlSema {
         if let home = localHome(of: d) { return home.checker.localValue(of: d, home.node)?.body }
         if let done = initializers.removeValue(forKey: d.id) { return done }
         guard initializing.insert(d.id).inserted else { return nil }
-        openBodies += 2
-        defer { initializing.remove(d.id); openBodies -= 2 }
+        openBodies += SwlSema.openValue
+        defer { initializing.remove(d.id); openBodies -= SwlSema.openValue }
         if openBodies > SwlSema.maxOpenBodies {
             report("'\(describe(d))' depends on too long a chain of other declarations", d)
             return nil
@@ -112,8 +112,8 @@ extension SwlSema {
         let params = params(of: d)
         let key = Int64(d.id) << 16 | Int64(index)
         if scopes.isEmpty, let done = defaults.removeValue(forKey: key) { return done }
-        openBodies += 2
-        defer { openBodies -= 2 }
+        openBodies += SwlSema.openValue
+        defer { openBodies -= SwlSema.openValue }
         if openBodies > SwlSema.maxOpenBodies {
             report("'\(describe(d))' depends on too long a chain of other declarations", d)
             return nil
@@ -512,7 +512,7 @@ extension SwlExprChecker {
         if owner === context || owner === context.storage { return true }
         if context.kind == .accessor, owner === context.parent { return true }
         guard pattern >= 0, owner.kind.isStorage, owner.file == context.file else { return false }
-        return owner.offset >= body[pattern].start && owner.offset < body[pattern].end
+        return owner.offset >= body[pattern].start && owner.offset <= body[pattern].end
     }
 
     /// `isInside`: a local variable's, with what is around it in `scopes` and `selfDecl`.
@@ -962,6 +962,14 @@ extension SwlExprChecker {
                     isReported = true
                     return
                 }
+                // swiftc sees through a closure's own variables: with `let w: some P = 1` in one,
+                // `w` is an `Int`, and `w.f()` the `f` of `Int`.
+                if t.pattern >= 0, types.contains(t.wanted, { self.types.kind($0) == .opaque && self.home[self.types.payload($0)] ?? -1 >= 0 }) {
+                    fail(t.pattern, "a 'some' type for a variable in a closure is not supported")
+                    failed = true
+                    isReported = true
+                    return
+                }
                 t.opaque = t.wanted
                 t.wanted = openOpaques(in: t.wanted, loc, pattern: t.pattern)
             }
@@ -995,6 +1003,16 @@ extension SwlExprChecker {
             // `if case E.a = .b`
             else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .enumPattern, !body[t.pattern].thrown.isNone, isVariable(resolved(v)) {
                 require(.conversion, v, open(t.pattern), loc)
+            }
+            // `if case 1 = .max`: the pattern can say what the value is, but only when nothing
+            // else does. In `if case x = 0` the value is an `Int`, whatever `x` is.
+            else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .exprPattern, solvesPattern, hasVariables(simplify(v)) {
+                let match = body[t.pattern].first
+                if body[body.child(match, 2)].kind != .matchVariable || body[body.child(match, 1)].kind == .nilLiteral { return }
+                let type = fresh(SwlLoc(node: t.pattern, part: .pattern), .noescape)
+                require(.conversion, v, type, loc)
+                hasPatternBody = true
+                add(SwlConstraint(kind: .patternBody, a: type, b: .none, loc: SwlLoc(node: match), extra: match))
             }
         }
     }
@@ -1106,13 +1124,15 @@ extension SwlExprChecker {
     func solveBody(_ c: SwlConstraint) {
         let outer = (isNested, closure, resultType, caught, branchType, branchTypes, branchWhole)
         isNested = true
-        sema.openBodies += 1
+        // Interpolations in interpolations: swiftc gives up at 12 of them.
+        let weight = c.kind == .tapBody ? SwlSema.openValue : 1
+        sema.openBodies += weight
         defer {
             (isNested, closure, resultType, caught, branchType, branchTypes, branchWhole) = outer
-            sema.openBodies -= 1
+            sema.openBodies -= weight
         }
         if sema.openBodies > SwlSema.maxOpenBodies {
-            fail(c.loc.node, "closures are nested too deeply here")
+            fail(c.loc.node, "\(c.kind == .tapBody ? "string interpolations" : "closures") are nested too deeply here")
             failed = true
             isReported = true
             return
@@ -1135,12 +1155,22 @@ extension SwlExprChecker {
             if !hasVariables(type), !type.isNone { body[body[statements[0]].first].type = types.metatype(type) }
             run(SwlGoal(node: statements[0], wanted: type, purpose: .argument))
             for s in statements.dropFirst() { if failed { return }; run(SwlGoal(node: s)) }
+        case .patternBody:
+            body[body.child(c.extra, 2)].type = simplify(c.a)
+            run(SwlGoal(node: c.extra, wanted: boolType, purpose: .condition))
         case .statementBody:
             let type = simplify(c.a)
             // A type that is known in part helps each branch: `if let x = if b { f() } else { nil }`.
             branchType = isVariableOrMember(type) ? .none : type
             branchWhole = type
             branchTypes = []
+            // Where every branch throws, the value is `()`, whatever is wanted.
+            if hasNoValue(body[c.extra].first) {
+                branchType = .none
+                check(body[c.extra].first)
+                if !failed { require(.equal, .void, c.a, c.loc) }
+                return
+            }
             check(body[c.extra].first)
             if failed || !branchType.isNone { return }
             if branchTypes.isEmpty { failed = true; return }

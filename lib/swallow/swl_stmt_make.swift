@@ -76,6 +76,11 @@ extension SwlExprChecker {
         case .expr(let e):
             if let e = e.as(IfExprSyntax.self) { return [make(ifStatement: e, .empty)] }
             if let e = e.as(SwitchExprSyntax.self) { return [make(switchStatement: e, .empty)] }
+            // swiftc's own parser takes every `yield` of a coroutine for the statement, swift-syntax `yield(x)` for a call.
+            if closure < 0, context.kind == .accessor, [.read, .modify, .yieldingBorrow, .yieldingMutate].contains(context.accessorKind),
+               let call = e.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "yield" {
+                return [body.add(.yieldStmt, span(e), call.arguments.map { make($0.expression) })]
+            }
             return [make(e)]
         }
     }
@@ -598,6 +603,10 @@ extension SwlExprChecker {
                 stack.append(body[last].first)
             }
         }
+    }
+    /// Whether every branch of an `if` or `switch` expression throws, or falls through.
+    func hasNoValue(_ statement: Int32) -> Bool {
+        branches(statement).allSatisfy { block in block >= 0 && body.children(block).last.map { [.throwStmt, .fallthroughStmt].contains(body[$0].kind) } ?? false }
     }
     /// An `if` or `switch` statement as an expression.
     func whole(_ statement: Int32, _ range: SwlRange) -> Int32 {

@@ -216,3 +216,31 @@ func sh9_e3<T: Sh9U>(_: T) where T: Sh9B { }
 func sh9_e4<T: Sh9V & Sh9B, U>(_: T, _: U) where U == T.F { }
 func sh9_e5<T, U>(_: T, _: U) where T == [U], T.Element == Int { }
 func sh9_e6<T, U, V>(_: T, _: U, _: V) where T == Dictionary<U, V>, T.Index: Hashable, T.Value: Sequence, V.Element == U { }
+
+// What a type made of members asks for to conform: `Slice<A.Element>` as the Indices of a RandomAccessCollection.
+func slices_a<A: RandomAccessCollection>(_: A) where A.Indices == Slice<A.Element> {}
+func slices_b<A: RandomAccessCollection, B: Sequence>(_: A, _: B) where A.Indices == Slice<B.Element> {}
+func slices_c<A: RandomAccessCollection, B: Sequence>(_: A, _: B) where A.Indices == Slice<B.Element>, B.Element: Collection {}
+func slices_d<A: Sequence, B: Sequence>(_: A, _: B) where A.Element: Equatable, A.Element == [B.Element] {}
+func slices_e<A: Sequence>(_: A) where A.Element: Equatable, A.Element == [A.Iterator] {}
+func slices_f<A: Collection>(_: A) where A.Element: Equatable, A.Element == [A.SubSequence] {}
+func slices_g<A: BidirectionalCollection>(_: A) where A.Indices == Slice<A.Element> {}
+func slices_h<A: BidirectionalCollection>(_: A) where A.Indices == Slice<A.SubSequence> {}
+func slices_i<A: MutableCollection>(_: A) where A.SubSequence == Slice<A.Element>, A.Element: Collection {}
+func slices_j<A: RandomAccessCollection, B: Sequence>(_: A, _: B) where A.Element: RandomAccessCollection, A.Element == Slice<B.Element> {}
+
+// Rules that go round: `A.E == E.A`, and what `A` says of its members holds for `A.E.A` and so on, too.
+protocol Round1 { associatedtype E: Round1 where E.E == A; associatedtype A: Collection }
+protocol Round2 { associatedtype E: Round2; associatedtype B: FixedWidthInteger where Self.E.E == Self.A; associatedtype A: RandomAccessCollection, Sequence }
+protocol Round3 { associatedtype B: Round3 where Self.A == Self.B.B; associatedtype A: Collection, AnyObject }
+class RoundD<T> { typealias X = T }
+protocol RoundQ { associatedtype X }
+extension RoundD: RoundQ {}
+extension Int: RoundQ { typealias X = Bool }
+protocol Round4 { associatedtype E: Round4 where E.E == A; associatedtype A: RoundD<Int> }
+func round_a<T: Round4>(_ t: T) where T.E.E: RoundQ {}
+func round_b<T: Round4>(_ t: T, _ x: T.E.A.X) -> Int where T.E.A: RoundQ { x }
+func round_c<T: Round1>(_ t: T, _ x: T.E.A.A.Index) where T.A.Index == Int {}
+protocol RoundP { associatedtype E: RoundP; associatedtype A where A == Int; associatedtype B }
+protocol RoundP2: RoundP where E.A: RoundQ, E.B == E.A {}
+func round_d<T: RoundP>(_: T) where T.E.A: RoundQ, T.B == T.E.B {}

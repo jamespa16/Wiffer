@@ -1444,3 +1444,165 @@
 13553 func	result	()
 13553 func	throws	
 13553 func	flags	
+13794 func	access	internal
+13794 func	name	slices_a(_:)
+13794 func	signature	<A where A: Swift.RandomAccessCollection, A.Element: Swift.RandomAccessCollection, A.Indices == Swift.Slice<A.Element>>
+13794 func	params	(_: A)
+13794 func	result	()
+13794 func	throws	
+13794 func	flags	
+13880 func	access	internal
+13880 func	name	slices_b(_:_:)
+13880 func	signature	<A, B where A: Swift.RandomAccessCollection, B: Swift.Sequence, A.Indices == Swift.Slice<B.Element>, B.Element: Swift.RandomAccessCollection>
+13880 func	params	(_: A, _: B)
+13880 func	result	()
+13880 func	throws	
+13880 func	flags	
+13985 func	access	internal
+13985 func	name	slices_c(_:_:)
+13985 func	signature	<A, B where A: Swift.RandomAccessCollection, B: Swift.Sequence, A.Indices == Swift.Slice<B.Element>, B.Element: Swift.RandomAccessCollection>
+13985 func	params	(_: A, _: B)
+13985 func	result	()
+13985 func	throws	
+13985 func	flags	
+14113 func	access	internal
+14113 func	name	slices_d(_:_:)
+14113 func	signature	<A, B where A: Swift.Sequence, B: Swift.Sequence, A.Element == [B.Element], B.Element: Swift.Equatable>
+14113 func	params	(_: A, _: B)
+14113 func	result	()
+14113 func	throws	
+14113 func	flags	
+14221 func	access	internal
+14221 func	name	slices_e(_:)
+14221 func	signature	<A where A: Swift.Sequence, A.Element == [A.Iterator], A.Iterator: Swift.Equatable>
+14221 func	params	(_: A)
+14221 func	result	()
+14221 func	throws	
+14221 func	flags	
+14311 func	access	internal
+14311 func	name	slices_f(_:)
+14311 func	signature	<A where A: Swift.Collection, A.Element == [A.SubSequence], A.SubSequence: Swift.Equatable>
+14311 func	params	(_: A)
+14311 func	result	()
+14311 func	throws	
+14311 func	flags	
+14406 func	access	internal
+14406 func	name	slices_g(_:)
+14406 func	signature	<A where A: Swift.BidirectionalCollection, A.Element: Swift.BidirectionalCollection, A.Indices == Swift.Slice<A.Element>>
+14406 func	params	(_: A)
+14406 func	result	()
+14406 func	throws	
+14406 func	flags	
+14493 func	access	internal
+14493 func	name	slices_h(_:)
+14493 func	signature	<A where A: Swift.BidirectionalCollection, A.Indices == Swift.Slice<A.SubSequence>>
+14493 func	params	(_: A)
+14493 func	result	()
+14493 func	throws	
+14493 func	flags	
+14584 func	access	internal
+14584 func	name	slices_i(_:)
+14584 func	signature	<A where A: Swift.MutableCollection, A.Element: Swift.MutableCollection, A.SubSequence == Swift.Slice<A.Element>>
+14584 func	params	(_: A)
+14584 func	result	()
+14584 func	throws	
+14584 func	flags	
+14692 func	access	internal
+14692 func	name	slices_j(_:_:)
+14692 func	signature	<A, B where A: Swift.RandomAccessCollection, B: Swift.Sequence, A.Element == Swift.Slice<B.Element>, B.Element: Swift.RandomAccessCollection>
+14692 func	params	(_: A, _: B)
+14692 func	result	()
+14692 func	throws	
+14692 func	flags	
+14938 protocol	access	internal
+14938 protocol	name	Round1
+14938 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Collection, A.A == A.E.E, A.E: main.Round1
+14956 associatedtype	access	internal
+14956 associatedtype	name	E
+14997 associatedtype	access	internal
+14997 associatedtype	name	A
+15028 protocol	access	internal
+15028 protocol	name	Round2
+15028 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.RandomAccessCollection, A.A == A.E.E, A.B: Swift.FixedWidthInteger, A.E: main.Round2
+15046 associatedtype	access	internal
+15046 associatedtype	name	E
+15072 associatedtype	access	internal
+15072 associatedtype	name	B
+15134 associatedtype	access	internal
+15134 associatedtype	name	A
+15187 protocol	access	internal
+15187 protocol	name	Round3
+15187 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: AnyObject, A.A: Swift.Collection, A.A == A.B.B, A.B: main.Round3
+15205 associatedtype	access	internal
+15205 associatedtype	name	B
+15256 associatedtype	access	internal
+15256 associatedtype	name	A
+15298 class	access	internal
+15298 class	name	RoundD
+15298 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15298 class	init	() internal
+15316 typealias	access	internal
+15316 typealias	name	X
+15316 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+15316 typealias	type	A
+15334 protocol	access	internal
+15334 protocol	name	RoundQ
+15334 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.X: Swift.Copyable, A.X: Swift.Escapable
+15352 associatedtype	access	internal
+15352 associatedtype	name	X
+15371 extension	extends	main.RoundD
+15371 extension	conforms main.RoundQ	explicit
+15371 extension	type RoundQ.X	T
+15399 extension	extends	Swift.Int
+15399 extension	conforms main.RoundQ	explicit
+15399 extension	type RoundQ.X	Bool
+15423 typealias	access	internal
+15423 typealias	name	X
+15423 typealias	type	Swift.Bool
+15444 protocol	access	internal
+15444 protocol	name	Round4
+15444 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: main.RoundD<Swift.Int>, A.A == A.E.E, A.E: main.Round4
+15462 associatedtype	access	internal
+15462 associatedtype	name	E
+15503 associatedtype	access	internal
+15503 associatedtype	name	A
+15535 func	access	internal
+15535 func	name	round_a(_:)
+15535 func	signature	<A where A: main.Round4>
+15535 func	params	(_: A)
+15535 func	result	()
+15535 func	throws	
+15535 func	flags	
+15590 func	access	internal
+15590 func	name	round_b(_:_:)
+15590 func	signature	<A where A: main.Round4>
+15590 func	params	(_: A, _: Swift.Int)
+15590 func	result	Swift.Int
+15590 func	throws	
+15590 func	flags	
+15669 func	access	internal
+15669 func	name	round_c(_:_:)
+15669 func	signature	<A where A: main.Round1, A.A.Index == Swift.Int>
+15669 func	params	(_: A, _: A.A.A.E.Index)
+15669 func	result	()
+15669 func	throws	
+15669 func	flags	
+15747 protocol	access	internal
+15747 protocol	name	RoundP
+15747 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A == Swift.Int, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: main.RoundP
+15765 associatedtype	access	internal
+15765 associatedtype	name	E
+15791 associatedtype	access	internal
+15791 associatedtype	name	A
+15824 associatedtype	access	internal
+15824 associatedtype	name	B
+15843 protocol	access	internal
+15843 protocol	name	RoundP2
+15843 protocol	requirements	A: main.RoundP, A.E.B == Swift.Int
+15901 func	access	internal
+15901 func	name	round_d(_:)
+15901 func	signature	<A where A: main.RoundP, A.B == A.E.B>
+15901 func	params	(_: A)
+15901 func	result	()
+15901 func	throws	
+15901 func	flags	

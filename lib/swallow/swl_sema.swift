@@ -113,7 +113,8 @@ public final class SwlSema {
     /// Of one protocol, directly or not: each is a rule for each that inherits it. No
     /// protocol of the stdlib has a third as many.
     static let maxInherited = 64
-    static let maxRequestDepth = 200
+    /// Up to 2.7 KB of stack each. The programs here and the stdlib need 9.
+    static let maxRequestDepth = 64
     private var requestDepth = 0
     private(set) var deepestRequest = 0
 
@@ -203,9 +204,13 @@ public final class SwlSema {
 
     // MARK: Requests
 
-    /// Bodies being checked for what is around them: closures in closures, and initial
-    /// values that a variable's type comes from. Each takes about 3 KB of stack.
+    /// Bodies being checked for what is around them: closures in closures (about 1.2 KB of
+    /// stack each), and initial values that a variable's type comes from and `settleChain`
+    /// didn't find (5.5 KB each), which count as `openValue`.
     var openBodies = 0
+    static let openValue: Int = 6
+    /// Variables that `settleChain` is at, and those that it found in a circle.
+    var settling: Set<Int32> = [], tangled: Set<Int32> = []
     static let maxOpenBodies = 120
 
     /// Runs one request, unless requests are nested too deeply.

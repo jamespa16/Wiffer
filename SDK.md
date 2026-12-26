@@ -1977,7 +1977,7 @@ lib/<name>/
 Each run first compiles the lib freestanding for `x86_64-unknown-none-elf`
 (so host-only constructs fail), then builds and runs the host binary.
 `hosttest/guard.c` fails runaways: `WIFFER_HOSTTEST_MAX_MB` (default 1024),
-`WIFFER_HOSTTEST_MAX_SECS`. `WIFFER_HOSTTEST_JOBS` sets parallelism (4).
+`WIFFER_HOSTTEST_MAX_SECS` (240; 600 for a lib with a `SLOW` marker). `WIFFER_HOSTTEST_JOBS` sets parallelism (4).
 
 ```swift
 func libTests(_ t: Tests) {

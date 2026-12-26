@@ -76,7 +76,7 @@ extension SwlSema {
         case .integer: return "\(types.integerValue(type))"
         case .packExpansion: return "repeat " + text(types.typeOperand(type, 0))
         case .pack: return "Pack{" + text((0..<types.operandCount(type)).map { types.typeOperand(type, $0) }) + "}"
-        case .opaque: return "<<opaque return type of \(qualifiedName(decls[Int(types.payload(type))]))>>.\(types.operand(type, 0))"
+        case .opaque: return "<<opaque return type of \(decls[Int(types.payload(type))].isLocal && decls[Int(types.payload(type))].kind == .variable ? types.text(decls[Int(types.payload(type))].name) : qualifiedName(decls[Int(types.payload(type))]))>>.\(types.operand(type, 0))"
         case .dynamicSelf: return "Self"
         case .lvalue: return "inout " + text(types.typeOperand(type, 0))
         case .variable: return "$\(types.payload(type))"
