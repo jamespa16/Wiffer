@@ -918,7 +918,7 @@ upstream and our own verifier:
   arrays of strings in js are static data now (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`);
   that needed `deadobject-elim` (`sopt_dead_object.swift`), which leaves objects with a
   reference count to the other passes. wc's code is 5 % smaller, js's and browse's 1.5 %, the
-  kernel's 0.6 %, and the peaks a little lower. At -Onone
+  kernel's 0.6 %. Compiling them takes about a third less time, and no more memory. At -Onone
   upstream's library bodies are optimised as well, ours aren't: nothing that we build uses it.
 - **`SWALLOW_VERIFY=1`** verifies after each pass, and finds nothing in the 30 programs and the
   kernel: about 25 s for a small one, 4 minutes for js, 9 for browse.
