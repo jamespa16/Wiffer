@@ -8,6 +8,7 @@ Swallow refuse what swiftc refuses, and are the typed trees of the rest the same
                                (every type where every other one is wanted), v0-v5 (what is
                                done with one value of a type), p0-p5 (patterns) and r0, r1, ... (expressions
                                put together at random, as many as you like), s0, s1, ... (statements)
+                               and k0, k1, ... (values that decide a type together, with a closure)
 
 Nothing in it differs between two runs: a form's number is its seed. After compare.sh build and a run
 of compare.sh x:... (for build/oracle/Swift.usrs); FACTS=another binary. About a minute and
@@ -296,6 +297,53 @@ def mixed(seed, count=500):
     return out
 
 
+# Values that say together what a type is, by themselves or in a call, and a closure that says
+# something of it, too (forms k0, k1, ...): objects whose superclass has the operator, optionals, numbers.
+JOINED_PRELUDE = PAIR_PRELUDE + '''final class L: A { var l = 1 }
+extension N: Comparable { static func < (a: N, b: N) -> Bool { a.rawValue < b.rawValue } }
+func j1<T, U>(_ x: T, _ y: T, _ f: (T) -> U) -> U { f(x) }
+func j2<T: Equatable>(_ x: T..., f: (T, T) -> Bool) -> T? { nil }
+func j3<T>(_ x: [T], _ y: T, by f: (T, T) -> Bool = { _, _ in true }) -> [T] { x }
+func j4<T: P, U>(_ x: [T], _ f: (T) -> U) -> [U] { x.map(f) }
+func j5<K: Hashable, V>(_ x: [K: V], _ f: (V, V) -> V) -> V? { nil }
+func j6<T>(_ x: T, where f: (T) -> Bool) -> T? { f(x) ? x : nil }
+'''
+JOINED = [[v.strip() for v in g.split('¦')] for g in (
+    'a¦bb¦c¦C()¦B()¦L()¦A()¦oc!¦ac[0]¦q(c, c)¦q(c, bb)¦(b ? c : bb)', 'bb¦c¦C()¦B()¦oc!¦(b ? c : C())', 'c¦bb¦oc¦nil¦L()¦ac.first¦a as? C¦(a as? B)', 'i¦1¦2.5¦d¦-1¦u¦f¦i + 1¦Int.max¦d * 2¦(1 + 2)', '1¦2.5¦-1¦0.5¦1 + 2¦2 * 1.5', 'i¦1¦oi¦nil¦ia.first¦-1¦Int("1")¦oi!',
+    's¦"x"¦"a\\(i)"¦s + "a"¦String(i)¦os!', 's¦os¦nil¦"x"¦sa.first', 'c¦st¦ap¦aq¦gi¦gs¦bb', 'n¦.a¦N.b¦N(rawValue: 1)!¦.b', 'n¦.a¦nil¦N(rawValue: 1)¦N.b', '(1, c)¦(i, bb)¦(i, C())¦(2.5, c)¦(i, L())', '[1]¦ia¦[]¦[i, 2]¦[i] + ia¦ia.map { $0 }¦[2.5]', 'st¦S()¦S(p: 1)¦.init()¦S(p: i, q: 1)',
+    '[c]¦ac¦[C()]¦[bb]¦[]¦[c, bb]', 'C.self¦B.self¦cm¦A.self¦type(of: c)')]
+JOINED_BODIES = r'''$0 == X¦X == $0¦$0 != X && $0 == Y¦$0 == X || Y == $0¦$0 === X¦X === $0¦$0 == nil¦$0 < X¦$0 > X¦$0 ?? X¦$0 + X¦X + $0¦$0 * 2 > X¦$0¦[$0]¦[$0, X]¦($0, X)¦$0.p¦$0?.p¦$0.p == 1¦$0.hashValue == 1¦$0 as Any¦$0 is C¦$0 as? C¦
+b ? $0 : X¦b ? X : $0¦q($0, X)¦q(X, $0) == Y¦[$0, X].contains(Y)¦[X, Y].contains { z in z == X }¦[$0, X].contains { $0 == Y }¦if b { return $0 }; return X¦let z = $0; return z == X¦[X: $0]¦[X, Y].filter { $0 == X }.count¦"\($0)"¦$0.0 == 1¦$0.1 == c¦X¦
+$0 == X ? 1 : 2.5¦-$0 == X¦$0.count == 1¦$0.first == X¦Set([$0, X]).contains(Y)¦X as Any? == nil¦!($0 == X)¦$0 >= X¦X..<Y ~= $0¦switch $0 { case X: 1; default: 2 }¦if $0 == X { 1 } else { 2 }'''.replace('\n', '').split('¦')
+JOINED_TWO = '$0 == $1¦$0 < $1¦$0 === $1¦$0 == X && $1 == Y¦$1 == X¦b ? $0 : $1¦$1¦$0 + $1¦q($0, $1)¦$0 > $1¦[$0, $1].contains(X)¦[$0, $1, X].contains { $0 == Y }¦$1 ?? $0'.split('¦')
+JOINED_PLACES = '''[E].contains { 1 }¦[E].contains(where: { 1 })¦[E].first { 1 }¦[E].filter { 1 }¦[E].filter { 1 }.count¦[E].map { 1 }¦[E].map { 1 }.first¦[E].allSatisfy { 1 }¦[E].firstIndex { 1 }¦[E].contains(X)¦[E].firstIndex(of: X)¦[E].compactMap { 1 }¦[E].flatMap { 1 }¦
+[E].sorted { 2 }¦[E].max { 2 }¦[E].min()¦[E].sorted()¦[E].reduce(X) { 2 }¦[E].reduce(false) { $0 || $1 == X }¦[E].map { $0 }.contains { 1 }¦[E].lazy.filter { 1 }.first¦[E].reversed().contains { 1 }¦([E] + [X]).contains { 1 }¦[E] == [X]¦[E].elementsEqual([X]) { 2 }¦
+[E].drop { 1 }.first¦[E].prefix { 1 }.count¦[E].enumerated().filter { $0.element == X }.count¦zip([E], [X]).contains { $0.0 == $0.1 }¦Set([E]).contains(X)¦Set([E]).filter { 1 }.first¦[1: E1, 2: X].filter { $0.value == Y }¦[1: E1, 2: X].mapValues { 1 }¦[1: E1, 2: X].contains { $1 == Y }¦
+q(X, Y)¦q2(X) { 1 }¦q4(X, [E])¦j1(X, Y) { 1 }¦j2(E) { 2 }¦j3([E], X) { 2 }¦j4([E]) { 1 }¦j5([1: E1, 2: X]) { 2 }¦j6(X) { 1 }¦q7(X) { Y }¦(b ? X : Y) == X¦max(X, Y)¦min(E, X)¦Optional(X).map { 1 }¦q3(X, Y) == X¦[[E], [X]].map { $0.contains { 1 } }¦[E].partition { 1 }¦
+(b ? [E] : [X]).contains { 1 }¦{ [E] }().contains { 1 }¦[E].dropFirst().first { 1 }¦[E].starts(with: [X]) { 2 }¦[E].last { 1 } ?? X¦[E].first { 1 }?.hashValue'''.replace('\n', '').split('¦')
+JOINED_USES = ('_ = %s',) * 5 + ('let r = %s; _ = r', 'let r: Any = %s; _ = r', 'if (%s) { }', 'let r: Bool = %s; _ = r', 'if let r = (%s) { _ = r }', 'let r: A? = %s; _ = r', 'let r: Double = %s; _ = r', 'for r in (%s) { _ = r }', 'let r: [A] = %s; _ = r')
+
+
+def joined(seed, count=700):
+    r, out = random.Random(seed), []
+
+    def value(group): return r.choice(group if r.random() > 0.04 else r.choice(JOINED))
+    def body(text, group): return re.sub(r'\b[XY]\b', lambda m: value(group), text)
+    while len(out) < count:
+        group = r.choice(JOINED)
+        place = r.choice(JOINED_PLACES)
+        one, two = body(r.choice(JOINED_BODIES), group), body(r.choice(JOINED_TWO), group)
+        if r.random() < 0.15:
+            one = 'x in ' + re.sub(r'\$0(?![^{]*\})', 'x', one)
+        elements = ', '.join(value(group) for _ in range(r.choice((1, 2, 2, 2, 3, 4))))
+        line = re.sub(r'(?<=\{ )[12](?= \})', lambda m: one if m[0] == '1' else two, place)
+        line = re.sub(r'\bE1\b', lambda m: value(group), body(line, group))
+        line = r.choice(JOINED_USES) % re.sub(r'\bE\b', lambda m: elements, line)
+        if len(line) < 200:
+            out.append(f'func u{len(out)}({PARAMETERS}) throws {{ {line} }}')
+    return out
+
+
 STATEMENT_PRELUDE = '''enum F: Error { case x, y(Int), z(a: Int, String?) }
 struct H: Error { var n = 0 }
 indirect enum T { case leaf, one(Int), two(T, T), named(l: T, r: Int?), f((Int) -> Int) }
@@ -580,6 +628,8 @@ def program(form):
         return PRELUDE + CHAIN_PRELUDE + STATEMENT_PRELUDE + '\n'.join(bodies(int(form[1:]))) + '\n'
     if form[0] == 'r':
         return PRELUDE + MIXED_PRELUDE + '\n'.join(mixed(int(form[1:]))) + '\n'
+    if form[0] == 'k':
+        return PRELUDE + JOINED_PRELUDE + '\n'.join(joined(int(form[1:]))) + '\n'
     prelude, number = PRELUDE, int(form.lstrip('actvp'))
     if form[0] in 'vp':
         prelude += USE_PRELUDE

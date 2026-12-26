@@ -414,6 +414,14 @@ extension SwlExprChecker {
             if vars[Int(v)].options.contains(.subtype) || isConstructor { out.preferred.append((vars[Int(v)].serial, isConstructor, type)) }
             if Int(v) < base.vars { out.fixed.append((v, type)) }
         }
+        // What only the statements inside mention, `{ if $0 == x { 1 } else { 2 } }`: a
+        // variable from around it that wasn't in scope when this search began.
+        if isNested {
+            work += (trail.count - base.trail) / 16
+            for e in trail[base.trail...] where (e.op == .fixed || e.op == .parent) && Int(e.index) < base.vars && !scopeVars.contains(e.index) {
+                out.fixed.append((e.index, settled(types.variable(Int(e.index)))))
+            }
+        }
         for var o in overloads[base.overloads...] {
             o.type = settled(o.type)
             o.choice.base = o.choice.base.isNone ? .none : settled(o.choice.base)

@@ -194,7 +194,7 @@ with `swiftc`'s typed tree. They don't occur in js, browse, the kernel or the st
 whose trees are equal. What was in this list and works now is in `tests/expr/gaps.swift`.
 `tools/swallow/oracle/pairs.py` finds more of them: every value where every type is
 wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bodies
-(`s1`, ...), calls of generic functions whose parameters depend on each other (`a0` to
+(`s1`, ...), values that decide a type together with a closure (`k1`, ...), calls of generic functions whose parameters depend on each other (`a0` to
 `a35`), with `swiftc`'s answer for each. `declare.py` does the same for
 declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
 generic signatures (`g1`), also with the library's types and typealiases (`h1`).
@@ -231,7 +231,9 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
 
 Refused though right: naming an associated type inside or before a type that conforms to two
 unrelated protocols with different defaults for it, without a typealias (in `swiftc` the
-answer depends on what is asked first); a nested type whose outer type's arguments are left out where only
+answer depends on what is asked first); what `swiftc` finds no solution for either, but then takes in
+its second attempt, which looks for what to report: `Optional(p).map { b ? c : $0 }` with `p: any P`
+and a `c` of a class that conforms to it; a nested type whose outer type's arguments are left out where only
 the context gives them, a local generic typealias without arguments, and members of
 `any P & C` that use an associated type which only `C`, or another protocol, says. The
 parser refuses `infix operator +++; func f() { }` on one line.
@@ -255,7 +257,9 @@ initial values in each other (`maxOpenBodies`), also string interpolations in
 interpolations (20; `swiftc` gives up at 12). An error that
 starts with "internal error" is a bug here, whatever the source is.
 
-These limits refuse some programs that `swiftc` takes: `let b = (a, a)`,
+These limits refuse some programs that `swiftc` takes: a closure over literals only, with
+operators on literals in it (`[2.5, 0.5].contains { $0 != 1 + 2 && $0 == 2 * 1.5 }`, 0.6
+seconds in `swiftc`), needs more steps than `maxWork`; `let b = (a, a)`,
 `let c = (b, b)` and so on, 14 times, where the tuple is converted or passed, is "this
 expression's type is too large". A message writes the first 100 parts of a type and `...` for
 the rest (`sema.shown`); facts and keys have all of it (`sema.text`).

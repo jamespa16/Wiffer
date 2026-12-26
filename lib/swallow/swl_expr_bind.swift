@@ -144,7 +144,7 @@ extension SwlExprChecker {
         if potential.count < 2 { for b in potential { add(b, to: &out) } }
         else {
             var order: [(at: Int32, index: Int)] = []
-            for i in potential.indices { order.append((lastChange(potential[i].source), i)) }
+            for i in potential.indices { order.append((lastChange(potential[i].source, of: v), i)) }
             order.sort { $0.at != $1.at ? $0.at < $1.at : $0.index < $1.index }
             for o in order { add(potential[o.index], to: &out) }
         }
@@ -189,11 +189,11 @@ extension SwlExprChecker {
         let assoc = sema.decls[Int(types.payload(t))], name = types.text(assoc.name)
         return name == "Element" && assoc.parent === proto("Sequence") || name == "ArrayLiteralElement" && assoc.parent === proto("ExpressibleByArrayLiteral")
     }
-    /// When a constraint was made, or when the last variable in it got its type.
-    private func lastChange(_ id: Int32) -> Int32 {
+    /// When a constraint was made, or when the last variable in it got its type, as `variable` sees it.
+    private func lastChange(_ id: Int32, of variable: Int) -> Int32 {
         guard id >= 0 else { return 0 }
         let o = origins[Int(id)]
-        var out = o.at, stack = [o.a, o.b], steps = 0
+        var out = side(o.a) == variable ? o.atA : side(o.b) == variable ? o.atB : o.at, stack = [o.a, o.b], steps = 0
         while let t = stack.popLast() {
             if t.id < 0 || !hasVariables(t) { continue }
             steps += 1
@@ -615,7 +615,7 @@ extension SwlExprChecker {
     private func leaveOut(_ s: inout SwlBindingSet) {
         let v = s.variable, left = vars[v].leftOut
         if !left.any && !left.integer { return }
-        if liveCount(v) != left.count || varLists[v].contains(where: { states[Int($0)] != .retired && ($0 >= left.next || lastChange($0) > left.at) }) {
+        if liveCount(v) != left.count || varLists[v].contains(where: { states[Int($0)] != .retired && ($0 >= left.next || lastChange($0, of: v) > left.at) }) {
             vars[v].leftOut = SwlLeftOut()
             return
         }

@@ -1172,3 +1172,48 @@ enum LeftOut {
     static func numbers(_ a: Double) -> Bool { [1, 2.5].contains { a * $0 > 1 } }
     static func most(_ a: Double) -> Double { max(1, 2.5, a * 2) - min(1, 0.5) }
 }
+
+// What says a variable's type first decides where it is looked for: constraints that have
+// something new are worked through in their order, as swiftc does.
+enum InOrder {
+    class A: Equatable {
+        var l: [B] { [] }
+        static func == (a: A, b: A) -> Bool { a === b }
+    }
+    class B: A {}
+    final class C: B {}
+    enum N: Int { case a, b }
+    static func index(_ a: [B], _ b: B, _ c: C) -> Int? { [a, [c, b]].firstIndex(of: a) }
+    static func has(_ a: [C], _ c: C) -> Bool { [a, [c]].contains(a) }
+    static func has(_ a: [B], _ c: C) -> Bool { [[c], a].contains([c]) }
+    static func upcast(_ a: [C], _ b: B, _ c: C) -> Bool { zip([a], [[c, b]]).contains { $0.0 == $0.1 } }
+    static func element(_ t: ([C], n: [C]), _ x: [[C]]) -> ([B], [B], [B]) { (t.0, t.n, x[0]) }
+    // The statements inside decide the parameter's type, and nothing around them knows it.
+    static func inside(_ n: N, _ i: Int8) {
+        let a = Optional(.a).map { if $0 == N(rawValue: 1)! { 1 } else { 2 } }
+        let b = Optional(.a).map { x in if n == .b { 0 } else if x == n { 1 } else { 2 } }
+        let c = Optional(1).map { x in if x == i { 1 } else { 2 } }
+        let d = Optional(1).map { x in if x > 0 { x } else { i } }
+        let e = [1, 2].map { x in if i == x { "a" } else { "b" } }
+        _ = (a, b, c, d, e)
+    }
+}
+
+// Where the elements of an array are converted: at the name, the subscript or the `?` that gives it.
+enum Upcasts {
+    class B { var l: [C] { [] }; func m() -> [C] { [] } }
+    final class C: B {}
+    struct T { var t: ([C], n: [C]); var s: [[C]]; var o: [C]? { nil }; var all: T? { nil } }
+    static func plain(_ t: ([C], n: [C]), _ b: C, _ u: T, _ w: Bool) {
+        let a: [B] = t.0, c: [B] = b.l, d: [B] = b.m(), e: [B] = u.t.0, f: [B] = u.s[0], g: [B] = (t.n)
+        let h: [B] = u.s.first!, i: [B] = w ? t.0 : b.l, j: [B] = u.s[0].map { $0 }, k: [B] = u.s.first ?? []
+        let l: [String: B] = ["a": b] as [String: C], m: [B] = t.0 + b.l, n: Set<Int> = []
+        _ = (a, c, d, e, f, g, h, i, j, k, l, m, n)
+    }
+    static func optional(_ u: T, _ o: T?, _ x: ([C], n: [C])?, _ s: [[C]]?) {
+        let a: [B] = u.all!.s[0], b: [B] = u.o!, c: [B]? = o?.s[0], d: [B]? = o?.o, e: [B] = x!.1, f: [B]? = x?.0
+        let g: [B] = (u.o)!, h: [B]? = s?.first, i: [B] = s![0], j: [B]? = u.o, k: [B]? = u.o!, l: [B]? = s?[0]
+        let m: [B]? = u.s.first, n: [B]? = x?.n, p: [B]? = (u.o), q: [B]? = o.flatMap { $0.o }
+        _ = (a, b, c, d, e, f, g, h, i, j, k, l, m, n, p, q)
+    }
+}

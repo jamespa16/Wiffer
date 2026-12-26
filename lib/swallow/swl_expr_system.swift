@@ -97,6 +97,17 @@ enum SwlConstraintKind: UInt8 {
     case keyPathApplication
 }
 
+/// The types that a constraint was made with, and when it was last said: to the variable that
+/// is its first side, the one that is its second, and to any other in it.
+struct SwlOrigin {
+    var a: SwlType, b: SwlType
+    var at: Int32, atA: Int32, atB: Int32
+    init(a: SwlType, b: SwlType, at: Int32) {
+        (self.a, self.b) = (a, b)
+        (self.at, atA, atB) = (at, at, at)
+    }
+}
+
 struct SwlConstraint {
     var kind: SwlConstraintKind
     var a: SwlType
@@ -383,8 +394,8 @@ extension SwlExprChecker {
         vars[id].fixed = type
         vars[id].fixedAt = now
         connect(id, type)
-        lookAgain(id)
         activate(id)
+        lookAgain(id)
     }
     func merge(_ a: Int, _ b: Int, activates: Bool = true) {
         if a == b { return }
@@ -403,7 +414,7 @@ extension SwlExprChecker {
         vars[drop].parent = Int32(keep)
         vars[drop].fixedAt = now
         link(keep, drop)
-        if activates { activate(drop); activate(keep) }
+        if activates { activate(keep); activate(drop) }
         noteList(keep)
         varLists[keep] += varLists[drop]
     }
@@ -422,7 +433,7 @@ extension SwlExprChecker {
             // With many of them it is the last ones that matter.
             if again.count == 16 { break }
         }
-        if !again.isEmpty { worklist.insert(contentsOf: again, at: 0) }
+        worklist += again.reversed()
     }
     /// Whether a set has other variables than the one that it is for: ways to convert, and
     /// members of a type that isn't known in full.
@@ -487,7 +498,7 @@ extension SwlExprChecker {
     func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
         let id = Int32(constraints.count)
         constraints.append(c)
-        origins.append((c.a, c.b, now))
+        origins.append(SwlOrigin(a: c.a, b: c.b, at: now))
         states.append(active ? .active : .waiting)
         looks += 1
         // Negative until it was looked at for the first time: that doesn't move it.
@@ -550,12 +561,13 @@ extension SwlExprChecker {
 
     /// Looks at every constraint whose variables changed, until nothing changes.
     func simplifyAll() {
-        while !worklist.isEmpty {
-            let id = worklist.removeLast()
-            if failed { worklist.removeAll(keepingCapacity: true); return }
+        while workAt < worklist.count {
+            let id = worklist[workAt]
+            workAt += 1
+            if failed { dropWork(); return }
             if states[Int(id)] != .active { continue }
             work += 1
-            if work > sema.workLimit { isTooComplex = true; failed = true; worklist.removeAll(); return }
+            if work > sema.workLimit { isTooComplex = true; failed = true; dropWork(); return }
             // A type that was too large is an error, whatever a constraint expects of it.
             if types.overflowed { failed = true; continue }
             switch simplify(id) {
@@ -578,7 +590,11 @@ extension SwlExprChecker {
             }
         }
         if types.overflowed { failed = true }
-        if failed { worklist.removeAll(keepingCapacity: true) }
+        dropWork()
+    }
+    func dropWork() {
+        worklist.removeAll(keepingCapacity: true)
+        workAt = 0
     }
 
     func noteLook(_ id: Int32) {
@@ -666,10 +682,27 @@ extension SwlExprChecker {
     var now: Int32 { undone + Int32(trail.count) }
     /// What a constraint said of a variable was taken back, and is said again now that this
     /// is undone: upstream puts it behind what the variable has (SolverTrail::Change::undo).
-    private func sayAgain(_ id: Int, _ time: inout Int32) {
+    /// Not so for a variable that had its type then (`except`: whose type goes now): what is
+    /// said of that one stays as it is.
+    private func sayAgain(_ id: Int, except: Int = -1, _ time: inout Int32) {
         if id >= origins.count { return }
         time += 1
+        func hears(_ t: SwlType) -> Bool {
+            guard let v = side(t) else { return true }
+            return v != except && vars[v].fixed.isNone
+        }
         origins[id].at = time
+        if hears(origins[id].a) { origins[id].atA = time }
+        if hears(origins[id].b) { origins[id].atB = time }
+    }
+    /// The variable that is one side of a constraint, or its optional or address.
+    func side(_ t: SwlType) -> Int? {
+        var t = t
+        while !t.isNone, hasVariables(t) {
+            if types.kind(t) == .variable { return find(index(t)) }
+            if types.kind(t) == .lvalue { t = types.typeOperand(t, 0) } else if let inner = object(t) { t = inner } else { return nil }
+        }
+        return nil
     }
     /// The same for what depended on a variable that has no type any more.
     private func sayAgain(of v: Int, _ time: inout Int32) {
@@ -679,7 +712,7 @@ extension SwlExprChecker {
             switch c.kind {
             case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:
                 let a = resolved(c.a), b = resolved(c.b)
-                if isVariable(a) && index(a) != v || isVariable(b) && index(b) != v { sayAgain(Int(id), &time) }
+                if isVariable(a) && index(a) != v || isVariable(b) && index(b) != v { sayAgain(Int(id), except: v, &time) }
             default: break
             }
         }
@@ -737,7 +770,7 @@ extension SwlExprChecker {
         scopeConstraints.removeLast(max(0, scopeConstraints.count - m.scopeConstraints))
         score = m.score
         failed = isTooComplex
-        worklist.removeAll(keepingCapacity: true)
+        dropWork()
     }
 
     func setLocal(_ decl: SwlDecl, _ type: SwlType) {
@@ -773,7 +806,7 @@ extension SwlExprChecker {
         constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
         matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
-        trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
+        trail.removeAll(keepingCapacity: true); dropWork()
         looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); newestAnalysed = -1; chains.removeAll()

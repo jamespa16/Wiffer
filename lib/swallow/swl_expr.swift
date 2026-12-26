@@ -227,11 +227,13 @@ final class SwlExprChecker {
     /// Sets that were looked at again while a goal's constraints are made.
     var lookedEarly: [Int32]?
     /// The types that each constraint was made with, and when.
-    var origins: [(a: SwlType, b: SwlType, at: Int32)] = []
+    var origins: [SwlOrigin] = []
     /// How much later it is than the trail is long.
     var undone: Int32 = 0
     var trail: [SwlTrail] = []
     var worklist: [Int32] = []
+    /// The next one in it: first come, first served, as upstream does it.
+    var workAt = 0
     var score = SwlScore()
     var bestScore: SwlScore?
     var failed = false

@@ -636,10 +636,11 @@ extension SwlExprChecker {
         var target = SwlGoal(node: value, wanted: resultType, purpose: .closureResult)
         // What the closure's type tells the constraints around it comes after its own:
         // with `Never` against what is wanted, the later one of the two is tried.
-        let waiting = worklist
+        let waiting = worklist[workAt...]
         worklist = []
+        workAt = 0
         generate(&target)
-        worklist = waiting + worklist
+        worklist += waiting
         target.isNested = true
         targets.append(target)
     }

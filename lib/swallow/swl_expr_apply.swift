@@ -307,12 +307,17 @@ extension SwlExprChecker {
                 let next = body[at].kind == .openExistential ? body.child(at, 1) : body[at].first
                 if next < 0 { return body[at].start }
                 at = next
-            case .memberRef: return body.nameStarts[at] ?? body[at].end
+            case .memberRef, .tupleElement: return body.nameStarts[at] ?? body[at].end
             case .coerce, .forcedCast, .conditionalCast, .isCast:
                 if let word = body.nameStarts[at] { return word }
                 at = body[at].first
             case .subscriptRef, .ternary: return body[at].value >= 0 ? body[at].value : body[at].end
             case .optionalEvaluation, .injectIntoOptional, .forceValue: return body[at].end
+            case .bindOptional:
+                // Only a written `?` has a place of its own.
+                let bound = body[at].first
+                if body[bound].end != body[at].end { return body[at].end }
+                at = bound
             default: return body[at].start
             }
         }

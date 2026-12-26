@@ -467,3 +467,12 @@ func lbw6(_ x: [(a: Int, (c: Int, d: Int))]) { for (a: p, (y: q, z: r)) in x { _
 func nilw1() { let a: Int? = .some(nil!); _ = a }  // ! 'nil' literal cannot be force unwrapped
 func nilw2(_ o: Int?) { let e: Int = o ?? nil!; _ = e }  // ! 'nil' literal cannot be force unwrapped
 func nilw3() { let g: Int = [(nil)!][0]; _ = g }  // ! 'nil' literal cannot be force unwrapped
+
+// The first of the two that say the element type of the outer array decides, and the arrays have only `Any` in common.
+class EqA: Equatable { static func == (a: EqA, b: EqA) -> Bool { a === b } }
+class EqB: EqA {}
+final class EqC: EqB {}
+func order1(_ a: [EqC], _ b: EqB, _ c: EqC) -> Int? { [a, [c, b]].firstIndex(of: a) }  // ! no way to call this with arguments of type ([main.EqC])
+func order2(_ a: [EqC], _ b: EqB, _ c: EqC) -> Int? { [[c, b], a].firstIndex(of: a) }  // ! no way to call this with arguments of type ([main.EqC])
+func order3(_ a: [EqC], _ b: EqB, _ c: EqC) -> Bool { [a, [b]].contains(a) }  // ! no way to call this with arguments of type ([main.EqC])
+func order4(_ a: [EqC], _ b: EqB, _ c: EqC) -> Bool { [a, [b]].contains([b]) }  // ! no way to call this with arguments of type ([main.EqB])
