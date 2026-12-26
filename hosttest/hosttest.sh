@@ -120,6 +120,10 @@ run_lib() {
        "$OUT/guard.o" "${HOST_LIBS[@]}" -o "$OUT/$lib"; then
     echo "FAIL $lib: host test build failed"; return 1
   fi
+  # A SLOW lib's tests take over 3 minutes on a quiet machine: the watchdog gives them 10.
+  local secs="${WIFFER_HOSTTEST_MAX_SECS:-}"
+  if [[ -z "$secs" && -f "lib/$lib/SLOW" ]]; then secs=600; fi
+  if [[ -n "$secs" ]]; then export WIFFER_HOSTTEST_MAX_SECS="$secs"; fi
   WIFFER_HOSTTEST_LIB="$lib" "$OUT/$lib"
 }
 
