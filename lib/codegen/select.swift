@@ -120,7 +120,7 @@ final class CgSelector {
     /// Things loads must not move across (a volatile load included).
     static func hasEffect(_ x: CgInst) -> Bool {
         switch x.op {
-        case .store, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin,
+        case .store, .fill, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin,
              .cobeginind, .coend, .machine, .alloca, .stackrestore, .stacksave: return true
         case .load: return x.volatile
         default: return false
@@ -1558,6 +1558,13 @@ final class CgSelector {
         case .load, .atomicload:
             loadInto(dst(x), x.type, address(x.a, x.imm))
         case .store: if x.volatile || !readModifyWrite(x) { store(x.b, address(x.a, x.imm)) }
+        case .fill:
+            var i = CgMInst(.fill, size: x.type.size)
+            i.clobbers = 1 << 7 | 1 << 1
+            let to = reg(x.a), n = reg(x.c), v = reg(x.b)
+            begin(i); o(.useFixed, to, 7); o(.useFixed, v, 0)
+            if x.type == .i64 { o(.useFixed, n, 1) } else { o(.useLate, n) }
+            end()
         case .lea:
             var a = CgAddr(base: x.a, index: x.b, scale: log2(Int64(x.aux)))
             if x.b >= 0 {

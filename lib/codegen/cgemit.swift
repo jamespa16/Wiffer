@@ -660,6 +660,18 @@ final class CgCodeEmitter {
         case .xchg: e.xchg(size, mem(x), r(x, 0))
         case .cmpxchg: e.lock(); e.cmpxchg(size, mem(x), r(x, 2))
         case .rmwLoop: rmwLoop(x)
+        case .fill:
+            // (The direction flag is clear: the ABI says so, and cpu.S on the kernel's ways in.)
+            if size < 8 {
+                let n = r(x, 2)
+                e.mov(8, .reg(1), n)
+                e.shiftImm(5, 8, .reg(1), size == 1 ? 3 : size == 2 ? 2 : 1)
+                e.bytes(0xf3, 0x48, 0xab)
+                e.mov(4, .reg(1), n)
+                e.aluImm(4, 4, .reg(1), Int32(8 / size - 1))
+                if size == 2 { e.byte(0x66) }
+                e.bytes(0xf3, size == 1 ? 0xaa : 0xab)
+            } else { e.bytes(0xf3, 0x48, 0xab) }
         case .mfence: e.bytes(0x0f, 0xae, 0xf0)
         case .adjustSP: addSP(imm, flags: x.keepFlags)
         case .alloca:

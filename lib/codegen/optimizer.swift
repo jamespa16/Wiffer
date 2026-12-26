@@ -950,7 +950,7 @@ final class CgOptimizer {
             }
             f.insts[i] = x; list.append(i)
             return true
-        case .call, .callind, .cobegin, .cobeginind, .coend, .machine, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier,
+        case .fill, .call, .callind, .cobegin, .cobeginind, .coend, .machine, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier,
              .alloca, .stacksave, .stackrestore, .yield:
             forgetShared()
             epoch += 1
@@ -1068,7 +1068,7 @@ final class CgOptimizer {
     }
     private static func hasEffect(_ x: CgInst) -> Bool {
         switch x.op {
-        case .store, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin, .cobeginind,
+        case .store, .fill, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin, .cobeginind,
              .coend, .machine, .alloca, .stackrestore, .trapif: return true
         case .load: return x.volatile
         default: return x.op.isTerminator

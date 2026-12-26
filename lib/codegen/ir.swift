@@ -112,6 +112,7 @@ enum CgOp: UInt8 {
     // Memory. Addresses are i64
     case load        // [a + imm]
     case store       // [a + imm] = b
+    case fill        // [a...] = c values of the type, one after the other (c has no sign). b is an i64: the value, repeated
     case lea         // a + b * aux + imm (aux 1, 2, 4, 8; b may be -1)
     // Atomics; aux is the order
     case atomicload, atomicstore
