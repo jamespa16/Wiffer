@@ -1122,6 +1122,20 @@ becomes `rep stosq` and a rest, or a few stores (`lib/codegen/fills.swift`, with
 and the timings of the alternatives). Volatile stores (all of `Machine.mmio*`), atomics, loads,
 calls, checks that trap in a round and second ways out keep the loop. Copies stay loops:
 `rep movsb` is as slow as one under TCG, and wider ones would need to know that nothing overlaps.
+The kernel's stretch above: 2,999 → 1,756 million instructions (a `rep stos` may count as one),
+1.54 → 1.06 s at best (`swiftc`'s kernel: 0.97 s).
+
+**As built, late frames (2026-12-25):** the pushes are made where something needs them, not at the
+entry, if there is a way out that doesn't (`lib/codegen/frame.swift`): `swift_release`,
+`Array.makeMutableAndUnique`, `reserveCapacity`. js executes 2.6% (json), 4.3% (regex), 1.1%
+(richards) and 1.4% (strings) fewer instructions. Measured and left alone, as less than about 1%:
+
+- **Loops with the test at the top**, turned round so that no round ends with a jump back: -0.3,
+  -0.2, -0.3 and +0.2% of js's instructions. In the kernel it could save 1.7% of the stretch,
+  almost all of it in `RamDisk.writeSectors`.
+- **The carry flag**, cleared before `ret` by functions that can't throw, because their address may
+  be used as that of one that can: 1.0 to 1.4% of js's instructions (a `testl` each) at most.
+  Leaving it out needs to know which addresses are, through tail calls, too.
 
 ---
 

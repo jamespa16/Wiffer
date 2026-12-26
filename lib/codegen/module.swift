@@ -77,6 +77,8 @@ struct CgStats {
     var virtualRegisters = 0, segments = 0
     var spilledValues = 0, reloads = 0, moves = 0, rematerialised = 0
     var frameBytes = 0
+    /// Functions whose frame isn't made at the entry, and the returns written twice for that.
+    var lateFrames = 0, copiedReturns = 0
     var inlinedCalls = 0
     var mergedFunctions = 0, mergedBytes = 0
 }
