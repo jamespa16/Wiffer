@@ -487,6 +487,26 @@ func stTestMandatory(_ t: Tests) {
         }
     }
 
+    // Next to a call that another one replaces, at the same place.
+    stMandatory(t, library, comparison, []) { l in
+        guard let f = l.module.function(named: "compare") else { t.check(false, "@compare"); return }
+        let m = SoptPassManager(l.module, SoptOptions())
+        m.watchesCalls = true
+        func calls(_ f: Function) -> [ApplyInst] { f.instructions.compactMap { $0 as? ApplyInst } }
+        func again(_ a: ApplyInst, _ c: FunctionPassContext) -> ApplyInst { Builder(before: a, c).createApply(function: a.callee, a.substitutionMap, arguments: Array(a.arguments)) }
+        m.runPass(FunctionPass(name: "repeats") { f, c in _ = again(calls(f)[0], c) }, on: f)
+        m.runPass(FunctionPass(name: "replaces") { f, c in
+            let a = calls(f)
+            for x in a[0].arguments {
+                _ = Builder(before: a[0], c).createBuiltin(name: "getEnumTag", type: c.getBuiltinIntegerType(bitWidth: 32), substitutions: a[0].substitutionMap, arguments: [x])
+            }
+            c.erase(instruction: a[0])
+            a[1].replace(with: again(a[1], c), c)
+        }, on: f)
+        t.equal(m.lostCalls.count, 0, "two calls at one place, each with something of its own in its place")
+        m.watchesCalls = false
+    }
+
     t.section("a method of a class asked twice")
     let asked = """
     import Builtin
