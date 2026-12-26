@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# programs.sh [program...]: /bin programs, or ../silroute/answers/<program>.swift, from source by our compiler alone (build.sh's swallow)
+# programs.sh [program...]: /bin programs, or ../silroute/answers/<program>.swift and cases/<program>.swift,
+# from source by our compiler alone (build.sh's swallow)
 # and by swiftc, both -Osize (LEVEL) and linked with wld, run in the interpreter (slwrun) with the same
 # arguments, and what they say compared. Default: hello cat wc ls nc. programs.py does the
 # same in QEMU with what this leaves in $W.
@@ -47,8 +48,12 @@ bad=0
 for n; do
   D="$W/$n" M="user/$n/main.swift"; mkdir -p "$D"
   # The small programs of answers.sh, too. Top-level code is only allowed in main.swift.
-  if [[ ! -f "$M" && -f "tools/swallow/silroute/answers/$n.swift" ]]; then M="$D/main.swift"; cmp -s "tools/swallow/silroute/answers/$n.swift" "$M" || cp "tools/swallow/silroute/answers/$n.swift" "$M"; fi
-  if [[ ! -f "$D/up.o" || -n "$(find "$M" "${LIB[@]}" -newer "$D/up.o")" ]]; then
+  for f in {tools/swallow/silroute/answers,tools/swallow/compile/cases}/"$n.swift"; do
+    if [[ ! -f "user/$n/main.swift" && -f "$f" ]]; then M="$D/main.swift"; cmp -s "$f" "$M" || cp "$f" "$M"; fi
+  done
+  # What swiftc's program should say where swiftc is wrong: written down, and swiftc isn't asked.
+  E="tools/swallow/compile/cases/$n.expected" both=(up our); [[ -f "$E" ]] && both=(our)
+  if [[ ! -f "$E" ]] && [[ ! -f "$D/up.o" || -n "$(find "$M" "${LIB[@]}" -newer "$D/up.o")" ]]; then
     if ! ${H[@]+"${H[@]}"} swiftc "${SFLAGS[@]}" -module-name "$n" -emit-ir "$M" "${LIB[@]}" -o "$D/up.ll" 2> "$D/up.log" ||
        ! clang -target x86_64-unknown-none-elf "$COPT" -fPIC -ffunction-sections -Wno-override-module -c "$D/up.ll" -o "$D/up.o" 2>> "$D/up.log"; then
       echo "BAD  $n: swiftc failed"; grep -m3 error: "$D/up.log"; bad=$((bad + 1)); continue
@@ -62,7 +67,7 @@ for n; do
     echo "BAD  $n: no object"; grep -E '^after|^raw: |^canonical: .*[^s]$|^optimized: .*[^s]$|error|^not lowered|^no object|^can.t' "$D/our.log" | cut -c1-260 | head "-${N:-20}"; bad=$((bad + 1)); continue
   fi
   ok=1
-  for k in up our; do
+  for k in "${both[@]}"; do
     "$B/wld" -T user/user.ld --gc-sections -z max-page-size=0x1000 "$D/$k.o" "$W/start.o" "$W/font.o" "$TABLES" -o "$D/$k.elf" > "$D/$k.link" 2>&1 || { echo "BAD  $n: link ($k)"; head -5 "$D/$k.link"; ok=0; }
   done
   [[ $ok == 1 ]] || { bad=$((bad + 1)); continue; }
@@ -70,12 +75,13 @@ for n; do
   count=0
   while IFS= read -r args; do
     count=$((count + 1))
-    for k in up our; do
+    for k in "${both[@]}"; do
       # The same argv[0] for both.
       cp "$D/$k.elf" "$D/$n"; z=(); [[ $k == up ]] && z=(--foreign)
       # shellcheck disable=SC2086
       perl -e 'alarm shift; exec @ARGV' 120 "$B/slwrun" ${z[@]+"${z[@]}"} "$D/$n" $args > "$D/$k.$count.out" 2> "$D/$k.$count.err" < /dev/null
     done
+    [[ -f "$E" ]] && { cat "$E"; echo '[exit 0]'; } > "$D/up.$count.out"
     if ! cmp -s "$D/up.$count.out" "$D/our.$count.out"; then
       echo "BAD  $n $args: different answers"; diff "$D/up.$count.out" "$D/our.$count.out" | head -6; head -3 "$D/our.$count.err"; ok=0
     # What slwrun says at the end comes right behind the program's last byte.
@@ -83,6 +89,6 @@ for n; do
       echo "BAD  $n $args: neither ends: $(tail -1 "$D/our.$count.out" | cut -c1-200)"; ok=0
     fi
   done < <(runs "$n")
-  if [[ $ok == 1 ]]; then echo "same $n: $count runs; .text + .rodata swiftc $(code "$D/up.elf"), ours $(code "$D/our.elf")"; else bad=$((bad + 1)); fi
+  if [[ $ok == 1 ]]; then echo "same $n: $count runs; .text + .rodata swiftc $([[ -f "$E" ]] && echo "not asked" || code "$D/up.elf"), ours $(code "$D/our.elf")"; else bad=$((bad + 1)); fi
 done
 exit $((bad > 0))
