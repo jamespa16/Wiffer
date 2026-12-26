@@ -132,6 +132,92 @@ func stTestSpecialize(_ t: Tests) {
         t.check(tables.allSatisfy { $0.entries.allSatisfy { !$0.implementation.node.nsilType.hasTypeParameter() } }, "no generic function in them")
         t.check(stContains(f["use"], "$@convention(method) (Int, @guaranteed C<Int>) -> Int"), "the call's type", f["use"] ?? "")
     }
+    // The overrides are thunks with the conventions of the generic methods.
+    t.section("a class that isn't generic overrides, embedded")
+    func overriding(_ x: String, _ name: String) -> String { """
+    class \(name) : C<\(x)> { override func take(_ x: \(x)) -> Int; override func give() -> \(x); override func count() -> Int; deinit }
+    class \(name)Leaf : \(name) { deinit }
+    sil hidden @\(name)_take : $@convention(method) (@guaranteed \(x), @guaranteed \(name)) -> Int
+    sil hidden @\(name)_give : $@convention(method) (@guaranteed \(name)) -> @owned \(x)
+    sil private [transparent] [thunk] [ossa] @\(name)_take_thunk : $@convention(method) (@in_guaranteed \(x), @guaranteed \(name)) -> Int {
+    bb0(%0 : $*\(x), %1 : @guaranteed $\(name)):
+      %2 = \(x == "Int" ? "load [trivial]" : "load_borrow") %0 : $*\(x)
+      %3 = function_ref @\(name)_take : $@convention(method) (@guaranteed \(x), @guaranteed \(name)) -> Int
+      %4 = apply %3(%2, %1) : $@convention(method) (@guaranteed \(x), @guaranteed \(name)) -> Int
+      \(x == "Int" ? "" : "end_borrow %2 : $\(x)")
+      return %4 : $Int
+    }
+    sil private [transparent] [thunk] [ossa] @\(name)_give_thunk : $@convention(method) (@guaranteed \(name)) -> @out \(x) {
+    bb0(%0 : $*\(x), %1 : @guaranteed $\(name)):
+      %2 = function_ref @\(name)_give : $@convention(method) (@guaranteed \(name)) -> @owned \(x)
+      %3 = apply %2(%1) : $@convention(method) (@guaranteed \(name)) -> @owned \(x)
+      store %3 to [\(x == "Int" ? "trivial" : "init")] %0 : $*\(x)
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil hidden [ossa] @\(name)_count : $@convention(method) (@guaranteed \(name)) -> Int {
+    bb0(%0 : @guaranteed $\(name)):
+      unreachable
+    }
+    sil_vtable \(name) {
+      #C.take: <T> (C<T>) -> (T) -> Int : @\(name)_take_thunk [override]
+      #C.give: <T> (C<T>) -> () -> T : @\(name)_give_thunk [override]
+      #C.count: <T> (C<T>) -> () -> Int : @\(name)_count [override]
+    }
+    sil_vtable \(name)Leaf {
+      #C.take: <T> (C<T>) -> (T) -> Int : @\(name)_take_thunk [inherited]
+      #C.give: <T> (C<T>) -> () -> T : @\(name)_give_thunk [inherited]
+      #C.count: <T> (C<T>) -> () -> Int : @\(name)_count [inherited]
+    }
+    sil [ossa] @use\(name) : $@convention(thin) (@in_guaranteed \(x), @guaranteed C<\(x)>) -> (@out \(x), @owned \(name)Leaf) {
+    bb0(%0 : $*\(x), %1 : $*\(x), %2 : @guaranteed $C<\(x)>):
+      %3 = class_method %2 : $C<\(x)>, #C.take : <T> (C<T>) -> (T) -> Int, $@convention(method) <τ_0_0> (@in_guaranteed τ_0_0, @guaranteed C<τ_0_0>) -> Int
+      %4 = apply %3<\(x)>(%1, %2) : $@convention(method) <τ_0_0> (@in_guaranteed τ_0_0, @guaranteed C<τ_0_0>) -> Int
+      %5 = class_method %2 : $C<\(x)>, #C.give : <T> (C<T>) -> () -> T, $@convention(method) <τ_0_0> (@guaranteed C<τ_0_0>) -> @out τ_0_0
+      %6 = apply %5<\(x)>(%0, %2) : $@convention(method) <τ_0_0> (@guaranteed C<τ_0_0>) -> @out τ_0_0
+      %7 = alloc_ref $\(name)Leaf
+      return %7 : $\(name)Leaf
+    }
+
+    """ }
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+    class C<T> { func take(_ x: T) -> Int; func give() -> T; func count() -> Int; deinit }
+    sil hidden [ossa] @C_take : $@convention(method) <T> (@in_guaranteed T, @guaranteed C<T>) -> Int {
+    bb0(%0 : $*T, %1 : @guaranteed $C<T>):
+      unreachable
+    }
+    sil hidden [ossa] @C_give : $@convention(method) <T> (@guaranteed C<T>) -> @out T {
+    bb0(%0 : $*T, %1 : @guaranteed $C<T>):
+      unreachable
+    }
+    sil hidden [ossa] @C_count : $@convention(method) <T> (@guaranteed C<T>) -> Int {
+    bb0(%0 : @guaranteed $C<T>):
+      unreachable
+    }
+    sil_vtable C {
+      #C.take: <T> (C<T>) -> (T) -> Int : @C_take
+      #C.give: <T> (C<T>) -> () -> T : @C_give
+      #C.count: <T> (C<T>) -> () -> Int : @C_count
+    }
+
+    """ + overriding("Int", "Whole") + overriding("String", "Name"), ["mandatory-performance-optimizations"], embedded: true) { f, l in
+        // Each entry takes and gives what the calls through the table of `C<x>` pass.
+        func hasT(_ x: String, _ i: NsilFunctionInfo) -> String {
+            i.parameters.dropLast().map { x + ($0.convention == .Direct_Unowned ? " unowned" : $0.convention == .Direct_Guaranteed ? " guaranteed" : " other") }.joined()
+                + " -> " + i.results.map { $0.convention == .Unowned ? "unowned" : $0.convention == .Owned ? "owned" : "other" }.joined()
+        }
+        for (name, x, take, give) in [("Whole", "Int", "unowned", "unowned"), ("Name", "String", "guaranteed", "owned")] {
+            for c in [name, name + "Leaf"] {
+                let table = l.module.vTables.first { $0.specializedType == nil && String($0.classDecl.nsilName) == c }
+                let found = table?.entries.map { hasT(x, $0.implementation.function.bridged.node.nsilType.node.function!) } ?? []
+                t.check(found == [x + " " + take + " -> unowned", " -> " + give, " -> unowned"], c, found.joined(separator: "; "))
+                t.check(table?.entries.last?.implementation.function.name.string == name + "_count", c + ": what has no T stays")
+            }
+            t.check(!(f["use" + name] ?? "@in").contains("τ"), "the calls", f["use" + name] ?? "")
+        }
+    }
     t.section("methods whose types grow for ever")
     // sil-opt stops at the same number of functions, with the same errors.
     stSpecialize(t, library, """

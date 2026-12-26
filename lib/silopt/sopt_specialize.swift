@@ -4,12 +4,21 @@
 // stay generic), and the prespecialised functions of libraries (@_specialize, @specialized).
 
 extension BridgedPassContext {
-  /// The callee's conventions stay as they are without `convertIndirectToDirect`.
+  /// The callee's conventions stay as they are without `convertIndirectToDirect`. With it a
+  /// function that isn't generic can have a copy, too: a thunk that is called like a generic one.
   public func specializeFunction(_ function: BridgedFunction, _ substitutions: BridgedSubstitutionMap,
                                  _ convertIndirectToDirect: Bool, _ isMandatory: Bool) -> OptionalBridgedFunction {
     let f = function.function
     manager.prepare(f)
     manager.optimizeLibrary(f)
+    if !f.isGeneric {
+      let info = SoptReabstraction(f.bridged.node.nsilType, BridgedSubstitutionMap(), f, site: nil, in: function,
+                                   converts: convertIndirectToDirect, dropsUnused: false, self)
+      if !convertIndirectToDirect || !info.hasConversions { return OptionalBridgedFunction(obj: function.obj) }
+      guard f.isDefinition, let (new, _) = specialized(f, info, serialized: function.getSerializedKind(), site: nil, isMandatory: isMandatory)
+      else { return OptionalBridgedFunction(obj: nil) }
+      return OptionalBridgedFunction(obj: new.bridged.obj)
+    }
     guard f.isDefinition,
           let info = SoptReabstraction(f, substitutions, site: nil, converts: convertIndirectToDirect, dropsUnused: false,
                                        isMandatory: isMandatory, self),
