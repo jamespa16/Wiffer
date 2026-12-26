@@ -55,7 +55,7 @@ public final class SwlSignature {
 
     var rules: SwlRewriteSystem {
         if let system { return system }
-        let system = sema.makeSystem(requirements)
+        let system = sema.makeSystem(sema.named(requirements))
         self.system = system
         return system
     }
@@ -89,6 +89,16 @@ public final class SwlSignature {
     public func conforms(_ type: SwlType, to proto: SwlDecl) -> Bool {
         sema.implies(rules, .conforms(type, proto))
     }
+}
+
+/// A type parameter that is `type` and has to conform to `proto` or inherit from
+/// `superclass`; with neither it has to be a class. Without `type` the subject is a type.
+/// If `type` is an error the parameter would be a type that contains itself.
+struct SwlClash {
+    var subject: SwlType
+    var type: SwlType
+    unowned(unsafe) var proto: SwlDecl?
+    var superclass: SwlType
 }
 
 extension SwlSema {
@@ -151,11 +161,12 @@ extension SwlSema {
         if params.isEmpty { return nil }
         if let clause = decl.whereClause { addWhere(clause, scope, &written, &inverses) }
         if !own.isEmpty || decl.whereClause != nil {
-            for type in inferenceSources(of: decl, scope) { inferRequirements(from: type, &written) }
+            for type in inferenceSources(of: decl, scope, &written) { inferRequirements(from: type, &written) }
         }
+        for i in inverses { suppressions.append((i.subject, i.proto, decl)) }
         written = desugared(written, decl)
         let defaults = defaultRequirements(for: defaulted, written, inverses)
-        return signature(params, desugared(contracted(written + defaults), decl), decl)
+        return signature(params, desugared(contracted(desugared(written + defaults, decl)), decl), decl)
     }
 
     /// `extension Array<Int>` and `extension [Int]` say what the parameters are.
@@ -199,14 +210,16 @@ extension SwlSema {
 
     /// Types whose own requirements a declaration's parameters must meet:
     /// `func f<T>(_: Set<T>)` makes T Hashable.
-    private func inferenceSources(of decl: SwlDecl, _ scope: SwlTypeScope) -> [SwlType] {
+    private func inferenceSources(of decl: SwlDecl, _ scope: SwlTypeScope, _ asked: inout [SwlRequirement]) -> [SwlType] {
         var silent = scope
         silent.isSilent = true
         silent.opaqueOwner = decl
         var out: [SwlType] = []
         func add(_ syntax: TypeSyntax) {
             if syntax.is(SomeOrAnyTypeSyntax.self) { return }
+            silent.aliases = SwlAliasUses()
             let type = resolveParameter(syntax, silent).type
+            inferRequirements(from: silent.aliases!, &asked)
             if !types.flags(type).isDisjoint(with: [.hasParam, .hasNameMember]) { out.append(type) }
         }
         func thrown(_ syntax: TypeSyntax) {
@@ -227,14 +240,33 @@ extension SwlSema {
             if let f = decl.syntax?.as(SubscriptDeclSyntax.self) {
                 for p in f.parameterClause.parameters { add(p.type) }
                 if !hasOpaqueResult(f.returnClause.type) { add(f.returnClause.type) }
+                for accessor in decl.accessors { if let type = accessor.syntax?.as(AccessorDeclSyntax.self)?.effectSpecifiers?.throwsClause?.type { thrown(type) } }
             }
-        case .typealias: if let syntax = decl.typeSyntax { add(syntax) }
-        default: break
+        default: break  // What a typealias stands for asks nothing of its parameters.
         }
         return out
     }
     private func hasOpaqueResult(_ type: TypeSyntax) -> Bool {
         type.tokens(viewMode: .sourceAccurate).contains { $0.tokenKind == .keyword(.some) }
+    }
+
+    /// `Dictionary<K, V>.Element` is only a tuple, and still makes K Hashable.
+    private func inferRequirements(from aliases: SwlAliasUses, _ out: inout [SwlRequirement]) {
+        for use in aliases.all where use.params.count == use.args.count && !use.args.contains(where: { types.kind($0) == .pack }) {
+            guard let signature = signature(of: use.decl) else { continue }
+            infer(signature, use.params, use.args, &out)
+        }
+    }
+    private func infer(_ signature: SwlSignature, _ params: [SwlDecl], _ args: [SwlType], _ out: inout [SwlRequirement]) {
+        for requirement in signature.requirements {
+            let subject = substitute(requirement.subject, params, args)
+            let other = requirement.type.isNone ? SwlType.none : substitute(requirement.type, params, args)
+            if subject.isError || other.isError { continue }
+            // Only what is said about parameters.
+            if types.flags(subject).isDisjoint(with: [.hasParam, .hasNameMember]),
+               other.isNone || types.flags(other).isDisjoint(with: [.hasParam, .hasNameMember]) { continue }
+            out.append(requirement.with(subject, other))
+        }
     }
 
     private func inferRequirements(from type: SwlType, _ out: inout [SwlRequirement]) {
@@ -251,15 +283,7 @@ extension SwlSema {
             let params = self.contextParams(of: decl)
             let args = (0..<self.types.operandCount(t)).map { self.types.typeOperand(t, $0) }
             if args.contains(where: { self.types.kind($0) == .pack }) { return false }
-            for requirement in signature.requirements {
-                let subject = self.substitute(requirement.subject, params, args)
-                let other = requirement.type.isNone ? SwlType.none : self.substitute(requirement.type, params, args)
-                if subject.isError || other.isError { continue }
-                // Only what is said about parameters.
-                if self.types.flags(subject).isDisjoint(with: [.hasParam, .hasNameMember]),
-                   other.isNone || self.types.flags(other).isDisjoint(with: [.hasParam, .hasNameMember]) { continue }
-                out.append(requirement.with(subject, other))
-            }
+            self.infer(signature, params, args, &out)
             return false
         }
     }
@@ -268,6 +292,8 @@ extension SwlSema {
 
     private func addWhere(_ clause: GenericWhereClauseSyntax, _ scope: SwlTypeScope, _ out: inout [SwlRequirement],
                           _ inverses: inout [(subject: SwlType, proto: SwlDecl)]) {
+        var scope = scope
+        scope.place = .argument
         for requirement in clause.requirements {
             switch requirement.requirement {
             case .sameTypeRequirement(let r):
@@ -284,14 +310,50 @@ extension SwlSema {
                     if sides.count == 2, !sides[0].isError, !sides[1].isError { out.append(.same(sides[0], sides[1])) }
                     continue
                 }
+                var scope = scope
+                scope.aliases = SwlAliasUses()
                 let left = resolve(leftSyntax, scope), right = resolve(rightSyntax, scope)
                 if left.isError || right.isError { continue }
+                if types.isValue(left) != types.isValue(right) {
+                    report("cannot constrain value parameter '\(shown(types.isValue(left) ? left : right))' to be type '\(shown(types.isValue(left) ? right : left))'", r, in: scope.decl, id: "generic")
+                    continue
+                }
+                // `T == X<T>` has no end.
+                func holds(_ whole: SwlType, _ part: SwlType) -> Bool { types.isTypeParameter(part) && !types.isTypeParameter(whole) && types.contains(whole) { $0 == part } }
+                if holds(left, right) || holds(right, left) {
+                    report("self-referential generic requirement", r, in: scope.decl, id: "circular")
+                    continue
+                }
+                if types.kind(left) == .dynamicSelf || types.kind(right) == .dynamicSelf {
+                    report("a generic parameter can't be the same as a class's 'Self'", r, in: scope.decl, id: "generic")
+                    continue
+                }
+                if scope.decl.kind == .protocol || scope.decl.kind == .associatedType, left == types.param(0, 0) && !types.isTypeParameter(right) || right == types.param(0, 0) && !types.isTypeParameter(left) {
+                    report("same-type requirement makes generic parameter 'Self' non-generic", r, in: scope.decl, id: "generic")
+                    continue
+                }
                 out.append(.same(left, right))
+                if !infers(scope.decl) { continue }
+                inferRequirements(from: scope.aliases!, &out)
                 inferRequirements(from: left, &out)
                 inferRequirements(from: right, &out)
             case .conformanceRequirement(let r):
+                var scope = scope
+                scope.aliases = SwlAliasUses()
                 let left = resolve(r.leftType, scope)
                 if left.isError { continue }
+                if types.isValue(left) {
+                    report("cannot use type constraint with generic value parameter '\(shown(left))'", r, in: scope.decl, id: "generic")
+                    continue
+                }
+                if infers(scope.decl) {
+                    inferRequirements(from: scope.aliases!, &out)
+                    inferRequirements(from: left, &out)
+                }
+                if scope.decl.kind == .associatedType, left == types.param(0, 0) {
+                    report("constraint with subject type of 'Self' is not supported; add it to the protocol's inheritance clause", r, in: scope.decl, id: "generic")
+                    continue
+                }
                 constrain(left, r.rightType, scope, &out, &inverses)
             case .layoutRequirement: continue  // @_specialize's `T: _Trivial`
             }
@@ -310,11 +372,21 @@ extension SwlSema {
             for element in all.elements { constrain(subject, element.type, scope, &out, &inverses) }
             return
         }
+        var scope = scope
+        scope.aliases = SwlAliasUses()
         let type = resolve(syntax, scope)
         if type.isError { return }
+        if types.kind(type) == .existential, !isConstraint(syntax, from: scope.decl) {
+            report("type '\(shown(subject))' constrained to non-protocol, non-class type '\(shown(type))'", syntax, in: scope.decl)
+            return
+        }
         addConstraint(subject, type, syntax, scope, &out, &inverses)
+        if !infers(scope.decl) { return }
+        inferRequirements(from: scope.aliases!, &out)
         inferRequirements(from: type, &out)
     }
+    /// A protocol says itself what its associated types are: `B == Set<A>` needs `A: Hashable`.
+    private func infers(_ decl: SwlDecl) -> Bool { decl.kind != .protocol && decl.kind != .associatedType }
 
     private func addConstraint(_ subject: SwlType, _ type: SwlType, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope,
                                _ out: inout [SwlRequirement], _ inverses: inout [(subject: SwlType, proto: SwlDecl)]) {
@@ -325,6 +397,7 @@ extension SwlSema {
             for m in types.existentialMembers(type) {
                 // Written in the protocol's Self.
                 let assoc = decls[Int(types.payload(m.member))]
+                if types.kind(m.type) == .dynamicSelf { report("a generic parameter can't be the same as a class's 'Self'", syntax, in: scope.decl, id: "generic"); continue }
                 out.append(.same(types.isTypeParameter(subject) ? types.nameMember(subject, assoc.name) : memberType(assoc, of: subject), m.type))
             }
             let superclass = SwlType(id: types.operand(type, 0))
@@ -440,8 +513,10 @@ extension SwlSema {
             }
             if let clause = assoc.whereClause { addWhere(clause, SwlTypeScope(decl: assoc, stage: .structural), &written, &inverses) }
         }
+        for i in inverses { suppressions.append((i.subject, i.proto, proto)) }
         written = desugared(written, proto)
         if !isInvertible(proto) { written += defaultRequirements(for: subjects, written, inverses) }
+        if written.contains(where: { $0.kind == .superclass || $0.kind == .sameType && !types.isTypeParameter($0.type) }) { written = desugared(contracted(written), proto) }
         var out: [SwlRequirement] = []
         for r in written where !out.contains(r) { out.append(r) }
         proto.writtenRequirements = out
@@ -458,11 +533,15 @@ extension SwlSema {
             let me = types.param(0, 0)
             let system = makeSystem([.conforms(me, proto)])
             let written = writtenRequirements(of: proto)
-            let list = canonicalRequirements(written, system) {
+            var list = canonicalRequirements(written, system, isProtocol: true) {
                 (self.protocolSystem(for: group, on: base) { p in
                     p === proto ? written.filter { $0.kind != .sameType }.map { self.byName($0) } : self.writtenRequirements(of: p)
                 }, proto)
             }
+            // `associatedtype A: P where A == Self` in P asks for nothing.
+            list.removeAll { $0.kind == .conformance && $0.subject == me && $0.proto === proto }
+            /// Something else than a protocol that it inherits can say what Self conforms to.
+            let saysSelf = list.contains { ($0.kind == .sameType || $0.kind == .superclass) && $0.subject == me }
             var kept = list
             let isPlain = ([proto] + allInheritedProtocols(of: proto)).allSatisfy { saysNoTypes($0) }
             // The largest first: what is left is what the smaller ones can't say.
@@ -470,8 +549,10 @@ extension SwlSema {
                 let others = kept.filter { $0 != requirement }
                 if requirement.kind == .conformance, requirement.subject == me {
                     // Without what it inherits, its other requirements say nothing.
-                    if others.contains(where: { $0.kind == .conformance && $0.subject == me && inherits($0.proto!, from: requirement.proto!) }) { kept = others }
-                    continue
+                    if others.contains(where: { $0.kind == .conformance && $0.subject == me && inherits($0.proto!, from: requirement.proto!) }) { kept = others; continue }
+                    if !saysSelf { continue }
+                    // An equal type doesn't say these, a superclass does.
+                    if requirement.proto!.name == names.Copyable || requirement.proto!.name == names.Escapable, !list.contains(where: { $0.kind == .superclass && $0.subject == me }) { continue }
                 }
                 if isPlain, requirement.kind == .conformance, isOwn(requirement.subject, proto) {
                     // Only another protocol of the same type can imply it.
@@ -529,12 +610,19 @@ extension SwlSema {
                 // Its own requirements remain: `[T]: Equatable` needs `T: Equatable`.
                 if r.subject.isError { continue }
                 if let conformance = conformance(of: r.subject, to: r.proto!, allowMissing: true) { queue += conditionalRequirements(of: conformance).reversed() }
-                else if types.flags(r.subject).isDisjoint(with: [.hasNameMember, .hasError]) {
+                else if types.flags(r.subject).contains(.hasNameMember) {
+                    // Asked again when the signature is made.
+                    clashes[decl.id, default: []].append(SwlClash(subject: r.subject, type: .none, proto: r.proto, superclass: .none))
+                } else if types.flags(r.subject).isDisjoint(with: .hasError) {
                     report("type '\(shown(r.subject))' does not conform to protocol '\(types.text(r.proto!.name))'", decl)
                 }
             case .superclass:
                 if let up = asSuperclass(r.subject, of: r.type) { queue.append(.same(up, r.type)) }
-            case .layout: continue
+                else if types.flags(r.subject).isDisjoint(with: .hasError) { report("type '\(shown(r.subject))' does not inherit from '\(shown(r.type))'", decl) }
+            case .layout:
+                if types.flags(r.subject).isDisjoint(with: .hasError), types.kind(r.subject) == .existential || !isClassType(r.subject) {
+                    report("type '\(shown(r.subject))' is not a class", decl)
+                }
             }
         }
         return out
@@ -551,44 +639,233 @@ extension SwlSema {
         for (x, y) in zip(left, right) { splitSame(x, y, &queue, &conflict) }
     }
 
-    /// Where a parameter is a concrete type, other requirements on it are about that
-    /// type: dropping them later would change which spelling of others is canonical.
+    /// What is said of a type parameter that is a concrete type, or that has a superclass, is
+    /// said of that type: `T: C, U == T.A` for a typealias A of the class C, and a conformance
+    /// that the type has anyway. Only what the list itself says counts, not what a protocol
+    /// says. The subjects are type parameters, those of the result needn't be.
+    /// (Port of ConcreteContraction.cpp.)
     private func contracted(_ list: [SwlRequirement]) -> [SwlRequirement] {
-        var concrete: [SwlType: SwlType] = [:]
-        for r in list where r.kind == .sameType && types.kind(r.subject) == .param && !types.isTypeParameter(r.type) {
-            if concrete[r.subject] != nil || types.contains(r.type, { $0 == r.subject }) { continue }
-            concrete[r.subject] = r.type
+        var concrete: [SwlType: [SwlType]] = [:], superclasses: [SwlType: [SwlType]] = [:]
+        for r in list where r.kind == .superclass || r.kind == .sameType && !types.isTypeParameter(r.type) {
+            let key = spelling(r.subject)
+            // `T: C<T.A>` would have no end.
+            if r.type.isError || types.contains(r.type, { t in
+                (self.types.kind(t) == .member || self.types.kind(t) == .nameMember) && self.spelling(self.types.typeOperand(t, 0)) == key
+            }) { continue }
+            if r.kind == .superclass {
+                if !(superclasses[key] ?? []).contains(r.type) { superclasses[key, default: []].append(r.type) }
+            } else if !(concrete[key] ?? []).contains(r.type) { concrete[key, default: []].append(r.type) }
         }
-        if concrete.isEmpty { return list }
-        return list.map { r in
-            if r.kind == .sameType, let type = concrete[r.subject], type == r.type { return r }
-            let subject = substitute(r.subject) { concrete[$0] }
-            let other = r.type.isNone ? r.type : substitute(r.type) { concrete[$0] }
-            return subject.isError || other.isError ? r : r.with(subject, other)
+        if concrete.isEmpty && superclasses.isEmpty { return list }
+        // `T: P, T: C` where P itself asks for C: P is what remains.
+        for r in list where r.kind == .conformance {
+            let key = spelling(r.subject)
+            guard let up = superclasses[key], up.count == 1, conformance(of: up[0], to: r.proto!) != nil, selfSuperclass(of: r.proto!) == up[0] else { continue }
+            superclasses[key] = nil
+        }
+        func only(_ key: SwlType) -> SwlType? {
+            if let list = concrete[key], list.count == 1 { return list[0] }
+            if let list = superclasses[key], list.count == 1 { return list[0] }
+            return nil
+        }
+        /// What stands for a type parameter, if it is known; itself only as `isBase`.
+        func known(_ t: SwlType, isBase: Bool) -> SwlType? {
+            if isBase, let type = only(spelling(t)) { return type }
+            guard types.kind(t) == .member || types.kind(t) == .nameMember, let base = known(types.typeOperand(t, 0), isBase: true), !types.isTypeParameter(base) else { return nil }
+            var out: SwlType?
+            if types.kind(t) == .member {
+                let assoc = decls[Int(types.payload(t))]
+                // A subclass can conform where the class doesn't.
+                if let proto = assoc.parent, let ref = conformance(of: base, to: proto) { out = typeWitness(assoc, in: ref) }
+            } else { out = memberType(named: SwlName(id: types.payload(t)), of: base, from: nil) }
+            return out.map { $0.isError } ?? true ? nil : out
+        }
+        func inside(_ type: SwlType) -> SwlType { types.transform(type) { self.types.isTypeParameter($0) ? known($0, isBase: false) ?? $0 : nil } }
+        /// A member that a protocol has, of what is known.
+        func hasResolvedMember(_ type: SwlType) -> Bool {
+            types.contains(type) { t in self.types.kind(t) == .member && only(self.spelling(self.types.typeOperand(t, 0))) != nil }
+        }
+        /// A protocol's associated type and the class's typealias of the same name are both meant.
+        func isKept(_ r: SwlRequirement) -> Bool {
+            var at = spelling(r.subject)
+            while superclasses[at] == nil {
+                guard types.kind(at) == .nameMember else { return false }
+                at = types.typeOperand(at, 0)
+            }
+            return !hasResolvedMember(r.subject) && !hasResolvedMember(r.type)
+        }
+        var out: [SwlRequirement] = []
+        for r in list {
+            let new: SwlRequirement
+            switch r.kind {
+            case .sameType, .superclass: new = r.with(known(r.subject, isBase: false) ?? r.subject, inside(r.type))
+            case .layout: new = r.with(known(r.subject, isBase: false) ?? r.subject, r.type)
+            case .conformance:
+                let type = known(r.subject, isBase: true) ?? r.subject
+                let conforms = types.isTypeParameter(type) || conformance(of: type, to: r.proto!, allowMissing: concrete[spelling(r.subject)] != nil) != nil
+                new = r.with(conforms ? type : known(r.subject, isBase: false) ?? r.subject, r.type)
+            }
+            out.append(new)
+            if r.kind == .sameType, new != r, isKept(r) { out.append(r) }
+        }
+        return out
+    }
+
+    /// What is known to be a concrete type and has other requirements too. Whether the type
+    /// meets them can only be asked once all signatures are made.
+    private func clashes(_ subjects: [SwlType], in system: SwlRewriteSystem, root: SwlDecl? = nil) -> [SwlClash] {
+        if system.gaveUp { return [] }
+        var out: [SwlClash] = []
+        var seen: Set<SwlType> = [], queue = subjects.map { (type: $0, depth: 0) }, next = 0
+        // What came out of the requirements together, like `V.A.A == Int` out of
+        // `V.E: D<Int>` where a protocol says `E: D<A.A>`.
+        for (_, term) in system.propertyTerms.sorted(by: { $0.key < $1.key }) where !properties(of: term, in: system).concrete.isNone { queue.append((canonicalType(term, in: system), 0)) }
+        // Enough for `T: P & Q` where P says something of A.B.C that Q contradicts.
+        while next < queue.count, next < 300 {
+            let (subject, depth) = queue[next]
+            next += 1
+            guard types.isTypeParameter(subject), seen.insert(subject).inserted else { continue }
+            let word = system.reduce(term(for: subject, root: root)), known = properties(of: word, in: system)
+            let protocols = protocols(of: word, in: system).filter { !isInvertible($0) }
+            if known.concrete.isNone {
+                // One protocol alone was looked at where it is.
+                let own = protocols.count < 2 ? [] : protocols.filter { p in !protocols.contains { $0 !== p && inherits($0, from: p) } }
+                if own.count > 1, depth < 5 {
+                    var names: Set<SwlName> = []
+                    for p in protocols { for a in p.members where a.kind == .associatedType && names.insert(a.name).inserted { queue.append((types.member(subject, a), depth + 1)) } }
+                }
+                continue
+            }
+            if known.concrete.isError || types.flags(known.concrete).contains(.hasError) { continue }
+            sawEndless = false
+            let type = reduce(known.concrete, in: system, root: root)
+            if type.isError || types.flags(type).contains(.hasError) {
+                if sawEndless { out.append(SwlClash(subject: subject, type: .error, proto: nil, superclass: .none)) }
+                continue
+            }
+            for p in protocols { out.append(SwlClash(subject: subject, type: type, proto: p, superclass: .none)) }
+            if !known.superclass.isNone { out.append(SwlClash(subject: subject, type: type, proto: nil, superclass: known.superclass)) }
+            else if known.anyObject, types.kind(type) == .existential || !isClassType(type) { out.append(SwlClash(subject: subject, type: type, proto: nil, superclass: .none)) }
+        }
+        return out
+    }
+
+    /// `T: Base<T.E>`: then T.E is what the superclass's E is, and so on without an end.
+    private func checkRecursive(_ list: [SwlRequirement], in system: SwlRewriteSystem, _ decl: SwlDecl) {
+        if system.gaveUp { return }
+        for r in list where r.kind == .superclass && types.isTypeParameter(r.subject) && (decl.kind != .protocol || r.subject != types.param(0, 0)) && types.flags(r.type).contains(.hasParam) {
+            let word = system.reduce(term(for: r.subject))
+            let isInside = types.contains(r.type) { t in
+                guard self.types.isTypeParameter(t) else { return false }
+                let part = system.reduce(self.term(for: t))
+                return part.count > word.count && part.starts(with: word)
+            }
+            if isInside { report("superclass constraint '\(shown(r.subject))' : '\(shown(r.type))' is recursive", decl, id: "circular") }
         }
     }
 
+    /// `E == Int` and `E: Collection` together.
+    func checkClashes(_ decl: SwlDecl) {
+        var list = clashes[decl.id] ?? []
+        let mine = list.contains { $0.type.isNone } ? signature(of: decl) : nil
+        if decl.kind == .protocol, decl.protocolState == .done, !decl.isTooComplicated {
+            let me = types.param(0, 0)
+            var subjects: [SwlType] = [], names: Set<SwlName> = []
+            for p in [decl] + allInheritedProtocols(of: decl) {
+                for assoc in p.members where assoc.kind == .associatedType && names.insert(assoc.name).inserted { subjects.append(types.member(me, assoc)) }
+            }
+            let system = makeSystem([.conforms(me, decl)])
+            for r in writtenRequirements(of: decl) where r.kind == .sameType { for side in [r.subject, r.type] where types.isTypeParameter(side) { subjects.append(side) } }
+            if !subjects.isEmpty { list = clashes(subjects, in: system) }
+            checkRecursive(writtenRequirements(of: decl), in: system, decl)
+        }
+        for clash in list {
+            if clash.type.isNone {
+                let type = mine?.reduce(clash.subject) ?? .error
+                if type.isError || types.flags(type).contains(.hasError) || satisfies(type, clash.proto!, mine) { continue }
+                report("type '\(shown(type))' does not conform to protocol '\(types.text(clash.proto!.name))'", decl)
+                return
+            }
+            if clash.type.isError {
+                report("no type for '\(shown(clash.subject))' can meet the requirements: it would contain itself", decl)
+                return
+            }
+            let name = shown(clash.subject), type = shown(clash.type)
+            if let proto = clash.proto {
+                if conformance(of: clash.type, to: proto, allowMissing: true) != nil { continue }
+                report("no type for '\(name)' can satisfy both '\(name) == \(type)' and '\(name) : \(types.text(proto.name))'", decl)
+            } else if clash.superclass.isNone {
+                report("no type for '\(name)' can satisfy both '\(name) == \(type)' and '\(name) : AnyObject'", decl)
+            } else if asSuperclass(clash.type, of: clash.superclass) == nil {
+                report("no type for '\(name)' can satisfy both '\(name) == \(type)' and '\(name) : \(shown(clash.superclass))'", decl)
+            } else { continue }
+            return
+        }
+    }
+
+    private func reportConflict(_ a: SwlType, _ b: SwlType, _ decl: SwlDecl) {
+        report("no type for a generic parameter can be both '\(shown(a))' and '\(shown(b))'", decl)
+    }
     /// The signature with these parameters and requirements.
     func signature(_ params: [SwlType], _ requirements: [SwlRequirement], _ decl: SwlDecl? = nil) -> SwlSignature {
         let key = SwlSignatureKey(params: params, requirements: requirements)
-        if let known = signatures[key] { return known }
-        let system = makeSystem(requirements)
+        if let known = signatures[key] {
+            if let decl, let faults = concreteClashes[key] { clashes[decl.id, default: []] += faults }
+            if let decl, let (a, b) = conflicts[key] { reportConflict(a, b, decl) }
+            return known
+        }
+        var requirements = requirements, system = makeSystem(named(requirements))
         if let decl {
-            if let conflict = system.conflict {
-                report("no type for a generic parameter can be both '\(shown(conflict.0))' and '\(shown(conflict.1))'", decl)
+            // As often as one conformance leads to the next.
+            for _ in 0..<8 {
+                let more = conditions(in: system, decl)
+                if more.isEmpty { break }
+                requirements += more
+                system = makeSystem(named(requirements))
+            }
+            if let (a, b) = system.conflict {
+                conflicts[key] = (a, b)
+                reportConflict(a, b, decl)
             }
             if system.gaveUp { report("the generic requirements are too complicated", decl) }
+            let faults = clashes(requirements.map { $0.subject }, in: system)
+            if !faults.isEmpty { concreteClashes[key] = faults; clashes[decl.id, default: []] += faults }
+            checkRecursive(requirements, in: system, decl)
         }
-        let canonical = canonicalRequirements(requirements, system) {
+        let canonical = canonicalRequirements(requirements, system, isProtocol: false) {
             (self.makeSystem(requirements.filter { $0.kind != .sameType }.map { self.byName($0) }), nil)
         }
-        let minimal = minimized(canonical, decl)
+        var minimal = minimized(canonical, decl)
+        // A typealias of a class that only a protocol names: swiftc forgets it, too.
+        if !system.gaveUp, openProtocols == 0 {
+            minimal.removeAll { types.flags($0.subject).contains(.hasNameMember) || !$0.type.isNone && types.flags($0.type).contains(.hasNameMember) }
+        }
         if openProtocols > 0 { return SwlSignature(self, params, minimal) }
         let minimalKey = SwlSignatureKey(params: params, requirements: minimal)
         let result = signatures[minimalKey] ?? SwlSignature(self, params, minimal, system: minimal == requirements ? system : nil)
         signatures[minimalKey] = result
         signatures[key] = result
         return result
+    }
+
+    /// `T.A == [U]`, where A is Equatable, needs `U: Equatable`: what the types that
+    /// parameters are equal to ask for to conform as they have to
+    /// (PropertyMap::inferConditionalRequirements).
+    private func conditions(in system: SwlRewriteSystem, _ decl: SwlDecl) -> [SwlRequirement] {
+        if system.gaveUp { return [] }
+        var out: [SwlRequirement] = []
+        for (_, term) in system.propertyTerms.sorted(by: { $0.key < $1.key }) {
+            let type = properties(of: term, in: system).concrete
+            if type.isNone || !types.flags(type).contains(.hasParam) || !types.flags(type).isDisjoint(with: [.hasError, .hasNameMember]) { continue }
+            for proto in protocols(of: term, in: system) where !isInvertible(proto) {
+                guard let conformance = conformance(of: type, to: proto, allowMissing: true) else { continue }
+                out += conditionalRequirements(of: conformance)
+            }
+        }
+        if out.isEmpty { return out }
+        // What doesn't conform is reported with the types' own requirements.
+        var seen: Set<SwlRequirement> = []
+        return desugared(out, decl).filter { types.isTypeParameter($0.subject) && !implies(system, $0) && seen.insert($0).inserted }
     }
 
     func makeSystem(_ requirements: [SwlRequirement]) -> SwlRewriteSystem {
@@ -607,7 +884,7 @@ extension SwlSema {
 
     /// The requirements with canonical subjects, one for each fact, not all needed.
     /// `plainSystem` makes one that lacks the same-type requirements.
-    private func canonicalRequirements(_ list: [SwlRequirement], _ system: SwlRewriteSystem,
+    private func canonicalRequirements(_ list: [SwlRequirement], _ system: SwlRewriteSystem, isProtocol: Bool,
                                        _ plainSystem: () -> (system: SwlRewriteSystem, root: SwlDecl?)) -> [SwlRequirement] {
         let (plain, root) = list.contains { $0.kind == .sameType } ? plainSystem() : (system, nil)
         var out: [SwlRequirement] = []
@@ -625,18 +902,64 @@ extension SwlSema {
             case .conformance, .layout, .superclass:
                 let subject = reduce(r.subject, in: system, keepParameter: true)
                 guard types.isTypeParameter(subject) else { continue }
+                // `T.Indices: P` where P says that Element is Self makes T.Indices and T.Index equal.
+                if r.kind == .conformance, types.kind(r.subject) != .param, r.subject != subject {
+                    let member = reducePrefix(r.subject, in: system)
+                    if types.isTypeParameter(member), member != subject { join(member, subject) }
+                }
                 if !properties(of: system.reduce(term(for: subject)), in: system).concrete.isNone { continue }
                 add(r.with(subject, r.type.isNone ? r.type : reduce(r.type, in: system)))
             case .sameType:
                 // A side with everything done to it that no same-type requirement does
                 // to the whole: `T.Iterator.Element` is `T.Element` anyway.
-                for side in [r.subject, r.type] where types.isTypeParameter(side) {
+                for written in [r.subject, r.type] where types.isTypeParameter(written) {
+                    var side = written
+                    // Where a protocol says that `T.E.B` is T.E, that's what is made equal.
+                    if !plain.gaveUp, types.kind(written) != .param {
+                        let own = reduce(written, in: plain, root: root, keepParameter: true)
+                        if types.isTypeParameter(own), types.kind(own) != .param, !types.flags(own).contains(.hasNameMember) { side = own }
+                    }
                     var member = reducePrefix(side, in: system)
                     if types.isTypeParameter(member), !plain.gaveUp {
                         let shorter = reduce(member, in: plain, root: root, keepParameter: true)
                         if !shorter.isError, !types.flags(shorter).contains(.hasNameMember) { member = shorter }
                     }
                     if types.isTypeParameter(member) { join(member, reduce(side, in: system, keepParameter: true)) }
+                    // `U.A` is U where its protocol says so: that is what is made equal here.
+                    if !plain.gaveUp, types.kind(side) != .param {
+                        let own = reduce(side, in: plain, root: root, keepParameter: true)
+                        if types.kind(own) == .param { join(own, reduce(side, in: system, keepParameter: true)) }
+                    }
+                }
+            }
+        }
+        // Where a protocol says that Self is one of its types, that can be what is needed of it:
+        // `T: P & Q` is `T: Q, T == T.E` if Q says that E is a P.
+        if !isProtocol {
+            let subjects = list.filter { $0.kind == .conformance }.map(\.subject)
+            for r in list where r.kind == .conformance && subjects.lazy.filter({ $0 == r.subject }).count > 1 {
+                for p in [r.proto!] + allInheritedProtocols(of: r.proto!) where p.protocolState == .done {
+                    for s in p.requirementSignature where s.kind == .sameType && s.subject == types.param(0, 0) && types.isTypeParameter(s.type) {
+                        let side = types.transform(s.type) { $0 == self.types.param(0, 0) ? r.subject : nil }
+                        let member = reducePrefix(side, in: system), whole = reduce(r.subject, in: system, keepParameter: true)
+                        if types.isTypeParameter(member), member != whole { join(member, whole) }
+                    }
+                }
+            }
+        }
+        // `U: Base<T>, U: Derived` says what T is, without a same-type requirement; so does
+        // `U == Derived<T>, U: Base<Int>`.
+        if list.contains(where: { $0.kind == .superclass }) {
+            for r in list where (r.kind == .superclass || r.kind == .sameType && !types.isTypeParameter(r.type)) && types.flags(r.type).contains(.hasParam) {
+                var sides: [SwlType] = []
+                _ = types.contains(r.type) { t in
+                    guard self.types.isTypeParameter(t) else { return false }
+                    if !sides.contains(t) { sides.append(t) }
+                    return false
+                }
+                for side in sides {
+                    let member = reducePrefix(side, in: system), root = reduce(side, in: system, keepParameter: true)
+                    if types.isTypeParameter(member), member != root || !properties(of: system.reduce(term(for: root)), in: system).concrete.isNone { join(member, root) }
                 }
             }
         }
@@ -661,8 +984,12 @@ extension SwlSema {
         r.with(types.isTypeParameter(r.subject) ? spelling(r.subject) : r.subject, !r.type.isNone && types.isTypeParameter(r.type) ? spelling(r.type) : r.type)
     }
 
+    /// For a signature with equal types: of `T: P & Q, T.A == T` can remain `T: Q, T.A == T`,
+    /// and then T.A mustn't be the A of P, which Q's A has to say first.
+    func named(_ list: [SwlRequirement]) -> [SwlRequirement] { list.contains { $0.kind == .sameType } ? list.map { byName($0) } : list }
+
     private func minimizationOrder(_ list: [SwlRequirement]) -> [SwlRequirement] {
-        func rank(_ r: SwlRequirement) -> Int { r.kind == .sameType ? 0 : r.kind == .conformance ? 2 : 1 }
+        func rank(_ r: SwlRequirement) -> Int { r.kind == .sameType ? 2 : r.kind == .conformance ? 1 : 0 }
         return list.sorted { a, b in
             let ra = rank(a), rb = rank(b)
             return ra != rb ? ra < rb : compareRequirements(a, b) > 0
@@ -684,9 +1011,35 @@ extension SwlSema {
                 continue
             }
             if isTooMuch(start, decl) { break }
-            if implies(makeSystem(others.map { byName($0) }), requirement) { kept = others }
+            if implies(makeSystem(independent(others, of: requirement).map { byName($0) }), requirement) { kept = others }
         }
         return chained(kept).sorted { compareRequirements($0, $1) < 0 }
+    }
+
+    /// Those that can say that T conforms to P: `T.A: Q` can't if A is only P's, because
+    /// it says something only about a T that conforms already.
+    private func independent(_ others: [SwlRequirement], of r: SwlRequirement) -> [SwlRequirement] {
+        guard r.kind == .conformance else { return others }
+        func members(_ o: SwlRequirement) -> [SwlName] {
+            var out: [SwlName] = []
+            for side in [o.subject, o.type] where !side.isNone {
+                _ = types.contains(side) { m in
+                    if self.types.kind(m) == .member, self.types.typeOperand(m, 0) == r.subject { out.append(self.decls[Int(self.types.payload(m))].name) }
+                    return false
+                }
+            }
+            return out
+        }
+        var waiting = others.map { (requirement: $0, members: members($0)) }
+        if waiting.allSatisfy({ $0.members.isEmpty }) { return others }
+        var sure: [SwlRequirement] = []
+        while true {
+            let known = sure.isEmpty ? [] : { system in self.protocols(of: system.reduce(self.term(for: r.subject)), in: system) }(makeSystem(sure.map { byName($0) }))
+            let ready = waiting.filter { w in w.members.allSatisfy { name in known.contains { self.associatedType(name, in: $0) != nil } } }
+            if ready.isEmpty { return sure }
+            sure += ready.map(\.requirement)
+            waiting.removeAll { w in w.members.allSatisfy { name in known.contains { self.associatedType(name, in: $0) != nil } } }
+        }
     }
 
     /// `A == B, A == C` as `A == B, B == C`.
@@ -735,7 +1088,7 @@ extension SwlSema {
     func reduce(_ type: SwlType, in system: SwlRewriteSystem, root: SwlDecl? = nil, keepParameter: Bool = false, _ depth: Int = 0) -> SwlType {
         if depth == 0, reducing.isEmpty { reduceSteps = 0 }
         reduceSteps += 1
-        if depth > 40 || reduceSteps > 10_000 { return .error }
+        if depth > 40 || reduceSteps > 10_000 { sawEndless = true; return .error }
         return types.transform(type, only: [.hasParam, .hasNameMember]) { t in
             guard self.types.isTypeParameter(t) else { return nil }
             let word = system.reduce(self.term(for: t, root: root))
@@ -745,7 +1098,7 @@ extension SwlSema {
                     let known = self.properties(of: Array(word[..<count]), in: system).concrete
                     if known.isNone { continue }
                     // `T == [T]` has no end.
-                    if self.reducing.contains(where: { $0.type == known && $0.system === system }) { return .error }
+                    if self.reducing.contains(where: { $0.type == known && $0.system === system }) { self.sawEndless = true; return .error }
                     self.reducing.append((known, system))
                     var result = self.reduce(known, in: system, root: root, depth + 1)
                     self.reducing.removeLast()

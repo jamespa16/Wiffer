@@ -204,3 +204,1243 @@
 2081 func	result	Swift.UInt8
 2081 func	throws	
 2081 func	flags	
+2164 class	access	internal
+2164 class	name	C1
+2164 class	conforms main.P1	explicit
+2164 class	init	() internal
+2181 protocol	access	internal
+2181 protocol	name	P1
+2181 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+2197 protocol	access	internal
+2197 protocol	name	P2
+2197 protocol	requirements	A: main.C2
+2217 class	access	internal
+2217 class	name	C2
+2217 class	conforms main.P2	explicit
+2217 class	init	() internal
+2234 func	access	internal
+2234 func	name	a1(_:)
+2234 func	signature	<A where A: main.P2>
+2234 func	params	(_: A)
+2234 func	result	()
+2234 func	throws	
+2234 func	flags	
+2264 func	access	internal
+2264 func	name	a2(_:)
+2264 func	signature	<A where A: main.C1>
+2264 func	params	(_: A)
+2264 func	result	()
+2264 func	throws	
+2264 func	flags	
+2294 protocol	access	internal
+2294 protocol	name	Q1
+2294 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: main.Q1, A.E == A.E.B
+2308 associatedtype	access	internal
+2308 associatedtype	name	E
+2345 associatedtype	access	internal
+2345 associatedtype	name	B
+2364 struct	conforms Swift.BitwiseCopyable	synthesized
+2364 struct	access	internal
+2364 struct	name	G1
+2364 struct	signature	<A, B where A: main.Q1, B: main.Q1>
+2364 struct	init	() internal
+2390 func	access	internal
+2390 func	name	h(_:)
+2390 func	signature	<A, B, A1 where A: main.Q1, B: main.Q1, A1 == A.E>
+2390 func	params	(_: A1)
+2390 func	result	()
+2390 func	throws	
+2390 func	flags	
+2430 func	access	internal
+2430 func	name	i(_:)
+2430 func	signature	<A, B, A1 where A: main.Q1, B: main.Q1, A1: main.Q1, A.E == A1.E>
+2430 func	params	(_: A1)
+2430 func	result	()
+2430 func	throws	
+2430 func	flags	
+2477 protocol	access	internal
+2477 protocol	name	R1
+2477 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: main.R1, A.A == A.A.A
+2491 associatedtype	access	internal
+2491 associatedtype	name	A
+2539 protocol	access	internal
+2539 protocol	name	R2
+2539 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A == A.B.A, A.B: main.R1
+2553 associatedtype	access	internal
+2553 associatedtype	name	B
+2599 func	access	internal
+2599 func	name	b1(_:_:)
+2599 func	signature	<A, B where A: main.R1, B: AnyObject, B: main.R2, B == A.A>
+2599 func	params	(_: A, _: B)
+2599 func	result	()
+2599 func	throws	
+2599 func	flags	
+2676 func	access	internal
+2676 func	name	b2(_:_:)
+2676 func	signature	<A, B where A: main.R1, B: main.R1, A.A == B.A>
+2676 func	params	(_: A, _: B)
+2676 func	result	()
+2676 func	throws	
+2676 func	flags	
+2735 func	access	internal
+2735 func	name	b3(_:_:)
+2735 func	signature	<A, B where A: main.R1, B == A.A>
+2735 func	params	(_: A, _: B)
+2735 func	result	()
+2735 func	throws	
+2735 func	flags	
+2788 protocol	access	internal
+2788 protocol	name	X1
+2788 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: main.X1
+2802 associatedtype	access	internal
+2802 associatedtype	name	B
+2825 protocol	access	internal
+2825 protocol	name	X2
+2825 protocol	requirements	A: main.X1, A.E: Swift.Copyable, A.E: Swift.Escapable
+2843 associatedtype	access	internal
+2843 associatedtype	name	E
+2862 extension	extends	main.X1
+2930 func	access	internal
+2930 func	name	g0(_:)
+2930 func	signature	<A, A1 where A: main.X1, A == A.B.B, A1: main.X1, A.B: AnyObject, A.B: Swift.Hashable, A.B: main.X2>
+2930 func	params	(_: A1)
+2930 func	result	()
+2930 func	throws	
+2930 func	flags	
+2981 func	access	internal
+2981 func	name	c1(_:_:)
+2981 func	signature	<A, B where A: main.X1, A == A.B.B, B: main.X1, A.B == B.B>
+2981 func	params	(_: A, _: B)
+2981 func	result	()
+2981 func	throws	
+2981 func	flags	
+3048 func	access	internal
+3048 func	name	c2(_:_:)
+3048 func	signature	<A, B where A: Swift.Sequence, B: Swift.Sequence, B == A.Element, A.Element == B.Element>
+3048 func	params	(_: A, _: B)
+3048 func	result	()
+3048 func	throws	
+3048 func	flags	
+3152 func	access	internal
+3152 func	name	c3(_:)
+3152 func	signature	<A where A: Swift.Collection, A == A.SubSequence, A.Element: Swift.Equatable>
+3152 func	params	(_: A)
+3152 func	result	()
+3152 func	throws	
+3152 func	flags	
+3232 func	access	internal
+3232 func	name	c4(_:)
+3232 func	signature	<A where A: Swift.Collection, A.SubSequence: Swift.Hashable>
+3232 func	params	(_: A)
+3232 func	result	()
+3232 func	throws	
+3232 func	flags	
+3307 protocol	access	internal
+3307 protocol	name	Y1
+3307 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A == A.E, A.A: AnyObject, A.A: main.Y1
+3321 associatedtype	access	internal
+3321 associatedtype	name	A
+3375 associatedtype	access	internal
+3375 associatedtype	name	E
+3394 protocol	access	internal
+3394 protocol	name	Y2
+3394 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.E: Swift.Sequence, A.E: main.Y1
+3408 associatedtype	access	internal
+3408 associatedtype	name	E
+3440 associatedtype	access	internal
+3440 associatedtype	name	A
+3459 func	access	internal
+3459 func	name	d1(_:)
+3459 func	signature	<A where A: main.Y2, A == A.E>
+3459 func	params	(_: A)
+3459 func	result	()
+3459 func	throws	
+3459 func	flags	
+3506 func	access	internal
+3506 func	name	d2(_:)
+3506 func	signature	<A where A: main.Y2, A == A.E>
+3506 func	params	(_: A)
+3506 func	result	()
+3506 func	throws	
+3506 func	flags	
+3536 func	access	internal
+3536 func	name	d3(_:_:)
+3536 func	signature	<A, B where A: main.Y2, B == A.E>
+3536 func	params	(_: A, _: B)
+3536 func	result	()
+3536 func	throws	
+3536 func	flags	
+3589 func	access	internal
+3589 func	name	d4(_:_:)
+3589 func	signature	<A, B where A: main.Y2, B == A.E>
+3589 func	params	(_: A, _: B)
+3589 func	result	()
+3589 func	throws	
+3589 func	flags	
+3655 class	access	internal
+3655 class	name	Sg2C
+3655 class	init	() internal
+3670 protocol	access	internal
+3670 protocol	name	Sg2A1
+3670 protocol	requirements	A: main.Sg2C
+3695 protocol	access	internal
+3695 protocol	name	Sg2A2
+3695 protocol	requirements	A: AnyObject, A: Swift.Copyable, A: Swift.Escapable
+3725 protocol	access	internal
+3725 protocol	name	Sg2A3
+3725 protocol	requirements	A: main.Sg2A1, A == A.E.B, A.E: main.Sg2A4
+3749 associatedtype	access	internal
+3749 associatedtype	name	E
+3801 protocol	access	internal
+3801 protocol	name	Sg2A4
+3801 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+3818 associatedtype	access	internal
+3818 associatedtype	name	B
+3837 protocol	access	internal
+3837 protocol	name	Sg2A5
+3837 protocol	requirements	A: main.Sg2C, A: main.Sg2A4
+3869 protocol	access	internal
+3869 protocol	name	Sg2A6
+3869 protocol	requirements	A: main.Sg2A4, A == A.B
+3911 protocol	access	internal
+3911 protocol	name	Sg2A7
+3911 protocol	requirements	A: main.Sg2C, A: main.Sg2A4, A == A.B
+3960 class	access	internal
+3960 class	name	Sg3D
+3960 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+3960 class	init	() internal
+3978 class	access	internal
+3978 class	name	Sg3E1
+3978 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+3978 class	superclass	main.Sg3D<[A]>
+3978 class	init	() internal
+4008 protocol	access	internal
+4008 protocol	name	Sg3P
+4008 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+4024 associatedtype	access	internal
+4024 associatedtype	name	B
+4043 func	access	internal
+4043 func	name	sg3_f1(_:_:)
+4043 func	signature	<A, B where A == main.Sg3D<Swift.Int>, B == Swift.Int>
+4043 func	params	(_: main.Sg3D<Swift.Int>, _: Swift.Int)
+4043 func	result	()
+4043 func	throws	
+4043 func	flags	
+4110 func	access	internal
+4110 func	name	sg3_f2(_:_:)
+4110 func	signature	<A, B where A == main.Sg3E1<Swift.Int>, B == [Swift.Int]>
+4110 func	params	(_: main.Sg3E1<Swift.Int>, _: [Swift.Int])
+4110 func	result	()
+4110 func	throws	
+4110 func	flags	
+4178 func	access	internal
+4178 func	name	sg3_f3(_:_:)
+4178 func	signature	<A, B where A: main.Sg3P, B == Swift.Int, A.B == main.Sg3E1<Swift.Int>>
+4178 func	params	(_: A, _: Swift.Int)
+4178 func	result	()
+4178 func	throws	
+4178 func	flags	
+4258 func	access	internal
+4258 func	name	sg3_f4(_:_:)
+4258 func	signature	<A, B where A: main.Sg3E1<Swift.Int>, B == [Swift.Int]>
+4258 func	params	(_: A, _: [Swift.Int])
+4258 func	result	()
+4258 func	throws	
+4258 func	flags	
+4365 protocol	access	internal
+4365 protocol	name	Sg5X
+4365 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Equatable, A.A: Swift.Escapable
+4381 associatedtype	access	internal
+4381 associatedtype	name	A
+4411 protocol	access	internal
+4411 protocol	name	Sg5X2
+4411 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Sequence
+4428 associatedtype	access	internal
+4428 associatedtype	name	A
+4457 protocol	access	internal
+4457 protocol	name	Sg5E0
+4457 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+4476 extension	extends	Swift.Array
+4476 extension	conforms main.Sg5E0	explicit
+4524 protocol	access	internal
+4524 protocol	name	Sg5X3
+4524 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: main.Sg5E0
+4541 associatedtype	access	internal
+4541 associatedtype	name	A
+4567 func	access	internal
+4567 func	name	sg5_f1(_:_:)
+4567 func	signature	<A, B where A: main.Sg5X, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable, A.A == [B]>
+4567 func	params	(_: A, _: B)
+4567 func	result	()
+4567 func	throws	
+4567 func	flags	
+4624 func	access	internal
+4624 func	name	sg5_f2(_:_:)
+4624 func	signature	<A, B where A: main.Sg5X2, A.A == [B]>
+4624 func	params	(_: A, _: B)
+4624 func	result	()
+4624 func	throws	
+4624 func	flags	
+4682 func	access	internal
+4682 func	name	sg5_f3(_:_:)
+4682 func	signature	<A, B where A: main.Sg5X3, B: main.Sg5E0, A.A == [B]>
+4682 func	params	(_: A, _: B)
+4682 func	result	()
+4682 func	throws	
+4682 func	flags	
+4740 func	access	internal
+4740 func	name	sg5_f4(_:_:)
+4740 func	signature	<A, B where A: main.Sg5X, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable, A.A == B?>
+4740 func	params	(_: A, _: B)
+4740 func	result	()
+4740 func	throws	
+4740 func	flags	
+4796 func	access	internal
+4796 func	name	sg5_f5(_:_:_:)
+4796 func	signature	<A, B, C where A: main.Sg5X, B: Swift.Copyable, B: Swift.Escapable, B: Swift.Hashable, C: Swift.Copyable, C: Swift.Equatable, C: Swift.Escapable, A.A == [B : C]>
+4796 func	params	(_: A, _: B, _: C)
+4796 func	result	()
+4796 func	throws	
+4796 func	flags	
+4865 func	access	internal
+4865 func	name	sg5_f6(_:_:)
+4865 func	signature	<A, B where A == [B], B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+4865 func	params	(_: [B], _: B)
+4865 func	result	()
+4865 func	throws	
+4865 func	flags	
+4928 struct	conforms Swift.BitwiseCopyable	synthesized
+4928 struct	access	internal
+4928 struct	name	Sg5G
+4928 struct	signature	<A, B where A: main.Sg5X, B: Swift.Copyable, B: Swift.Escapable>
+4928 struct	init	() internal
+4954 func	access	internal
+4954 func	name	g()
+4954 func	signature	<A, B where A: main.Sg5X, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable, A.A == [B]>
+4954 func	params	()
+4954 func	result	()
+4954 func	throws	
+4954 func	flags	
+4986 extension	extends	main.Sg5G
+5020 func	access	internal
+5020 func	name	m()
+5020 func	signature	<A, B where A: main.Sg5X, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable, A.A == [B]>
+5020 func	params	()
+5020 func	result	()
+5020 func	throws	
+5020 func	flags	
+5038 var	access	internal
+5038 var	name	v
+5038 var	type	[B]
+5038 var	storage	getter
+5038 var	flags	
+5045 get	access	internal
+5045 get	name	v
+5045 get	signature	<A, B where A: main.Sg5X, B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable, A.A == [B]>
+5045 get	params	()
+5045 get	throws	
+5045 get	flags	
+5064 protocol	access	internal
+5064 protocol	name	Sg5Y
+5064 protocol	requirements	A: main.Sg5X, A.A == [A.B], A.B: Swift.Copyable, A.B: Swift.Escapable
+5101 associatedtype	access	internal
+5101 associatedtype	name	B
+5146 func	access	internal
+5146 func	name	sg7_a1(_:)
+5146 func	signature	<A where A: Swift.Sequence, A.Element == (Swift.Int, Swift.String)>
+5146 func	params	(_: A)
+5146 func	result	()
+5146 func	throws	
+5146 func	flags	
+5216 func	access	internal
+5216 func	name	sg7_a2(_:_:)
+5216 func	signature	<A, B where A: Swift.Sequence, B: Swift.Copyable, B: Swift.Escapable, B: Swift.Hashable, A.Element == [B]>
+5216 func	params	(_: A, _: B)
+5216 func	result	()
+5216 func	throws	
+5216 func	flags	
+5298 func	access	internal
+5298 func	name	sg7_a3(_:)
+5298 func	signature	<A where A: Swift.Collection, A.Element: Swift.Collection, A.Element == A.Element.Element>
+5298 func	params	(_: A)
+5298 func	result	()
+5298 func	throws	
+5298 func	flags	
+5397 func	access	internal
+5397 func	name	sg7_a4(_:_:)
+5397 func	signature	<A, B where A: Swift.Collection, B: Swift.Collection, A.Element: Swift.Equatable, A.Element == B.Element>
+5397 func	params	(_: A, _: B)
+5397 func	result	()
+5397 func	throws	
+5397 func	flags	
+5510 func	access	internal
+5510 func	name	sg7_a5(_:_:)
+5510 func	signature	<A, B where A: Swift.Collection, B: Swift.Collection, A.SubSequence == B.SubSequence>
+5510 func	params	(_: A, _: B)
+5510 func	result	()
+5510 func	throws	
+5510 func	flags	
+5629 func	access	internal
+5629 func	name	sg7_a6(_:)
+5629 func	signature	<A where A: Swift.MutableCollection, A: Swift.RangeReplaceableCollection, A.Element == Swift.Character>
+5629 func	params	(_: A)
+5629 func	result	()
+5629 func	throws	
+5629 func	flags	
+5733 func	access	internal
+5733 func	name	sg7_a7(_:)
+5733 func	signature	<A where A: Swift.BidirectionalCollection, A.SubSequence == Swift.Substring>
+5733 func	params	(_: A)
+5733 func	result	()
+5733 func	throws	
+5733 func	flags	
+5818 func	access	internal
+5818 func	name	sg7_a8(_:)
+5818 func	signature	<A where A: Swift.Collection, A == A.SubSequence>
+5818 func	params	(_: A)
+5818 func	result	()
+5818 func	throws	
+5818 func	flags	
+5882 func	access	internal
+5882 func	name	sg7_a9(_:)
+5882 func	signature	<A where A: Swift.Collection, A.Indices == Swift.Range<Swift.Int>, A.SubSequence: Swift.RandomAccessCollection>
+5882 func	params	(_: A)
+5882 func	result	()
+5882 func	throws	
+5882 func	flags	
+5990 func	access	internal
+5990 func	name	sg7_b1(_:_:_:)
+5990 func	signature	<A, B, C where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B: Swift.Copyable, B: Swift.Escapable, C: Swift.Sequence, C.Element == (key: A, value: B)>
+5990 func	params	(_: C, _: A, _: B)
+5990 func	result	()
+5990 func	throws	
+5990 func	flags	
+6093 func	access	internal
+6093 func	name	sg7_b2(_:_:_:)
+6093 func	signature	<A, B, C where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B: Swift.Copyable, B: Swift.Escapable, C: Swift.Sequence, C.Element == (key: A, value: B)>
+6093 func	params	(_: C, _: A, _: B)
+6093 func	result	()
+6093 func	throws	
+6093 func	flags	
+6192 func	access	internal
+6192 func	name	sg7_b3(_:_:)
+6192 func	signature	<A, B where A: Swift.Sequence, B: Swift.Copyable, B: Swift.Escapable, B: Swift.Hashable, A.Element == Swift.Set<B>>
+6192 func	params	(_: A, _: B)
+6192 func	result	()
+6192 func	throws	
+6192 func	flags	
+6264 func	access	internal
+6264 func	name	sg7_b4(_:)
+6264 func	signature	<A where A: Swift.Sequence, A.Element: Swift.Sequence, A.Element.Element: Swift.Sequence, A.Element.Element.Element == Swift.UInt8>
+6264 func	params	(_: A)
+6264 func	result	()
+6264 func	throws	
+6264 func	flags	
+6392 func	access	internal
+6392 func	name	sg7_b5(_:)
+6392 func	signature	<A where A: Swift.IteratorProtocol, A == A.Element>
+6392 func	params	(_: A)
+6392 func	result	()
+6392 func	throws	
+6392 func	flags	
+6458 func	access	internal
+6458 func	name	sg7_b6(_:)
+6458 func	signature	<A where A: Swift.Sequence, A == A.Iterator>
+6458 func	params	(_: A)
+6458 func	result	()
+6458 func	throws	
+6458 func	flags	
+6517 func	access	internal
+6517 func	name	sg7_b7(_:)
+6517 func	signature	<A where A: Swift.Collection, A.Iterator == Swift.IndexingIterator<A>>
+6517 func	params	(_: A)
+6517 func	result	()
+6517 func	throws	
+6517 func	flags	
+6594 func	access	internal
+6594 func	name	sg7_b8(_:_:)
+6594 func	signature	<A, B where A == [B], B: Swift.Copyable, B: Swift.Equatable, B: Swift.Escapable>
+6594 func	params	(_: [B], _: B)
+6594 func	result	()
+6594 func	throws	
+6594 func	flags	
+6674 func	access	internal
+6674 func	name	sg7_b9(_:)
+6674 func	signature	<A where A: Swift.StringProtocol, A.SubSequence == Swift.Substring>
+6674 func	params	(_: A)
+6674 func	result	()
+6674 func	throws	
+6674 func	flags	
+6750 func	access	internal
+6750 func	name	sg7_c1(_:)
+6750 func	signature	<A where A: Swift.FixedWidthInteger, A.Stride == Swift.Int>
+6750 func	params	(_: A)
+6750 func	result	()
+6750 func	throws	
+6750 func	flags	
+6848 func	access	internal
+6848 func	name	sg7_c2(_:)
+6848 func	signature	<A where A: Swift.BinaryInteger, A == A.Magnitude>
+6848 func	params	(_: A)
+6848 func	result	()
+6848 func	throws	
+6848 func	flags	
+6938 func	access	internal
+6938 func	name	sg7_c3(_:)
+6938 func	signature	<A where A: Swift.Strideable, A.Stride: Swift.SignedInteger>
+6938 func	params	(_: A)
+6938 func	result	()
+6938 func	throws	
+6938 func	flags	
+7007 func	access	internal
+7007 func	name	sg7_c4(_:)
+7007 func	signature	<A where A: Swift.SIMD, A == A.MaskStorage>
+7007 func	params	(_: A)
+7007 func	result	()
+7007 func	throws	
+7007 func	flags	
+7094 func	access	internal
+7094 func	name	sg7_c5(_:_:)
+7094 func	signature	<A, B where A: Swift.SIMD, B: Swift.SIMD, A.MaskStorage == B.MaskStorage, A.Scalar == B.Scalar>
+7094 func	params	(_: A, _: B)
+7094 func	result	()
+7094 func	throws	
+7094 func	flags	
+7203 func	access	internal
+7203 func	name	sg7_c6(_:)
+7203 func	signature	<A where A: Swift.RawRepresentable, A.RawValue == Swift.String>
+7203 func	params	(_: A)
+7203 func	result	()
+7203 func	throws	
+7203 func	flags	
+7275 func	access	internal
+7275 func	name	sg7_c7(_:)
+7275 func	signature	<A where A: Swift.RawRepresentable, A.RawValue: Swift.RawRepresentable, A.RawValue.RawValue == Swift.Int>
+7275 func	params	(_: A)
+7275 func	result	()
+7275 func	throws	
+7275 func	flags	
+7383 func	access	internal
+7383 func	name	sg7_c8(_:)
+7383 func	signature	<A where A: Swift.OptionSet, A == A.Element, A.RawValue: Swift.FixedWidthInteger>
+7383 func	params	(_: A)
+7383 func	result	()
+7383 func	throws	
+7383 func	flags	
+7473 func	access	internal
+7473 func	name	sg7_c9(_:)
+7473 func	signature	<A where A: Swift.SetAlgebra, A.ArrayLiteralElement: Swift.Comparable, A.ArrayLiteralElement == A.Element>
+7473 func	params	(_: A)
+7473 func	result	()
+7473 func	throws	
+7473 func	flags	
+7576 struct	access	internal
+7576 struct	name	Sg7Z
+7576 struct	signature	<A, B where A: Swift.Sequence, B: Swift.Sequence, A.Element == B.Element>
+7576 struct	init	(a: A, b: B) internal
+7649 var	access	internal
+7649 var	name	a
+7649 var	type	A
+7649 var	storage	stored
+7649 var	flags	let
+7659 var	access	internal
+7659 var	name	b
+7659 var	type	B
+7659 var	storage	stored
+7659 var	flags	let
+7665 struct	access	internal
+7665 struct	name	I
+7665 struct	signature	<A, B where A: Swift.Sequence, B: Swift.Sequence, A.Element == B.Element>
+7665 struct	init	(x: A.Iterator, y: B.Iterator) internal
+7680 var	access	internal
+7680 var	name	x
+7680 var	type	A.Iterator
+7680 var	storage	stored stored
+7680 var	flags	
+7699 var	access	internal
+7699 var	name	y
+7699 var	type	B.Iterator
+7699 var	storage	stored stored
+7699 var	flags	
+7717 extension	extends	main.Sg7Z
+7717 extension	conforms Swift.Equatable	explicit
+7717 extension	witness Equatable.==(_:_:)	derived
+7780 extension	extends	main.Sg7Z
+7835 func	access	internal
+7835 func	name	f()
+7835 func	signature	<A, B where A: Swift.Collection, B == [A.Element]>
+7835 func	params	()
+7835 func	result	()
+7835 func	throws	
+7835 func	flags	
+7850 extension	extends	main.Sg7Z
+7893 func	access	internal
+7893 func	name	g()
+7893 func	signature	<A, B where A == Swift.Set<B.Element>, B: Swift.Sequence, B.Element: Swift.Hashable>
+7893 func	params	()
+7893 func	result	()
+7893 func	throws	
+7893 func	flags	
+7908 extension	extends	main.Sg7Z
+7977 func	access	internal
+7977 func	name	h(_:)
+7977 func	signature	<A, B, A1 where A: Swift.Sequence, B: Swift.Sequence, A1: Swift.Collection, A.Element: Swift.Hashable, A.Element == A1.Element, A.Iterator == B.Iterator>
+7977 func	params	(_: A1)
+7977 func	result	()
+7977 func	throws	
+7977 func	flags	
+8040 extension	extends	Swift.Dictionary
+8109 func	access	internal
+8109 func	name	f()
+8109 func	signature	<A, B where A: Swift.Hashable, A == B.Element, B: Swift.Collection>
+8109 func	params	()
+8109 func	result	()
+8109 func	throws	
+8109 func	flags	
+8124 extension	extends	Swift.Dictionary
+8168 func	access	internal
+8168 func	name	g()
+8168 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B == [A]>
+8168 func	params	()
+8168 func	result	()
+8168 func	throws	
+8168 func	flags	
+8183 extension	extends	Swift.Array
+8229 func	access	internal
+8229 func	name	f()
+8229 func	signature	<A where A == [Swift.Int]>
+8229 func	params	()
+8229 func	result	()
+8229 func	throws	
+8229 func	flags	
+8244 extension	extends	Swift.Array
+8317 func	access	internal
+8317 func	name	g()
+8317 func	signature	<A where A: Swift.Collection, A.Element: Swift.Comparable>
+8317 func	params	()
+8317 func	result	()
+8317 func	throws	
+8317 func	flags	
+8332 extension	extends	Swift.Optional
+8377 func	access	internal
+8377 func	name	f()
+8377 func	signature	<A where A == Swift.String>
+8377 func	params	()
+8377 func	result	()
+8377 func	throws	
+8377 func	flags	
+8392 extension	extends	Swift.Collection
+8460 func	access	internal
+8460 func	name	ff()
+8460 func	signature	<A where A: Swift.Collection, A.Element == [Swift.String : Swift.Int], A.Index == Swift.Int>
+8460 func	params	()
+8460 func	result	()
+8460 func	throws	
+8460 func	flags	
+8476 extension	extends	Swift.Collection
+8562 func	access	internal
+8562 func	name	fg()
+8562 func	signature	<A where A: Swift.RandomAccessCollection, A.SubSequence == Swift.Slice<A>>
+8562 func	params	()
+8562 func	result	()
+8562 func	throws	
+8562 func	flags	
+8578 extension	extends	Swift.Sequence
+8650 func	access	internal
+8650 func	name	fh()
+8650 func	signature	<A where A: Swift.Sequence, A.Element: Swift.Sequence, A.Element.Element: Swift.Hashable>
+8650 func	params	()
+8650 func	result	Swift.Set<A.Element.Element>
+8650 func	throws	
+8650 func	flags	
+8693 extension	extends	Swift.LazySequenceProtocol
+8749 func	access	internal
+8749 func	name	fi()
+8749 func	signature	<A where A: Swift.LazySequenceProtocol, A == A.Elements>
+8749 func	params	()
+8749 func	result	()
+8749 func	throws	
+8749 func	flags	
+8765 extension	extends	Swift.Result
+8826 func	access	internal
+8826 func	name	f()
+8826 func	signature	<A, B where A: Swift.Sequence, B == Swift.Never>
+8826 func	params	()
+8826 func	result	()
+8826 func	throws	
+8826 func	flags	
+8841 extension	extends	Swift.KeyValuePairs
+8886 func	access	internal
+8886 func	name	f()
+8886 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A == B>
+8886 func	params	()
+8886 func	result	()
+8886 func	throws	
+8886 func	flags	
+8901 func	access	internal
+8901 func	name	sg7_d1(_:_:)
+8901 func	signature	<A, B where A: Swift.Collection, B: Swift.Comparable, B: Swift.Copyable, B: Swift.Escapable, A.Element == B?>
+8901 func	params	(_: A, _: B)
+8901 func	result	()
+8901 func	throws	
+8901 func	flags	
+8988 func	access	internal
+8988 func	name	sg7_d2(_:)
+8988 func	signature	<A where A: Swift.Collection, A.Element == A.Index?>
+8988 func	params	(_: A)
+8988 func	result	()
+8988 func	throws	
+8988 func	flags	
+9064 func	access	internal
+9064 func	name	sg7_d3(_:_:)
+9064 func	signature	<A, B where A: Swift.Collection, B == (A.Element) -> A.Index>
+9064 func	params	(_: A, _: (A.Element) -> A.Index)
+9064 func	result	()
+9064 func	throws	
+9064 func	flags	
+9148 func	access	internal
+9148 func	name	sg7_d4(_:_:)
+9148 func	signature	<A, B where A == B.SubSequence, B: Swift.Collection, B: Swift.Equatable>
+9148 func	params	(_: A, _: B)
+9148 func	result	()
+9148 func	throws	
+9148 func	flags	
+9235 func	access	internal
+9235 func	name	sg7_d5(_:_:)
+9235 func	signature	<A, B where A == B.SubSequence, B: Swift.Collection>
+9235 func	params	(_: A, _: B)
+9235 func	result	()
+9235 func	throws	
+9235 func	flags	
+9398 typealias	access	internal
+9398 typealias	name	Sg8H
+9398 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9398 typealias	type	[A]
+9432 struct	conforms Swift.BitwiseCopyable	synthesized
+9432 struct	access	internal
+9432 struct	name	Sg8O
+9432 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9432 struct	init	() internal
+9459 typealias	access	internal
+9459 typealias	name	P
+9459 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9459 typealias	type	(A, Swift.Int)
+9483 typealias	access	internal
+9483 typealias	name	Q
+9483 typealias	signature	<A, A1 where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, A1: Swift.Comparable, A1: Swift.Copyable, A1: Swift.Escapable>
+9483 typealias	type	(A, A1)
+9520 struct	conforms Swift.BitwiseCopyable	synthesized
+9520 struct	access	internal
+9520 struct	name	N
+9520 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9520 struct	init	() internal
+9535 typealias	access	internal
+9535 typealias	name	R
+9535 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9535 typealias	type	Swift.Int
+9555 func	access	internal
+9555 func	name	sg8_a1(_:)
+9555 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B: Swift.Copyable, B: Swift.Escapable>
+9555 func	params	(_: (key: A, value: B))
+9555 func	result	()
+9555 func	throws	
+9555 func	flags	
+9606 func	access	internal
+9606 func	name	sg8_a2(_:)
+9606 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9606 func	params	(_: (A, Swift.Int))
+9606 func	result	()
+9606 func	throws	
+9606 func	flags	
+9639 func	access	internal
+9639 func	name	sg8_a3(_:)
+9639 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B: Swift.Comparable, B: Swift.Copyable, B: Swift.Escapable>
+9639 func	params	(_: (A, B))
+9639 func	result	()
+9639 func	throws	
+9639 func	flags	
+9678 func	access	internal
+9678 func	name	sg8_a4(_:)
+9678 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9678 func	params	(_: [A])
+9678 func	result	()
+9678 func	throws	
+9678 func	flags	
+9709 func	access	internal
+9709 func	name	sg8_a5(_:_:)
+9709 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9709 func	params	(_: A, _: Swift.Int)
+9709 func	result	()
+9709 func	throws	
+9709 func	flags	
+9748 func	access	internal
+9748 func	name	sg8_a6(_:_:)
+9748 func	signature	<A, B where A: Swift.Sequence, B: Swift.Copyable, B: Swift.Escapable, B: Swift.Hashable, A.Element == (B, Swift.Int)>
+9748 func	params	(_: A, _: B)
+9748 func	result	()
+9748 func	throws	
+9748 func	flags	
+9821 func	access	internal
+9821 func	name	sg8_a7(_:_:)
+9821 func	signature	<A, B where A: Swift.Sequence, B: Swift.Copyable, B: Swift.Escapable, B: Swift.Hashable, A.Element == [B]>
+9821 func	params	(_: A, _: B)
+9821 func	result	()
+9821 func	throws	
+9821 func	flags	
+9892 func	access	internal
+9892 func	name	sg8_a8(_:_:)
+9892 func	signature	<A, B where A: Swift.Sequence, B: Swift.Copyable, B: Swift.Escapable, B: Swift.Hashable, A.Element == [(B, Swift.Int)?]>
+9892 func	params	(_: A, _: B)
+9892 func	result	()
+9892 func	throws	
+9892 func	flags	
+9968 func	access	internal
+9968 func	name	sg8_a9(_:)
+9968 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+9968 func	params	(_: A)
+9968 func	result	(A, Swift.Int)
+9968 func	throws	
+9968 func	flags	
+10019 func	access	internal
+10019 func	name	sg8_b1(_:)
+10019 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10019 func	params	(_: ((A, Swift.Int)) -> ())
+10019 func	result	()
+10019 func	throws	
+10019 func	flags	
+10062 struct	conforms Swift.BitwiseCopyable	synthesized
+10062 struct	access	internal
+10062 struct	name	Sg8M
+10062 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10062 struct	init	() internal
+10079 func	access	internal
+10079 func	name	f()
+10079 func	signature	<A where A: Swift.Hashable, A: Swift.Sequence, A.Element == (A, Swift.Int)>
+10079 func	params	()
+10079 func	result	()
+10079 func	throws	
+10079 func	flags	
+10136 typealias	access	internal
+10136 typealias	name	Sg8L
+10136 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10136 typealias	type	(A, Swift.Int)
+10184 func	access	internal
+10184 func	name	sg8_b2(_:)
+10184 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10184 func	params	(_: (A, Swift.Int))
+10184 func	result	()
+10184 func	throws	
+10184 func	flags	
+10215 func	access	internal
+10215 func	name	sg8_b3(_:)
+10215 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10215 func	params	(_: main.Sg8O<A>.N)
+10215 func	result	()
+10215 func	throws	
+10215 func	flags	
+10248 typealias	access	internal
+10248 typealias	name	Sg8W
+10248 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10248 typealias	type	Swift.Set<A>
+10293 func	access	internal
+10293 func	name	sg8_b4(_:)
+10293 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10293 func	params	(_: Swift.Set<A>)
+10293 func	result	()
+10293 func	throws	
+10293 func	flags	
+10324 typealias	access	internal
+10324 typealias	name	Sg8Y
+10324 typealias	signature	<A where A: Swift.Sequence>
+10324 typealias	type	Swift.Int
+10358 func	access	internal
+10358 func	name	sg8_b5(_:_:)
+10358 func	signature	<A where A: Swift.Sequence>
+10358 func	params	(_: A, _: Swift.Int)
+10358 func	result	()
+10358 func	throws	
+10358 func	flags	
+10471 class	access	internal
+10471 class	name	Sh9D
+10471 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10471 class	init	() internal
+10489 class	access	internal
+10489 class	name	Sh9E
+10489 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10489 class	superclass	main.Sh9D<[A]>
+10489 class	init	() internal
+10518 protocol	access	internal
+10518 protocol	name	Sh9P
+10518 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+10534 associatedtype	access	internal
+10534 associatedtype	name	B
+10553 func	access	internal
+10553 func	name	sh9_a1(_:_:)
+10553 func	signature	<A, B where A: main.Sh9P, B == Swift.Int, A.B == main.Sh9E<Swift.Int>>
+10553 func	params	(_: A, _: Swift.Int)
+10553 func	result	()
+10553 func	throws	
+10553 func	flags	
+10632 func	access	internal
+10632 func	name	sh9_a2(_:_:)
+10632 func	signature	<A, B where A == main.Sh9E<Swift.Int>, B == Swift.Int>
+10632 func	params	(_: main.Sh9E<Swift.Int>, _: Swift.Int)
+10632 func	result	()
+10632 func	throws	
+10632 func	flags	
+10701 func	access	internal
+10701 func	name	sh9_a3(_:_:)
+10701 func	signature	<A, B where A: main.Sh9P, B: main.Sh9P, A.B == main.Sh9E<Swift.Int>, B.B == Swift.Int>
+10701 func	params	(_: A, _: B)
+10701 func	result	()
+10701 func	throws	
+10701 func	flags	
+10788 func	access	internal
+10788 func	name	sh9_a4(_:_:_:)
+10788 func	signature	<A, B, C where A: main.Sh9D<(Swift.Int, C)>, B == Swift.Int, C: Swift.Copyable, C: Swift.Escapable>
+10788 func	params	(_: A, _: Swift.Int, _: C)
+10788 func	result	()
+10788 func	throws	
+10788 func	flags	
+10872 struct	conforms Swift.BitwiseCopyable	synthesized
+10872 struct	access	internal
+10872 struct	name	Sh9O
+10872 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10872 struct	init	() internal
+10899 typealias	access	internal
+10899 typealias	name	P
+10899 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10899 typealias	type	(A, Swift.Int)
+10923 typealias	access	internal
+10923 typealias	name	Q
+10923 typealias	signature	<A, A1 where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, A1: Swift.Sequence>
+10923 typealias	type	(A, A1.Element)
+10966 struct	conforms Swift.BitwiseCopyable	synthesized
+10966 struct	access	internal
+10966 struct	name	N
+10966 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+10966 struct	init	() internal
+10981 struct	access	internal
+10981 struct	name	Sh9G
+10981 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+10981 struct	init	(t: [A]) internal
+11002 var	access	internal
+11002 var	name	t
+11002 var	type	[A]
+11002 var	storage	stored stored
+11002 var	flags	
+11011 extension	extends	main.Sh9G
+11011 extension	conforms Swift.Sequence	explicit
+11011 extension	type Sequence.Element	T
+11011 extension	type Sequence.Iterator	IndexingIterator<Array<T>>
+11011 extension	witness Sequence.makeIterator()	lib/swallow/tests/sema/signatures.swift:178:51
+11011 extension	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+11011 extension	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+11011 extension	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+11011 extension	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+11011 extension	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+11056 func	access	internal
+11056 func	name	makeIterator()
+11056 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+11056 func	params	()
+11056 func	result	Swift.IndexingIterator<[A]>
+11056 func	throws	
+11056 func	flags	
+11124 func	access	internal
+11124 func	name	sh9_b1(_:)
+11124 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+11124 func	params	(_: A)
+11124 func	result	A
+11124 func	throws	
+11124 func	flags	
+11180 func	access	internal
+11180 func	name	sh9_b2(_:_:)
+11180 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+11180 func	params	(_: A, _: Swift.Int)
+11180 func	result	()
+11180 func	throws	
+11180 func	flags	
+11234 func	access	internal
+11234 func	name	sh9_b3(_:)
+11234 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+11234 func	params	(_: A)
+11234 func	result	Swift.IndexingIterator<[A]>?
+11234 func	throws	
+11234 func	flags	
+11284 func	access	internal
+11284 func	name	sh9_b4(_:)
+11284 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+11284 func	params	(_: A)
+11284 func	result	A?
+11284 func	throws	
+11284 func	flags	
+11333 func	access	internal
+11333 func	name	sh9_b5(_:_:_:)
+11333 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B: Swift.Sequence>
+11333 func	params	(_: A, _: B, _: (A, B.Element))
+11333 func	result	()
+11333 func	throws	
+11333 func	flags	
+11384 func	access	internal
+11384 func	name	sh9_b6(_:)
+11384 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+11384 func	params	(_: A)
+11384 func	result	Swift.Set<A>?
+11384 func	throws	
+11384 func	flags	
+11447 protocol	access	internal
+11447 protocol	name	Sh9X
+11447 protocol	requirements	A: Swift.Collection, A == A.Element, A.B: Swift.Collection
+11475 associatedtype	access	internal
+11475 associatedtype	name	B
+11533 protocol	access	internal
+11533 protocol	name	Sh9Z
+11533 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable, A.E == A.F.E, A.F: main.Sh9Z
+11549 associatedtype	access	internal
+11549 associatedtype	name	E
+11567 associatedtype	access	internal
+11567 associatedtype	name	F
+11607 protocol	access	internal
+11607 protocol	name	Sh9W
+11607 protocol	requirements	A: main.Sh9Z, A == A.E
+11647 protocol	access	internal
+11647 protocol	name	Sh9Y
+11647 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.C: Swift.Collection, A.C.Index: main.Sh9X, A.C.Index == A.C.Indices
+11663 associatedtype	access	internal
+11663 associatedtype	name	C
+11716 func	access	internal
+11716 func	name	sh9_c1(_:)
+11716 func	signature	<A where A: Swift.Collection, A.Index: main.Sh9X, A.Index == A.Indices>
+11716 func	params	(_: A)
+11716 func	result	()
+11716 func	throws	
+11716 func	flags	
+11775 func	access	internal
+11775 func	name	sh9_c2(_:)
+11775 func	signature	<A where A: Swift.Collection, A.Index: Swift.Hashable, A.Index: main.Sh9X, A.Index == A.Indices>
+11775 func	params	(_: A)
+11775 func	result	()
+11775 func	throws	
+11775 func	flags	
+11853 func	access	internal
+11853 func	name	sh9_c3(_:)
+11853 func	signature	<A where A: Swift.Collection, A.Element: Swift.Comparable, A.Element: Swift.Hashable>
+11853 func	params	(_: A)
+11853 func	result	()
+11853 func	throws	
+11853 func	flags	
+11960 func	access	internal
+11960 func	name	sh9_c4(_:)
+11960 func	signature	<A where A: main.Sh9Z, A.E: main.Sh9W, A.E == A.F>
+11960 func	params	(_: A)
+11960 func	result	()
+11960 func	throws	
+11960 func	flags	
+12007 func	access	internal
+12007 func	name	sh9_c5(_:)
+12007 func	signature	<A where A: main.Sh9Z, A.E: Swift.Sequence, A.E: main.Sh9W, A.E == A.F.F>
+12007 func	params	(_: A)
+12007 func	result	()
+12007 func	throws	
+12007 func	flags	
+12071 class	access	internal
+12071 class	name	Sh9K1
+12071 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12071 class	init	() internal
+12088 typealias	access	internal
+12088 typealias	name	E
+12088 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12088 typealias	type	[A]
+12107 typealias	access	internal
+12107 typealias	name	F
+12107 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12107 typealias	type	A
+12124 struct	conforms Swift.BitwiseCopyable	synthesized
+12124 struct	access	internal
+12124 struct	name	N
+12124 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12124 struct	init	() internal
+12138 typealias	access	internal
+12138 typealias	name	G
+12138 typealias	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12138 typealias	type	Swift.Int
+12158 class	access	internal
+12158 class	name	Sh9K2
+12158 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+12158 class	superclass	main.Sh9K1<A>
+12158 class	init	() internal
+12187 func	access	internal
+12187 func	name	sh9_d1(_:_:)
+12187 func	signature	<A, B where A: main.Sh9K1<Swift.Int>, B == Swift.Int>
+12187 func	params	(_: A, _: Swift.Int)
+12187 func	result	()
+12187 func	throws	
+12187 func	flags	
+12253 func	access	internal
+12253 func	name	sh9_d2(_:_:)
+12253 func	signature	<A, B where A: main.Sh9K2<Swift.Int>, B == Swift.Int>
+12253 func	params	(_: A, _: Swift.Int)
+12253 func	result	()
+12253 func	throws	
+12253 func	flags	
+12317 func	access	internal
+12317 func	name	sh9_d3(_:_:_:)
+12317 func	signature	<A, B, C where A: main.Sh9K1<B>, B: Swift.Copyable, B: Swift.Escapable, B == C>
+12317 func	params	(_: A, _: B, _: B)
+12317 func	result	()
+12317 func	throws	
+12317 func	flags	
+12388 func	access	internal
+12388 func	name	sh9_d4(_:_:)
+12388 func	signature	<A, B where A: main.Sh9K1<B>, B: Swift.Copyable, B: Swift.Escapable, B: Swift.Hashable>
+12388 func	params	(_: A, _: B)
+12388 func	result	()
+12388 func	throws	
+12388 func	flags	
+12455 func	access	internal
+12455 func	name	sh9_d5(_:_:)
+12455 func	signature	<A, B where A: main.Sh9K1<B>, B: Swift.Copyable, B: Swift.Escapable>
+12455 func	params	(_: A, _: B)
+12455 func	result	()
+12455 func	throws	
+12455 func	flags	
+12519 func	access	internal
+12519 func	name	sh9_d6(_:_:)
+12519 func	signature	<A, B where A: main.Sh9K1<Swift.Int>, B == Swift.Int>
+12519 func	params	(_: A, _: Swift.Int)
+12519 func	result	()
+12519 func	throws	
+12519 func	flags	
+12580 struct	conforms Swift.BitwiseCopyable	synthesized
+12580 struct	access	internal
+12580 struct	name	Sh9S
+12580 struct	signature	<A, B where A: main.Sh9K1<B>, B: Swift.Copyable, B: Swift.Escapable>
+12580 struct	init	() internal
+12618 func	access	internal
+12618 func	name	f()
+12618 func	signature	<A, B where A: main.Sh9K1<Swift.Int>, B == Swift.Int>
+12618 func	params	()
+12618 func	result	()
+12618 func	throws	
+12618 func	flags	
+12649 func	access	internal
+12649 func	name	g(_:)
+12649 func	signature	<A, B, A1 where A: main.Sh9K1<B>, B: Swift.Copyable, B: Swift.Escapable, B == A1>
+12649 func	params	(_: B)
+12649 func	result	()
+12649 func	throws	
+12649 func	flags	
+12685 func	access	internal
+12685 func	name	h()
+12685 func	signature	<A, B where A: main.Sh9K1<B>, B: Swift.Sequence>
+12685 func	params	()
+12685 func	result	()
+12685 func	throws	
+12685 func	flags	
+12720 extension	extends	main.Sh9S
+12754 func	access	internal
+12754 func	name	e()
+12754 func	signature	<A, B where A: main.Sh9K1<Swift.Int>, B == Swift.Int>
+12754 func	params	()
+12754 func	result	()
+12754 func	throws	
+12754 func	flags	
+12769 protocol	access	internal
+12769 protocol	name	Sh9R
+12769 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: main.Sh9K1<Swift.Int>, A.B == Swift.Int
+12785 associatedtype	access	internal
+12785 associatedtype	name	A
+12815 associatedtype	access	internal
+12815 associatedtype	name	B
+12849 func	access	internal
+12849 func	name	sh9_d7(_:_:)
+12849 func	signature	<A, B where A: main.Sh9R, B == Swift.Int>
+12849 func	params	(_: A, _: Swift.Int)
+12849 func	result	()
+12849 func	throws	
+12849 func	flags	
+12909 protocol	access	internal
+12909 protocol	name	Sh9V
+12909 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.F: Swift.Copyable, A.F: Swift.Escapable
+12925 associatedtype	access	internal
+12925 associatedtype	name	F
+12944 func	access	internal
+12944 func	name	sh9_d8(_:_:)
+12944 func	signature	<A, B where A: main.Sh9K1<Swift.Int>, A: main.Sh9V, B == Swift.Int, A.F == Swift.Int>
+12944 func	params	(_: A, _: Swift.Int)
+12944 func	result	()
+12944 func	throws	
+12944 func	flags	
+13017 func	access	internal
+13017 func	name	sh9_d9(_:_:)
+13017 func	signature	<A, B where A: main.Sh9K1<B>, A: Swift.Sequence, B: Swift.Copyable, B: Swift.Escapable, A.Element == Swift.Int>
+13017 func	params	(_: A, _: B)
+13017 func	result	()
+13017 func	throws	
+13017 func	flags	
+13100 func	access	internal
+13100 func	name	sh9_e1(_:)
+13100 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+13100 func	params	(_: A)
+13100 func	result	()
+13100 func	throws	
+13100 func	flags	
+13150 func	access	internal
+13150 func	name	sh9_e2(_:)
+13150 func	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+13150 func	params	(_: A)
+13150 func	result	()
+13150 func	throws	
+13150 func	flags	
+13208 struct	conforms Swift.BitwiseCopyable	synthesized
+13208 struct	access	internal
+13208 struct	name	Sh9C
+13208 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+13208 struct	init	() internal
+13250 extension	extends	Swift.Array
+13297 func	access	internal
+13297 func	name	sh9_q()
+13297 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+13297 func	params	()
+13297 func	result	()
+13297 func	throws	
+13297 func	flags	
+13316 class	access	internal
+13316 class	name	Sh9B
+13316 class	conforms main.Sh9V	explicit
+13316 class	type Sh9V.F	Int
+13316 class	init	() internal
+13335 typealias	access	internal
+13335 typealias	name	F
+13335 typealias	type	Swift.Int
+13355 protocol	access	internal
+13355 protocol	name	Sh9U
+13355 protocol	requirements	A: main.Sh9B
+13379 func	access	internal
+13379 func	name	sh9_e3(_:)
+13379 func	signature	<A where A: main.Sh9U>
+13379 func	params	(_: A)
+13379 func	result	()
+13379 func	throws	
+13379 func	flags	
+13424 func	access	internal
+13424 func	name	sh9_e4(_:_:)
+13424 func	signature	<A, B where A: main.Sh9B, B == Swift.Int>
+13424 func	params	(_: A, _: Swift.Int)
+13424 func	result	()
+13424 func	throws	
+13424 func	flags	
+13486 func	access	internal
+13486 func	name	sh9_e5(_:_:)
+13486 func	signature	<A, B where A == [Swift.Int], B == Swift.Int>
+13486 func	params	(_: [Swift.Int], _: Swift.Int)
+13486 func	result	()
+13486 func	throws	
+13486 func	flags	
+13553 func	access	internal
+13553 func	name	sh9_e6(_:_:_:)
+13553 func	signature	<A, B, C where A == [B : C], B: Swift.Hashable, B == C.Element, C: Swift.Sequence>
+13553 func	params	(_: [B : C], _: B, _: C)
+13553 func	result	()
+13553 func	throws	
+13553 func	flags	

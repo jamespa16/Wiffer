@@ -9,9 +9,11 @@ func swlSemaTests(_ t: Tests) {
     let stdlib = swlTreeFiles().filter { $0.hasPrefix("vendor/swift-stdlib/") }.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
     swlTestStdlibFacts(t, stdlib)
     t.section("checker: facts")
-    for name in ["signatures", "conformances", "members", "lookup"] { swlTestFacts(t, stdlib, name) }
+    for name in ["signatures", "conformances", "members", "lookup", "inference", "classes"] { swlTestFacts(t, stdlib, name) }
     t.section("checker: errors")
     swlTestErrors(t, stdlib)
+    t.section("checker: rules for declarations")
+    swlTestRules(t, stdlib)
     t.section("checker: hostile code")
     swlTestHostile(t)
     t.section("checker: fuzz")
@@ -21,7 +23,7 @@ func swlSemaTests(_ t: Tests) {
 /// A program with the real standard library, as it is compiled for Wiffer.
 func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema { swlSema(stdlib, main.map { [$0] } ?? []) }
 /// The first is module `main`; others are named after their files.
-func swlSema(_ stdlib: [SwlSource], _ programs: [SwlSource]) -> SwlSema {
+func swlSema(_ stdlib: [SwlSource], _ programs: [SwlSource], together: [SwlSource] = []) -> SwlSema {
     var configuration = SwlBuildConfiguration()
     configuration.conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
     let front = SwlFrontEnd(configuration: configuration)
@@ -29,6 +31,7 @@ func swlSema(_ stdlib: [SwlSource], _ programs: [SwlSource]) -> SwlSema {
     _ = front.addModule("SwiftShims", [SwlSource(path: shims, bytes: hostReadFile(shims) ?? [])])
     _ = front.addModule("Swift", stdlib)
     for (i, p) in programs.enumerated() { _ = front.addModule(i == 0 ? "main" : String(p.path.prefix { $0 != "." }), [p]) }
+    if !together.isEmpty { _ = front.addModule("together", together) }
     return SwlSema(front)
 }
 
@@ -82,6 +85,57 @@ private func swlTestFacts(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
 }
 
+/// decl/ has declarations that swiftc refuses, each on a line of its own, and valid ones close to
+/// the same rules. `// ? message` is swiftc's where we have none yet: those lines are only counted.
+private func swlTestRules(_ t: Tests, _ stdlib: [SwlSource]) {
+    let wrong = ["access", "unavailabletypes", "composed", "conversions", "rethrows", "classes", "mutability", "existentials", "conforming", "types", "captures", "attributes", "values", "selfs", "functions", "immutable", "redeclarations", "witnesses", "mixed", "names", "copies", "uses", "suppressed", "statements", "calls", "generics", "foreign", "declarations", "initialisers", "storage", "expressions", "clauses", "places", "thrown", "modifiers", "accessors", "overrides", "parameters", "operators", "subclasses", "requirements", "catches", "misuses", "selfassign", "inference", "endless", "slips", "mistakes", "confusions", "scopes",
+                 "bindings", "callables", "cases", "chores", "compounds", "concrete", "concrete2", "consumes", "contextuals", "defaulting", "deinits", "delegations",
+                 "discards", "erasures", "escapes", "expressionjumps", "foreignopaques", "generics2", "hidden", "hiding", "holders", "ignored", "immutables",
+                 "impliedjumps", "inheriting", "inheriting2", "inheriting3", "initowners", "inlined", "instances", "jumps", "labels", "leftovers", "leftovers2",
+                 "localattributes", "minimals", "misplaced", "mixtures", "moveonly2", "moves", "nested", "noncopyable", "noncopyables", "oddities", "opaqueclasses",
+                 "opaques", "overlays", "ownership", "placeholderneeds", "placeholders", "recursive", "reoverride", "repeats", "rethrowing", "selves", "slots",
+                 "somewhere", "throwers", "throwing2", "trailing", "unavailables", "unbounds", "underscores", "upstream", "valuejumps", "voids", "usable", "usable2", "usable3", "everydaymistakes3",
+                 "sections", "weaklocals", "everydaymistakes", "everydaymistakes2"]
+    let valid = ["valid_rules", "valid_access", "valid_overrides", "valid_types", "valid_rethrows", "valid_names", "valid_metatypes", "valid_existentials", "valid_copies", "valid_params", "valid_members", "valid_initialisers", "valid_weak", "valid_oddities"]
+    let sources = (wrong + valid).map { SwlSource(path: $0 + ".swift", bytes: t.readFile("lib/swallow/tests/decl/" + $0 + ".swift") ?? []) }
+    // Only `main.swift` has statements, where there are more files than one.
+    let together = [SwlSource(path: "main.swift", bytes: Array("let a = f(1)\n_ = a\n".utf8)),
+                    SwlSource(path: "other.swift", bytes: Array("func f(_ x: Int) -> Int { x }\n_ = f(1)\nif f(2) == 2 {}\n".utf8))]
+    let sema = swlSema(stdlib, sources, together: together)
+    for module in sema.modules[2...] {
+        sema.checkAll(module)
+        sema.expressionFacts(of: module, { _ in })
+    }
+    let files = sema.front.modules.last!.files.map(\.index)
+    t.equal((sema.front.diagnostics + sema.diagnostics).filter { files.contains($0.file) }.map { String(sema.front.format($0).prefix { $0 != "\n" }) }.sorted().joined(separator: "\n"),
+            "other.swift:2:1: error: expressions are not allowed at the top level\nother.swift:3:1: error: statements are not allowed at the top level", "statements in another file")
+    var marked = 0, open = 0
+    for (n, source) in sources.enumerated() {
+        let file = sema.front.modules[n + 2].files[0]
+        var got: [Int: [String]] = [:]
+        for d in sema.front.diagnostics + sema.diagnostics where d.file == file.index { got[file.location(d.range.start).line, default: []].append(d.message) }
+        t.check(source.bytes.count > 100, source.path)
+        for (i, line) in source.bytes.split(separator: 10, omittingEmptySubsequences: false).enumerated() {
+            let text = String(decoding: line, as: UTF8.self)
+            let want = swlMark(text, "// ! ") ?? ""
+            if !want.isEmpty { marked += 1 }
+            if swlMark(text, "// ? ") != nil { open += 1 }
+            t.equal((got[i + 1] ?? []).sorted().joined(separator: " | "), want, "\(source.path) line \(i + 1)")
+        }
+    }
+    t.check(marked > 350, "declarations with messages")
+    print("checker: \(marked) wrong declarations have messages, \(open) that swiftc refuses have none")
+}
+/// Whether a line's `// ! message | message` names this one.
+func swlIsMarked(_ line: String, _ message: String) -> Bool {
+    let all = Array((" | " + (swlMark(line, "// ! ") ?? "") + " | ").utf8), one = Array((" | " + message + " | ").utf8)
+    return all.indices.contains { all[$0...].starts(with: one) }
+}
+private func swlMark(_ line: String, _ mark: String) -> String? {
+    let line = Array(line.utf8), mark = Array(mark.utf8)
+    return line.indices.first { line[$0...].starts(with: mark) }.map { String(decoding: line[($0 + mark.count)...], as: UTF8.self) }
+}
+
 /// errors.swift has the messages for each line in a comment at its end.
 func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource], _ path: String = swlSemaCases + "errors.swift", check: (SwlSema) -> Void = { _ in }) {
     let bytes = t.readFile(path) ?? []
@@ -127,7 +181,7 @@ private func swlTestHostile(_ t: Tests) {
         ("the same, too many", "protocol P0 { associatedtype A }\n" + lines(60) { "protocol P\($0 + 1): P\($0) { associatedtype B\($0): P\($0); associatedtype C\($0): P\($0) }" } + "\nfunc f<T: P60>(_ x: T, _ y: T.B59) {}", true),
         ("a chain of nested values", "struct S0 {}\n" + lines(2000) { "struct S\($0 + 1) { var a: S\($0) }" }, false),
         ("variables from each other", lines(2000) { "let v\($0) = v\($0 + 1)" } + "\nlet v2000 = 1", true),
-        ("deep generic arguments", "var a: " + String(repeating: "Array<", count: 100) + "Int" + String(repeating: ">", count: 100), false),
+        ("deep generic arguments", "func f(_ a: " + String(repeating: "Array<", count: 100) + "Int" + String(repeating: ">", count: 100) + ") {}", false),
         // Over `SwlTypes.maxSize` an error, although swiftc's own types have no such limit.
         ("a type that doubles", lines(40) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", true),
         ("a type that doubles 14 times", lines(14) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", false),

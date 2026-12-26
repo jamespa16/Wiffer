@@ -206,6 +206,8 @@ public final class SwlDecl {
     var typeState = SwlState.none
     /// What a function's `throws(E)` names; `any Error` for a plain `throws`.
     var thrownType = SwlType.none
+    /// `throws(Never)`, which is no `throws` at all.
+    var throwsNever = false
     var params: [SwlParamDecl] = []
     /// The type was written `T!`.
     var isUnwrapped = false
@@ -463,7 +465,7 @@ extension SwlSema {
             // `var a, b: Int`: one without a type or a value has the next one's type.
             var type = binding.typeAnnotation?.type
             var next = i + 1
-            while type == nil, binding.initializer == nil, bindings[next - 1].initializer == nil, next < bindings.count {
+            while type == nil, binding.initializer == nil, bindings[next - 1].initializer == nil, next < bindings.count, bindings[next].initializer == nil {
                 type = bindings[next].typeAnnotation?.type
                 next += 1
             }
@@ -482,8 +484,17 @@ extension SwlSema {
                     if path.isEmpty, let block = binding.accessorBlock { addAccessors(block, to: decl, file) }
                     found.append(decl)
                 } else if let tuple = pattern.as(TuplePatternSyntax.self) {
+                    // `var (a): Int` is only in parentheses.
+                    if tuple.elements.count == 1, let only = tuple.elements.first, only.label == nil { stack.append((only.pattern, path)); continue }
                     for (k, element) in Array(tuple.elements).enumerated().reversed() { stack.append((element.pattern, path + [k])) }
                 }
+            }
+            if found.isEmpty, parent.kind == .module || parent.selfNominal != nil, !(parent.kind == .module && isMain(file)) {
+                report("\(parent.kind == .module ? "global variable" : "property") declaration does not bind any variables", binding.pattern, file)
+            }
+            // swiftc has no initializer for those (`let` with one value, not a variable each).
+            if isLet, let first = found.first, !first.patternPath.isEmpty, binding.initializer != nil, parent.kind == .struct, !first.modifiers.contains(.static) {
+                report("binding multiple 'let' stored properties from a single initializer expression in a struct is unsupported", binding.pattern, file)
             }
             out += found
         }
@@ -575,9 +586,14 @@ extension SwlSema {
         }
     }
 
+    static let noConcurrency = "'_Concurrency' module not imported, required for async"
+
     private func addEffects(_ effects: FunctionEffectSpecifiersSyntax?, to decl: SwlDecl) {
         guard let effects else { return }
-        if effects.asyncSpecifier != nil { decl.modifiers.insert(.async) }
+        if let async = effects.asyncSpecifier {
+            decl.modifiers.insert(.async)
+            if decl.module !== swift { report(Self.noConcurrency, async, in: decl, id: "concurrency") }
+        }
         if let clause = effects.throwsClause {
             decl.modifiers.insert(.throwing)
             if clause.throwsSpecifier.tokenKind == .keyword(.rethrows) { decl.modifiers.insert(.`rethrows`) }

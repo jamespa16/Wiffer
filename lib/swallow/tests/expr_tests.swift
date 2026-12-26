@@ -7,7 +7,7 @@ private let swlExprCases = "lib/swallow/tests/expr/"
 func swlExprTests(_ t: Tests) {
     let stdlib = swlTreeFiles().filter { $0.hasPrefix("vendor/swift-stdlib/") }.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
     t.section("checker: bodies")
-    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps"] { swlTestBodies(t, stdlib, name) }
+    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps", "everyday", "everyday2", "everyday3", "everyday4", "everyday5", "everyday6", "everyday7", "everyday8", "everyday9", "everyday10", "everyday11", "everyday12", "everyday13", "everyday14", "everyday15", "everyday16", "dependent", "contexts", "imported", "superclasses", "opened", "lowlevel", "generics", "moveonly", "borrowing", "ranking", "everyday17", "everyday18"] { swlTestBodies(t, stdlib, name) }
     t.section("checker: errors in bodies")
     swlTestErrors(t, stdlib, swlExprCases + "errors.swift") { $0.expressionFacts(of: $0.modules[2], { _ in }) }
     // The statements of a main file see what is private to it.
@@ -86,28 +86,6 @@ private func swlTestShownTypes(_ t: Tests, _ stdlib: [SwlSource]) {
     t.equal(deep, start + String(repeating: "[", count: 100) + "..." + String(repeating: "]", count: 100) + end, "a deep type in a message")
 }
 
-/// Where a body mentions the type of what is in an existential without a value that has it:
-/// swiftc's dump doesn't tell two of these apart, and SILGen can't use such a call.
-private func swlStrayOpened(_ sema: SwlSema, _ body: SwlBody) -> Int32? {
-    func collect(_ type: SwlType, _ into: inout Set<SwlType>) {
-        if type.isNone { return }
-        _ = sema.types.contains(type) { if sema.types.kind($0) == .opened { into.insert($0) }; return false }
-    }
-    var known: Set<SwlType> = []
-    var used: [(type: SwlType, at: Int32)] = []
-    var stack = body.root < 0 ? [] : [body.root]
-    while let id = stack.popLast() {
-        let n = body[id]
-        var own: Set<SwlType> = []
-        if n.kind == .openedValue { collect(n.type, &known) } else { collect(n.type, &own); collect(n.subs, &own) }
-        used += own.map { ($0, n.start) }
-        stack += body.children(id)
-        if n.kind == .closure || n.kind == .autoclosure, n.value >= 0 { stack += body.closures[Int(n.value)].captureList.map(\.value) }
-    }
-    for inner in body.nested { if let at = swlStrayOpened(sema, inner) { return at } }
-    return used.first { !known.contains($0.type) }?.at
-}
-
 /// A file of small functions, node by node.
 private func swlTestBodies(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     let path = swlExprCases + name + ".swift"
@@ -117,14 +95,14 @@ private func swlTestBodies(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     var got: [String] = []
     var stray: [String] = []
     sema.expressionFacts(of: sema.modules[2], { got.append(String($0.dropFirst(path.count + 1))) }) { d, body in
-        if let at = swlStrayOpened(sema, body) { stray.append("\(sema.types.text(d.name)) at \(at)") }
+        if let at = sema.strayOpened(in: body) { stray.append("\(sema.types.text(d.name)) at \(at)") }
     }
     let took = hostMillis() - start
     t.equal(swlErrors(sema), "", name + ": no errors")
     t.check(stray.isEmpty, name + ": what is opened", stray.first ?? "")
     got.sort(by: swlLess)
     let want = String(decoding: t.readFile(swlExprCases + name + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
-    t.check(want.count > 300, name + ": fixture read")
+    t.check(want.count > 100, name + ": fixture read")
     t.equal(got.count, want.count, name + ": facts")
     for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
     print("checker: \(name): \(got.count) facts, \(took) ms, solver work \(sema.exprWork), at most \(sema.mostExprWork)")
@@ -379,6 +357,18 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
             struct N { var kind: K, decl: Int32, first: Int32 }; struct D { var modifiers: M }
             func f(_ b: N, _ n: [N], _ d: [D]) -> Bool { [b, b.first >= 0 ? n[Int(b.first)] : b].contains { $0.kind == .x && $0.decl >= 0 && !d[Int($0.decl)].modifiers.contains(.l) } }
             """, false),
+        ("a mean in a sum", "func f(_ a: Double, _ b: Int, _ v: [Double]) -> Double { v.max()! * 2 + Double(b) / a - v.reduce(0, +) / Double(v.count) + 1 }", false),
+        ("a message about two lists", """
+            struct Src { var text = "" }; struct Env { var list: [Src] = [] }
+            func f(_ a: Env, _ b: Env) -> String {
+                "SRC inc \\(a.list.count) fresh \\(b.list.count) " + a.list.map { String($0.text.prefix(20)) }.joined(separator: "|") + " // " + b.list.map { String($0.text.prefix(20)) }.joined(separator: "|")
+            }
+            """, false),
+        ("closures through an own operator", """
+            infix operator |>: AdditionPrecedence
+            func |> <A, B>(_ x: A, _ f: (A) -> B) -> B { f(x) }
+            func f() -> String { "\\([1, 2, 3] |> { $0.map { $0 * 2 } } |> { $0.reduce(0, +) })" }
+            """, false),
         ("unknown names", "func f() { " + times(2000, "; ") { "x\($0)()" } + " }", true),
         ("variables that need each other", times(200, "\n") { "let v\($0) = { v\(($0 + 1) % 200) }" }, true),
         ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),
@@ -488,8 +478,8 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
-    var seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
-    t.equal(seeds.count, 13, "seeds")
+    var seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps", "everyday", "everyday2", "everyday3", "everyday4", "everyday5", "everyday6", "everyday7", "everyday8", "everyday9", "everyday10", "everyday11", "everyday12", "everyday13", "everyday14", "everyday15", "everyday16", "dependent", "contexts", "imported", "superclasses", "opened", "lowlevel", "generics", "moveonly", "borrowing", "ranking", "everyday17", "everyday18", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
+    t.equal(seeds.count, 41, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     // One in four starts from closures in closures.
     for i in 0..<4 {

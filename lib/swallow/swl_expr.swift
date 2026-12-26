@@ -108,6 +108,8 @@ final class SwlExprChecker {
     var isInBranch = false
     /// The closure being made or checked, or -1.
     var closure: Int32 = -1
+    /// What is applied belongs to a default argument, whose function gives it as escaping.
+    var makesEscaping = false
     /// Which closure a local variable was declared in.
     var home: [Int32: Int32] = [:]
     /// Labels of the statements around: `outer: for`.
@@ -149,6 +151,10 @@ final class SwlExprChecker {
     var isFinishing = false
     /// Comparisons in patterns that are left to check.
     var pendingMatches: [SwlGoal] = []
+    /// Where each `_` is that an assignment throws a value away with.
+    var discards: Set<Int> = []
+    /// A conversion is made where it isn't to be expected that it uses the value up.
+    var isVisible = false
     /// The first thing found wrong inside a closure.
     var failure: (node: Int32, message: String)?
 
@@ -187,6 +193,10 @@ final class SwlExprChecker {
     var checkedLocals: Set<Int32> = []
     /// What `localValue` has checked.
     var localValues: [Int32: SwlExprChecker] = [:]
+    /// This is the value of a local variable with observers, whose errors its function handles.
+    var isObservedValue = false
+    /// What such values throw, by variable.
+    var observedThrows: [Int32: SwlType] = [:]
     var pendingSwitches: [Int32] = []
     /// Nodes of expressions whose turn hasn't come (`make`), and the types that
     /// expressions name; `none` is a value.
@@ -206,6 +216,8 @@ final class SwlExprChecker {
     var constraints: [SwlConstraint] = []
     var states: [SwlConstraintState] = []
     var varLists: [[Int32]] = []
+    /// In which look at a variable's constraints (`look`) each was last seen: once in each.
+    var lookedAt: [Int] = [], look = 0
     /// The sets of ways to convert one type to another, and when each constraint was last
     /// looked at. Of equal sets the one that waits longest since then is tried first.
     var conversionSets: [Int32] = []
@@ -276,6 +288,15 @@ final class SwlExprChecker {
     var early: [Int32: SwlType] = [:]
     /// The node that each node is in, where that has been needed.
     var parents: [Int32] = []
+    /// The whole expression that is being solved, and how deep in it each node is, once
+    /// two solutions have been compared: 0 for what isn't in it.
+    var outermost: Int32 = -1
+    var levels: [Int32] = []
+    /// The node that the first of them is for.
+    var firstLevel = 0
+    /// Whether a closure's `$0` was compared with an `inout` parameter before anything said
+    /// what it is, and whether that is fine (the second attempt).
+    var sawOpenInout = false, opensInout = false
     /// Whatever failed has been reported.
     var isReported = false
     /// Variables may be left over: only whether there is a contradiction matters.
@@ -289,6 +310,8 @@ final class SwlExprChecker {
 
     /// What followed a node before it was rewritten (swl_expr_apply.swift).
     var saved: [Int32: Int32] = [:]
+    /// What a call's function was written as, before that was.
+    var callees: [Int32: Int32] = [:]
     /// `let x: T` without a value.
     var uninitialized: Set<Int32> = []
 
@@ -299,10 +322,11 @@ final class SwlExprChecker {
     var conformCache: [Int64: Bool] = [:]
     var requirementCache: [Int32: [SwlRequirement]] = [:]
 
-    /// About three seconds. `[a, b ? c : a].contains { $0.kind == .x && $0.n >= 0 && ... }`
-    /// takes most of one: swiftc tries as much there (17,826 choices), and accepts it.
-    /// The most in our programs and the stdlib is 38 thousand, in the tests 0.8 million.
-    static let maxWork = 2_400_000
+    /// Two to three seconds. A message about two lists, `"... \(a.count) " + a.map { ... }
+    /// .joined(separator: "|") + " // " + b.map { ... }...`, takes 2.8 million: swiftc tries
+    /// 50 thousand choices for it, and accepts it. The most in our programs and the stdlib is
+    /// 0.2 million.
+    static let maxWork = 5_000_000
     /// Elements of tuples that one body converts one by one.
     static let maxTupleParts = 1 << 15
     static let maxVariables = 100_000
@@ -379,7 +403,7 @@ final class SwlExprChecker {
     }
     /// 0: UnsafePointer, 1: UnsafeMutablePointer, 2: UnsafeRawPointer, 3: UnsafeMutableRawPointer.
     func pointerKind(_ t: SwlType) -> Int? {
-        guard types.kind(t) == .nominal else { return nil }
+        guard types.kind(t) == .nominal, behavior(t) == .pointer else { return nil }
         for (i, d) in pointerDecls.enumerated() where isNominal(t, d) { return i }
         return nil
     }
@@ -398,8 +422,9 @@ final class SwlExprChecker {
         let key = Int64(type.id) << 32 | Int64(proto.id)
         if let known = conformCache[key] { return known }
         if hasVariables(type) {
-            // What it is made of may still make a conditional one hold.
-            return isVariableOrMember(type) || types.kind(type) != .nominal || sema.conformance(of: type, to: proto) != nil
+            // What it is made of may still make a conditional one hold. A function or a tuple
+            // is no number, whatever is in it (`Double(v.count)`, tried with `count(where:)`).
+            return isVariableOrMember(type) || types.kind(type) != .nominal && sema.isInvertible(proto) || sema.conformance(of: type, to: proto) != nil
         }
         let answer = sema.satisfies(type, proto, signature)
         conformCache[key] = answer

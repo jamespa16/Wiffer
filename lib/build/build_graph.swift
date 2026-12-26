@@ -87,7 +87,7 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
     let libraries = old ? [upstream.unicodeTables] : []
 
     var toolJobs: [Int] = []
-    /// Our compiler: only the programs that it makes wait for it and have its key in theirs.
+    /// Our compiler: only what it makes waits for it and has its key in its own.
     var ownTool: Int? = nil
     let own = old && modes.ownPrograms ? try tree.words(buildOwnPrograms) ?? [] : []
     if old {
@@ -144,13 +144,15 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
     let tools = plan.keyTools.count - (ownTool == nil ? 0 : 1)
 
     let kernelSources = try tree.files("*.swift") + tree.files("abi/*.swift") + buildKernelLibSources
-    let kernel = plan.jobs.count
+    let kernel = plan.jobs.count, ownKernel = old && modes.ownKernel
     plan.jobs.append(BuildJob(
-        label: "build/kernel.elf", target: "kernel", stamp: "kernel",
+        label: "build/kernel.elf" + (ownKernel ? " (swallow)" : ""), target: "kernel", stamp: "kernel",
         inputs: scripts + kernelSources + (old ? ["bridge.h"] : []) + ["cpu.S", "font.S", "fonts", "linker.ld"] + libraries,
         outputs: ["build/kernel.elf"],
         steps: old ? up.kernel(sources: kernelSources) : swallow.kernel(sources: kernelSources),
-        needs: toolJobs, keyTools: tools, keyMode: old && modes.optimizesKernel ? " silopt" : "", memoryMB: buildCompileMemoryMB(kernelSources, host)))
+        needs: toolJobs + (ownKernel ? [ownTool ?? 0] : []), keyTools: ownKernel ? plan.keyTools.count : tools,
+        keyMode: old && modes.optimizesKernel ? " silopt" : "",
+        memoryMB: ownKernel ? buildOwnKernelMemoryMB : buildCompileMemoryMB(kernelSources, host)))
 
     let start = plan.jobs.count
     plan.jobs.append(BuildJob(

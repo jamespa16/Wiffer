@@ -4,4 +4,5 @@ macro_expansion	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of ma
 nil_literal	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
 dictionary	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
 boolean_literal	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
-function_conversion	ArrayShared.swift:9974-.*\n    swiftc:  \(\) -> Swift.Bool\n    swallow: -	swiftc converts an autoclosure to its own type in this one place
+call	tests/expr/contexts.swift:8\d+-.*\n    swiftc:  Swift.Int\n    swallow: Swift.Int \| throws Swift.Error	swiftc doesn't mark a call that only a `try` around the `if` covers; SILGen emits a try_apply all the same
+default_argument	.*\n    swiftc:  .*\? \| implicit init\([^|]*\) \| #\d+\n    swallow: .*\? \| \S+:\d+ \| #\d+	for a `nil` that is inherited swiftc names the implicit initializer: the caller makes the `nil`, whoever wrote it

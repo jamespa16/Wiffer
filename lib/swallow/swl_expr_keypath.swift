@@ -17,8 +17,29 @@ extension SwlExprChecker {
 
     // MARK: Nodes
 
+    /// `\[()].x`: swiftc reads a key path's root as an expression first, and there `()` is a
+    /// value. As a function's parameters or result, or in `<...>`, it is a type.
+    private func hasEmptyTuple(_ root: TypeSyntax) -> Bool {
+        var stack = [root]
+        while let t = stack.popLast() {
+            if let array = t.as(ArrayTypeSyntax.self) { stack.append(array.element) }
+            else if let dictionary = t.as(DictionaryTypeSyntax.self) { stack.append(dictionary.key); stack.append(dictionary.value) }
+            else if let optional = t.as(OptionalTypeSyntax.self) { stack.append(optional.wrappedType) }
+            else if let tuple = t.as(TupleTypeSyntax.self) {
+                if tuple.elements.isEmpty { return true }
+                for element in tuple.elements { stack.append(element.type) }
+            } else if let function = t.as(FunctionTypeSyntax.self) {
+                for parameter in function.parameters { stack.append(parameter.type) }
+                let result = function.returnClause.type
+                if result.as(TupleTypeSyntax.self)?.elements.isEmpty != true { stack.append(result) }
+            }
+        }
+        return false
+    }
+
     func make(keyPath e: KeyPathExprSyntax) -> Int32 {
         let id = body.add(.keyPath, span(e))
+        if let root = e.root, hasEmptyTuple(root) { return error(e, "invalid component of Swift key path") }
         var written = e.root.map { sema.resolve($0, typeScope) }
         if written?.isError == true { hasErrors = true; return error(e, "the key path's root has no valid type") }
         var list: [Int32] = []
@@ -207,7 +228,7 @@ extension SwlExprChecker {
         return true
     }
     /// The root of a path from the type that is wanted of the path.
-    func inferRoot(_ s: inout SwlBindingSet, _ sets: [SwlBindingSet], _ place: [Int: Int]) {
+    func inferRoot(_ s: inout SwlBindingSet, _ sets: [SwlBindingSet], _ place: SwlPlaces) {
         let id = vars[s.variable].loc.node
         guard let c = constraints.last(where: { $0.kind == .keyPath && $0.loc.node == id }) else { return }
         let path = resolved(c.a)
@@ -224,6 +245,8 @@ extension SwlExprChecker {
                 root = types.functionParams(type)[0].type
                 kind = b.kind == .subtypes ? .supertypes : b.kind == .supertypes ? .subtypes : b.kind
             } else { continue }
+            // `S.Element` of an `S` that isn't known yet is no type to try.
+            if isVariableOrMember(root), !isVariable(root) { continue }
             guard isVariable(root) else { add(SwlBinding(type: root, kind: kind, source: b.source), to: &s); continue }
             guard let j = place[index(resolved(root))], !sets[j].isDelayed else { continue }
             for other in sets[j].bindings {
@@ -309,21 +332,31 @@ extension SwlExprChecker {
                 } else {
                     let d = sema.decls[Int(o.choice.decl)]
                     guard d.kind.isStorage else { fail(one, "key path cannot refer to instance method '\(sema.fullName(d))'"); return id }
+                    if d.accessors.contains(where: { $0.accessorKind == .get && $0.modifiers.contains(.throwing) }) { fail(one, "cannot form key path to '\(types.text(d.name))', which can throw") }
                     if hasMutatingGetter(d) { fail(one, "key path cannot refer to '\(types.text(d.name))', which has a mutating getter") }
                     body[one].value = -1
                     if d.kind == .subscript {
                         let list = arguments(one, Array(body.children(one).dropFirst()), o.type, o)
                         body.setChildren(one, list)
+                        if let hashable = sema.known("Hashable") {
+                            for index in list {
+                                let t = rvalue(self.type(index))
+                                if !t.isError, !conforms(t, hashable) { fail(index, "subscript index of type '\(sema.shown(t))' in a key path must be Hashable") }
+                            }
+                        }
                     }
                     body[one].decl = d.id
-                    body[one].subs = substitutions(o, d)
+                    // Nothing is opened here: `Self` is `any P` itself.
+                    body[one].subs = types.closed(substitutions(o, d))
                 }
             case .keyPathChain: isChain = true
             default: break
             }
             end = rvalue(self.type(one))
             body[one].type = end
+            if !isCopyable(end) { fail(one, "key path cannot refer to noncopyable type '\(sema.shown(end))'") }
         }
+        if !isCopyable(root) { fail(id, "key path cannot refer to noncopyable type '\(sema.shown(root))'") }
         let kind = types.kind(type)
         if isChain, end != leaf {
             end = leaf
@@ -338,9 +371,9 @@ extension SwlExprChecker {
         let path = body.add(.none, at: id)
         body[path] = body[id]
         body[path].type = keyPathType(2, root, end)
-        let holder = makeLocal(types.name("$kp$"), Int(body[id].start), isLet: true)
+        let holder = makeLocal(types.name("$kp$"), Int(body[id].start), isLet: true, isWritten: false)
         holder.type = body[path].type
-        let param = makeLocal(types.name("$0"), Int(body[id].start), isLet: true)
+        let param = makeLocal(types.name("$0"), Int(body[id].start), isLet: true, isWritten: false)
         param.type = root
         let made = thunk([param], types.function([SwlParam(type: root)], end, .escaping), at: id) { refs in
             let use = make(.declRef, [], holder.type, at: id)

@@ -22,6 +22,9 @@ public final class SwlConformance {
     /// Associated types by name, in the parameters of `nominal`.
     var typeWitnesses: [SwlName: SwlType] = [:]
     var isSolving = false
+    /// Other conformances of the type are asked first. Whoever needs this one meanwhile
+    /// has it solved without them.
+    var isWaiting = false
     /// In the order of the protocol's members.
     var witnesses: [SwlWitness] = []
     var witnessState = SwlState.none
@@ -47,6 +50,8 @@ public final class SwlConformanceTable {
     var entries: [Int32: SwlConformance] = [:]
     /// In the order they are stated.
     var list: [SwlConformance] = []
+    /// In the order they are checked in: a declaration's written ones, then what those imply.
+    var order: [SwlConformance] = []
 }
 
 /// A type's conformance: one that a declaration states, for these generic arguments,
@@ -134,6 +139,14 @@ extension SwlSema {
             }
             table.entries[id] = entries[0]
         }
+        // By context, and there as found.
+        var found: [(at: Int, entry: SwlConformance)] = []
+        for id in order { found.append((found.count, table.entries[id]!)) }
+        found.sort { a, b in
+            let x = a.entry.context.id, y = b.entry.context.id
+            return x == y ? a.at < b.at : x < y
+        }
+        table.order = found.map { $0.entry }
         table.list = table.entries.values.sorted { a, b in a.context.id != b.context.id ? a.context.id < b.context.id : compareTypeDecls(a.proto, b.proto) < 0 }
         return table
     }
@@ -214,6 +227,8 @@ extension SwlSema {
                let found = conformance(of: superclass, to: proto) { return found }
             // `any Error` conforms to Error; other protocols don't conform to themselves.
             let isSelf = proto.name == names.Error && proto.module === swift || has(proto, names.marker)
+            // `any Error & P` does not.
+            if isSelf, !has(proto, names.marker), types.existentialProtocols(type).contains(where: { $0 != proto.id && !has(decls[Int($0)], names.marker) }) { return nil }
             for id in types.existentialProtocols(type) where isSelf && (id == proto.id || inherits(decls[Int(id)], from: proto)) { return builtin }
             return nil
         case .opaque, .member, .opened:
@@ -222,7 +237,7 @@ extension SwlSema {
             return signature.signature.conforms(word, to: proto) ? builtin : nil
         case .tuple, .function, .metatype, .existentialMetatype, .builtin, .reference, .pack, .packExpansion, .lvalue:
             if isInvertible(proto) || isSendable(proto) {
-                if types.kind(type) == .function, proto.name == names.Escapable, !SwlFunctionFlags(rawValue: types.payload(type)).contains(.escaping) { return builtin }
+                if types.kind(type) == .function, proto.name == names.Escapable, !SwlFunctionFlags(rawValue: types.payload(type)).contains(.escaping) { return nil }
                 return builtin
             }
             if proto === known(names.BitwiseCopyable) {
@@ -252,13 +267,16 @@ extension SwlSema {
         var root = type
         while types.kind(root) == .member { root = types.typeOperand(root, 0) }
         let me = types.param(0, 0)
-        let constraint: SwlType
+        var constraint: SwlType
         if types.kind(root) == .opened { constraint = types.typeOperand(root, 0) } else {
             guard types.kind(root) == .opaque else { return nil }
             let owner = decls[Int(types.payload(root))]
             let index = Int(types.operand(root, 0))
             guard index < owner.opaqueConstraints.count else { return nil }
             constraint = owner.opaqueConstraints[index]
+            // `some C<T>` is written in the declaration's own parameters, which the type has arguments for.
+            let args = (1..<types.operandCount(root)).map { types.typeOperand(root, $0) }
+            if !args.isEmpty, types.kind(constraint) != .existential || types.operand(constraint, 0) != SwlType.none.id { constraint = substitute(constraint, contextParams(of: owner), args) }
         }
         var requirements: [SwlRequirement] = []
         if types.kind(constraint) == .existential {
@@ -270,6 +288,22 @@ extension SwlSema {
             if !flags.contains(.nonescapable), let p = known(names.Escapable) { requirements.append(.conforms(me, p)) }
         } else { requirements.append(.superclass(me, constraint)) }
         return (signature([me], requirements), types.transform(type) { $0 == root ? me : nil })
+    }
+
+    /// The superclass of an opaque type, of what is in an existential or of an associated type
+    /// of these. `C<Self>` of a protocol is that of the type itself.
+    func superclass(ofOpaque type: SwlType) -> SwlType {
+        guard let known = opaqueSignature(type) else { return .none }
+        let up = known.signature.superclass(of: known.type), me = types.param(0, 0)
+        if up.isNone || !types.flags(up).contains(.hasParam) { return up }
+        var root = type
+        while types.kind(root) == .member { root = types.typeOperand(root, 0) }
+        if known.type == me {
+            // One that is written is in the parameters of whoever wrote it.
+            let written = types.kind(root) == .opened ? types.typeOperand(root, 0) : decls[Int(types.payload(root))].opaqueConstraints[Int(types.operand(root, 0))]
+            if types.kind(written) != .existential || types.operand(written, 0) != SwlType.none.id { return up }
+        }
+        return substitute(up) { $0 == me ? root : nil }
     }
 
     /// Whether every stored part is trivial. Public types say so themselves, unless
@@ -306,7 +340,7 @@ extension SwlSema {
         return own.map { $0.with(substitute($0.subject, params, args), $0.type.isNone ? $0.type : substitute($0.type, params, args)) }
     }
     /// In the parameters of the nominal type.
-    private func conditions(_ c: SwlConformance) -> [SwlRequirement] {
+    func conditions(_ c: SwlConformance) -> [SwlRequirement] {
         if let known = c.conditional { return known }
         if c.context.signatureState == .running { return [] }
         guard c.context.kind == .extension, c.context.whereClause != nil || !contextParams(of: c.nominal).isEmpty,
@@ -337,7 +371,8 @@ extension SwlSema {
         case .sameType: return reduced(r.subject) == reduced(r.type)
         case .superclass:
             let subject = reduced(r.subject), wanted = reduced(r.type)
-            let type = types.isTypeParameter(subject) ? signature?.superclass(of: subject) ?? .none : types.kind(subject) == .dynamicSelf ? types.typeOperand(subject, 0) : subject
+            let type = types.isTypeParameter(subject) ? signature?.superclass(of: subject) ?? .none : types.kind(subject) == .dynamicSelf ? types.typeOperand(subject, 0)
+                : types.kind(subject) == .opaque || types.kind(subject) == .member ? superclass(ofOpaque: subject) : subject
             return !type.isNone && asSuperclass(type, of: wanted) == wanted
         case .layout:
             let subject = reduced(r.subject)
@@ -356,6 +391,7 @@ extension SwlSema {
         case .nominal: return decls[Int(types.payload(type))].kind == .class
         case .dynamicSelf: return true
         case .opened: return isClassType(types.typeOperand(type, 0))
+        case .opaque, .member: return opaqueSignature(type).map { $0.signature.isClass($0.type) } ?? false
         case .existential:
             return SwlExistentialFlags(rawValue: types.payload(type)).contains(.anyObject) || types.operand(type, 0) >= 0 ||
                 types.existentialProtocols(type).contains { signature(of: decls[Int($0)])?.isClass(types.param(0, 0)) == true }
@@ -386,6 +422,10 @@ extension SwlSema {
         c.witnessState = .running
         defer { c.witnessState = .done }
         if c.source == .inherited || isInvertible(c.proto) { return }
+        if c.nominal.kind != .class, c.nominal.kind != .protocol, c.context.file >= 0, signature(of: c.proto)?.isClass(types.param(0, 0)) == true {
+            report("non-class type '\(shown(selfType(of: c.nominal)))' cannot conform to class protocol '\(types.text(c.proto.name))'", c.context, id: "conformance")
+            return
+        }
         enter(c.context, ()) {
             for requirement in self.requirements(of: c.proto) { c.witnesses.append(self.findWitness(requirement, c)) }
         }
@@ -450,6 +490,7 @@ extension SwlSema {
             report("type '\(shown(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(fullName(requirement))' has more than one possible witness", c.context, id: "ambiguousWitness")
             break
         }
+        check(witness: best.decl, requirement, c)
         return SwlWitness(requirement: requirement, decl: best.decl, substitutions: best.substitutions)
     }
 
@@ -467,8 +508,9 @@ extension SwlSema {
         var out: [SwlDecl] = []
         let name = requirement.name
         func consider(_ decl: SwlDecl) {
-            guard decl !== requirement, decl.kind == requirement.kind || decl.kind == .enumElement, decl.labels == requirement.labels || decl.kind == .enumElement else { return }
-            if decl.kind == .enumElement, decl.labels.count != requirement.labels.count { return }
+            guard decl !== requirement, decl.kind == requirement.kind || decl.kind == .enumElement, decl.labels == requirement.labels else { return }
+            // The compiler's own `==` and `<` have another name in truth, and are only for `Equatable` and `Comparable`.
+            if decl.derivedFor != nil, isOperatorName(name) { return }
             if !out.contains(where: { $0 === decl }) { out.append(decl) }
         }
         var at: SwlDecl? = c.nominal
@@ -552,19 +594,26 @@ extension SwlSema {
         }
         // An extension with conditions is only there where they hold.
         mine = mine.mapped(open)
+        for p in mine.params where !canTakeSelf(p.type) { return nil }
         var bindings = [SwlType](repeating: .none, count: own.count)
         var later: [(SwlType, SwlType)] = []
         func reduced(_ t: SwlType) -> SwlType { environment.signature?.reduce(t) ?? t }
         for (a, b) in zip(mine.params, theirs.params) {
             if a.flags.contains(.variadic) != b.flags.contains(.variadic) || a.flags.contains(.inout) != b.flags.contains(.inout) { return nil }
-            if !unify(settingEscaping(reduced(a.type), true), settingEscaping(b.type, true), &bindings, &later) { return nil }
+            if a.flags.contains(.unwrapped) != b.flags.contains(.unwrapped) { return nil }
+            let have = reduced(a.type), wanted = b.type
+            // A function that may be kept can't be had from one that may not.
+            if types.kind(wanted) == .function, settingEscaping(wanted, true) != wanted, types.kind(have) != .function || settingEscaping(have, true) == have { return nil }
+            if !unify(settingEscaping(have, true), settingEscaping(wanted, true), &bindings, &later) { return nil }
         }
+        if witness.kind != .initializer, witness.isUnwrapped != requirement.isUnwrapped { return nil }
         if witness.kind != .initializer, !unify(settingEscaping(reduced(mine.result), true), settingEscaping(theirs.result, true), &bindings, &later) { return nil }
         if mine.throwing {
             let thrown = mine.thrown.isNone ? types.anyError : reduced(mine.thrown)
             let allowed = !theirs.throwing ? types.never : theirs.thrown.isNone ? types.anyError : theirs.thrown
-            // `throws(Failure)` with a Failure of Never doesn't throw.
-            if thrown == types.never {}
+            // `throws(Failure)` with a Failure of Never doesn't throw. Written as `throws(Never)`
+            // it is no witness for what has no `throws`: as measured.
+            if thrown == types.never { if !theirs.throwing, mine.thrown == types.never { return nil } }
             else if types.flags(thrown).contains(.hasVariable) { if !unify(thrown, allowed, &bindings, &later) { return nil } }
             else if allowed == types.never { return nil }
             else if allowed != types.anyError, thrown != allowed { return nil }
@@ -583,6 +632,24 @@ extension SwlSema {
             }
         }
         return context.1 + bindings
+    }
+
+    /// `(Self, Int)` as a parameter of a class's method: `Self` can be a subclass, so it
+    /// can't be had from the class, only given (as in `(Self) -> Int`).
+    private func canTakeSelf(_ type: SwlType) -> Bool {
+        guard types.flags(type).contains(.hasDynamicSelf) else { return true }
+        var list = [(type, true)]
+        while let (t, isTaken) = list.popLast() {
+            guard types.flags(t).contains(.hasDynamicSelf) else { continue }
+            switch types.kind(t) {
+            case .dynamicSelf: if isTaken { return false }
+            case .function:
+                list.append((types.typeOperand(t, 0), isTaken))
+                for p in types.functionParams(t) { list.append((p.type, !isTaken)) }
+            default: types.forEachOperand(t) { list.append(($0, isTaken)) }
+            }
+        }
+        return true
     }
 
     func substituteVariables(_ t: SwlType, _ bindings: [SwlType]) -> SwlType {
@@ -613,10 +680,16 @@ extension SwlSema {
         case .function:
             for fixity in [SwlModifiers.prefix, .postfix] where requirement.modifiers.contains(fixity) != witness.modifiers.contains(fixity) && isOperatorName(requirement.name) { return false }
             if !requirement.modifiers.contains(.mutating), witness.modifiers.contains(.mutating) { return false }
+            // `throws(E)` with a parameter `E` is as good as `rethrows`.
+            if requirement.modifiers.contains(.rethrows), witness.modifiers.contains(.throwing), !witness.modifiers.contains(.rethrows) {
+                let thrown = witness.syntax?.as(FunctionDeclSyntax.self)?.signature.effectSpecifiers?.throwsClause?.type?.as(IdentifierTypeSyntax.self)
+                guard let thrown, genericParams(of: witness).contains(where: { $0.name == name(thrown.name) }) else { return false }
+            }
         case .initializer:
             if witness.modifiers.contains(.failable), !requirement.modifiers.contains(.failable), !witness.modifiers.contains(.failableIUO) { return false }
         case .variable, .subscript:
             if storage(of: requirement).write != .immutable, storage(of: witness).write == .immutable { return false }
+            if storage(of: requirement).write != .immutable, !hasMutatingSetter(requirement), hasMutatingSetter(witness) { return false }
             func mutatingGet(_ d: SwlDecl) -> Bool {
                 d.modifiers.contains(.lazy) || d.accessors.contains { [.get, .read, .yieldingBorrow, .unsafeAddress, .borrow].contains($0.accessorKind) && $0.modifiers.contains(.mutating) }
             }
@@ -654,11 +727,11 @@ extension SwlSema {
             if xa >= 0, types.flags(SwlType(id: xa)).contains(.hasVariable) {
                 let thrown = xb >= 0 ? SwlType(id: xb) : fb.contains(.throwing) ? types.anyError : types.never
                 if !unify(SwlType(id: xa), thrown, &bindings, &later) { return false }
-            } else if fa.subtracting(.escaping) != fb.subtracting(.escaping) || xa != xb { return false }
+            } else if fa != fb || xa != xb { return false }
             let pa = types.functionParams(a), pb = types.functionParams(b)
             guard pa.count == pb.count else { return false }
             for (x, y) in zip(pa, pb) {
-                guard x.flags == y.flags, unify(settingEscaping(x.type, true), settingEscaping(y.type, true), &bindings, &later) else { return false }
+                guard x.flags.written == y.flags.written, unify(x.type, y.type, &bindings, &later) else { return false }
             }
             return unify(types.typeOperand(a, 0), types.typeOperand(b, 0), &bindings, &later)
         }
@@ -679,7 +752,10 @@ extension SwlSema {
     private func isBetter(_ a: SwlDecl, _ b: SwlDecl, _ requirement: SwlDecl) -> Bool {
         let ia = implements(a, requirement), ib = implements(b, requirement)
         if ia != ib { return ia }
-        return compareDecls(a, b) < 0
+        let order = compareDecls(a, b)
+        if order != 0 || (a.module === swift) == (b.module === swift) || a.nominalParent !== b.nominalParent { return order < 0 }
+        // A module's own member hides the standard library's of the same type.
+        return b.module === swift && a.labels.elementsEqual(b.labels) && (a.kind == .variable ? variableType(of: a) == variableType(of: b) : interfaceType(of: a) == interfaceType(of: b))
     }
 
     /// Which of two declarations is more specialised: negative for the first, 0 if
@@ -719,6 +795,13 @@ extension SwlSema {
                 return nil
             }
         }
+        // An `Int` is no better than an `Int?`: a value isn't put into an Optional here.
+        let optional = known("Optional")
+        func depth(_ t: SwlType) -> Int {
+            var t = t, n = 0
+            while types.kind(t) == .nominal, types.payload(t) == optional?.id { t = types.typeOperand(t, 0); n += 1 }
+            return n
+        }
         let theirs = shape(b).mapped(open)
         var bindings = [SwlType](repeating: .none, count: all.count)
         if a.nominalParent != nil, a.nominalParent === b.nominalParent {
@@ -739,7 +822,7 @@ extension SwlSema {
                     if x.flags.contains(.variadic) { return false }
                     fewer = true
                 }
-                if !unify(settingEscaping(y.type, true), settingEscaping(x.type, true), &bindings, &later), !isSubtype(x.type, y.type) { return fewer }
+                if !unify(settingEscaping(y.type, true), settingEscaping(x.type, true), &bindings, &later), !isSubtype(x.type, y.type) || depth(x.type) != depth(y.type) { return fewer }
             }
         }
         let signature = signature(of: a)

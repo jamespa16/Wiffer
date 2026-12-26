@@ -27,12 +27,14 @@ extension SwlExprChecker {
     /// The statements of a block, whose declarations go into the current scope.
     func make(statements list: CodeBlockItemListSyntax) -> [Int32] {
         // Functions and types can be used before their place.
+        let start = scopes.count
         var locals: [Int: [SwlDecl]] = [:]
         for item in list {
             guard case .decl(let d) = item.item, !d.is(VariableDeclSyntax.self) else { continue }
+            if d.is(ImportDeclSyntax.self) { fail(span(d), "an import is only valid at file scope"); continue }
             let made = sema.makeDecls(d, in: context, file)
             for decl in made {
-                if decl.kind == .extension || decl.kind == .protocol || decl.kind.isOperator || decl.kind == .precedenceGroup { fail(span(d), "this declaration is only valid at file scope"); continue }
+                if decl.kind == .extension || decl.kind.isOperator || decl.kind == .precedenceGroup || decl.kind == .enumElement { fail(span(d), "this declaration is only valid at file scope"); continue }
                 if decl.kind.isNominal {
                     for member in decl.members { decl.memberTable[member.name, default: []].append(member) }
                     decl.hasMemberTable = true
@@ -50,6 +52,14 @@ extension SwlExprChecker {
                 if let v = d.as(VariableDeclSyntax.self) { out += make(variables: v) }
                 else { for decl in locals[offset(d.position)] ?? [] { out.append(localDecl(decl, span(d))) } }
             } else { out += make(item: item) }
+        }
+        if start < scopes.count {
+            // Two variables are seen where the second one is made.
+            let made = scopes[start...].map(\.decl).filter { !$0.modifiers.contains(.implicit) }.sorted { $0.offset < $1.offset }
+            var byName: [SwlName: [SwlDecl]] = [:]
+            for d in made { byName[d.name, default: []].append(d) }
+            let twice = byName.values.filter { $0.count > 1 && $0.contains { $0.kind != .variable } }
+            for list in twice.sorted(by: { $0[0].offset < $1[0].offset }) { sema.checkRedeclarations(ofBlock: list) }
         }
         // Every local declaration in here, however deep, can use the variables after it.
         if firstLocal < localIDs.count, first < scopes.count {
@@ -89,8 +99,19 @@ extension SwlExprChecker {
         inScope { body.add(.brace, span(block), make(statements: block.statements)) }
     }
 
-    private func make(variables d: VariableDeclSyntax) -> [Int32] {
-        let bindings = Array(d.bindings)
+    /// `let _ = f()`, `let (_, _) = p`: nothing to declare, only something to do.
+    private func bindsNothing(_ binding: PatternBindingSyntax) -> Bool {
+        var stack = [binding.pattern]
+        while let pattern = stack.popLast() {
+            if let tuple = pattern.as(TuplePatternSyntax.self) { stack += tuple.elements.map(\.pattern) }
+            else if !pattern.is(WildcardPatternSyntax.self) { return false }
+        }
+        return true
+    }
+    /// The bindings outside of any function that aren't a global variable's.
+    func make(topLevel d: VariableDeclSyntax) -> [Int32] { make(variables: d, d.bindings.filter { bindsNothing($0) }) }
+    private func make(variables d: VariableDeclSyntax) -> [Int32] { make(variables: d, Array(d.bindings)) }
+    private func make(variables d: VariableDeclSyntax, _ bindings: [PatternBindingSyntax]) -> [Int32] {
         if bindings.contains(where: { $0.accessorBlock != nil }) || d.modifiers.contains(where: { $0.name.tokenKind == .keyword(.lazy) }) {
             // Computed, observed or lazy: like one that isn't local.
             let made = sema.makeDecls(DeclSyntax(d), in: context, file)
@@ -108,9 +129,20 @@ extension SwlExprChecker {
             let value = binding.initializer.map { make($0.value) } ?? implicitNil(binding, d)
             patternDecls = []
             var pattern = inPattern(isLet) { make(pattern: binding.pattern) }
-            if let type { pattern = typed(pattern, type, binding.initializer?.value) }
+            if let type {
+                pattern = typed(pattern, type, binding.initializer?.value, isBinding: true)
+                if let owner = patternDecls.first, !owner.opaqueConstraints.isEmpty, binding.initializer == nil, binding.accessorBlock == nil {
+                    fail(span(type), "property declares an opaque return type, but has no initializer expression from which to infer an underlying type")
+                }
+            }
+            if binding.id == d.bindings.first?.id, let first = patternDecls.first {
+                sema.checkLocalModifiers(d.modifiers, isLet: isLet, first)
+                sema.checkLocalAttributes(d.attributes, first)
+            }
+            checkNames()
             for decl in patternDecls {
                 sema.addModifiers(d.modifiers, to: decl)
+                if !decl.modifiers.isDisjoint(with: [.weak, .unowned, .unmanaged]) { ownedLocals.append(decl) }
                 decl.binding = binding
                 if value == nil { uninitialized.insert(decl.id) }
             }
@@ -125,11 +157,29 @@ extension SwlExprChecker {
 
     // MARK: Statements
 
+    /// `discard self`, which only a consuming member of what has a deinitializer can say.
+    /// (visitDiscardStmt)
+    private func whyNotDiscardable(_ e: ExprSyntax) -> String? {
+        if closure >= 0 { return "'discard' statement cannot appear in closure" }
+        let member = context.kind == .accessor ? context.storage ?? context : context
+        guard context.kind.isFunction, member.isInTypeContext, let nominal = member.nominalParent else { return "'discard' statement cannot appear in a function outside a type" }
+        if member.isStatic || context.kind == .initializer || context.kind == .deinitializer { return "'discard' statement cannot appear in static method, initializer or deinitializer" }
+        if let copyable = sema.known(sema.names.Copyable), sema.satisfies(sema.selfType(of: nominal), copyable, signature) { return "'discard' statement can only appear in noncopyable type's member" }
+        if !nominal.members.contains(where: { $0.kind == .deinitializer }) { return "'discard' has no effect for type '\(types.text(nominal.name))' unless it has a deinitializer" }
+        if nominal.module !== context.module { return "can only 'discard' type '\(types.text(nominal.name))' from the same module" }
+        if e.as(DeclReferenceExprSyntax.self).map({ $0.baseName.tokenKind == .keyword(.self) }) != true { return "you can only discard 'self'" }
+        return context.modifiers.isDisjoint(with: [.consuming, .legacyConsuming]) ? "'discard' statement can only appear in consuming instance method" : nil
+    }
+
     private func make(statement s: StmtSyntax, _ label: SwlName) -> Int32 {
         let range = span(s)
         func value(_ kind: SwlNodeKind, _ e: ExprSyntax?) -> Int32 { body.add(kind, range, e.map { [make($0)] } ?? []) }
         switch s.as(StmtSyntaxEnum.self) {
         case .labeledStmt(let s):
+            if sema.isReserved(sema.name(s.label)) { fail(span(s.label), sema.reservedMessage(sema.name(s.label))) }
+            let isLabelled = [.forStmt, .whileStmt, .repeatStmt, .doStmt].contains(s.statement.kind)
+                || s.statement.as(ExpressionStmtSyntax.self).map { [.ifExpr, .switchExpr].contains($0.expression.kind) } ?? false
+            if !isLabelled { fail(span(s.label), "labels are only valid on loops, if, and switch statements") }
             let id = make(statement: s.statement, sema.name(s.label))
             body[id].start = Int32(span(s).start)
             return id
@@ -141,7 +191,10 @@ extension SwlExprChecker {
             if isInDefer { fail(range, "'return' cannot transfer control out of a defer statement") }
             return value(.returnStmt, s.expression)
         case .throwStmt(let s): return value(.throwStmt, s.expression)
-        case .discardStmt(let s): return value(.discardStmt, s.expression)
+        case .discardStmt(let s):
+            let id = value(.discardStmt, s.expression)
+            if let message = whyNotDiscardable(s.expression) { fail(span(s.discardKeyword), message) }
+            return id
         case .yieldStmt(let s):
             switch s.yieldedExpressions {
             case .single(let e): return value(.yieldStmt, e)
@@ -187,6 +240,7 @@ extension SwlExprChecker {
             inJump(id, label, isLoop: true) { body.setChildren(id, [make(block: s.body), make(s.condition)]) }
             return id
         case .forStmt(let s):
+            if s.awaitKeyword != nil { fail(range, "'for await' needs the '_Concurrency' module") }
             let id = body.add(.forStmt, range)
             body[id].value = Int32(body.loops.count)
             body.loops.append(SwlLoop())
@@ -195,8 +249,17 @@ extension SwlExprChecker {
                 inScope {
                     patternDecls = []
                     var pattern = inPattern(nil) { make(pattern: s.pattern) }
+                    if s.caseKeyword == nil {
+                        // `for x in` is a `let` already; `for var x in` isn't.
+                        var open = [s.pattern]
+                        while let p = open.popLast() {
+                            if let tuple = p.as(TuplePatternSyntax.self) { open += tuple.elements.map(\.pattern) }
+                            else if let bound = p.as(ValueBindingPatternSyntax.self), bound.bindingSpecifier.tokenKind == .keyword(.let) { fail(span(bound), "'let' pattern cannot appear nested in an already immutable context") }
+                        }
+                    }
                     if s.caseKeyword != nil { body[id].flags.insert(.explicit) }
                     if let type = s.typeAnnotation?.type { pattern = typed(pattern, type) }
+                    if s.caseKeyword == nil { checkNames() }
                     for decl in patternDecls { declare(decl) }
                     let clause = s.whereClause.map { make($0.condition) } ?? body.add(.none, range)
                     body.setChildren(id, [pattern, sequence, clause, make(block: s.body)])
@@ -206,7 +269,8 @@ extension SwlExprChecker {
         case .doStmt(let s):
             let id = body.add(.doStmt, range)
             inJump(id, label, isLoop: false, isDefault: false) {
-                if let clause = s.throwsClause { body[id].thrown = clause.type.map { sema.resolve($0, typeScope) } ?? types.anyError; body[id].flags.insert(.explicit) }
+                if s.throwsClause != nil, s.catchClauses.isEmpty { fail(range, "a 'do' statement with a 'throws' clause must have at least one 'catch'") }
+                if let clause = s.throwsClause { body[id].thrown = clause.type.map { resolve(thrown: $0) } ?? types.anyError; body[id].flags.insert(.explicit) }
                 let block = make(block: s.body)
                 body.setChildren(id, [block] + s.catchClauses.map { make(catch: $0) })
             }
@@ -245,7 +309,12 @@ extension SwlExprChecker {
             let range = span(element.condition)
             switch element.condition {
             case .expression(let e): return make(e)
-            case .availability: return body.add(.availableCondition, range)
+            case .availability(let c):
+                if c.availabilityKeyword.tokenKind == .poundAvailable, context.module !== sema.swift,
+                   !c.availabilityArguments.contains(where: { if case .token(let t) = $0.argument { t.text == "*" } else { false } }) {
+                    fail(range, "must handle potential future platforms with '*'")
+                }
+                return body.add(.availableCondition, range)
             case .matchingPattern(let c):
                 let value = make(c.initializer.value)
                 patternDecls = []
@@ -260,6 +329,11 @@ extension SwlExprChecker {
                 else { value = error(c, "unwrap condition requires a valid identifier") }
                 patternDecls = []
                 var pattern = inPattern(c.bindingSpecifier.tokenKind == .keyword(.let)) { make(pattern: c.pattern) }
+                var stack = [pattern]
+                while let at = stack.popLast() {
+                    if [.isPattern, .enumPattern, .somePattern, .boolPattern, .exprPattern].contains(body[at].kind) { fail(range, "pattern matching in a condition requires the 'case' keyword"); break }
+                    stack += body.children(at)
+                }
                 if let type = c.typeAnnotation?.type { pattern = typed(pattern, type) }
                 for decl in patternDecls { declare(decl) }
                 if let me = selfDecl, patternDecls.count == 1, patternDecls[0].name == me.name, body[value].kind == .declRef || body[value].kind == .paren {
@@ -312,6 +386,17 @@ extension SwlExprChecker {
         return last
     }
 
+    /// `@unknown case _` (checkUnknownAttrRestrictions)
+    private func check(unknown label: SwitchCaseLabelSyntax, isLast: Bool) {
+        if label.caseItems.count != 1 { fail(span(label), "'@unknown' cannot be applied to multiple patterns") }
+        if !isLast { fail(span(label), "'@unknown' can only be applied to the last case in a switch") }
+        guard let item = label.caseItems.first else { return }
+        if item.whereClause != nil { fail(span(item), "'where' cannot be used with '@unknown'") }
+        var pattern = item.pattern.as(ExpressionPatternSyntax.self)?.expression
+        while let list = pattern?.as(TupleExprSyntax.self)?.elements, list.count == 1 { pattern = list.first?.expression }
+        if !item.pattern.is(WildcardPatternSyntax.self), pattern?.is(DiscardAssignmentExprSyntax.self) != true { fail(span(item), "'@unknown' is only supported for catch-all cases (\"case _\")") }
+    }
+
     private func make(switchStatement e: SwitchExprSyntax, _ label: SwlName) -> Int32 {
         let id = body.add(.switchStmt, span(e))
         let subject = make(e.subject)
@@ -322,8 +407,9 @@ extension SwlExprChecker {
             // The variables of the case before.
             var before: [SwlDecl] = []
             var hasDefault = false, isLate = false
-            for element in e.cases {
+            for (i, element) in e.cases.enumerated() {
                 guard case .switchCase(let c) = element else { continue }
+                if c.attribute?.attributeName.trimmedDescription == "unknown", case .case(let label) = c.label { check(unknown: label, isLast: i == e.cases.count - 1) }
                 if hasDefault, !isLate { fail(span(c), "additional 'case' blocks cannot appear after the 'default' block of a 'switch'"); isLate = true }
                 if case .default = c.label { hasDefault = true }
                 cases.append(inScope {
@@ -406,6 +492,11 @@ extension SwlExprChecker {
     /// Whether every branch gives a value or doesn't end, so that the statement can
     /// stand for a `return`.
     func canBeValue(_ id: Int32) -> Bool {
+        var values: Set<Int32> = []
+        return hasValues(id, &values) && jumpsOutOfValues(id, values).isEmpty
+    }
+    private func hasValues(_ id: Int32, _ values: inout Set<Int32>) -> Bool {
+        values.insert(id)
         var hasValue = false
         func branch(_ block: Int32) -> Bool {
             let list = body.children(block)
@@ -414,7 +505,7 @@ extension SwlExprChecker {
             case .throwStmt, .fallthroughStmt: return true
             case .thenStmt: hasValue = true; return true
             case .ifStmt, .switchStmt:
-                if !canBeValue(last) { return false }
+                if !hasValues(last, &values) { return false }
                 hasValue = true
                 return true
             default:
@@ -425,6 +516,63 @@ extension SwlExprChecker {
         }
         for block in branches(id) { if block < 0 || !branch(block) { return false } }
         return hasValue
+    }
+    /// The `break`s, `continue`s, `return`s and `fallthrough`s below a node that leave an `if`
+    /// or `switch` expression, and that expression's statement. `values`: the statements that
+    /// are to become expressions.
+    func jumpsOutOfValues(_ root: Int32, _ values: Set<Int32> = []) -> [(node: Int32, from: Int32)] {
+        var out: [(node: Int32, from: Int32)] = []
+        // What each loop and each statement with a label or cases is in.
+        var homes: [Int32: Int32] = [:]
+        // `isPast`: an expression began since the last `switch`.
+        var stack: [(node: Int32, value: Int32, isPast: Bool)] = [(root, -1, false)]
+        while let (id, value, wasPast) = stack.popLast() {
+            var inside = value, isPast = wasPast
+            switch body[id].kind {
+            case .closure: (inside, isPast) = (-1, false)
+            case .ifExpr, .switchExpr: (inside, isPast) = (body[id].first, true)
+            case .returnStmt, .failStmt: if value >= 0 { out.append((id, value)) }
+            case .breakStmt, .continueStmt:
+                if value >= 0, body[id].value >= 0, homes[body[id].value] != value { out.append((id, value)) }
+            case .fallthroughStmt:
+                if isPast { out.append((id, value)) }
+            case .ifStmt, .switchStmt, .doStmt, .forStmt, .whileStmt, .repeatStmt:
+                // A `break` out of the `switch` that is the expression leaves it, too.
+                homes[id] = value == id ? -2 : value
+                if values.contains(id) { (inside, isPast) = (id, true) }
+                if body[id].kind == .switchStmt { isPast = false }
+            default: break
+            }
+            for c in body.children(id) where c >= 0 { stack.append((c, inside, isPast)) }
+        }
+        return out
+    }
+    /// What is wrong with `if` and `switch` expressions that only the whole body shows.
+    func checkValues() {
+        guard body.root >= 0, body.nodes.contains(where: { $0.kind == .ifExpr || $0.kind == .switchExpr }) else { return }
+        func name(_ value: Int32) -> String { body[value].kind == .ifStmt ? "if" : "switch" }
+        for (jump, value) in jumpsOutOfValues(body.root).reversed() {
+            let what = switch body[jump].kind { case .breakStmt: "break"; case .continueStmt: "continue"; case .fallthroughStmt: "fallthrough"; default: "return" }
+            fail(jump, "cannot use '\(what)' to transfer control out of '\(name(value))' expression")
+        }
+        // `if let x = if a { b } else { c } { x } else { d }` isn't one as a value itself.
+        for node in body.nodes where node.kind == .ifExpr || node.kind == .switchExpr {
+            var at = node.first
+            var subjects: [Int32] = []
+            if node.kind == .switchExpr { subjects.append(body[at].first) }
+            while at >= 0, body[at].kind == .ifStmt {
+                subjects += body.children(at).prefix(Int(body[at].value))
+                at = body.child(at, Int(body[at].value) + 1)
+            }
+            while let id = subjects.popLast() {
+                if id < 0 || body[id].kind == .closure { continue }
+                if body[id].kind == .ifExpr || body[id].kind == .switchExpr {
+                    fail(id, "'\(name(body[id].first))' may only be used as expression in return, throw, or as the source of an assignment")
+                    continue
+                }
+                subjects += body.children(id)
+            }
+        }
     }
     /// The blocks of an `if` or `switch`; -1 for a missing `else`.
     func branches(_ id: Int32) -> [Int32] {
@@ -461,7 +609,7 @@ extension SwlExprChecker {
             switch body[last].kind {
             case .throwStmt, .fallthroughStmt, .thenStmt: continue
             case .ifStmt, .switchStmt:
-                let place = body.wrap(last, .thenStmt, .none)
+                let place = moved(below: last, .thenStmt)
                 let value = whole(place, SwlRange(Int(body[place].start), Int(body[place].end)))
                 body[value].flags.insert(.impliedResult)
                 body.setChildren(last, [value])
@@ -470,7 +618,7 @@ extension SwlExprChecker {
                     fail(last, "non-expression branch of '\(what)' expression may only end with a 'throw'")
                     continue
                 }
-                let value = body.wrap(last, .thenStmt, .none)
+                let value = moved(below: last, .thenStmt)
                 body[value].flags.insert(.impliedResult)
             }
         }
@@ -485,9 +633,11 @@ extension SwlExprChecker {
         defer { patternLet = outer }
         return make()
     }
-    func typed(_ pattern: Int32, _ type: TypeSyntax, _ value: ExprSyntax? = nil) -> Int32 {
+    func typed(_ pattern: Int32, _ type: TypeSyntax, _ value: ExprSyntax? = nil, isBinding: Bool = false) -> Int32 {
         let id = body.add(.typedPattern, at: pattern, [pattern], [])
-        let resolved = value.flatMap { sema.countedArray(type, $0, typeScope) } ?? sema.settingEscaping(sema.resolveParameter(type, typeScope).type, true)
+        var scope = place(.variable)
+        if isBinding { scope.opaqueOwner = patternDecls.first }
+        let resolved = value.flatMap { sema.countedArray(type, $0, typeScope) } ?? sema.settingEscaping(sema.resolveParameter(type, scope).type, true)
         if resolved.isError { hasErrors = true }
         body[id].type = resolved
         body[id].thrown = resolved
@@ -495,6 +645,10 @@ extension SwlExprChecker {
         return id
     }
 
+    /// swiftc doesn't look at `$x` in the patterns of conditions and cases.
+    private func checkNames() {
+        for d in patternDecls where sema.isReserved(d.name) { fail(SwlRange(Int(d.offset), Int(d.offset)), sema.reservedMessage(d.name)) }
+    }
     private func variable(_ token: TokenSyntax, _ range: SwlRange) -> Int32 {
         let name = token.tokenKind == .keyword(.self) ? types.name("self") : sema.name(token)
         let position = offset(token.positionAfterSkippingLeadingTrivia)
@@ -503,7 +657,9 @@ extension SwlExprChecker {
         else if let shared = sharedDecls {
             guard let known = shared.first(where: { $0.name == name }) else { fail(range, "'\(types.text(name))' must be bound in every pattern"); return body.add(.anyPattern, range) }
             decl = known
-        } else { decl = makeLocal(name, position, isLet: patternLet ?? true) }
+            let isLet = patternLet ?? true
+            if known.modifiers.contains(.let) != isLet { fail(range, "'\(isLet ? "let" : "var")' pattern binding must match previous '\(isLet ? "var" : "let")' pattern binding") }
+        } else { decl = makeLocal(name, position, isLet: patternLet ?? true, isWritten: false) }
         if patternDecls.contains(where: { $0.name == name }) { fail(range, "invalid redeclaration of '\(types.text(name))'") }
         patternDecls.append(decl)
         let id = body.add(.namedPattern, range, [], patternLet ?? true ? .isLet : [])
@@ -595,11 +751,15 @@ extension SwlExprChecker {
             return castPattern(e.type, make(patternOrValue: e.expression), range)
         case .tupleExpr(let e):
             if e.elements.count == 1, let only = e.elements.first, only.label == nil { return make(patternOrValue: only.expression) }
-            return body.add(.tuplePattern, range, make(elements: e.elements))
+            let children = make(elements: e.elements)
+            if children.enumerated().contains(where: { i, c in !body[c].label.isEmpty && children[..<i].contains { body[$0].label == body[c].label } }) { fail(range, "cannot create a tuple with a duplicate element label") }
+            return body.add(.tuplePattern, range, children)
         case .optionalChainingExpr(let e): return body.add(.somePattern, range, [make(patternOrValue: e.expression)])
         case .memberAccessExpr(let e):
             guard let (name, decl, type) = element(of: e) else { return nil }
-            return remembered(made(name, decl, type))
+            let id = remembered(made(name, decl, type))
+            if e.base != nil { writtenParents.insert(id) }
+            return id
         case .declReferenceExpr(let e):
             if e.baseName.tokenKind == .wildcard { return body.add(.anyPattern, range) }
             guard let (name, decl, type) = element(named: e) else { return nil }
@@ -611,6 +771,7 @@ extension SwlExprChecker {
             else if let name = e.calledExpression.as(DeclReferenceExprSyntax.self) { found = element(named: name) }
             guard let found else { return nil }
             let id = remembered(made(found.0, found.1, found.2))
+            if e.calledExpression.as(MemberAccessExprSyntax.self)?.base != nil { writtenParents.insert(id) }
             let sub: Int32
             if e.arguments.count == 1, let only = e.arguments.first, only.label == nil { sub = make(patternOrValue: only.expression) }
             else { sub = body.add(.tuplePattern, range, make(elements: e.arguments)) }
@@ -638,14 +799,18 @@ extension SwlExprChecker {
         guard let base = e.base else { return (name, nil, .none) }
         guard let type = type(of: base), !type.isError, let nominal = nominal(type), nominal.kind == .enum,
               let decl = (nominal.memberTable[name] ?? []).first(where: { $0.kind == .enumElement }) else { return nil }
+        if base.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .wildcard }) { fail(span(base), "type placeholder not allowed here") }
         return (name, decl, type)
     }
-    /// The same for `a`, inside of the enum.
+    /// The same for `a`, inside of the enum, where it isn't said of an instance
+    /// (filterForEnumElement).
     private func element(named e: DeclReferenceExprSyntax) -> (SwlName, SwlDecl?, SwlType)? {
         guard case .identifier = e.baseName.tokenKind else { return nil }
         let name = sema.name(e.baseName)
         if scopes.contains(where: { $0.name == name }) { return nil }
-        guard let decl = lookup(name).found.first(where: { $0.kind == .enumElement }), let nominal = decl.nominalParent else { return nil }
+        let (found, base) = lookup(name)
+        guard let decl = found.first(where: { $0.kind == .enumElement }), let nominal = decl.nominalParent else { return nil }
+        if let base, let me = selfDecl, types.kind(me.type) != .metatype, isSelf(base) { return nil }
         return (name, decl, sema.selfType(of: nominal))
     }
 }

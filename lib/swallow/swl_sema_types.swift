@@ -119,11 +119,14 @@ public struct SwlParamFlags: OptionSet, Hashable {
     static let unwrapped = SwlParamFlags(rawValue: 2048)
     /// The part that is in a function's type.
     static let typeMask: Int32 = 127
-    /// `borrowing` is what a parameter is anyway: only `__shared` makes another type.
+    /// `(borrowing T) -> U` is another type than `(T) -> U`, though it is written and mangled
+    /// the same: in a type, `noImplicitCopy` alone says so.
     var inType: SwlParamFlags {
         let kept = SwlParamFlags(rawValue: rawValue & SwlParamFlags.typeMask)
-        return contains([.shared, .noImplicitCopy]) ? kept.subtracting(.shared) : kept
+        return contains(.noImplicitCopy) && !contains(.owned) ? kept.subtracting(.shared).union(.noImplicitCopy) : kept
     }
+    /// For overrides, whose function types may differ in that.
+    var written: SwlParamFlags { subtracting(.noImplicitCopy) }
 }
 
 public struct SwlExistentialFlags: OptionSet {
@@ -154,6 +157,21 @@ struct SwlTypeFlags: OptionSet {
     static let hasLValue = SwlTypeFlags(rawValue: 128)
 }
 
+/// What is known of some types while one is walked through. A few are found faster in a
+/// list than in a table.
+struct SwlTypeMemo {
+    private var list: [(key: SwlType, value: SwlType)] = [], table: [SwlType: SwlType] = [:]
+    subscript(_ t: SwlType) -> SwlType? {
+        get { table.isEmpty ? list.first { $0.key == t }?.value : table[t] }
+        set {
+            guard let newValue else { return }
+            if table.isEmpty, list.count < 16 { list.append((t, newValue)); return }
+            if table.isEmpty { for (k, v) in list { table[k] = v } }
+            table[t] = newValue
+        }
+    }
+}
+
 /// Every name and type of a program.
 public final class SwlTypes {
     struct Node {
@@ -169,6 +187,9 @@ public final class SwlTypes {
     }
     private(set) var nodes: [Node] = []
     private(set) var operands: [Int32] = []
+    private(set) var variableLists: [Int32] = []
+    private var variableTypes: [SwlType] = []
+    private var variableRanges: [(first: Int32, count: Int32)] = []
     private var table: [Int32]
     private var names: [String] = [""]
     private var nameIDs: [String: Int32] = ["": 0]
@@ -405,6 +426,8 @@ public final class SwlTypes {
             }
         }
     }
+    /// An integer, or a parameter that stands for one.
+    func isValue(_ t: SwlType) -> Bool { kind(t) == .integer || kind(t) == .param && payload(t) & 3 == 2 }
     func isTypeParameter(_ t: SwlType) -> Bool {
         var t = t
         while true {
@@ -452,16 +475,52 @@ public final class SwlTypes {
         }
     }
 
+    /// A variable of the solver, by its number.
+    func variable(_ i: Int) -> SwlType {
+        if i < variableTypes.count { return variableTypes[i] }
+        let type = make(.variable, Int32(i))
+        if i == variableTypes.count { variableTypes.append(type) }
+        return type
+    }
+    /// The variables that a type is written with, each once, as places in `variableLists`;
+    /// nil if there are many. Worked out once for each type.
+    func variables(of t: SwlType) -> Range<Int>? {
+        let id = Int(t.id)
+        while variableRanges.count <= id { variableRanges.append((-1, 0)) }
+        let known = variableRanges[id]
+        if known.first >= 0 { return Int(known.first)..<Int(known.first + known.count) }
+        if known.first == -2 { return nil }
+        let first = variableLists.count
+        var seen: [Int32] = [], stack = [t]
+        while let next = stack.popLast() {
+            if !self.flags(next).contains(.hasVariable) || seen.contains(next.id) { continue }
+            seen.append(next.id)
+            if seen.count > 64 {
+                variableLists.removeSubrange(first...)
+                variableRanges[id] = (-2, 0)
+                return nil
+            }
+            if kind(next) == .variable { variableLists.append(payload(next)) } else { forEachOperand(next) { stack.append($0) } }
+        }
+        variableRanges[id] = (Int32(first), Int32(variableLists.count - first))
+        return first..<variableLists.count
+    }
+
     /// Replaces types from the outside in: where `f` answers, its answer is not
     /// looked into. Each distinct type is visited once.
     func transform(_ t: SwlType, only flags: SwlTypeFlags = SwlTypeFlags(rawValue: 255), _ f: (SwlType) -> SwlType?) -> SwlType {
-        var memo: [SwlType: SwlType] = [:]
-        return transform(t, flags, &memo, f)
+        // Not itself remembered: most types are no deeper than this.
+        if flags.rawValue != 255 && self.flags(t).isDisjoint(with: flags) { return t }
+        if let new = f(t) { return new }
+        if t.id < 0 { return t }
+        var memo = SwlTypeMemo()
+        return mapOperands(t) { transform($0, flags, &memo, f) }
     }
-    private func transform(_ t: SwlType, _ flags: SwlTypeFlags, _ memo: inout [SwlType: SwlType], _ f: (SwlType) -> SwlType?) -> SwlType {
+    private func transform(_ t: SwlType, _ flags: SwlTypeFlags, _ memo: inout SwlTypeMemo, _ f: (SwlType) -> SwlType?) -> SwlType {
         if self.flags(t).isDisjoint(with: flags) && flags.rawValue != 255 { return t }
         if let known = memo[t] { return known }
         let result: SwlType
+        if t.id < 0 || nodes[Int(t.id)].count == 0 { return f(t) ?? t }
         if let new = f(t) {
             result = new
         } else {
@@ -472,10 +531,13 @@ public final class SwlTypes {
     }
 
     func contains(_ t: SwlType, _ test: (SwlType) -> Bool) -> Bool {
-        var seen: Set<SwlType> = []
+        if t.id < 0 || nodes[Int(t.id)].count == 0 { return test(t) }
+        var seen = SwlTypeMemo()
         var stack = [t]
         while let next = stack.popLast() {
-            if !seen.insert(next).inserted { continue }
+            if nodes[Int(next.id)].count == 0 { if test(next) { return true }; continue }
+            if seen[next] != nil { continue }
+            seen[next] = next
             if test(next) { return true }
             forEachOperand(next) { stack.append($0) }
         }

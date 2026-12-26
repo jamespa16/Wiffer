@@ -91,7 +91,7 @@ struct SwlNames {
 /// Whether and how willingly a declaration is used.
 struct SwlUsability: OptionSet {
     let rawValue: UInt8
-    static let unavailable = SwlUsability(rawValue: 1), unavailableInEmbedded = SwlUsability(rawValue: 2), disfavored = SwlUsability(rawValue: 4)
+    static let unavailable = SwlUsability(rawValue: 1), unavailableInEmbedded = SwlUsability(rawValue: 2), disfavored = SwlUsability(rawValue: 4), unavailableInSwift = SwlUsability(rawValue: 8), deprecated = SwlUsability(rawValue: 16)
 }
 
 public final class SwlSema {
@@ -133,6 +133,10 @@ public final class SwlSema {
     var rewriteSymbols = SwlSymbolTable()
     var protocolRules: SwlRewriteSystem!
     var signatures: [SwlSignatureKey: SwlSignature] = [:]
+    /// Type parameters that are a concrete type and have other requirements, by signature and by declaration.
+    var concreteClashes: [SwlSignatureKey: [SwlClash]] = [:]
+    var conflicts: [SwlSignatureKey: (SwlType, SwlType)] = [:]
+    var clashes: [Int32: [SwlClash]] = [:]
     /// Protocols whose rules are being made. A signature made meanwhile may lack some of
     /// them, so it isn't kept.
     var openProtocols = 0
@@ -142,6 +146,8 @@ public final class SwlSema {
     /// The concrete types that `reduce` is working on, and how often it was asked.
     var reducing: [(type: SwlType, system: SwlRewriteSystem)] = []
     var reduceSteps = 0
+    /// Set by a type that is found inside itself: `T == [T]`.
+    var sawEndless = false
     var mostMinimizing = 0
     /// Declarations with `@_implements(P, name)`, by protocol.
     var implementers: [Int32: [SwlDecl]] = [:]
@@ -149,6 +155,15 @@ public final class SwlSema {
     var boundByWitness: Set<Int32> = []
     /// The class of `protocol P: C`, or none.
     var protocolSuperclasses: [Int32: SwlType] = [:]
+    var writtenSelfSuperclasses: [Int32: SwlType] = [:]
+    var hiddenAliasNames: [Int32: Set<SwlName>] = [:]
+
+    /// As swiftc's `-package-name`: without one `package` is an error.
+    public var packageName: String?
+    /// `SwlExprChecker.behavior` of the nominal types that were asked about.
+    var behaviors: [SwlBehavior?] = []
+    /// Steps of the solver for one expression.
+    var workLimit = SwlExprChecker.maxWork
 
     public init(_ front: SwlFrontEnd) {
         self.front = front
@@ -229,6 +244,8 @@ public final class SwlSema {
     private var reported: Set<String> = []
     /// How many parts of a type `text` still writes below `shown`; nil is all of them.
     var partsLeft: Int?
+    private(set) lazy var attributeKinds = makeAttributeKinds()
+    private(set) lazy var simpleAttributes = makeSimpleAttributes()
     private(set) lazy var attributeNames = Set(swlAttributeNames.split(whereSeparator: { $0 == " " || $0 == "\n" }).map { String($0) })
     /// Takes back what was said after the first `count` messages.
     func withdraw(after count: Int) {
@@ -252,7 +269,7 @@ public final class SwlSema {
     /// The statements outside of declarations, by file, once a name in them is asked for.
     var topLevels: [Int: SwlTopLevel] = [:]
     /// By a declaration's id: whether it, or what it is in, can't be used in Embedded Swift.
-    var unavailableDecls: [Int32: Bool] = [:]
+    var unavailableDecls: [Int32: SwlUsability] = [:]
     var usabilities: [Int32: SwlUsability] = [:]
     /// Whether a file has a `guard` outside of declarations.
     var hasTopLevelGuard: [Int: Bool] = [:]
@@ -261,7 +278,18 @@ public final class SwlSema {
     var refinements: [Int64: Bool] = [:]
     public internal(set) var mostExprWork = 0
     var genericUses: [SwlGenericUse] = []
+    /// `throws(E)` in function types: E is checked at the end too.
+    var thrownUses: [(type: SwlType, owner: SwlDecl, syntax: Syntax)] = []
     var knownUses: Set<SwlGenericUse.Key> = []
+    /// Tuples' elements, and function types' and closures' parameters that don't say who
+    /// owns them: these have to be copyable.
+    var copyUses: [(type: SwlType, isParam: Bool, owner: SwlDecl, syntax: Syntax)] = []
+    var inlineParams: [Int32: [Int]] = [:]
+    /// `T: ~Copyable` and the like, and compositions with `~Copyable` in them.
+    var suppressions: [(subject: SwlType, proto: SwlDecl, owner: SwlDecl)] = []
+    var mixedCompositions: [(type: SwlType, owner: SwlDecl, syntax: Syntax)] = []
+    struct CopyKey: Hashable { var type: SwlType; var isParam: Bool; var owner: Int32 }
+    var knownCopies: Set<CopyKey> = []
 
     func file(of decl: SwlDecl) -> SwlFile { front.files[Int(decl.file)] }
 

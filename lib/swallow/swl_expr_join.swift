@@ -21,7 +21,7 @@ extension SwlExprChecker {
     func combine(_ op: Operation, _ a: SwlType, _ b: SwlType, _ failed: inout Bool) -> SwlType? {
         if a == b { return a }
         work += 1
-        if work > SwlExprChecker.maxWork { return nil }
+        if work > sema.workLimit { return nil }
         var a = a, b = b, ka = behavior(a), kb = behavior(b)
         if ka == .unknown || kb == .unknown { return nil }
         func fail() -> SwlType { failed = true; return op == .join ? types.existential([]) : types.never }
@@ -165,6 +165,7 @@ extension SwlExprChecker {
         guard let value = combine(op, result(a), result(b), &failed) else { return nil }
         var params: [SwlParam] = []
         for (p, q) in zip(x, y) {
+            let p = plain(p), q = plain(q)
             if p.flags != q.flags { return fail() }
             var type = p.type
             if p.flags.contains(.inout) || p.flags.contains(.variadic) {

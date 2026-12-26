@@ -44,7 +44,7 @@ extension SwlExprChecker {
                 continue
             }
             if failed { return .error }
-            set(visit.node, generated(visit.node, last == 0 ? wanted : .none))
+            set(visit.node, simplify(generated(visit.node, last == 0 ? wanted : .none)))
             if failed { return .error }
             open.removeLast()
         }
@@ -65,7 +65,6 @@ extension SwlExprChecker {
         let loc = SwlLoc(node: id)
         switch body[id].kind {
         case .interpolatedString, .closure, .ifExpr, .switchExpr, .tap: return []
-        case .binary: return [children[1], children[0], children[2]]
         case .coerce, .forcedCast, .conditionalCast:
             let to = openUnbounds(in: body[id].type, loc)
             early[id] = to
@@ -211,7 +210,15 @@ extension SwlExprChecker {
         case .coerce:
             let to = early[id]!
             if to.isError { return .error }
-            if !isBridged(part(id, 0), to) { require(.conversion, part(id, 0), to, loc.with(.coercion)) }
+            let from = part(id, 0)
+            if isBridged(from, to) { return to }
+            if hasVariables(from) || hasVariables(to) {
+                // Upstream has a disjunction of this and of bridging to Objective-C. What it
+                // says of a variable is only seen when its turn comes: in `{ $0 as T? }`, `$0`
+                // is what the context gives.
+                choices.append([SwlChoice(kind: .coercion, base: to, isFavored: true), SwlChoice(kind: .bridging, base: to)])
+                add(SwlConstraint(kind: .disjunction, a: from, b: .none, loc: loc.with(.coercion), extra: Int32(choices.count - 1)))
+            } else { require(.conversion, from, to, loc.with(.coercion)) }
             return to
         case .forcedCast, .conditionalCast:
             let to = early[id]!
@@ -449,7 +456,7 @@ extension SwlExprChecker {
         let out = fresh(loc.with(.result), .noescape)
         // What is called doesn't wait for what it gives, also if it could be set.
         let called = resolved(function)
-        add(SwlConstraint(kind: .applicable, a: types.function(params, out, .escaping), b: isLValue(called) ? rvalue(called) : function, loc: loc.with(.function)), active: true)
+        add(SwlConstraint(kind: .applicable, a: types.function(params, out, .escaping), b: isLValue(called) && types.kind(rvalue(called)) == .function ? rvalue(called) : function, loc: loc.with(.function)), active: true)
         reconsider(function)
         simplifyAll()
         return out
@@ -514,20 +521,42 @@ extension SwlExprChecker {
         while let c = stack.popLast() {
             switch body[c].kind {
             case .tryExpr, .throwStmt: return true
-            case .forceTry, .optionalTry: continue
+            // A `defer` is a function of its own, and none that throws.
+            case .forceTry, .optionalTry, .deferStmt: continue
             // What a closure captures by value is worked out here, outside of it.
             case .closure: stack += body.closures[Int(body[c].value)].captureList.map(\.value).filter { $0 >= 0 }
             case .doStmt:
                 let parts = body.children(c)
                 let isExhaustive = parts.dropFirst().contains { clause in
                     body.children(clause).prefix(Int(body[clause].value)).contains { item in
-                        let p = body[item].first
+                        var p = body[item].first
+                        // `catch let e as any Error`
+                        if body[p].kind == .isPattern, body[p].thrown == types.anyError {
+                            if body[p].first < 0 { return body[body.child(item, 1)].kind == .none }
+                            p = body[p].first
+                        }
                         return body[p].kind == .none || (body[p].kind == .anyPattern || body[p].kind == .namedPattern) && body[body.child(item, 1)].kind == .none
                     }
                 }
                 if parts.count > 1, isExhaustive { for clause in parts.dropFirst() { stack += body.children(clause) } } else { stack += parts }
+            // The value of a local variable with observers is a body of its own.
+            case .localDecl where body[c].decl >= 0:
+                let d = sema.decls[Int(body[c].decl)]
+                if d.kind == .variable, !d.modifiers.contains(.lazy), let value = d.binding?.initializer, hasTry(Syntax(value)) { return true }
             default: stack += body.children(c)
             }
+        }
+        return false
+    }
+    private func hasTry(_ root: Syntax) -> Bool {
+        var stack = [root]
+        while let s = stack.popLast() {
+            if s.is(ClosureExprSyntax.self) { continue }
+            if let t = s.as(TryExprSyntax.self) {
+                if t.questionOrExclamationMark == nil { return true }
+                continue
+            }
+            stack += s.children(viewMode: .sourceAccurate)
         }
         return false
     }

@@ -60,6 +60,8 @@ extension SwlSema {
             var base = types.typeOperand(type, 0)
             // Of what is in an existential: what the type is known to be.
             if types.kind(base) == .member, types.hasOpened(base) { base = closed(base) }
+            let whole = types.kind(base) == .opened ? types.typeOperand(base, 0) : base
+            if types.kind(whole) == .existential, !isComposition(whole), !types.existentialMembers(whole).isEmpty { return "(" + text(whole) + ").Type" }
             return wrapped(base) + ([.existential, .existentialMetatype, .opened].contains(types.kind(base)) ? ".Protocol" : ".Type")
         // `any A & P.Type`, as the compiler's own dump has it.
         case .existentialMetatype: return text(types.typeOperand(type, 0)) + ".Type"
@@ -84,6 +86,7 @@ extension SwlSema {
 
     private func wrapped(_ type: SwlType) -> String {
         let text = text(type)
+        let type = types.kind(type) == .opened ? types.typeOperand(type, 0) : type
         return types.kind(type) == .function || (types.kind(type) == .existential && isComposition(type)) ? "(" + text + ")" : text
     }
 

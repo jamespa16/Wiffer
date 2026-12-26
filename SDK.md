@@ -1644,9 +1644,10 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   in every mode. **Change a command in both** `build.sh` and
   `lib/build/build_toolset.swift`. Both take files in byte order
   (build.sh sets `LC_ALL=C`), whatever your locale.
-- **`--compiler swallow`** (`WIFFER_COMPILER=swallow`): the programs in
-  `tools/swallow/compile/PROGRAMS` are made by our compiler alone (`BuildModes.ownPrograms`);
-  everything else is the default build's. Only those programs' keys cover the compiler.
+- **`--compiler swallow`** (`WIFFER_COMPILER=swallow`): the kernel and the programs in
+  `tools/swallow/compile/PROGRAMS` are made by our compiler alone (`BuildModes.ownKernel`,
+  `.ownPrograms`); everything else is the default build's. Only their keys cover the compiler.
+  `swallow-programs`: without the kernel.
 - **Keys.** Upstream: build.sh's own, so the two share `build/cache`.
   Swallow: the commands, the tools' contents
   and the inputs' contents, without permission bits, so a tree has the same

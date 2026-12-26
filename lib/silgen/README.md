@@ -41,9 +41,9 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
   `swiftc -emit-silgen`; every difference is counted by cause and named.
 - Whole programs (the kernel, 19 /bin programs, the browser, the standard library) were last
   compared at the merge of SH8's ca6fb45, with the fixtures and all generated programs named below.
-- `WIFFER_COMPILER=swallow ./build.sh` puts programs on the ISO that came from source to
-  object without swiftc: those in `tools/swallow/compile/PROGRAMS`. The rest, the kernel and
-  the linker are the default build's.
+- `WIFFER_COMPILER=swallow ./build.sh` puts a kernel and programs on the ISO that came from
+  source to object without swiftc: those in `tools/swallow/compile/PROGRAMS`. The rest and the
+  linker are the default build's. `swallow-programs`: without the kernel.
 - `stdlib.sh`: the standard library against swiftc's SIL of it (`tools/swallow/silcorpus/stdlib.sh`
   writes that). It fails on a global or table that differs and isn't in `stdlib.explained` with
   exactly that difference and a reason, and on other numbers of functions than that file has.

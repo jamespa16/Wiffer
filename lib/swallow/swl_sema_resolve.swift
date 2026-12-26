@@ -7,6 +7,10 @@
 // signature is known and answers it.
 
 /// Where a type is written, and what it may be.
+/// The typealiases that types are written with, and what stands for the parameters
+/// around and of each: only the types they stand for remain in a type.
+final class SwlAliasUses { var all: [(decl: SwlDecl, params: [SwlDecl], args: [SwlType])] = [] }
+
 struct SwlTypeScope {
     enum Stage { case structural, interface }
     var decl: SwlDecl
@@ -19,7 +23,24 @@ struct SwlTypeScope {
     var opaqueOwner: SwlDecl?
     /// Nothing is reported.
     var isSilent = false
+    /// Where the next type to resolve is written; the types in it are elsewhere again.
+    var place = SwlTypePlace.other
+    /// In a function type's parameters, where `some P` can't be.
+    var isFunctionInput = false
+    /// In what a function type gives.
+    var isFunctionResult = false
+    /// What a class's `Self` can't be named in.
+    var noSelf: String?
+    /// After `each`.
+    var isEach = false
+    /// In an expression or a statement: `T` where `T == Int` is known is `Int`.
+    var isBody = false
+    /// Where what is written may ask something of the parameters around it.
+    var aliases: SwlAliasUses?
 }
+
+/// Where a type is written, as far as it matters for what may stand there. (TypeResolverContext)
+enum SwlTypePlace { case argument, parameter, variadic, subscriptParameter, payload, result, variable, inoutParameter, other }
 
 extension SwlSema {
     // MARK: Generic parameters
@@ -260,7 +281,10 @@ extension SwlSema {
             let up: SwlType
             if let known = protocolSuperclasses[id] { up = known } else {
                 let found = signature(of: decls[Int(id)])?.superclass(of: types.param(0, 0)) ?? .none
-                up = types.kind(found) == .nominal ? found : .none
+                // Of `C<Self.A>` only a superclass that doesn't name Self counts here.
+                var outside = types.kind(found) == .nominal ? found : .none
+                while !outside.isNone, types.flags(outside).contains(.hasParam) { outside = superclassType(of: outside) }
+                up = outside
                 protocolSuperclasses[id] = up
             }
             if !up.isNone { return up }
@@ -287,6 +311,8 @@ extension SwlSema {
         case .existential:
             for id in types.existentialProtocols(base) {
                 if let found = lookupMemberType(name, in: decls[Int(id)], from: context), found.decl.kind != .associatedType {
+                    // Nobody knows what `typealias X = Self` is here.
+                    if found.decl.kind == .typealias, found.decl.nominalParent?.kind == .protocol, types.contains(underlyingType(of: found.decl), { $0 == self.types.param(0, 0) }) { continue }
                     return use(found.decl, through: base, in: found.via ?? decls[Int(id)], args: args)
                 }
             }
@@ -302,12 +328,12 @@ extension SwlSema {
     /// A nominal type or typealias that is a member of `context`, reached by `base`.
     /// Nil if it needs generic arguments and has none.
     private func use(_ decl: SwlDecl, through base: SwlType, in context: SwlDecl, args: [SwlType]?) -> SwlType? {
+        if decl.kind == .protocol { return args == nil ? types.existential([decl]) : nil }
         let (params, outer) = contextSubstitution(of: context, for: base)
         let own = genericParams(of: decl)
         if !own.isEmpty, args == nil || args!.count != own.count, !own.contains(where: { $0.modifiers.contains(.pack) }) { return nil }
         let all = outer + packed(args ?? [], for: own)
         if decl.kind == .typealias { return substitute(underlyingType(of: decl), params + own, all) }
-        if decl.kind == .protocol { return types.existential([decl]) }
         // A type nested in a protocol's extension has no generic context of its own.
         return types.nominal(decl, all)
     }
@@ -355,7 +381,19 @@ extension SwlSema {
             types.overflowed = false
             fail("type is nested too deeply", syntax, scope)
         }
-        return type
+        if scope.place != .argument, types.isValue(type), scope.stage == .interface {
+            fail("the value '\(shown(type))' cannot be used as a type here", syntax, scope)
+            return .error
+        }
+        // `Copyable` alone says nothing: as a type of values it is `Any`. (What `T: Copyable`
+        // names comes through here, too.)
+        if ![.argument, .other].contains(scope.place), types.kind(type) == .existential, type != types.existential([]) { return withoutInvertible(type) }
+        return scope.isBody && !types.flags(type).isDisjoint(with: .hasParam) ? signature(of: scope.decl)?.reduce(type) ?? type : type
+    }
+
+    private func withoutInvertible(_ type: SwlType) -> SwlType {
+        let protocols = types.existentialProtocols(type)
+        return !protocols.isEmpty && types.operand(type, 0) < 0 && protocols.allSatisfy { isInvertible(decls[Int($0)]) } ? types.existential([], SwlExistentialFlags(rawValue: types.payload(type))) : type
     }
 
     private func fail(_ message: String, _ node: some SyntaxProtocol, _ scope: SwlTypeScope, id: String = "type") {
@@ -363,13 +401,18 @@ extension SwlSema {
     }
 
     private func resolveRaw(_ syntax: TypeSyntax, _ scope: SwlTypeScope) -> SwlType {
+        let place = scope.place
+        var scope = scope
+        scope.place = .other
         switch syntax.as(TypeSyntaxEnum.self) {
         case .identifierType(let t): return resolve(t, scope)
         case .memberType(let t): return resolve(t, scope)
         case .arrayType(let t): return sugar("Array", [t.element], syntax, scope)
         case .dictionaryType(let t): return sugar("Dictionary", [t.key, t.value], syntax, scope)
         case .optionalType(let t): return sugar("Optional", [t.wrappedType], syntax, scope)
-        case .implicitlyUnwrappedOptionalType(let t): return sugar("Optional", [t.wrappedType], syntax, scope)
+        case .implicitlyUnwrappedOptionalType(let t):
+            if scope.isFunctionInput || scope.isFunctionResult || ![.parameter, .subscriptParameter, .payload, .result, .variable].contains(place) { fail("using '!' is not allowed here; perhaps '?' was intended?", t, scope) }
+            return sugar("Optional", [t.wrappedType], syntax, scope)
         case .inlineArrayType(let t):
             guard let decl = known("InlineArray") else { return .error }
             let count = resolve(argument: t.count, scope)
@@ -377,22 +420,34 @@ extension SwlSema {
             return count.isError || element.isError ? .error : types.nominal(decl, [count, element])
         case .tupleType(let t):
             var elements: [(type: SwlType, label: SwlName)] = []
+            let isParen = t.elements.count == 1 && t.elements.first!.firstName == nil
+            if isParen, place != .other { scope.place = place }
             for e in t.elements {
+                if e.ellipsis != nil { fail("variadic parameter cannot appear outside of a function parameter list", e, scope); return .error }
                 let type = resolve(e.type, scope)
                 if type.isError { return .error }
+                if let first = e.firstName, let second = e.secondName { fail(first.tokenKind == .wildcard ? "tuple element cannot have two labels" : "tuple element cannot have two labels: '\(first.text)' and '\(second.text)'", e, scope) }
                 elements.append((type, label(e.firstName)))
             }
+            if elements.count == 1, !isParen, !elements[0].label.isEmpty { fail("cannot create a single-element tuple with an element label", t, scope) }
+            if elements.count > 1, elements.enumerated().contains(where: { i, e in !e.label.isEmpty && elements[..<i].contains { $0.label == e.label } }) { fail("cannot create a tuple with a duplicate element label", t, scope) }
+            if elements.count > 1 { for (e, syntax) in zip(elements, t.elements) { note(copyOf: e.type, isParam: false, syntax, scope) } }
             return types.tuple(elements)
         case .functionType(let t): return resolve(t, [], scope)
-        case .attributedType(let t): return resolve(t, scope).type
+        case .attributedType(let t):
+            scope.place = place
+            return resolve(t, scope).type
         case .compositionType(let t): return resolve(t, scope)
         case .someOrAnyType(let t): return resolve(t, scope)
         case .metatypeType(let t):
             let base = resolve(t.baseType, scope)
             if base.isError { return .error }
-            if t.metatypeSpecifier.tokenKind == .keyword(.Type), types.kind(base) == .existential, !isExplicitExistential(t.baseType) {
+            if t.metatypeSpecifier.tokenKind == .keyword(.Type), types.kind(base) == .existential, isConstraint(t.baseType, from: scope.isClause ? clauseContext(scope.decl) : scope.decl) {
                 return types.make(.existentialMetatype, 0, [base.id])
             }
+            // `P.Type.Type`: the type of one of those is in it, not of `(any P).Type`.
+            if types.kind(base) == .existentialMetatype, t.baseType.is(MetatypeTypeSyntax.self) { fail("'\(t.trimmedDescription)' is not supported", t, scope); return .error }
+            if t.metatypeSpecifier.tokenKind != .keyword(.Type), types.kind(base) != .existential { fail("cannot use 'Protocol' with non-protocol type '\(shown(base))'", t, scope); return .error }
             return types.metatype(base)
         case .suppressedType(let t):
             guard let p = invertible(t.type, from: scope.decl) else {
@@ -405,7 +460,9 @@ extension SwlSema {
             if pattern.isError { return .error }
             guard let count = packParam(in: pattern) else { fail("pack expansion has no pack in it", t, scope); return .error }
             return types.make(.packExpansion, 0, [pattern.id, count.id])
-        case .packElementType(let t): return resolve(t.pack, scope)
+        case .packElementType(let t):
+            scope.isEach = true
+            return resolve(t.pack, scope)
         case .classRestrictionType: return types.existential([], .anyObject)
         case .namedOpaqueReturnType, .missingType:
             fail("type is not supported", syntax, scope)
@@ -440,6 +497,19 @@ extension SwlSema {
         return types.nominal(decl, out)
     }
     /// Its requirements are checked at the end: checkGenericUses.
+    func note(member ext: SwlDecl, of base: SwlType, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) {
+        guard !scope.isSilent, scope.stage == .interface, ext.kind == .extension, ext.whereClause != nil, let nominal = ext.extended else { return }
+        var at: SwlDecl? = scope.decl
+        while let next = at { if next === ext { return }; at = next.parent }
+        if nominal.kind == .protocol { return note(ext, [base], syntax, scope) }
+        guard types.kind(base) == .nominal, types.payload(base) == nominal.id else { return }
+        note(ext, (0..<types.operandCount(base)).map { types.typeOperand(base, $0) }, syntax, scope)
+    }
+    func saysOwner(_ flags: SwlParamFlags) -> Bool { !flags.isDisjoint(with: [.inout, .owned, .shared, .noImplicitCopy]) }
+    func note(copyOf type: SwlType, isParam: Bool, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) {
+        guard !scope.isSilent, scope.stage == .interface, types.kind(type) == .nominal || types.kind(type) == .existential || types.isTypeParameter(type) else { return }
+        if knownCopies.insert(CopyKey(type: type, isParam: isParam, owner: scope.decl.id)).inserted { copyUses.append((type, isParam, scope.decl, Syntax(syntax))) }
+    }
     private func note(_ decl: SwlDecl, _ args: [SwlType], _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) {
         if scope.isSilent { return }
         let use = SwlGenericUse(decl: decl, args: args, owner: scope.decl, syntax: Syntax(syntax))
@@ -449,7 +519,10 @@ extension SwlSema {
     /// A generic argument: a type, or an integer for a `let n: Int` parameter.
     private func resolve(argument: GenericArgumentSyntax, _ scope: SwlTypeScope) -> SwlType {
         switch argument.argument {
-        case .type(let type): return resolve(type, scope)
+        case .type(let type):
+            var scope = scope
+            scope.place = .argument
+            return resolve(type, scope)
         case .expr(let expr):
             var expr = expr
             var negative = false
@@ -481,6 +554,8 @@ extension SwlSema {
         }
         if name == names.bigSelf, t.name.tokenKind == .keyword(.Self) {
             guard let type = contextSelf(scope) else { fail("'Self' is only available in a type", t, scope); return .error }
+            if args != nil { fail("cannot specialize 'Self'", t, scope); return .error }
+            if let place = scope.noSelf, types.kind(type) == .dynamicSelf { fail("covariant 'Self' type cannot be referenced from a \(place)", t, scope, id: "self"); return .error }
             return type
         }
         if name == names.bigAny, t.name.tokenKind == .keyword(.Any) { return types.existential([]) }
@@ -488,6 +563,10 @@ extension SwlSema {
         if scope.isClause {
             // A clause sees the declaration's own parameters, not its members.
             for param in genericParams(of: scope.decl) where param.name == name { return type(of: param) }
+        }
+        if let found = lookupType(name, from: start, for: scope.decl), found.decl.kind == .genericParam, found.decl.modifiers.contains(.pack), !scope.isEach {
+            fail("type pack '\(types.text(name))' must be referenced with 'each'", t, scope)
+            return .error
         }
         guard let found = lookupType(name, from: start, for: scope.decl) else {
             fail("cannot find type '\(types.text(name))' in scope", t, scope, id: "unknownType")
@@ -532,16 +611,46 @@ extension SwlSema {
         if decl.kind == .associatedType {
             if base.isNone { return .error }  // outside a protocol: checkPlace reports it
             if types.isTypeParameter(base) { return reduce(member(base, decl), scope) }
+            checkDefault(decl, base, syntax, scope)
             let type = memberType(decl, of: base)
             if type.isError { fail("type '\(shown(base))' has no '\(types.text(decl.name))': its conformance to '\(types.text(decl.parent!.name))' is incomplete", syntax, scope) }
             return type
         }
         let context = found.via ?? found.scope
+        // A class's member, seen from a protocol whose types inherit from it.
+        if types.isTypeParameter(base), context?.selfNominal?.kind == .class, let scope = found.scope { base = selfSuperclass(of: scope) }
         let (params, outer) = base.isNone || context == nil ? ([], []) : contextSubstitution(of: context!, for: base)
+        // One of an extension with conditions, which have to hold here too.
+        if !base.isNone, let ext = decl.parent { note(member: ext, of: base, syntax, scope) }
         return use(decl, params, outer, args, syntax, scope)
     }
 
+    /// Two protocols that have nothing to do with each other give an associated type of one name
+    /// different defaults. Which one counts depends in swiftc on who asks first: a declaration
+    /// that names it, or the check of the conformances once the type's own declarations are done.
+    /// After the type that's always the latter, which is what there is here; before that
+    /// it has to be written.
+    private func checkDefault(_ assoc: SwlDecl, _ base: SwlType, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) {
+        guard !scope.isBody, !scope.isSilent, types.kind(base) == .nominal else { return }
+        let nominal = decls[Int(types.payload(base))]
+        guard let whole = nominal.syntax, nominal.file >= 0, scope.decl.file >= 0,
+              (scope.decl.file, syntax.position.utf8Offset) < (nominal.file, whole.endPosition.utf8Offset) else { return }
+        func written(_ proto: SwlDecl) -> SwlType? {
+            guard let own = proto.memberTable[assoc.name]?.first(where: { $0.kind == .associatedType }), own.typeSyntax != nil else { return nil }
+            let type = underlyingType(of: own)
+            return type.isError ? nil : type
+        }
+        let all = conformances(of: nominal).list.map { $0.proto }.filter { written($0) != nil }
+        for (i, a) in all.enumerated() {
+            for b in all[(i + 1)...] where a !== b && written(a) != written(b) && !inherits(a, from: b) && !inherits(b, from: a) {
+                fail("'\(types.text(assoc.name))' has different defaults in '\(types.text(a.name))' and '\(types.text(b.name))', and which one counts here is not supported; add a typealias to '\(types.text(nominal.name))'", syntax, scope, id: "associatedType")
+                return
+            }
+        }
+    }
+
     private func use(_ decl: SwlDecl, _ params: [SwlDecl], _ outer: [SwlType], _ args: [SwlType]?, _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) -> SwlType {
+        if isUnavailable(type: decl, from: scope.decl) { fail("'\(types.text(decl.name))' is unavailable", syntax, scope, id: "unavailable") }
         let own = genericParams(of: decl)
         if decl.kind == .protocol {
             guard let args else { return types.existential([decl]) }
@@ -578,6 +687,7 @@ extension SwlSema {
         }
         if !ownArgs.isEmpty { note(decl, outer + ownArgs, syntax, scope) }
         if decl.kind == .typealias {
+            scope.aliases?.all.append((decl, params + own, outer + ownArgs))
             let underlying = underlyingType(of: decl, silently: scope.isSilent)
             if own.isEmpty, !scope.allowsUnbound, types.kind(underlying) == .nominal {
                 let target = decls[Int(types.payload(underlying))]
@@ -586,6 +696,12 @@ extension SwlSema {
                     return .error
                 }
             }
+            if hidesOpaque(underlying, params + own, outer + ownArgs, syntax, scope) {
+                fail("'some' cannot appear in parameter position in '\(types.text(decl.name))'", syntax, scope)
+                return .error
+            }
+            // `A<_>` stands for one type and has the alias's own requirements: it is opened as a whole.
+            if scope.allowsUnbound, ownArgs.contains(where: hasPlaceholder) { return types.nominal(decl, outer + ownArgs) }
             return reduce(substitute(underlying, params + own, outer + ownArgs), scope)
         }
         // Local types keep the parameters of the functions around them.
@@ -595,6 +711,24 @@ extension SwlSema {
             all = expected == 0 ? [] : contextParams(of: decl).prefix(expected).map { type(of: $0) }
         }
         return types.nominal(decl, all + ownArgs)
+    }
+
+    private func hasPlaceholder(_ type: SwlType) -> Bool { types.contains(type) { self.types.kind($0) == .nominal && self.types.payload($0) == self.placeholder.id } }
+    private func isInSome(_ syntax: Syntax) -> Bool {
+        var at = syntax.parent
+        while let next = at, !next.is(FunctionParameterSyntax.self), !next.is(CodeBlockItemSyntax.self) {
+            if next.is(SomeOrAnyTypeSyntax.self) { return true }
+            at = next.parent
+        }
+        return false
+    }
+    /// The type of a `some P` of the declaration that `scope` is of.
+    private func isOpaque(_ type: SwlType, _ scope: SwlTypeScope) -> Bool {
+        switch types.kind(type) {
+        case .opaque: return scope.opaqueOwner?.id == types.payload(type)
+        case .param: return genericParams(of: scope.decl).contains { $0.modifiers.contains(.implicit) && self.type(of: $0) == type }
+        default: return false
+        }
     }
 
     /// What a type parameter is, given the signature around it: nothing is known
@@ -652,8 +786,44 @@ extension SwlSema {
         if base.isError { return .error }
         if types.isTypeParameter(base) {
             if scope.stage == .structural { return types.nameMember(base, name) }
-            if let type = memberType(named: name, ofParameter: base, signature(of: scope.decl), from: scope.decl) { return type }
+            if let type = memberType(named: name, ofParameter: base, signature(of: scope.decl), from: scope.decl) {
+                return type
+            }
+        } else if let args, types.kind(base) == .nominal, let proto = lookupMemberType(name, in: decls[Int(types.payload(base))], from: scope.decl)?.decl, proto.kind == .protocol {
+            return parameterized(proto, args, t, scope)
         } else if let type = memberType(named: name, of: base, from: scope.decl, args: args) {
+            if types.kind(base) == .nominal, args != nil || scope.aliases != nil, let found = lookupMemberType(name, in: decls[Int(types.payload(base))], from: scope.decl)?.decl, let parent = found.parent {
+                if found.kind == .associatedType {
+                    // What was found for it is as good as a typealias where the conformance is stated.
+                    if let c = conformance(of: base, to: parent)?.normal {
+                        let (params, outer) = contextSubstitution(of: c.context, for: base)
+                        scope.aliases?.all.append((c.context, params, outer))
+                    }
+                } else if found.kind == .typealias || found.kind.isNominal {
+                    let (params, outer) = contextSubstitution(of: parent, for: base), own = genericParams(of: found), mine = packed(args ?? [], for: own)
+                    if mine.count == own.count {
+                        if !own.isEmpty { note(found, outer + mine, t, scope) }
+                        if found.kind == .typealias { scope.aliases?.all.append((found, params + own, outer + mine)) }
+                    }
+                }
+            }
+            // `extension S where T == Int { typealias I = ... }`
+            if !scope.isSilent, types.kind(base) == .nominal {
+                let nominal = decls[Int(types.payload(base))]
+                let all = (nominal.memberTable[name] ?? []).filter { $0.kind == .typealias && isVisible($0, from: scope.decl) }
+                if all.count > 1, all.contains(where: { underlyingType(of: $0) != underlyingType(of: all[0]) }) { fail("ambiguous type name '\(types.text(name))' in '\(shown(base))'", t, scope) }
+                if let found = lookupMemberType(name, in: nominal, from: scope.decl)?.decl {
+                    if let ext = found.parent { note(member: ext, of: base, t, scope) }
+                    if found.kind == .typealias, types.operandCount(base) > 0, let parent = found.parent {
+                        let (params, outer) = contextSubstitution(of: parent, for: base)
+                        if hidesOpaque(underlyingType(of: found, silently: true), params, outer, t, scope) {
+                            fail("'some' cannot appear in parameter position in '\(types.text(name))'", t, scope)
+                            return .error
+                        }
+                    }
+                    if found.kind == .associatedType { checkDefault(found, base, t, scope) }
+                }
+            }
             return reduce(type, scope)
         }
         fail("'\(types.text(name))' is not a member type of type '\(shown(base))'", t, scope, id: "unknownType")
@@ -668,14 +838,44 @@ extension SwlSema {
             parts.append(type)
         }
         guard let type = composition(parts) else { fail("only protocols and a class can be composed with '&'", t, scope); return .error }
+        if !scope.isSilent, scope.stage == .interface, !SwlExistentialFlags(rawValue: types.payload(type)).isDisjoint(with: [.noncopyable, .nonescapable]) { mixedCompositions.append((type, scope.decl, Syntax(t))) }
         return type
     }
 
-    /// `(any P).Type` is the type of `(any P).self`; `any P.Type` and `P.Type` are those
-    /// of the types that conform.
-    private func isExplicitExistential(_ syntax: TypeSyntax) -> Bool {
-        guard let tuple = syntax.as(TupleTypeSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first else { return false }
-        return only.type.as(SomeOrAnyTypeSyntax.self)?.someOrAnySpecifier.tokenKind == .keyword(.any) || isExplicitExistential(only.type)
+    /// Whether a type is written as the protocols themselves: `any P.Type` and `P.Type` are
+    /// the types of those that conform, `(any P).Type` is the type of `(any P).self`. The
+    /// same if a typealias stands for either. `T.Type` where T is `any P` is the second.
+    func isConstraint(_ syntax: TypeSyntax, from context: SwlDecl, _ depth: Int = 0) -> Bool {
+        if depth > 100 { return false }
+        switch syntax.as(TypeSyntaxEnum.self) {
+        case .compositionType, .suppressedType, .classRestrictionType: return true
+        case .tupleType(let t): return t.elements.count == 1 && isConstraint(t.elements.first!.type, from: context, depth + 1)
+        case .attributedType(let t): return isConstraint(t.baseType, from: context, depth + 1)
+        case .identifierType(let t):
+            if t.name.tokenKind == .keyword(.Any) { return true }
+            if t.name.tokenKind == .keyword(.Self) { return false }
+            let name = self.name(t.name)
+            if let selector = t.moduleSelector { return module(named: self.name(selector.moduleName))?.memberTable[name]?.contains { isConstraint($0, depth + 1) } ?? false }
+            return lookupType(name, from: context, for: context).map { isConstraint($0.decl, depth + 1) } ?? false
+        case .memberType(let t):
+            let name = self.name(t.name)
+            if let base = t.baseType.as(IdentifierTypeSyntax.self), let module = module(named: self.name(base.name)), lookupType(self.name(base.name), from: context) == nil {
+                return module === builtin || module.memberTable[name]?.contains { isConstraint($0, depth + 1) } ?? false
+            }
+            return isConstraint(name, memberOf: resolve(t.baseType, SwlTypeScope(decl: context, isSilent: true)), from: context, depth + 1)
+        default: return false
+        }
+    }
+    func isConstraint(_ decl: SwlDecl, _ depth: Int = 0) -> Bool {
+        decl.kind == .protocol || decl.kind == .typealias && decl.typeSyntax.map { isConstraint($0, from: decl, depth + 1) } ?? false
+    }
+    func isConstraint(_ name: SwlName, memberOf base: SwlType, from context: SwlDecl, _ depth: Int = 0) -> Bool {
+        if types.isTypeParameter(base) {
+            return signature(of: context)?.protocols(of: base).contains { lookupMemberType(name, in: $0, from: context).map { isConstraint($0.decl, depth + 1) } ?? false } ?? false
+        }
+        let base = types.kind(base) == .dynamicSelf ? types.typeOperand(base, 0) : base
+        guard types.kind(base) == .nominal else { return false }
+        return lookupMemberType(name, in: decls[Int(types.payload(base))], from: context).map { isConstraint($0.decl, depth + 1) } ?? false
     }
 
     func composition(_ parts: [SwlType]) -> SwlType? {
@@ -689,9 +889,14 @@ extension SwlSema {
                 for id in types.existentialProtocols(part) where !protocols.contains(where: { $0.id == id }) { protocols.append(decls[Int(id)]) }
                 flags.formUnion(SwlExistentialFlags(rawValue: types.payload(part)))
                 let other = SwlType(id: types.operand(part, 0))
-                if !other.isNone { superclass = other }
+                if !other.isNone {
+                    if !superclass.isNone, superclass != other { return nil }
+                    superclass = other
+                }
                 for m in types.existentialMembers(part) where !members.contains(where: { $0.member == m.member }) { members.append(m) }
-            case .nominal where decls[Int(types.payload(part))].kind == .class: superclass = part
+            case .nominal where decls[Int(types.payload(part))].kind == .class:
+                if !superclass.isNone, superclass != part { return nil }
+                superclass = part
             default: return nil
             }
         }
@@ -713,13 +918,38 @@ extension SwlSema {
         }
     }
 
+    /// `FN<some P>` with `typealias FN<T> = (T) -> ()`.
+    private func hidesOpaque(_ underlying: SwlType, _ params: [SwlDecl], _ args: [SwlType], _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) -> Bool {
+        guard args.contains(where: { isOpaque($0, scope) }), !isInSome(Syntax(syntax)) else { return false }
+        let hidden = zip(params, args).filter { isOpaque($0.1, scope) }.map { type(of: $0.0) }
+        return types.contains(underlying) { t in self.types.kind(t) == .function && self.types.functionParams(t).contains { p in self.types.contains(p.type) { hidden.contains($0) } } }
+    }
+
     private func resolve(_ t: SomeOrAnyTypeSyntax, _ scope: SwlTypeScope) -> SwlType {
-        if t.someOrAnySpecifier.tokenKind == .keyword(.any) { return resolve(t.constraint, scope) }
+        if t.someOrAnySpecifier.tokenKind == .keyword(.any) {
+            let named = t.constraint.as(MetatypeTypeSyntax.self)?.baseType ?? t.constraint
+            if named.is(IdentifierTypeSyntax.self) || named.is(MemberTypeSyntax.self), named.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .keyword(.some) }) { fail("'some' types cannot be used in constraints on existential types", t, scope); return .error }
+            var inner = t.constraint
+            while let tuple = inner.as(TupleTypeSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first, only.firstName == nil { inner = only.type }
+            if inner.as(SomeOrAnyTypeSyntax.self)?.someOrAnySpecifier.tokenKind == .keyword(.any) { fail("redundant 'any' in type '\(t.trimmedDescription)'", t, scope); return .error }
+            let type = resolve(t.constraint, scope)
+            if !type.isError, types.kind(type) != .existential, types.kind(type) != .existentialMetatype { fail("'any' has no effect on \(types.isTypeParameter(type) ? "type parameter" : "concrete type") '\(shown(type))'", t, scope) }
+            return types.kind(type) == .existential ? withoutInvertible(type) : type
+        }
+        if scope.isFunctionInput { fail("'some' cannot appear in parameter position in a function type", t, scope); return .error }
+        if t.parent?.as(FunctionParameterSyntax.self)?.ellipsis != nil { fail("'some' types are only permitted in properties, subscripts, and functions", t, scope); return .error }
         if let param = opaqueParams[t.id] { return type(of: param) }
         if let known = opaqueResults[t.id] { return known }
         guard let owner = scope.opaqueOwner else { fail("'some' types are only permitted in parameters, results and variables", t, scope); return .error }
-        let constraint = resolve(t.constraint, scope)
+        if owner.parent?.kind == .protocol { fail("'some' type cannot be the return type of a protocol requirement; did you mean to add an associated type?", t, scope); return .error }
+        var inner = scope
+        inner.opaqueOwner = nil
+        let constraint = resolve(t.constraint, inner)
         if constraint.isError { return .error }
+        if types.kind(constraint) != .existential, types.kind(constraint) != .nominal || decls[Int(types.payload(constraint))].kind != .class {
+            fail("a 'some' type must specify only 'Any', 'AnyObject', protocols, and/or a base class", t, scope)
+            return .error
+        }
         let index = Int32(owner.opaqueConstraints.count)
         owner.opaqueConstraints.append(constraint)
         let type = types.make(.opaque, owner.id, [index] + contextParams(of: owner).map { self.type(of: $0).id })
@@ -733,10 +963,14 @@ extension SwlSema {
         var params: [SwlParam] = []
         var inner = scope
         inner.opaqueOwner = nil
+        inner.isFunctionInput = true
         for p in t.parameters {
+            inner.place = p.ellipsis == nil ? .parameter : .variadic
             let (type, flags) = resolveParameter(p.type, inner)
             if type.isError { return .error }
-            // A label here is documentation: `(_ x: Int) -> Int`.
+            // `(_ x: Int) -> Int`: only the second name is documentation.
+            if let label = p.firstName, label.tokenKind != .wildcard { fail("function types cannot have argument labels; use '_' before '\(label.text)'", label, scope) }
+            if p.ellipsis == nil, !saysOwner(flags) { note(copyOf: type, isParam: true, p, scope) }
             params.append(SwlParam(type: type, flags: p.ellipsis == nil ? flags : flags.union(.variadic)))
         }
         var flags = flags.union(.escaping)
@@ -746,15 +980,22 @@ extension SwlSema {
             if let type = clause.type {
                 thrown = resolve(type, inner)
                 if thrown.isError { return .error }
+                if scope.stage == .interface, !scope.isSilent, thrown != types.anyError, thrown != types.never, types.kind(thrown) != .param || scope.isBody { thrownUses.append((thrown, scope.decl, Syntax(type))) }
             }
         }
-        if t.effectSpecifiers?.asyncSpecifier != nil { flags.insert(.async) }
+        if let async = t.effectSpecifiers?.asyncSpecifier {
+            if scope.decl.module !== swift { fail(SwlSema.noConcurrency, async, scope) }
+            flags.insert(.async)
+        }
         var resultSyntax = t.returnClause.type
         if let attributed = resultSyntax.as(AttributedTypeSyntax.self), specifiers(attributed).contains(.sending) {
             flags.insert(.sendingResult)
             resultSyntax = attributed.baseType
         }
-        let result = resolve(resultSyntax, scope)
+        inner = scope
+        inner.place = .result
+        inner.isFunctionResult = true
+        let result = resolve(resultSyntax, inner)
         if result.isError { return .error }
         return types.function(params, result, throwing: thrown, flags)
     }
@@ -765,6 +1006,8 @@ extension SwlSema {
         var type: SwlType
         var flags: SwlParamFlags = []
         var escaping = false
+        var syntax = syntax
+        while let tuple = syntax.as(TupleTypeSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first, only.firstName == nil, only.ellipsis == nil { syntax = only.type }
         if let attributed = syntax.as(AttributedTypeSyntax.self) {
             (type, flags) = resolve(attributed, scope)
             escaping = attributed.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "escaping" }
@@ -805,6 +1048,23 @@ extension SwlSema {
 
     private func resolve(_ t: AttributedTypeSyntax, _ scope: SwlTypeScope) -> (type: SwlType, flags: SwlParamFlags) {
         var flags = specifiers(t)
+        let place = scope.place
+        var scope = scope
+        let owned = t.specifiers.compactMap { s -> TokenSyntax? in
+            guard case .simpleTypeSpecifier(let simple) = s else { return nil }
+            return [.keyword(.inout), .keyword(.__owned), .keyword(.__shared), .keyword(.consuming), .keyword(.borrowing)].contains(simple.specifier.tokenKind) ? simple.specifier : nil
+        }
+        if let first = owned.first {
+            func refuse(_ why: String) { fail("'\(first.text)' \(why)", first, scope) }
+            switch place {
+            case .parameter: if owned.count > 1 { fail("parameter may have at most one of the 'inout', 'borrowing', or 'consuming' specifiers", owned[1], scope) }
+            case .variadic: refuse("must not be used on variadic parameters"); return (.error, [])
+            case .subscriptParameter, .payload: refuse("may only be used on function or initializer parameters"); return (.error, [])
+            default: refuse("may only be used on parameters"); return (.error, [])
+            }
+            if flags.contains(.inout), !t.baseType.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) { scope.place = .inoutParameter }
+        }
+        if flags.contains(.isolated) { fail("'isolated' is not supported: Wiffer has no concurrency", t, scope); return (.error, []) }
         var function: SwlFunctionFlags = []
         for case .attribute(let attribute) in t.attributes {
             switch attribute.attributeName.trimmedDescription {
@@ -823,10 +1083,40 @@ extension SwlSema {
             }
         }
         var type = resolve(t.baseType, scope)
+        if scope.stage == .interface, !scope.isSilent, !type.isError { check(attributesOf: t, type, place, scope) }
+        if flags.isSuperset(of: [.owned, .noImplicitCopy]), types.kind(type) == .function, let word = owned.first,
+           !t.attributes.contains(where: { if case .attribute(let a) = $0 { a.attributeName.trimmedDescription == "escaping" } else { false } }) {
+            fail("'consuming' cannot be applied to nonescaping closure", word, scope)
+            return (.error, [])
+        }
         if !function.isEmpty, types.kind(type) == .function {
             type = types.make(.function, types.payload(type) | function.rawValue, types.allOperands(type))
         }
         return (type, flags)
+    }
+
+    /// What only functions can be, and only parameters.
+    private func check(attributesOf t: AttributedTypeSyntax, _ type: SwlType, _ place: SwlTypePlace, _ scope: SwlTypeScope) {
+        for case .attribute(let attribute) in t.attributes {
+            let name = attribute.attributeName.trimmedDescription
+            if ["thin", "thick", "noescape"].contains(name) { fail("unknown attribute '\(name)'", attribute, scope); continue }
+            guard ["escaping", "autoclosure", "Sendable", "convention"].contains(name) else { continue }
+            guard types.kind(type) == .function else {
+                let isOptional = types.kind(type) == .nominal && decls[Int(types.payload(type))] === known("Optional") && types.kind(types.typeOperand(type, 0)) == .function
+                fail(name == "escaping" && isOptional ? "closure is already escaping in optional type argument" : "'@\(name)' only applies to function types", attribute, scope)
+                continue
+            }
+            let isParameter = place == .parameter || place == .subscriptParameter
+            if name == "convention", attribute.arguments?.trimmedDescription == "c", scope.decl.module !== swift, !isForeign(type, in: scope.decl) {
+                fail("'\(shown(type))' is not representable in C, so it cannot be used with '@convention(c)'", attribute, scope)
+            }
+            if name == "escaping", !isParameter || !t.specifiers.isEmpty && specifiers(t).contains(.inout) { fail("'@escaping' may only be used in function parameter position", attribute, scope) }
+            if name == "autoclosure" {
+                if place == .variadic { fail("'@autoclosure' must not be used on variadic parameters", attribute, scope) }
+                else if !isParameter, place != .payload { fail("'@autoclosure' may only be used on parameters", attribute, scope) }
+                else if !types.functionParams(type).isEmpty { fail("argument type of '@autoclosure' parameter must be '()'", attribute, scope) }
+            }
+        }
     }
 
     // MARK: Typealiases
