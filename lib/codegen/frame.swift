@@ -32,6 +32,8 @@ final class CgFramePlacer {
     init(_ m: CgMIR) { self.m = m }
 
     func isBare(_ b: Int32) -> Bool { start != 0 && bare[b] }
+    /// A copy of block `b` was added, for some of those that led to it.
+    func copied(_ b: Int32) { if start != 0 { bare.append(bare[b]) } }
 
     /// After allocation; `saved`: the callee-saved registers that the function writes, or nil: the
     /// frame is made at the entry.

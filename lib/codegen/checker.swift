@@ -87,6 +87,13 @@ final class CgChecker {
         for b in 0..<nb where inState[b] != nil {
             run(b)
             if problem != "" { throw CgError("allocation checker: " + problem) }
+            // The states went along the lists of successors; the code goes where the jumps say.
+            let blk = m.blocks[b]
+            for i in blk.first..<(blk.first + blk.count) where m.insts[i].op == .jmp || m.insts[i].op == .jcc {
+                var isKnown = false
+                for k in blk.succStart..<(blk.succStart + blk.succCount) where Int64(m.succs[k]) == m.insts[i].imm { isKnown = true }
+                if !isKnown { throw CgError("checker: block \(b) jumps to \(m.insts[i].imm), which isn't one of its successors") }
+            }
         }
     }
 
