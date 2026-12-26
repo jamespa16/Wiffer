@@ -48,6 +48,9 @@ struct CmpReach {
         if let a = i.nsilAsApplySite { for c in a.substitutionMap.bridged.conformances { add(c) } }
         else if let d = detail { for c in d.substitutions.conformances { add(c) } }
         if let a = i as? AllocRefInstBase, let d = a.type.nominal as? ClassDecl { add(d) }
+        // A key path is a constant object of a class that depends on its type arguments: there is a
+        // method table, but no alloc_ref. This one inherits from all the others.
+        if i is KeyPathInst, let d = emitter.ast.stdlibDecl("ReferenceWritableKeyPath") as? ClassDecl { add(d) }
     }
     private mutating func add(_ first: ClassDecl) {
         var d: ClassDecl? = first
