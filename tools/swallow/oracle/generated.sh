@@ -4,7 +4,7 @@
 #
 #   tools/swallow/oracle/generated.sh [SEED...] [libs[:LIB]...] [growth]
 #
-# SEED, a number: a program of each generator from it (pairs.py sN, rN, kN and aN; declare.py N, cN, gN and
+# SEED, a number: a program of each generator from it (pairs.py sN, rN, kN, oN and aN; declare.py N, cN, gN and
 # hN; mutate.py with one of the everyday files), about twenty minutes. libs: libtests.sh, for all
 # or for one library. growth: growth.py, about ten minutes. Without arguments: 1, libs, growth.
 # Take a seed that nobody has had. It needs the front end's library (`compare.sh build`,
@@ -43,7 +43,7 @@ for what in "$@"; do
   growth) python3 $T/growth.py > $D/growth.log 2>&1; grep '^\*\|^no answer\|^Traceback' $D/growth.log | cut -c1-220; tail -1 $D/growth.log
     grep -q ' families grow faster ' $D/growth.log || status=1 ;;
   *)
-    for form in "s$what" "r$what" "k$what" "a$((what % 36))"; do generator "pairs-$form" python3 $T/pairs.py "$form"; done
+    for form in "s$what" "r$what" "k$what" "o$what" "a$((what % 36))"; do generator "pairs-$form" python3 $T/pairs.py "$form"; done
     for seed in "$what" "c$what" "g$what" "h$what"; do generator "declare-$seed" python3 $T/declare.py "$seed"; done
     files=(lib/swallow/tests/expr/everyday*.swift); file=$(basename "${files[$((what % ${#files[@]}))]}" .swift)
     generator "mutate-$file-$what" python3 $T/mutate.py "$file" "$what" ;;

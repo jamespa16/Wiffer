@@ -974,9 +974,12 @@ extension SwlExprChecker {
                 t.wanted = openOpaques(in: t.wanted, loc, pattern: t.pattern)
             }
             if !t.wanted.isNone { t.wanted = t.opensParameters ? openParameters(in: t.wanted, loc) : openUnbounds(in: t.wanted, loc) }
-            isInBranch = t.purpose == .branch
+            // Of a closure whose result isn't written, and of a branch, upstream knows a variable
+            // here, whatever its type is by now: `[]` is not at once the array that is wanted.
+            let outer = isWantedOpen
+            isWantedOpen = t.purpose == .branch || t.purpose == .closureResult && closure >= 0 && body.closures[Int(closure)].resultType.isNone
             let v = generate(t.node, t.wanted)
-            isInBranch = false
+            isWantedOpen = outer
             if failed { return }
             if v.isError { failed = true; return }
             // `_ a: @autoclosure () -> T = { ... }`: swiftc takes the parameter's own function

@@ -353,7 +353,7 @@ extension SwlExprChecker {
         guard let p = proto("ExpressibleByArrayLiteral"), let assoc = sema.associatedType(types.name("ArrayLiteralElement"), in: p) else { return bad(id, "array literals need the standard library") }
         let elements = body.children(id).enumerated().map { i, c in (type: part(c), loc: loc.with(.element, i)) }
         if failed { return .error }
-        if !wanted.isNone, behavior(wanted) == .array || isInlineArray(wanted) {
+        if !wanted.isNone, !isWantedOpen, behavior(wanted) == .array || isInlineArray(wanted) {
             add(SwlConstraint(kind: .literal, a: wanted, b: .none, loc: loc, proto: p.id), active: true)
             _ = join(elements, loc, types.typeOperand(wanted, types.operandCount(wanted) - 1))
             return wanted
@@ -373,7 +373,7 @@ extension SwlExprChecker {
         let list = body.children(id).map { ($0, part($0)) }
         if failed { return .error }
         var out = wanted
-        if wanted.isNone || behavior(wanted) != .dictionary {
+        if wanted.isNone || isWantedOpen || behavior(wanted) != .dictionary {
             out = fresh(loc, [.subtype, .noescape])
             vars[index(out)].literal = p.id
         }
@@ -498,9 +498,9 @@ extension SwlExprChecker {
         }
         var flags: SwlFunctionFlags = .escaping
         var thrown = SwlType.none
-        let known = types.kind(wanted.isNone ? .void : wanted) == .function ? wanted : .none
+        let known = types.kind(wanted.isNone || isWantedOpen ? .void : wanted) == .function ? wanted : .none
         if closure.hasExplicitThrows { flags.insert(.throwing); if closure.throwsClause != types.anyError { thrown = closure.throwsClause } }
-        else if !known.isNone, functionFlags(known).contains(.throwing), types.operand(known, 1) >= 0, closure.parent < 0, !isInBranch {
+        else if !known.isNone, functionFlags(known).contains(.throwing), types.operand(known, 1) >= 0, closure.parent < 0 {
             // `let f: () throws(E) -> () = { }`: also if nothing in it throws. Inside of a
             // closure and in a branch the closure is what it is by itself, and converted.
             flags.insert(.throwing)
