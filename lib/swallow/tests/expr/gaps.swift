@@ -1266,4 +1266,39 @@ enum Open {
         let e1 = e { if w { [] } else { [i, "a"] } }, e2: [Any] = if w { [i, "a"] } else { [] }
         _ = (v, x, y, z, z2, c1, c2, d1, d2, e1, e2)
     }
+    // What the branches say of a closure's parameter is known outside of them.
+    protocol P {}
+    class A {}
+    class B: A, P {}
+    final class C: B {}
+    static func f<T>(_ f: (T) -> UInt8) -> Int { 1 }
+    static func f<T>(_ v: [T], _ f: ([Any]) -> [Int]) -> Double { 1 }
+    static func f<T>(_ v: [Int], _ f: ([T]) -> [Double]) -> Int { 1 }
+    static func g<T>(_ f: (() -> Int) -> T) -> Bool { true }
+    static func g<T>(_ f: (T) -> (Int) -> Int) -> Double { 1 }
+    static func g(_ f: ((Int) -> Int) -> (Int) -> Int?) -> Int { 1 }
+    static func h(_ f: (Set<Int>) throws -> [Int]) rethrows -> Double { 1 }
+    static func h<T>(_ f: ([T]) -> [Any]) -> String { "" }
+    static func branches(_ w: Bool, _ i: Int, _ l: [Int]) {
+        let a: Int = f { x in if w { x } else { x + 1 } }, b = f(l) { x in switch w { case true: x; default: x } }
+        let c = g { x in if w { x } else { { $0 } } }, d = h { x in switch w { case true: [i, 2.5]; default: x } }
+        _ = (a, b, c, d)
+    }
+    // `return` gives a `()`, which can be an `Any`.
+    static func j(_ f: (Int) -> Any) -> Int { 1 }
+    static func j<T>(_ f: (Int) throws -> T) rethrows -> Bool { true }
+    static func k(_ f: (Int) -> Any?) {}
+    static func m(_ v: AnyObject, _ f: (C) -> any P) -> Int { 1 }
+    static func m<T>(_ v: B, _ f: (C?) -> T?) -> String { "" }
+    static func returns(_ w: Bool, _ p: any P, _ v: B) {
+        let a = j { x in _ = x; return }, b = j { x in if w { return }; return 1 }
+        k { x in if w { return }; return }
+        // Only what becomes an `Any` counts as that, not an `AnyObject`.
+        let c = m(v) { x in let y = p; return y }
+        // A `return` without a value in it says nothing about which function is better, either.
+        let d = n { x in if w { return }; _ = x }
+        _ = (a, b, c, d)
+    }
+    static func n(_ f: (String) throws -> Any) rethrows -> Int { 1 }
+    static func n<T>(_ f: (String) -> T) -> Bool { true }
 }

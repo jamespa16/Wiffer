@@ -487,3 +487,9 @@ func inner3(_ f: (Int) -> Double) -> Int { 1 }
 func inner3(_ f: (Int) -> Int?) -> String { "" }
 func inner3u(_ b: Bool) { let r = inner3 { x in if b { return 1 }; return 2 }; _ = r }  // ! ambiguous use of 'inner3(_:)'
 func inner4u(_ b: Bool) { let r = inner3 { x in let y: Any = 1; _ = y; return 2 }; _ = r }  // ! ambiguous use of 'inner3(_:)'
+func inner5<T>(_ f: ([Int]?) throws -> T) rethrows -> Bool { true }
+func inner5<T>(_ f: ([Double]) -> [T]) -> Int { 1 }
+func inner5u(_ b: Bool, _ l: [Int?]) { let r: Any = inner5 { x in switch b { case true: l; default: [] } }; _ = r }  // ! ambiguous use of 'inner5'
+func inner6(_ f: (Any) throws -> Any) rethrows -> Bool { true }
+func inner6(_ f: (()?) throws -> ()) rethrows -> Int { 1 }
+func inner6u(_ b: Bool) { let r = inner6 { x in if b { return }; _ = 1 }; _ = r }  // ! ambiguous use of 'inner6'

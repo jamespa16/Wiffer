@@ -401,7 +401,7 @@ extension SwlExprChecker {
                 for id in types.existentialProtocols(b) where !sema.isSendable(sema.decls[Int(id)]) { requireConformance(a, sema.decls[Int(id)], loc) }
             }
             if failed || !fits(a, existential: b) || isNoEscape(a) { return .failed }
-            if r == .existential, kind.strength >= SwlConstraintKind.conversion.strength, types.existentialProtocols(b).isEmpty, types.operand(b, 0) < 0 { score.add(.emptyExistential) }
+            if r == .existential, kind.strength >= SwlConstraintKind.conversion.strength, b == types.existential([]) { score.add(.emptyExistential) }
             note()
             return .solved
         case .valueToOptional:

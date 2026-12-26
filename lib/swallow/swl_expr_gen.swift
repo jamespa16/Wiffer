@@ -259,6 +259,7 @@ extension SwlExprChecker {
                 choices.append([SwlChoice(kind: .result, base: resultType, isFavored: true), SwlChoice(kind: .result, base: .void)])
                 add(SwlConstraint(kind: .disjunction, a: v, b: .none, loc: loc, extra: Int32(choices.count - 1)))
             }
+            noteUses(id)
             add(SwlConstraint(kind: .statementBody, a: v, b: .none, loc: loc, extra: id))
             return v
         case .matchVariable: return node.type
@@ -277,13 +278,16 @@ extension SwlExprChecker {
         c.isDisfavored = sema.usability(of: d).contains(.disfavored)
         return c
     }
-    /// The local variables in a string's interpolations, whose types may be to be found.
+    /// The local variables in a string's interpolations, or in the statement of an `if` or
+    /// `switch` expression, whose types may be to be found: the statement is solved together
+    /// with what says something of them.
     private func noteUses(_ tap: Int32) {
         if localTypes.isEmpty || tapUses[tap] != nil { return }
         var found: [Int32] = [], stack = [tap]
         while let id = stack.popLast() {
             if body[id].kind == .declRef, localTypes[body[id].decl] != nil, !found.contains(body[id].decl) { found.append(body[id].decl) }
             stack += body.children(id)
+            if body[id].kind == .closure { stack += body.closures[Int(body[id].value)].captureList.map(\.value).filter { $0 >= 0 } }
         }
         if !found.isEmpty { tapUses[tap] = found }
     }

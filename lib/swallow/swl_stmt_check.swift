@@ -865,7 +865,9 @@ extension SwlExprChecker {
 
     private func checkReturn(_ id: Int32, _ children: [Int32]) {
         if closure >= 0, isNested {
-            guard let value = children.first else { require(.conversion, .void, resultType, SwlLoc(node: id, part: .contextual)); return }
+            // `return` gives a `()`, which can be an `Any` or be in an optional.
+            let value = children.first ?? body.add(.tuple, SwlRange(Int(body[id].start), Int(body[id].start)), [], .implicit)
+            if children.isEmpty { body.setChildren(id, [value]) }
             run(SwlGoal(node: value, wanted: resultType, purpose: .closureResult))
             return
         }
@@ -1170,9 +1172,7 @@ extension SwlExprChecker {
             check(body[c.extra].first)
             if failed || !branchType.isNone || hasNoValue(body[c.extra].first) { return }
             if branchTypes.isEmpty { failed = true; return }
-            let joined = join(branchTypes, SwlLoc(node: c.extra))
-            require(branchTypes.count == 1 ? .conversion : .equal, joined, c.a, c.loc)
-            simplifyAll()
+            solveNested(SwlGoal(node: c.extra, purpose: .branch), joined: c)
         default: failed = true
         }
     }
@@ -1222,11 +1222,13 @@ extension SwlExprChecker {
     func returnsValue(_ id: Int32) -> Bool {
         switch body[id].kind {
         case .failStmt: return true
-        case .returnStmt: return body[id].first >= 0
+        case .returnStmt: return body[id].first >= 0 && !isNothing(body[id].first)
         case .closure, .localDecl: return false
         default: return body[id].kind.isStatement && body.children(id).contains { returnsValue($0) }
         }
     }
+    /// The `()` of a `return` that has no value.
+    func isNothing(_ id: Int32) -> Bool { body[id].kind == .tuple && body[id].first < 0 && body[id].flags.contains(.implicit) }
     /// What had to wait for the end of the expression around it.
     func runPending() {
         while !pendingLocals.isEmpty || !pendingSwitches.isEmpty {
