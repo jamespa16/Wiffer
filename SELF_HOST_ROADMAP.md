@@ -1133,12 +1133,17 @@ entry, if there is a way out that doesn't (`lib/codegen/frame.swift`): `swift_re
 `Array.makeMutableAndUnique`, `reserveCapacity`. js executes 2.6% (json), 4.3% (regex), 1.1%
 (richards) and 1.4% (strings) fewer instructions. Measured and left alone, as less than about 1%:
 
-- **Loops with the test at the top**, turned round so that no round ends with a jump back: -0.3,
-  -0.2, -0.3 and +0.2% of js's instructions. In the kernel it could save 1.7% of the stretch,
-  almost all of it in `RamDisk.writeSectors`.
 - **The carry flag**, cleared before `ret` by functions that can't throw, because their address may
   be used as that of one that can: 1.0 to 1.4% of js's instructions (a `testl` each) at most.
   Leaving it out needs to know which addresses are, through tail calls, too.
+
+**As built, loops turned round (2026-12-26):** no round ends with a jump back
+(`lib/codegen/turn.swift`, after allocation). The short test at a loop's top is written a second
+time in front of it, for the ways in; jumping to the one at the bottom instead gained nothing, as
+js's loops are short. Moves for the next round go in front of the condition if the way out doesn't
+read what they write. js, over ten random layouts: -0.2% (json), -0.1% (regex), -0.7% (richards) and
+-0.2% (strings) of the instructions, -1.3, -0.3, -3.1 and -0.7% of the blocks. The browser with three
+pages: -0.15% and -0.4%. The programs are 0.3% bigger.
 
 ---
 
