@@ -103,6 +103,7 @@ final class CgModule {
     private(set) lazy var inliner = CgInliner(self)
     private lazy var merger = CgStoreMerger()
     private(set) lazy var fills = CgFillLoops()
+    private(set) lazy var hoister = CgHoister()
 
     init(_ options: CgOptions = CgOptions()) { self.options = options }
 
@@ -248,6 +249,8 @@ final class CgModule {
         if options.optimize {
             fills.run(f)
             if options.check { do throws(CgError) { try cgVerify(f) } catch { throw CgError("after the fills: " + error.message) } }
+            hoister.run(f)
+            if options.check { do throws(CgError) { try cgVerify(f) } catch { throw CgError("in front of the loops: " + error.message) } }
         }
         try compiler.compile(f)
         emitted?(f)

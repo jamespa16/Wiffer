@@ -3,7 +3,7 @@
 // the function as it was built.
 
 /// How often each operation is in the reachable blocks.
-private func ttOps(_ f: CgFunction) -> (CgOp) -> Int {
+func ttOps(_ f: CgFunction) -> (CgOp) -> Int {
     let cfg = CgCFG()
     cfg.build(f, layout: false)
     var n = [Int](repeating: 0, count: 256)
