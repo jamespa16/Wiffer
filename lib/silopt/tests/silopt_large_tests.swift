@@ -72,7 +72,7 @@ private func stMakeNested(_ w: NtWorld, _ name: String, _ n: Int) -> Int {
 }
 
 /// They do nothing before ownership is lowered.
-private let stAfterOwnership = ["arc-sequence-opts", "retain-sinking", "release-hoisting", "late-release-hoisting"]
+private let stAfterOwnership = ["arc-sequence-opts", "retain-sinking", "release-hoisting", "late-release-hoisting", "deadobject-elim"]
 
 /// Many variables that all live to the end of a block without a call.
 private func stMakeVariables(_ w: NtWorld, _ name: String, _ n: Int) -> Int {

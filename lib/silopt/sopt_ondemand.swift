@@ -65,14 +65,13 @@ extension SoptPassManager {
   /// The function's own mandatory inlining, if that wasn't done.
   func ensureInlined(_ f: Function) {
     guard let d = onDemand, f.isDefinition, !d.inlined.contains(SwiftObject(f)) else { return }
-    runModulePass(soptMandatoryInlining(of: f))
-    if options.verifyEach { verify(f) }
+    runModulePass(soptMandatoryInlining(of: f), only: f)
     d.inlined.insert(SwiftObject(f))
   }
 
   private func finishPreparing(_ f: Function) {
     ensureInlined(f)
-    runModulePass(ModulePass(name: "mandatory-inlining") { c in c.transform(function: f) { soptMergeStraightBlocks(in: f, $0) } })
+    runModulePass(ModulePass(name: "mandatory-inlining") { c in c.transform(function: f) { soptMergeStraightBlocks(in: f, $0) } }, only: f)
     runFunctionPasses(onDemand!.passes, on: [f])
   }
 
@@ -115,13 +114,17 @@ extension SoptPassManager {
     var linker = SoptLinker(self, findsNeeded: true)
     for f in module.functions where f.isDefinition && !d.isUnvisited(f) { linker.link(f) }
     for f in linker.needed { prepare(f) }
-    return linker.needed
+    var r = linker.needed
+    while let f = library?.worklist.pop() { r.append(f) }
+    return r
   }
 
   /// From here on, what is still set aside is only declared, and so is what came back only to be
   /// inlined.
   func endOnDemand() {
-    guard let d = onDemand else { return }
+    library?.before = [:]
+    library?.keepsCopies = false
+    guard let d = onDemand else { return module.dropSetAside() }
     for f in Array(module.functions) where d.isUnvisited(f) { module.setAsideAgain(f) }
     module.dropSetAside()
     onDemand = nil
@@ -136,14 +139,25 @@ extension Function {
 
 // What the vendored passes call.
 extension Context {
+  /// Before `f` may be inlined.
+  func finishLibraryFunction(_ f: Function) {
+    BridgedPassContext(_bridged).manager.optimizeLibrary(f)
+  }
   func readableBody(of f: Function) -> Function? { BridgedPassContext(_bridged).manager.readableBody(of: f) }
 }
 extension ModulePassContext {
   /// The pass is through with `f`, and nothing holds an instruction, block or value.
   func endOfFunction(_ f: Function) {
     let manager = bridgedPassContext.manager
+    manager.beingOptimized = nil
     manager.onDemand?.visited.insert(SwiftObject(f))
     manager.flushInModulePass()
+  }
+  /// Before the pass looks at `f`: a function of the library has the library's own passes behind it.
+  func finishLibraryFunction(_ f: Function) {
+    let manager = bridgedPassContext.manager
+    manager.optimizeLibrary(f)
+    manager.beingOptimized = SwiftObject(f)
   }
   func neededFunctions() -> [Function] { bridgedPassContext.manager.neededFunctions() }
 }

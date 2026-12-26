@@ -913,9 +913,15 @@ upstream and our own verifier:
   function now goes through it before its first specialised copy (`lib/silopt/sopt_library.swift`;
   `SWALLOW_LIBRARY=1` turns it off), and `array-count-propagation` is written. The kernel's
   `heap` and `pmm` are static data from source, too.
-- **Open:** the same for library functions that aren't generic. Without it two long arrays of
-  strings in js are built at start-up (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`). And at
-  -Onone upstream's library bodies are optimised as well.
+- **The same for library functions that aren't generic, done (2026-12-25):** each goes through
+  the library's passes before the program copies or inlines it, whatever it calls first. Two long
+  arrays of strings in js are static data now (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`);
+  that needed `deadobject-elim` (`sopt_dead_object.swift`), which leaves objects with a
+  reference count to the other passes. wc's code is 5 % smaller, js's and browse's 1.5 %, the
+  kernel's 0.6 %. Compiling them takes about a third less time, and no more memory. At -Onone
+  upstream's library bodies are optimised as well, ours aren't: nothing that we build uses it.
+- **`SWALLOW_VERIFY=1`** verifies after each pass, and finds nothing in the 30 programs and the
+  kernel: about 25 s for a small one, 4 minutes for js, 9 for browse.
 - **`destroy-addr-hoisting`, done (2026-12-25):** memory is destroyed right after its last use, or
   the last `load [copy]` or `copy_addr` takes it. js's code is 0.9 % smaller, vktest's 3.5 %. Variables at the end of a scope are still destroyed in a
   slightly different order than `swiftc`'s, each once; Swift doesn't promise an order.

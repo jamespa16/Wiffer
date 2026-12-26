@@ -60,7 +60,8 @@ extension BridgedPassContext {
   /// The copy of `f` for the types, which may be there already.
   private func specialized(_ f: Function, _ info: SoptReabstraction, serialized: BridgedFunction.SerializedKind, site: ApplySite?,
                            isMandatory: Bool, isThunkFor target: Function? = nil) -> (Function, isNew: Bool)? {
-    let name = info.name(isThunk: target != nil, serialized: serialized != .IsNotSerialized)
+    // The library's own copies have other names than a program's, which are made from other bodies.
+    let name = info.name(isThunk: target != nil, serialized: serialized != .IsNotSerialized || manager.isMakingLibrary)
     let type = target == nil ? info.specialized : info.thunkType(), old = f.bridged.node
     var unique = name, n = 0
     while let g = module.function(named: unique) ?? manager.load(unique, recursively: true) {
@@ -90,7 +91,7 @@ extension BridgedPassContext {
       soptBuildThunk(new, calling: target, info, self)
     } else {
       if old.flags.contains(.hasOptimizeNone) { node.flags.insert(.hasOptimizeNone) }
-      SoptGenericCloner.run(f, into: new, info, self)
+      SoptGenericCloner.run(manager.bodyOfCallee(f), into: new, info, self)
       _ = soptEffectFunctions.copy(new.bridged, f.bridged)
     }
     return (new, true)

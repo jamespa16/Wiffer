@@ -70,7 +70,9 @@ public final class SoptPassManager {
   /// sopt_library.swift
   var library: SoptLibrary? = nil
   var transparentPasses: [SoptPass]? = nil
-  var isOptimizingLibrary = false, isFinishingTransparent = false
+  var isOptimizingLibrary = false, isMakingLibrary = false, isFinishingTransparent = false
+  /// The function that "mandatory-performance-optimizations" works on, outside of a nested run.
+  var beingOptimized: SwiftObject? = nil
   private var effectsGeneration = 0
   private var droppedAliasCaches: [SoptAliasCache] = []
   private var calleeCache: SoptCallees? = nil
@@ -322,6 +324,8 @@ public final class SoptPassManager {
   /// Runs the passes. Neighbouring function passes run function by function: all of them on
   /// one function, then on the next.
   public func run(_ passes: [SoptPass]) {
+    // What was erased before is none of the first pass's doing.
+    if nesting == 0 { flushDeleted(reports: false) }
     var i = 0
     while i < passes.count && passesRun < options.maxPasses {
       let count = runOnDemand(passes[i...])
@@ -455,7 +459,8 @@ public final class SoptPassManager {
   }
 
   @inline(never)
-  func runModulePass(_ pass: ModulePass) {
+  /// `only`: the pass works on this function and changes no other.
+  func runModulePass(_ pass: ModulePass, only f: Function? = nil) {
     if isDisabled(pass.name) { return }
     start(pass.name)
     willRun?(pass.name, nil)
@@ -466,7 +471,7 @@ public final class SoptPassManager {
     if !currentPassChanged && module.deletedCount != deletedBefore { invalidateAll() }
     flushDeleted()
     // In a nested run the pass outside is in the middle of a function.
-    if options.verifyEach && currentPassChanged && nesting == 0 { verifyModule() }
+    if options.verifyEach && currentPassChanged { if let f { verify(f) } else if nesting == 0 { verifyModule() } }
     finish(nil)
   }
 
@@ -481,7 +486,7 @@ public final class SoptPassManager {
 
   /// Frees what the pass erased. Analyses are full of addresses: none may be left that knows
   /// something that goes, even if the pass forgot to say so.
-  private func flushDeleted() {
+  private func flushDeleted(reports: Bool = true) {
     // The pass outside of this one may hold some of it.
     if nesting > 0 { return }
     droppedCallees.removeAll()
@@ -491,7 +496,7 @@ public final class SoptPassManager {
       let knowsBlocks = i.dominators != nil || i.postDominators != nil || i.loops != nil || i.deadEnds != nil
         || i.coldBlocks != nil || i.shortestPaths != nil
       if !(n.lostInstructions && i.alias != nil) && !(n.lostBlocks && knowsBlocks) { continue }
-      if options.verifyEach { report("erased \(n.lostBlocks && knowsBlocks ? "blocks" : "instructions") without saying so", f) }
+      if options.verifyEach && reports { report("erased \(n.lostBlocks && knowsBlocks ? "blocks" : "instructions") without saying so", f) }
       invalidate(f, SoptPassManager.everything)
     }
     droppedAliasCaches.removeAll()
