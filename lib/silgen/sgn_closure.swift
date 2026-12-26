@@ -528,8 +528,32 @@ extension SgnFunction {
             return isOwned ? managed(t) : SgnValue(t)
         }
         if v.isAddress { throw unsupported("\(nsilDescribe(from)) in memory as \(nsilDescribe(want))") }
+        if want.ast.isClassExistential(), let made = try classExistential(v, want) { return made }
         if from.ast.sgnIsReference, want.ast.sgnIsReference { return try upcast(v, want) }
         throw unsupported("\(nsilDescribe(from)) as \(nsilDescribe(want))")
+    }
+
+    /// An object as a value of a protocol type for classes. Nil if that isn't what it is.
+    private func classExistential(_ v: SgnValue, _ want: BridgedType) throws(SgnError) -> SgnValue? {
+        let from = v.type.ast
+        guard from.node.kind == .nominal, from.getClassOrBoundClass() != nil, want.ast.node.kind == .existential else { return nil }
+        var s = NsilInstSpec(.initExistentialRefInst)
+        for p in want.ast.node.protocols {
+            let c = ast.lookupConformance(from, p)
+            guard c.isValid() else { return nil }
+            s.conformances.append(c)
+        }
+        s.operands = [try forward(try plusOne(v))]; s.types = [want]; s.formalTypes = [from]
+        return managed(try value(s))
+    }
+
+    /// Whether both are references to objects, which are the same bits as optionals, too
+    /// (checkForABIDifferences): neither has witness tables with it.
+    private func isSameReference(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
+        func isPlain(_ t: BridgedASTType) -> Bool {
+            t.getClassOrBoundClass() != nil || t.node.kind == .existential && t.isClassExistential() && t.node.protocols.isEmpty
+        }
+        return isPlain(a) && isPlain(b)
     }
 
     /// An optional whose value has to be converted (emitOptionalToOptional), or a value as one.
@@ -541,6 +565,10 @@ extension SgnFunction {
             return x.hasCleanup ? managed(try enumValue(want, someIndex, try forward(x))) : SgnValue(try enumValue(want, someIndex, x.value!))
         }
         if let e = v.value as? EnumInst, e.caseIndex == noneIndex { return SgnValue(try none(want)) }
+        if isTranslating, isSameReference(t.getEnumCasePayload(someIndex, fb).ast, inner.ast) {
+            let isOwned = v.hasCleanup, x = try simple(.uncheckedRefCastInst, [isOwned ? try forward(v) : v.value!], want)
+            return isOwned ? managed(x) : SgnValue(x)
+        }
         let next = makeBlock(), no = makeBlock(), yes = makeBlock(), x = try forward(try plusOne(v))
         // What is known to be a function without a context is passed on as if it had one.
         try switchEnum(x, [(someIndex, yes), (noneIndex, no)])
@@ -572,7 +600,9 @@ extension SgnFunction {
         }
         return zip(parts(a), parts(b)).allSatisfy { x, y in
             // Functions of two types aren't one representation, even if both could be called alike.
-            x == y
+            if x == y { return true }
+            func object(_ t: BridgedType) -> BridgedASTType { t.ast.isOptional() ? t.getEnumCasePayload(someIndex, fb).ast : t.ast }
+            return !x.isAddress() && !y.isAddress() && isSameReference(object(x), object(y))
         }
     }
 

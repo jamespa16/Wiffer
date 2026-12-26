@@ -3,6 +3,8 @@ protocol Sized { static var width: Int { get }; func sizes() -> Int; func first<
 class Two<A, B>: Sized {
   var a: A, b: B
   init(_ a: A, _ b: B) { self.a = a; self.b = b }
+  init(both: (A, B), times n: Int) { a = both.0; b = both.1; count = n }
+  var count = 0
   class var width: Int { MemoryLayout<A>.size * 100 + MemoryLayout<B>.size }
   final func sizes() -> Int { MemoryLayout<A>.size * 100 + MemoryLayout<B>.size }
   final func first<U>(_ u: U) -> Int { MemoryLayout<A>.size * 10_000 + MemoryLayout<B>.size * 100 + MemoryLayout<U>.size }
@@ -26,3 +28,7 @@ show("Leaf2", Leaf2(1, 2))
 show("Leaf3", Leaf3((1, 2), [3]))
 show("Leaf4", Leaf4((1, 2, 3), 4))
 show("Leaf5", Leaf5<UInt16>(((1, 2), (1, 2), (1, 2)), (1, 2)))
+// Inherited initialisers whose parameter is a tuple, in classes that are generic and not.
+func values<T>(_ t: T) -> Wrapped<T> { Wrapped<T>(both: ((t, t), [t, t, t]), times: 5) }
+let w = values("w"), s = Swapped<String, Int>(both: (3, "s"), times: 6), l = Leaf4(both: ((4, 5, 6), 7), times: 8)
+print("\(w.a.1) \(w.b.count) \(w.b[2]) \(w.count) \(s.a) \(s.b) \(s.count) \(l.a.2) \(l.b) \(l.count)")

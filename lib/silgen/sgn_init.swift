@@ -466,7 +466,13 @@ extension SgnFunction {
                 for (x, p) in zip(self.boundParameters, self.info.shape.params) {
                     // One without a name isn't known by it.
                     guard let at = self.variables[x.id] else { throw self.unsupported("an inherited initialiser with a parameter that has no name") }
-                    args.append(.value(SgnRValue(self.mapped(p.type), SgnValue(at.value))))
+                    let t = self.mapped(p.type)
+                    if self.isTuple(t) {
+                        // Its elements may go to different places, so it's read like one that somebody wrote.
+                        let n = self.body.add(.declRef, SwlRange(0, 0), [], .implicit)
+                        self.body.nodes[Int(n)].decl = x.id; self.body.nodes[Int(n)].type = p.type
+                        args.append(.node(n))
+                    } else { args.append(.value(SgnRValue(t, SgnValue(at.value)))) }
                 }
             } else {
                 let subs = self.e.contextArguments(of: to, for: up), names = sema.contextParams(of: to)
