@@ -45,7 +45,7 @@ struct CmpReach {
         }
         let detail = i.bridged.node.detail
         for c in detail?.conformances ?? [] { add(c, isWhole: true) }
-        if let a = i as? ApplySite { for c in a.substitutionMap.bridged.conformances { add(c) } }
+        if let a = i.nsilAsApplySite { for c in a.substitutionMap.bridged.conformances { add(c) } }
         else if let d = detail { for c in d.substitutions.conformances { add(c) } }
         if let a = i as? AllocRefInstBase, let d = a.type.nominal as? ClassDecl { add(d) }
     }
