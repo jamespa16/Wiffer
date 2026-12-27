@@ -271,7 +271,7 @@ private final class WLDLinker {
             L.symGlobal[i] = Int32(g)
             let weak = s.binding == WLDELF.stbWeak
             var defined = !s.isUndefined
-            if defined && !s.isCommon && s.shndx != WLDELF.shnAbs && L.discarded[Int(s.shndx)] { defined = false }
+            if defined && !s.isCommon && !s.isAbsolute && L.discarded[Int(s.shndx)] { defined = false }
             if !defined {
                 if !weak { globals[g].strongRef = true }
                 if globals[g].refBy < 0 { globals[g].refBy = oi }
@@ -395,11 +395,11 @@ private final class WLDLinker {
             let G = globals[Int(g)]
             guard G.obj >= 0 else { return nil }
             let s = objs[G.obj].obj.symbols[G.sym]
-            if s.isUndefined || s.isCommon || s.shndx == WLDELF.shnAbs { return nil }
+            if s.isUndefined || s.isCommon || s.isAbsolute { return nil }
             return (G.obj, Int(s.shndx))
         }
         let s = L.obj.symbols[si]
-        if s.isUndefined || s.isCommon || s.shndx == WLDELF.shnAbs { return nil }
+        if s.isUndefined || s.isCommon || s.isAbsolute { return nil }
         return (o, Int(s.shndx))
     }
 
@@ -481,7 +481,7 @@ private final class WLDLinker {
             if let g = globalIndex[n], globals[g].obj >= 0 {
                 let G = globals[g]
                 let s = objs[G.obj].obj.symbols[G.sym]
-                if !s.isUndefined && s.shndx != WLDELF.shnAbs && !s.isCommon { mark(G.obj, Int(s.shndx)) }
+                if !s.isUndefined && !s.isAbsolute && !s.isCommon { mark(G.obj, Int(s.shndx)) }
             }
         }
         while let (o, s) = work.popLast() {
@@ -509,11 +509,11 @@ private final class WLDLinker {
             if G.obj == -1 { return false }
             if G.obj >= 0 {
                 let sym = objs[G.obj].obj.symbols[G.sym]
-                if sym.shndx == WLDELF.shnAbs { return false }
+                if sym.isAbsolute { return false }
             }
         } else {
             let sym = L.obj.symbols[Int(r.symbol)]
-            if sym.isUndefined || sym.shndx == WLDELF.shnAbs { return false }
+            if sym.isUndefined || sym.isAbsolute { return false }
         }
         if op == 0x8b { return true }
         if r.type == WLDReloc.gotpcrelx && op == 0xff && (modrm == 0x15 || modrm == 0x25) { return true }
@@ -903,7 +903,7 @@ private final class WLDLinker {
     func plainValue(_ o: Int, _ si: Int) throws(WLDError) -> UInt64 {
         let s = objs[o].obj.symbols[si]
         if s.isUndefined { return 0 }
-        if s.shndx == WLDELF.shnAbs { return s.value }
+        if s.isAbsolute { return s.value }
         return try sectionAddress(o, Int(s.shndx)) &+ s.value
     }
 
@@ -956,7 +956,7 @@ private final class WLDLinker {
             symtab.append(contentsOf: e)
         }
         func shndxOf(_ o: Int, _ s: WLDInputSymbol) -> UInt32 {
-            if s.shndx == WLDELF.shnAbs { return WLDELF.shnAbs }
+            if s.isAbsolute { return WLDELF.shnAbs }
             let x = Int(objs[o].outSec[Int(s.shndx)])
             return x >= 0 && outs[x].hasInputs ? outs[x].shndx : WLDELF.shnAbs
         }
@@ -967,7 +967,7 @@ private final class WLDLinker {
                     let s = L.obj.symbols[si]
                     if s.name.isEmpty || s.type == WLDELF.sttSection || s.type == WLDELF.sttFile || s.isUndefined { continue }
                     if s.name.hasPrefix(".L") { continue }
-                    if s.shndx != WLDELF.shnAbs && (Int(s.shndx) >= L.live.count || !L.live[Int(s.shndx)]) { continue }
+                    if !s.isAbsolute && (Int(s.shndx) >= L.live.count || !L.live[Int(s.shndx)]) { continue }
                     putSym(s.name, s.info, shndxOf(o, s), try plainValue(o, si), s.size)
                     nLocal += 1
                 }
@@ -979,7 +979,7 @@ private final class WLDLinker {
                 value = G.value
             } else {
                 let s = objs[G.obj].obj.symbols[G.sym]
-                if s.shndx != WLDELF.shnAbs && !objs[G.obj].live[Int(s.shndx)] { continue }
+                if !s.isAbsolute && !objs[G.obj].live[Int(s.shndx)] { continue }
                 value = try plainValue(G.obj, G.sym)
                 size = s.size
                 info = s.info
@@ -1242,7 +1242,7 @@ private final class WLDLinker {
             for (k, p) in opt.noSIMDSymbols.enumerated() where wldGlob(p, name) { hit[k] = true; any = true }
             guard any else { return }
             let s = objs[o].obj.symbols[si]
-            guard !s.isUndefined, s.shndx != WLDELF.shnAbs, Int(s.shndx) < objs[o].live.count,
+            guard !s.isUndefined, !s.isAbsolute, Int(s.shndx) < objs[o].live.count,
                   objs[o].live[Int(s.shndx)] else { return }
             let x = Int(objs[o].outSec[Int(s.shndx)])
             guard x >= 0, !outs[x].nobits else { return }
