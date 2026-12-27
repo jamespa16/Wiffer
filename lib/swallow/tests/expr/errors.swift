@@ -514,3 +514,17 @@ func inner1u(_ n: [String]) -> [String] { return n + ["\(n.count)", n.nope(1)] }
 func inner2u(_ n: Int) -> [String] { ["\("\(n.nope)") \(n)"] }  // ! value of type 'Swift.Int' has no member 'nope'
 func inner3u(_ n: Int) -> String { return "\(n) \(n + "a")" }  // ! operator '+' cannot be applied to operands of type 'Swift.Int' and 'Swift.String'
 func inner4u(_ n: Int) -> [String] { ["\(n, nope: 1)"] }  // ! this expression has no valid type
+// What an expression pattern throws has to fit what is around the pattern, also in a `try!`.
+struct CaughtE: Error {}
+func caughtOwn() throws(CaughtE) -> Int { 1 }
+func caughtAuto(_ x: @autoclosure () throws -> Int) -> Int { 1 }
+func caught1u(_ x: Int) { if case try! throwing() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func caught2u(_ x: Int?) { if case (try? caughtOwn()) = x { } }  // ! thrown expression type 'main.CaughtE' cannot be converted to error type 'Swift.Never'
+func caught3u(_ x: Int) throws(CaughtE) { switch x { case try! throwing(): break; default: break } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'main.CaughtE'
+func caught4u(_ x: Int) { for case { try! throwing() }() in [x] { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func caught5u(_ x: Int) { if case { do { throw CaughtE() } catch { return 1 } }() = x { } }  // ! thrown expression type 'main.CaughtE' cannot be converted to error type 'Swift.Never'
+func caught6u(_ x: Int) { if case caughtAuto(try! throwing()) = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func caught7u(_ x: Int) throws { defer { if case try! throwing() = x { } } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func caught8u(_ x: Int) { do { if case try! throwing() = x { } } catch { } }
+func caught9u(_ x: Int) throws { if case (try? caughtOwn()) = x { }; if case { try! throwing() }() = x { } }
+func caught10u(_ x: Int) { if case caughtAuto(try throwing()) = x { }; if (try! throwing()) == x { } }
