@@ -51,7 +51,9 @@ within a module.
   class-bound; a requirement it can.
 - **reflection** (BasicUtils, ASTType, Conformance, Operand, Type,
   SequenceUtilities): no `Mirror` and `CustomReflectable`.
-- **short-description** (SequenceUtilities): no `String(describing:)`.
+- **short-description** (SequenceUtilities): no `String(describing:)` and no casts of generic
+  values. How an element looks is a requirement, which lib/nativesil fills in for the types of
+  elements that can say it; the others are "_".
 - **print** (BorrowUtils): `print` of an existential goes through a string.
 - **assert** (BasicUtils): upstream's own `assert` and `precondition` would
   replace Swift's in the whole module.

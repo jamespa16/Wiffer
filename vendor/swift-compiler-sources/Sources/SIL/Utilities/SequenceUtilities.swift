@@ -22,13 +22,14 @@ public protocol HasShortDescription {
 
 /// Makes a Sequence's `description` and `customMirror` formatted like Array, e.g. [a, b, c].
 public protocol FormattedLikeArray : Sequence, CustomStringConvertible {
+  static func nsilShortDescription(_ element: Element) -> String
 }
 
 extension FormattedLikeArray {
   /// Display a Sequence in an array like format, e.g. [a, b, c]
   public var description: String {
     "[" + map {
-      nsilShortDescription($0)
+      Self.nsilShortDescription($0)
     }.joined(separator: ", ") + "]"
   }
 }
