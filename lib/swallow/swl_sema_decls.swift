@@ -188,6 +188,8 @@ public final class SwlDecl {
     /// What the inheritance clause lists.
     var inherited: [SwlInherited] = []
     var inheritedState = SwlState.none
+    /// Of Copyable, Escapable and Deinitable: once the clause is known.
+    var suppressed: [SwlDecl]?
     /// A protocol with more than `maxInherited`: an error, after which it inherits nothing.
     /// Otherwise each one below it would be as much work, and an error too.
     var inheritsTooMany = false

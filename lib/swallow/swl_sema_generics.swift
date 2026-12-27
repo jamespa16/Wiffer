@@ -506,6 +506,7 @@ extension SwlSema {
             for p in protocols(in: inherited(by: ext)) { written.append(.conforms(me, p)) }
         }
         if let clause = proto.whereClause { addWhere(clause, scope, &written, &inverses) }
+        if proto.inheritsTooMany { written.removeAll { $0.kind == .conformance && $0.subject == me } }
         var subjects = [me]
         for assoc in proto.members where assoc.kind == .associatedType {
             let member = types.member(me, anchor(of: assoc))

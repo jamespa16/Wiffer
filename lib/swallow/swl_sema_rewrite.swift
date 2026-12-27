@@ -174,7 +174,7 @@ final class SwlRewriteSystem {
             guard !atStart, let inner = byInner[word.first!] else { return first }
             return first.isEmpty ? inner : Array(Set(first + inner)).sorted()
         }
-        var best: [Int]?
+        var best = atStart ? byFirst[word.first!] ?? [] : nil
         for symbol in word.dropFirst() {
             guard let list = byInner[symbol] else { return [] }
             if list.count < best?.count ?? Int.max { best = list }

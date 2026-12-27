@@ -288,7 +288,11 @@ extension SwlSema {
         addProtocols(of: nominal)
         var next = 0
         var alias: (SwlDecl, SwlDecl)?
+        // One that needs more steps inherits too many, which is an error where it is.
+        var steps = 0, end = queue.count
         while next < queue.count {
+            if next == end { steps += 1; end = queue.count }
+            if steps > SwlSema.maxInherited { break }
             let proto = queue[next]
             next += 1
             if let found = pick(proto.memberTable[name]) {
@@ -449,6 +453,12 @@ extension SwlSema {
     }
 
     func suppressed(by decl: SwlDecl) -> [SwlDecl] {
+        if let known = decl.suppressed { return known }
+        let out = findSuppressed(by: decl)
+        if decl.inheritedState == .done { decl.suppressed = out }
+        return out
+    }
+    private func findSuppressed(by decl: SwlDecl) -> [SwlDecl] {
         var out: [SwlDecl] = []
         for entry in inherited(by: decl) {
             if let not = entry.suppressed { out.append(not); continue }
