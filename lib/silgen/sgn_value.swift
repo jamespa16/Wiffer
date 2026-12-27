@@ -378,7 +378,7 @@ extension SgnFunction {
     func inheritedFields(_ field: SwlDecl) -> Int {
         guard var at = field.parent?.selfNominal else { return 0 }
         var n = 0, steps = 0
-        while steps < 1000 {
+        while steps < sema.decls.count {
             let up = sema.superclass(of: at)
             guard !up.isNone, types.kind(up) == .nominal else { break }
             at = sema.decls[Int(types.payload(up))]

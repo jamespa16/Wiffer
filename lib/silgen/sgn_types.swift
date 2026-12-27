@@ -28,6 +28,8 @@ final class SgnEmitter {
     /// The parameters of the function that opens them.
     var openedOuter = BridgedGenericSignature()
     var openedNumbers: [SgnOpening: Int] = [:]
+    /// The entries of the class table that was made last (sgn_module.swift).
+    var lastEntries: (of: SwlDecl?, entries: [Entry]) = (nil, [])
     var openedSignatures: [SwlType: BridgedGenericSignature] = [:]
     var hasOpened = false
     /// The other way round.
@@ -142,7 +144,10 @@ final class SgnEmitter {
     func type(_ t: SwlType) -> BridgedASTType {
         if let known = typeTable[t] { return known }
         if let known = openedTypes[t] { hasOpened = true; return known }
-        if typeDepth > 200 { return ast.errorType }
+        if typeDepth > 200 {
+            refuse("a type nested too deeply")
+            return ast.errorType
+        }
         typeDepth += 1
         defer { typeDepth -= 1 }
         let outer = hasOpened
@@ -154,6 +159,16 @@ final class SgnEmitter {
         return made
     }
 
+    /// Whatever walks up from a class, here and in the libraries after this one, stops at 1000.
+    static let maxSuperclasses = 900
+
+    /// An error of its own, once: there is no function here that could throw it.
+    private func refuse(_ what: String, _ d: SwlDecl? = nil) {
+        guard unsupportedTypes.insert(what).inserted else { return }
+        var e = SgnError("not supported yet: " + what)
+        if let d { e.file = d.file; e.offset = d.offset }
+        errors.append(e)
+    }
     private func unsupported(_ t: SwlType) -> BridgedASTType {
         unsupportedTypes.insert(sema.text(t))
         return ast.errorType
@@ -306,7 +321,18 @@ final class SgnEmitter {
         switch decl.kind {
         case .struct: made = ast.makeStruct(name, in: parent, signature(of: decl))
         case .enum: made = ast.makeEnum(name, in: parent, signature(of: decl))
-        case .class: made = ast.makeClass(name, in: parent, signature(of: decl))
+        case .class:
+            // The top one first, as with protocols below.
+            var above: [SwlDecl] = [], up = sema.superclass(of: decl)
+            while types.kind(up) == .nominal, above.count <= Self.maxSuperclasses {
+                above.append(sema.decls[Int(types.payload(up))])
+                up = sema.superclass(of: above[above.count - 1])
+            }
+            if above.count > Self.maxSuperclasses {
+                refuse("a class with more than \(Self.maxSuperclasses) classes above it", decl)
+            }
+            for d in above.reversed() where nominals[d.id] == nil { _ = nominal(d) }
+            made = ast.makeClass(name, in: parent, signature(of: decl))
         default:
             let all = sema.allInheritedProtocols(of: decl)
             // The farthest first, so that a long chain isn't a deep recursion.
@@ -535,7 +561,11 @@ final class SgnEmitter {
     private func typeWitness(_ c: BridgedConformance, _ name: swift.Identifier) -> BridgedASTType? {
         guard let d = c.node.type.node.decl.decl, let decl = nominalOrigin[SwiftObject(d)], let proto = nominalOrigin[SwiftObject(c.node.proto)] else { return nil }
         guard let ref = sema.conformance(of: sema.selfType(of: decl), to: proto), let normal = ref.normal else { return nil }
-        let t = sema.typeWitness(types.name(String(name.str())), normal)
+        let own = types.name(String(name.str()))
+        func declares(_ p: SwlDecl) -> SwlDecl? { p.members.first { $0.kind == .associatedType && $0.name == own } }
+        // The witness of one that a protocol above it declares is in the conformance to that protocol.
+        let above = declares(proto) == nil ? sema.allInheritedProtocols(of: proto).lazy.compactMap(declares).first : nil
+        let t = above.map { sema.typeWitness($0, in: ref) } ?? sema.typeWitness(own, normal)
         return t.isError || t.isNone ? nil : type(t)
     }
 
