@@ -9,8 +9,8 @@ public final class NsilCallLog {
     /// Of the call's result.
     var type: UnsafeMutableRawPointer?
     var location: NsilLocation
-    /// The arguments of a call that goes through a key path.
-    var arguments: [SwiftObject] = []
+    /// The arguments of a call that goes through a key path, or that checks an array's index.
+    public var arguments: [SwiftObject] = []
     var asksForOffset = false
     /// Of a call of a class's method: which one, and with what.
     public var method: BridgedDeclRef? = nil
@@ -35,7 +35,7 @@ public final class NsilCallLog {
     let i = callee.flatMap { $0.getAs(NsilValueNode.self).nodeKind == .singleValueInstruction ? $0.getAs(Instruction.self) : nil }
     let r = i as? FunctionRefInst
     var e = Erased(callee: r.map { SwiftObject($0.referencedFunction) }, caller: nsilBlock(n.parent!).parent!, type: n.nsilValueType.opaqueValue, location: n.nsilLocation)
-    if let r, NsilCallLog.setsThroughKeyPath(r.referencedFunction) != nil { e.arguments = (1 ..< Int(n.numOperands)).compactMap { (n.nsilOperands! + $0).pointee.value } }
+    if let r, NsilCallLog.setsThroughKeyPath(r.referencedFunction) != nil || NsilCallLog.isIndexCheck(r.referencedFunction) { e.arguments = (1 ..< Int(n.numOperands)).compactMap { (n.nsilOperands! + $0).pointee.value } }
     if let m = i as? ClassMethodInst {
       e.asksForOffset = NsilCallLog.isInlineOffset(m)
       e.method = m.member.bridged
@@ -66,6 +66,11 @@ public final class NsilCallLog {
     else { return false }
     copiesMade.remove(at: k)
     return true
+  }
+
+  /// A check of an array's index, which comes first.
+  public static func isIndexCheck(_ f: Function) -> Bool {
+    f.hasSemanticsAttribute("array.check_index") || f.hasSemanticsAttribute("array.check_subscript")
   }
 
   /// The functions of the runtime that take a key path. Nil: it's another function.

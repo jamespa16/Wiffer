@@ -556,13 +556,20 @@ public final class SoptPassManager {
         if let f = e.callee?.getAs(Function.self), currentPass == "high-level-common-subexpression-elimination",
            f.bridged.node.nsilSemanticsAttrs.contains(where: { $0.hasPrefix("array.") }),
            e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
+        // The same index of an array checked twice.
+        if let f = e.callee?.getAs(Function.self), currentPass == "bcopts", NsilCallLog.isIndexCheck(f), let index = e.arguments.first,
+           e.caller.getAs(Function.self).instructions.contains(where: {
+             guard let a = $0 as? ApplyInst else { return false }
+             return a.referencedFunction == f && a.arguments.first?.bridged.obj == index
+           }) { continue }
         // A method of a class twice.
         if e.callee == nil, currentPass == "common-subexpression-elimination" || currentPass == "high-level-common-subexpression-elimination", isAnsweredByOther(e) { continue }
         // A key path that is written down, and the access that takes the call's place.
         if l.takesCopy(of: e) || e.asksForOffset && l.takesEnum(of: e) { continue }
-        if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
         // `==` of enums with raw values that compares the cases instead (SimplifyApply.swift).
+        // Before calls are looked for: what was inlined from one place has one location.
         if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("rawrepresentable.is_equal"), l.takesTags(of: e) { continue }
+        if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
         // The cast of an array to its own type, which becomes a copy in an optional (there, too).
         if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("array.conditional_cast"), l.takesEnum(of: e) { continue }
         lostCalls.append((currentPass, e.caller.getAs(Function.self).name.string, e.callee?.getAs(Function.self).name.string ?? "?"))
