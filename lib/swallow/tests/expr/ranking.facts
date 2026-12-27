@@ -6035,20 +6035,151 @@
 3147-3159	call	main.RkP
 3151-3151	declref	(main.RkP, k: Swift.Int) -> main.RkP | lib/swallow/tests/expr/ranking.swift:283
 3151-3158	call	main.RkP
+31518-31518	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+31521-31521	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 3155-3155	default_argument	Swift.Int | lib/swallow/tests/expr/ranking.swift:283 | #1
 3156-3156	declref	main.RkS | st
 3156-3156	erasure	main.RkP
+31579-31579	discard_assignment	[Swift.Bool]
+31579-31631	assign	()
+31583-31594	array	[main.RkRaw?] | vendor/swift-stdlib/core/Array.swift:34249<main.RkRaw?>
+31583-31596	dot_syntax_call	((main.RkRaw?) throws -> Swift.Bool?) throws -> [Swift.Bool]
+31583-31631	call	[Swift.Bool]
+31584-31584	type	main.RkRaw.Type
+31584-31590	dot_syntax_call	main.RkRaw
+31584-31590	inject_into_optional	main.RkRaw?
+31590-31590	declref	(main.RkRaw.Type) -> main.RkRaw | lib/swallow/tests/expr/ranking.swift:31521
+31593-31593	declref	main.RkRaw | n
+31593-31593	inject_into_optional	main.RkRaw?
+31596-31596	declref	([main.RkRaw?]) -> ((main.RkRaw?) throws -> Swift.Bool?) throws -> [Swift.Bool] | vendor/swift-stdlib/core/MigrationSupport.swift:29112<[main.RkRaw?], Swift.Bool>
 316-316	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+31604-31631	closure	(main.RkRaw?) -> Swift.Bool? | captures()
+31604-31631	function_conversion	(main.RkRaw?) throws -> Swift.Bool?
+31606-31606	declref	main.RkRaw? | $0
+31606-31629	binary	Swift.Bool
+31606-31629	inject_into_optional	Swift.Bool?
+31609-31609	declref	(main.RkRaw?.Type) -> (main.RkRaw?, main.RkRaw?) -> Swift.Bool | vendor/swift-stdlib/core/Optional.swift:19002<main.RkRaw>
+31609-31609	dot_syntax_call	(main.RkRaw?, main.RkRaw?) -> Swift.Bool
+31609-31609	type	main.RkRaw?.Type
+31612-31612	constructor_ref_call	(rawValue: Swift.Int) -> main.RkRaw?
+31612-31612	declref	(main.RkRaw.Type) -> (Swift.Int) -> main.RkRaw? | implicit RkRaw.init(rawValue:)
+31612-31612	type	main.RkRaw.Type
+31612-31629	call	main.RkRaw?
+31628-31628	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+31637-31637	discard_assignment	[Swift.Bool]
+31637-31679	assign	()
+31641-31646	array	[main.RkRaw?] | vendor/swift-stdlib/core/Array.swift:34249<main.RkRaw?>
+31641-31648	dot_syntax_call	((main.RkRaw?) -> Swift.Bool) -> [Swift.Bool]
+31641-31679	call	[Swift.Bool]
+31642-31642	declref	main.RkRaw | n
+31642-31642	inject_into_optional	main.RkRaw?
+31645-31645	declref	main.RkRaw | n
+31645-31645	inject_into_optional	main.RkRaw?
+31648-31648	declref	([main.RkRaw?]) -> ((main.RkRaw?) -> Swift.Bool) -> [Swift.Bool] | vendor/swift-stdlib/core/Collection.swift:47123<[main.RkRaw?], Swift.Bool, Swift.Never>
 3165-3204	closure	(main.RkP) -> Swift.Int | captures()
 3165-3204	function_conversion	(main.RkP) throws -> Swift.Int
+31652-31679	closure	(main.RkRaw?) -> Swift.Bool | captures()
+31654-31654	declref	main.RkRaw? | $0
+31654-31677	binary	Swift.Bool
+31657-31657	declref	(main.RkRaw?.Type) -> (main.RkRaw?, main.RkRaw?) -> Swift.Bool | vendor/swift-stdlib/core/Optional.swift:19002<main.RkRaw>
+31657-31657	dot_syntax_call	(main.RkRaw?, main.RkRaw?) -> Swift.Bool
+31657-31657	type	main.RkRaw?.Type
+31660-31660	constructor_ref_call	(rawValue: Swift.Int) -> main.RkRaw?
+31660-31660	declref	(main.RkRaw.Type) -> (Swift.Int) -> main.RkRaw? | implicit RkRaw.init(rawValue:)
+31660-31660	type	main.RkRaw.Type
+31660-31677	call	main.RkRaw?
 3167	pattern_named	Swift.Int | x
+31676-31676	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+31685-31685	discard_assignment	[Swift.Bool]
+31685-31724	assign	()
+31689-31691	array	[main.RkRaw?] | vendor/swift-stdlib/core/Array.swift:34249<main.RkRaw?>
+31689-31693	dot_syntax_call	((main.RkRaw?) -> Swift.Bool) -> [Swift.Bool]
+31689-31724	call	[Swift.Bool]
+31690-31690	declref	main.RkRaw | n
+31690-31690	inject_into_optional	main.RkRaw?
+31693-31693	declref	([main.RkRaw?]) -> ((main.RkRaw?) -> Swift.Bool) -> [Swift.Bool] | vendor/swift-stdlib/core/Collection.swift:47123<[main.RkRaw?], Swift.Bool, Swift.Never>
+31697-31724	closure	(main.RkRaw?) -> Swift.Bool | captures()
+31699-31699	declref	main.RkRaw? | $0
+31699-31722	binary	Swift.Bool
+31702-31702	declref	(main.RkRaw?.Type) -> (main.RkRaw?, main.RkRaw?) -> Swift.Bool | vendor/swift-stdlib/core/Optional.swift:19002<main.RkRaw>
+31702-31702	dot_syntax_call	(main.RkRaw?, main.RkRaw?) -> Swift.Bool
+31702-31702	type	main.RkRaw?.Type
+31705-31705	constructor_ref_call	(rawValue: Swift.Int) -> main.RkRaw?
+31705-31705	declref	(main.RkRaw.Type) -> (Swift.Int) -> main.RkRaw? | implicit RkRaw.init(rawValue:)
+31705-31705	type	main.RkRaw.Type
+31705-31722	call	main.RkRaw?
+31721-31721	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+31730-31730	discard_assignment	[main.RkRaw]
+31730-31775	assign	()
+31734-31739	array	[main.RkRaw] | vendor/swift-stdlib/core/Array.swift:34249<main.RkRaw>
+31734-31741	dot_syntax_call	((main.RkRaw) -> Swift.Bool) -> [main.RkRaw]
+31734-31775	call	[main.RkRaw]
+31735-31735	declref	main.RkRaw | n
+31738-31738	declref	main.RkRaw | n
+31741-31741	declref	(__owned [main.RkRaw]) -> ((main.RkRaw) -> Swift.Bool) -> [main.RkRaw] | vendor/swift-stdlib/core/ArrayType.swift:2515<[main.RkRaw], Swift.Never>
+31748-31775	closure	(main.RkRaw) -> Swift.Bool | captures()
 3175-3175	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3175-3192	call	Swift.Int
+31750-31750	declref	main.RkRaw | $0
+31750-31750	inject_into_optional	main.RkRaw?
+31750-31773	binary	Swift.Bool
+31753-31753	declref	(main.RkRaw?.Type) -> (main.RkRaw?, main.RkRaw?) -> Swift.Bool | vendor/swift-stdlib/core/Optional.swift:19002<main.RkRaw>
+31753-31753	dot_syntax_call	(main.RkRaw?, main.RkRaw?) -> Swift.Bool
+31753-31753	type	main.RkRaw?.Type
+31756-31756	constructor_ref_call	(rawValue: Swift.Int) -> main.RkRaw?
+31756-31756	declref	(main.RkRaw.Type) -> (Swift.Int) -> main.RkRaw? | implicit RkRaw.init(rawValue:)
+31756-31756	type	main.RkRaw.Type
+31756-31773	call	main.RkRaw?
+31772-31772	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+31781	pattern_named	[Swift.Bool] | r
+31781	pattern_typed	[Swift.Bool]
 3179-3179	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3179-3191	call	Swift.Int
+31797-31802	array	[main.RkRaw] | vendor/swift-stdlib/core/Array.swift:34249<main.RkRaw>
+31797-31804	dot_syntax_call	((main.RkRaw) -> Swift.Bool) -> [Swift.Bool]
+31797-31835	call	[Swift.Bool]
+31798-31798	declref	main.RkRaw | n
+31801-31801	declref	main.RkRaw | n
+31804-31804	declref	([main.RkRaw]) -> ((main.RkRaw) -> Swift.Bool) -> [Swift.Bool] | vendor/swift-stdlib/core/Collection.swift:47123<[main.RkRaw], Swift.Bool, Swift.Never>
+31808-31835	closure	(main.RkRaw) -> Swift.Bool | captures()
+31810-31810	declref	main.RkRaw | $0
+31810-31810	inject_into_optional	main.RkRaw?
+31810-31833	binary	Swift.Bool
+31813-31813	declref	(main.RkRaw?.Type) -> (main.RkRaw?, main.RkRaw?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:8354<main.RkRaw?>
+31813-31813	dot_syntax_call	(main.RkRaw?, main.RkRaw?) -> Swift.Bool
+31813-31813	type	main.RkRaw?.Type
+31816-31816	constructor_ref_call	(rawValue: Swift.Int) -> main.RkRaw?
+31816-31816	declref	(main.RkRaw.Type) -> (Swift.Int) -> main.RkRaw? | implicit RkRaw.init(rawValue:)
+31816-31816	type	main.RkRaw.Type
+31816-31833	call	main.RkRaw?
 3183-3183	declref	(main.RkP) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:468<main.RkP>
 3183-3190	call	Swift.Int
+31832-31832	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+31841-31841	discard_assignment	[Swift.Bool]
+31841-31871	assign	()
+31845-31850	array	[Swift.Int?] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int?>
+31845-31852	dot_syntax_call	((Swift.Int?) -> Swift.Bool) -> [Swift.Bool]
+31845-31871	call	[Swift.Bool]
+31846-31846	declref	Swift.Int | i
+31846-31846	inject_into_optional	Swift.Int?
+31849-31849	inject_into_optional	Swift.Int?
+31849-31849	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+31852-31852	declref	([Swift.Int?]) -> ((Swift.Int?) -> Swift.Bool) -> [Swift.Bool] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int?], Swift.Bool, Swift.Never>
+31856-31871	closure	(Swift.Int?) -> Swift.Bool | captures(s)
+31858-31858	constructor_ref_call	(Swift.String) -> Swift.Int?
+31858-31858	declref	(Swift.Int.Type) -> (Swift.String) -> Swift.Int? | vendor/swift-stdlib/core/IntegerParsing.swift:6038<Swift.Int>
+31858-31858	type	Swift.Int.Type
+31858-31863	call	Swift.Int?
+31858-31868	binary	Swift.Bool
+31862-31862	declref	Swift.String | s
+31865-31865	declref	(Swift.Int?.Type) -> (Swift.Int?, Swift.Int?) -> Swift.Bool | vendor/swift-stdlib/core/Optional.swift:19002<Swift.Int>
+31865-31865	dot_syntax_call	(Swift.Int?, Swift.Int?) -> Swift.Bool
+31865-31865	type	Swift.Int?.Type
+31868-31868	declref	Swift.Int? | $0
+31877-31877	discard_assignment	[Swift.Bool]
+31877-31881	assign	()
 3188-3188	declref	main.RkP | $0
+31881-31881	declref	[Swift.Bool] | r
 3202-3202	declref	Swift.Int | x
 3242-3242	discard_assignment	Swift.Int
 3242-3325	assign	()

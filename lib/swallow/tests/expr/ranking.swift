@@ -323,3 +323,15 @@ func rkDefers() {
     let f = { if true { defer { try print("a") }; print("b") } }
     f()
 }
+
+// What has a type already still connects the parts of an expression: the array is one of optionals.
+enum RkRaw: Int { case a, b }
+func rkParts(_ n: RkRaw, _ i: Int, _ s: String) {
+    _ = [RkRaw.b, n].flatMap { $0 == RkRaw(rawValue: 1) }
+    _ = [n, n].map { $0 == RkRaw(rawValue: 1) }
+    _ = [n].map { $0 == RkRaw(rawValue: 1) }
+    _ = [n, n].filter { $0 == RkRaw(rawValue: 1) }
+    let r: [Bool] = [n, n].map { $0 != RkRaw(rawValue: 1) }
+    _ = [i, 1].map { Int(s) == $0 }
+    _ = r
+}
