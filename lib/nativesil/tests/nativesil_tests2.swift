@@ -176,6 +176,44 @@ func ntTestRequirements(_ t: Tests, _ w: NtWorld) {
     ast.typeWitnessProvider = nil
 }
 
+/// `any Holder<C>`, opened: what its item is, and conforms to, is only said by the signature.
+func ntTestOpenedMembers(_ t: Tests, _ w: NtWorld) {
+    t.section("members of opened types")
+    let ast = w.ast, me = ast.genericParam(depth: 0, index: 0), c = w.c.rawType.bridged, int = w.int.rawType.bridged
+    let holder = ast.makeProtocol("Holder", in: w.main), link = ast.makeProtocol("Link", in: w.main)
+    func member(_ b: BridgedASTType, _ n: String, _ p: ProtocolDecl) -> BridgedASTType { ast.dependentMember(b, ast.identifier(n), in: p) }
+    let item = member(me, "Item", holder), from = member(me, "From", link), to = member(me, "To", link), part = member(me, "Part", link)
+    _ = ast.declareConformance(w.classDecl, w.protoDecl)
+
+    // <H where H : Holder, H.Item : P>
+    let inside = ast.genericSignature([me], [.conformance(me, holder), .conformance(item, w.protoDecl)])
+    let known = ast.archetype(.opened, me, ast.genericSignature([me], [.conformance(me, holder), .sameType(item, c)]), id: 3)
+    let subs = ast.substitutionMap(inside, [known])
+    t.check(item.subst(subs).type == c.type, "its item is C")
+    t.check(subs.conformances.count == 2 && subs.conformances.allSatisfy { $0.isValid() }, "both conformances are there")
+    t.check(subs.conformances.last!.isConcrete() && subs.conformances.last!.getType().type == c.type, "the item's is that of C")
+
+    // Without the equality it stays an opened type, of the same opening.
+    let open = ast.genericSignature([me], [.conformance(me, holder)])
+    let unknown = item.subst(ast.substitutionMap(open, [ast.archetype(.opened, me, open, id: 4)]))
+    t.check(unknown.type == ast.archetype(.opened, item, open, id: 4).type, "an item that nothing is known of")
+    t.check(!ast.substitutionMap(inside, [ast.archetype(.opened, me, open, id: 4)]).conformances.last!.isValid(), "and that conforms to nothing")
+
+    // Two, which don't change places, and a third that is made of one, or the same as another.
+    let both = ast.genericSignature([me], [.conformance(me, link)])
+    func opened(_ r: [NsilRequirement]) -> BridgedSubstitutionMap {
+        ast.substitutionMap(both, [ast.archetype(.opened, me, ast.genericSignature([me], [.conformance(me, link)] + r), id: 5)])
+    }
+    let one = opened([.sameType(from, c), .sameType(to, int)]), other = opened([.sameType(from, int), .sameType(to, c)])
+    t.check(from.subst(one).type == c.type && to.subst(one).type == int.type, "C and Int")
+    t.check(from.subst(other).type == int.type && to.subst(other).type == c.type, "Int and C")
+    let pair = opened([.sameType(from, c), .sameType(part, ast.tupleType([from, to]))]), parts = part.subst(pair).node.children
+    t.check(parts.count == 2 && parts[0].type == c.type && parts[1].type == to.subst(pair).type, "(From, To)")
+    t.check(to.subst(pair).isExistentialArchetype() && to.subst(pair).node.b == 5, "To is still open")
+    let equal = opened([.sameType(from, to)])
+    t.check(from.subst(equal).type == to.subst(equal).type && to.subst(equal).isExistentialArchetype(), "From is To")
+}
+
 /// `<A> { var A } <Int>`: A belongs to the box.
 func ntTestBoxes(_ t: Tests, _ w: NtWorld) {
     t.section("boxes")

@@ -333,14 +333,17 @@ extension NsilASTContext {
     }
   }
 
-  func mapIntoEnvironment(_ t: BridgedASTType, _ sig: BridgedGenericSignature) -> BridgedASTType {
+  /// `kind` and `id`: the archetypes of another environment than a function's, that of an opened type.
+  func mapIntoEnvironment(_ t: BridgedASTType, _ sig: BridgedGenericSignature,
+                          _ kind: NsilArchetypeKind = .primary, id: Int = 0) -> BridgedASTType {
     map(t) { x in
       let n = x.node
       guard n.kind == .genericParam || n.kind == .dependentMember else { return nil }
       let r = sig.reduce(x)
       if !r.hasTypeParameter() { return r }
       // `S.Element == (Key, Value)`
-      if r.node.kind != .genericParam && r.node.kind != .dependentMember { return mapIntoEnvironment(r, sig) }
+      if r.node.kind != .genericParam && r.node.kind != .dependentMember { return mapIntoEnvironment(r, sig, kind, id: id) }
+      if kind != .primary { return archetype(kind, r, sig, id: id) }
       let isPack = r.node.kind == .genericParam && r.node.c == Int(swift.GenericTypeParamKind.pack.rawValue)
       return archetype(isPack ? .pack : .primary, r, sig, name: r.node.name)
     }
@@ -416,9 +419,10 @@ extension NsilASTContext {
     if base.node.kind == .archetype {
       let n = base.node
       let member = dependentMember(n.children[0], name, in: proto)
+      // Opened, `any P<Int>` has `Self.Item == Int`.
       return n.a == NsilArchetypeKind.primary.rawValue
         ? n.signature.mapTypeIntoEnvironment(member)
-        : archetype(NsilArchetypeKind(rawValue: n.a)!, member, n.signature, id: n.b)
+        : mapIntoEnvironment(member, n.signature, NsilArchetypeKind(rawValue: n.a)!, id: n.b)
     }
     if let proto {
       for c in subs.conformances where c.isValid() && c.getType().type == base.type && c.isConcrete()
