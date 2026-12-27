@@ -1,5 +1,6 @@
 // swallow: Swift source to an ELF object without swiftc: lib/swallow's parser and checker,
-// lib/silgen, lib/silopt, lib/sillower and lib/codegen, all in memory. A host tool.
+// lib/silgen, lib/silopt, lib/sillower and lib/codegen, all in memory. A host tool, and a program
+// of Wiffer (swallow/).
 // SELF_HOST_ROADMAP.md SH9.
 //   swallow [-Onone] [--kernel] [-D condition] [--sil file] [--verify] -o out.o
 //       [--package-name name] [--outline file] --stdlib @list --module name file...
@@ -14,16 +15,25 @@
 // passes whether something needs them or not. SWALLOW_LIBRARY=1: programs get them as they are in
 // their sources, without the library's own passes. SWALLOW_DEBUGINFO=1: debug_values stay
 // until the end, for --sil. SWALLOW_MESSAGES=n: so many of the checker's messages, not 100.
-// SWALLOW_TIMES=1 prints how long each part and pass takes.
+// SWALLOW_TIMES=1 prints how long each part and pass takes, and how much stack was used.
+// These settings are environment variables, or arguments in front of all others.
 
-private var cmpStart: UInt = 0
+/// The system's part, hostReadFile and so on: ../silroute/hostfiles on the host, swallow/platform.swift
+/// in Wiffer.
+///
+/// The compiler's stack: what was measured, with room (SELF_HOST_ROADMAP.md SH10). In Wiffer it is
+/// the program's, so the linker gets the same number, in build.sh and lib/build.
+let cmpStackBytes = 64 << 20
+
+private var cmpSettings: [String: String] = [:]
+/// SWALLOW_<name>, from an argument in front of the others or from the environment.
+private func cmpSetting(_ name: String) -> String? { cmpSettings[name] ?? hostSetting("SWALLOW_" + name) }
+
+private var cmpStart = 0
 private func cmpLap(_ what: String) {
-    if getenv("SWALLOW_TIMES") != nil { var u = rusage(); getrusage(RUSAGE_SELF, &u); print("\(what): \((clock() - cmpStart) / 1000) ms, \(u.ru_maxrss >> 20) MB") }
-    fflush(nil); cmpStart = clock()
+    if cmpSetting("TIMES") != nil { print("\(what): \((hostMicros() - cmpStart) / 1000) ms, \(hostPeakMemory() >> 20) MB") }
+    hostFlush(); cmpStart = hostMicros()
 }
-
-/// The most memory so far, in bytes.
-private func cmpPeak() -> Int { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Int(u.ru_maxrss) }
 private func cmpInstructions(_ m: NsilModule) -> Int {
     var n = 0
     for f in m.functions where f.isDefinition { for b in f.blocks { for _ in b.instructions { n += 1 } } }
@@ -87,7 +97,7 @@ struct CmpArguments {
 }
 
 func cmpRun(_ a: CmpArguments) -> Bool {
-    cmpStart = clock()
+    cmpStart = hostMicros()
     var configuration = SwlBuildConfiguration()
     configuration.conditions.formUnion(a.conditions)
     let front = SwlFrontEnd(configuration: configuration)
@@ -107,7 +117,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
 
     // Raw SIL of the program, then of what it reaches.
     let emitter = SgnEmitter(sema, moduleName: name)
-    emitter.stack = 512 << 20
+    emitter.stack = cmpStackBytes
     // The module refers to the emitter, and types to its context: to the end of the process.
     _ = Unmanaged.passRetained(emitter)
     let module = emitter.module
@@ -126,9 +136,9 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     cmpLap("SILGen, the runtime: \(module.functions.count) functions")
     reach.follow(module.functions.filter { $0.isDefinition })
     cmpLap("SILGen, the library: \(module.functions.count) functions")
-    if getenv("SWALLOW_TIMES") != nil { print("  \(cmpInstructions(module)) instructions") }
+    if cmpSetting("TIMES") != nil { print("  \(cmpInstructions(module)) instructions") }
     let messages = front.diagnostics + sema.diagnostics
-    for d in messages.prefix(getenv("SWALLOW_MESSAGES").flatMap { Int(String(cString: $0)) } ?? 100) { print(front.format(d)) }
+    for d in messages.prefix(cmpSetting("MESSAGES").flatMap { Int($0) } ?? 100) { print(front.format(d)) }
     if messages.count > 100 { print("\(messages.count) messages of the checker") }
     // One of these anywhere, and there is no object.
     var isBroken = !emitter.errors.isEmpty || messages.contains { $0.severity == .error }
@@ -162,7 +172,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         return a.stop == stage
     }
     if !verify("raw") { isBroken = true }
-    if getenv("SWALLOW_PLACES") != nil {
+    if cmpSetting("PLACES") != nil {
         // For a comparison with swiftc's `-emit-silgen -Xllvm -sil-print-debuginfo`.
         for f in module.functions where f.isDefinition && own.contains(SwiftObject(f)) {
             print("places of \(f.name.string)")
@@ -193,10 +203,10 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     // What passes make of the program's functions isn't among these, and stays.
     let library = Set(module.functions.filter { !own.contains(SwiftObject($0)) }.map { SwiftObject($0) })
     o.isLibrary = { library.contains(SwiftObject($0)) }
-    o.isOnDemand = getenv("SWALLOW_EAGER") == nil
-    o.optimizesLibrary = getenv("SWALLOW_LIBRARY") == nil
-    o.verifyEach = getenv("SWALLOW_VERIFY") != nil
-    if let s = getenv("SWALLOW_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
+    o.isOnDemand = cmpSetting("EAGER") == nil
+    o.optimizesLibrary = cmpSetting("LIBRARY") == nil
+    o.verifyEach = cmpSetting("VERIFY") != nil
+    if let s = cmpSetting("PASSES") { o.maxPasses = Int(s) ?? Int.max }
     o.typeLayout = { t in
         guard let l = try? layouts.layout(t), !l.isDynamic else { return nil }
         return SoptOptions.Layout(size: l.size, alignment: l.align, stride: l.stride, isBitwiseTakable: true)
@@ -236,7 +246,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         return nil
     }
     func explain(_ stage: String) {
-        if getenv("SWALLOW_TIMES") == nil { return }
+        if cmpSetting("TIMES") == nil { return }
         for f in module.functions where f.isDefinition && !f.isGeneric {
             for i in f.instructions {
                 guard let x = i.nsilAsApplySite, !x.callee.type.hasValidSignatureForEmbedded else { continue }
@@ -244,27 +254,27 @@ func cmpRun(_ a: CmpArguments) -> Bool {
             }
         }
     }
-    let isTraced = getenv("SWALLOW_TRACE") != nil
-    let isTimed = getenv("SWALLOW_TIMES") != nil
-    var times: [String: (micros: UInt, runs: Int, grown: Int)] = [:], started: [UInt] = [], peak = cmpPeak(), ranOnFunctions = false
+    let isTraced = cmpSetting("TRACE") != nil
+    let isTimed = cmpSetting("TIMES") != nil
+    var times: [String: (micros: Int, runs: Int, grown: Int)] = [:], started: [Int] = [], peak = hostPeakMemory(), ranOnFunctions = false
     manager.willRun = { n, f in
         isLinked = n != "mandatory-linker"
         running = f.map { "\(n) of " + $0.name.string } ?? n
-        if isTraced { print("run " + running); fflush(nil) }
+        if isTraced { print("run " + running); hostFlush() }
         // What the function passes have left, before the next module pass throws any of it away. Not
         // for those that run inside of another pass, on one function each: there are thousands.
-        if isTimed && f == nil && ranOnFunctions && started.isEmpty && n != "mandatory-inlining" { print("  before \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
+        if isTimed && f == nil && ranOnFunctions && started.isEmpty && n != "mandatory-inlining" { print("  before \(n): \(cmpInstructions(module)) instructions, \(hostPeakMemory() >> 20) MB") }
         ranOnFunctions = f != nil
-        started.append(clock())
+        started.append(hostMicros())
     }
     manager.didRun = { n, f, _ in
         // A pass that asks for a function of the library waits for the passes that it gets.
-        let spent = clock() - started.removeLast()
+        let spent = hostMicros() - started.removeLast()
         for k in started.indices { started[k] += spent }
         times[n, default: (0, 0, 0)].micros += spent
         times[n]!.runs += 1
-        if isTimed { let p = cmpPeak(); times[n]!.grown += p - peak; peak = p }
-        if isTimed && f == nil && started.isEmpty && n != "mandatory-inlining" { print("  after \(n): \(cmpInstructions(module)) instructions, \(cmpPeak() >> 20) MB") }
+        if isTimed { let p = hostPeakMemory(); times[n]!.grown += p - peak; peak = p }
+        if isTimed && f == nil && started.isEmpty && n != "mandatory-inlining" { print("  after \(n): \(cmpInstructions(module)) instructions, \(hostPeakMemory() >> 20) MB") }
     }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
     cmpCheckStaticGlobals(module)
@@ -276,7 +286,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     if a.isOptimized {
         // The code generator has no use for it, and it would be half of all instructions. Some of the
         // inliner's decisions depend on it, so the code isn't quite the same without.
-        if getenv("SWALLOW_DEBUGINFO") == nil { manager.dropDebugInfo() }
+        if cmpSetting("DEBUGINFO") == nil { manager.dropDebugInfo() }
         missing += manager.run(pipelines: SoptPipelines.performance())
     }
     // For -Onone, too, as swiftc does (-Xllvm -sil-print-pass-name).
@@ -284,13 +294,13 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     cmpLap("optimized: \(module.functions.count) functions")
     explain("optimized")
     for l in manager.lostCalls.prefix(20) { print("\(l.pass) lost a call of @\(l.callee) in @\(l.caller)") }
-    if getenv("SWALLOW_TIMES") != nil {
+    if cmpSetting("TIMES") != nil {
         for (n, t) in times.sorted(by: { $0.value.micros > $1.value.micros }).prefix(40) { print("  \(t.micros / 1000) ms in \(t.runs) runs of \(n)") }
         for (n, t) in times.sorted(by: { $0.value.grown > $1.value.grown }).prefix(15) where t.grown >> 20 > 0 { print("  the peak grew by \(t.grown >> 20) MB in \(n)") }
     }
     for e in manager.errors.prefix(20) { print("after \(e.pass): \(e.message) in @\(e.function)") }
-    if getenv("SWALLOW_TIMES") != nil && !late.isEmpty { print("missed by CmpReach: " + late.sorted().joined(separator: "\n  ")) }
-    if getenv("SWALLOW_TIMES") != nil { print("not here: " + missing.joined(separator: " ")) }
+    if cmpSetting("TIMES") != nil && !late.isEmpty { print("missed by CmpReach: " + late.sorted().joined(separator: "\n  ")) }
+    if cmpSetting("TIMES") != nil { print("not here: " + missing.joined(separator: " ")) }
     if !verify("optimized") || !manager.errors.isEmpty || !manager.lostCalls.isEmpty || failed > 0 || isBroken { _ = write("optimized"); return false }
     if !a.outline.isEmpty, !slrWriteOutline(module, to: a.outline) { print("can't write \(a.outline)"); return false }
     if write("optimized") || a.out.isEmpty { return true }
@@ -335,6 +345,10 @@ private var cmpArguments: [String] = [], cmpParsed: CmpArguments? = nil, cmpStat
 @_cdecl("main")
 func cmpMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
     for k in 1 ..< max(1, Int(argc)) { if let p = argv[k] { cmpArguments.append(String(cString: p)) } }
+    while let a = cmpArguments.first, a.hasPrefix("SWALLOW_"), let at = a.firstIndex(of: "=") {
+        cmpSettings[String(a[..<at].dropFirst(8))] = String(a[a.index(after: at)...])
+        cmpArguments.removeFirst()
+    }
     if cmpArguments.count == 3 || cmpArguments.count == 4, cmpArguments[0] == "check" {
         return slrCheck(sil: cmpArguments[1], elf: cmpArguments[2], entry: cmpArguments.count == 4 ? cmpArguments[3] : "main") ? 0 : 1
     }
@@ -344,6 +358,11 @@ func cmpMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CC
         return 2
     }
     // The checker's recursion is bounded by requests, not by the host's 8 MB.
-    _ = host_run_with_stack(512 << 20, { _ in if let a = cmpParsed { cmpStatus = cmpRun(a) ? 0 : 1 }; return nil }, nil)
+    let isMeasured = cmpSetting("TIMES") != nil
+    guard let used = hostRunWithStack(cmpStackBytes, measured: isMeasured, { if let a = cmpParsed { cmpStatus = cmpRun(a) ? 0 : 1 } }) else {
+        print("can't have a stack of \(cmpStackBytes >> 20) MB")
+        return 1
+    }
+    if isMeasured { print("stack: \(used >> 10) KB of \(cmpStackBytes >> 10)") }
     return cmpStatus
 }

@@ -1,21 +1,5 @@
 // A SIL file and the standard library's declarations, loaded into NativeSIL.
 
-/// What went wrong, each cause once, with a count and one example.
-struct SlrTally {
-    var causes: [String: (count: Int, example: String)] = [:]
-    var total = 0
-    mutating func add(_ cause: String, _ example: String) {
-        total += 1
-        causes[cause, default: (0, example)].count += 1
-    }
-    func report(_ title: String, limit: Int = 60) {
-        if total == 0 { return }
-        print("\(title): \(total) of \(causes.count) kinds")
-        let all = causes.sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
-        for (k, v) in all.prefix(limit) { print("  \(v.count)  \(k)   e.g. \(v.example)") }
-    }
-}
-
 final class SlrProgram {
     let loader: SldLoader
     let layouts: SlwLayouts
@@ -26,9 +10,9 @@ final class SlrProgram {
 
     init?(library: String, sil: String, modules: [String] = []) {
         guard let lib = hostReadFile(library) else { print("can't read \(library)"); return nil }
-        let isPacked = sil.hasSuffix(".zst")
-        guard let file = isPacked ? host_popen("zstd -dc '\(sil)'") : fopen(sil, "rb") else { print("can't read \(sil)"); return nil }
-        defer { if isPacked { _ = host_pclose(file) } else { fclose(file) } }
+        guard let file = HostStream(sil) else { print("can't read \(sil)"); return nil }
+        var isOpen = true
+        defer { if isOpen { _ = file.close() } }
         let ctx = StxContext()
         let types = StxTypeTable(ctx)
         types.add(lib)
@@ -41,7 +25,7 @@ final class SlrProgram {
                 while let i = try r.next() { if case .declaration(let d) = i { types.add(d) } }
             } catch { print("\(m): \(error.message)"); return nil }
         }
-        let reader = StxReader(ctx, mode: .printed) { Int(fread($0.baseAddress, 1, $0.count, file)) }
+        let reader = StxReader(ctx, mode: .printed) { file.read(into: UnsafeMutableRawBufferPointer($0)) }
         var items: [StxItem] = []
         do throws(StxError) {
             while let i = try reader.next() {
@@ -51,6 +35,8 @@ final class SlrProgram {
             print("\(sil): \(error.message)")
             return nil
         }
+        isOpen = false
+        guard file.close() else { print("can't read all of \(sil)"); return nil }
         // Types that are declared in functions: the printer leaves them out.
         let name = sil.split(separator: "/").last.map { String($0.prefix { $0 != "." }) } ?? ""
         if let local = hostReadFile("tools/swallow/silcorpus/local/\(name).decls") { types.add(local) }

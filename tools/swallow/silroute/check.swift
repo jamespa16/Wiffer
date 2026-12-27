@@ -3,6 +3,22 @@
 // has to be in the program too, starting from its entry. A call that was lost on the way,
 // or a body that was replaced by a trap, is found here even if everything links.
 
+/// What went wrong, each cause once, with a count and one example.
+struct SlrTally {
+    var causes: [String: (count: Int, example: String)] = [:]
+    var total = 0
+    mutating func add(_ cause: String, _ example: String) {
+        total += 1
+        causes[cause, default: (0, example)].count += 1
+    }
+    func report(_ title: String, limit: Int = 60) {
+        if total == 0 { return }
+        print("\(title): \(total) of \(causes.count) kinds")
+        let all = causes.sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
+        for (k, v) in all.prefix(limit) { print("  \(v.count)  \(k)   e.g. \(v.example)") }
+    }
+}
+
 private struct Text {
     var functions: [String: Int32] = [:]
     var names: [String] = []
@@ -28,15 +44,13 @@ private struct Text {
     }
 }
 
-/// Lines of a file, without their ends.
+/// Lines of a file, without their ends. False if it can't be read, all of it.
 private func eachLine(_ path: String, _ body: (UnsafeBufferPointer<UInt8>) -> Void) -> Bool {
-    let isPacked = path.hasSuffix(".zst")
-    guard let file = isPacked ? host_popen("zstd -dc '\(path)'") : fopen(path, "rb") else { return false }
-    defer { if isPacked { _ = host_pclose(file) } else { fclose(file) } }
+    guard let file = HostStream(path) else { return false }
     var buffer = [UInt8](repeating: 0, count: 1 << 20), have = 0
     while true {
         if have == buffer.count { buffer += [UInt8](repeating: 0, count: buffer.count) }
-        let n = buffer.withUnsafeMutableBytes { Int(fread($0.baseAddress! + have, 1, $0.count - have, file)) }
+        let n = buffer.withUnsafeMutableBytes { file.read(into: UnsafeMutableRawBufferPointer(rebasing: $0[have...])) }
         have += n
         var from = 0
         buffer.withUnsafeBufferPointer { b in
@@ -44,7 +58,7 @@ private func eachLine(_ path: String, _ body: (UnsafeBufferPointer<UInt8>) -> Vo
             while k < have { if b[k] == 10 { body(UnsafeBufferPointer(rebasing: b[from ..< k])); from = k + 1 }; k += 1 }
             if n == 0 && from < have { body(UnsafeBufferPointer(rebasing: b[from ..< have])); from = have }
         }
-        if n == 0 { return true }
+        if n == 0 { return file.close() }
         buffer.withUnsafeMutableBytes { b in for k in 0 ..< have - from { b[k] = b[from + k] } }
         have -= from
     }

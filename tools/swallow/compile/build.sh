@@ -39,8 +39,8 @@ if stale $O/libSwlBack.a "${BACK:-}" lib/{silopt,asm,codegen,sillower}/*.swift v
     -emit-module -emit-module-path $O/SwlBack.swiftmodule -emit-library -static -o $O/libSwlBack.a $O/src4/*.swift 2> $O/back.log || { grep error: $O/back.log | sort -u | head -40; exit 1; }
   made $O/libSwlBack.a
 fi
-if stale $O/swallow "${LAST:-}" lib/silgen/*.swift $T/*.swift tools/swallow/silroute/{hostfiles/*,silopt/outline,load,check}.swift $O/libSwlMiddle.a $O/libSwlBack.a; then
-  copy $O/src5 "$FRONT@testable import SwlBack; " lib/silgen/*.swift $T/*.swift tools/swallow/silroute/{hostfiles/*,silopt/outline,load,check}.swift
+if stale $O/swallow "${LAST:-}" lib/silgen/*.swift $T/*.swift tools/swallow/silroute/{hostfiles/*,silopt/outline,check}.swift $O/libSwlMiddle.a $O/libSwlBack.a; then
+  copy $O/src5 "$FRONT@testable import SwlBack; " lib/silgen/*.swift $T/*.swift tools/swallow/silroute/{hostfiles/*,silopt/outline,check}.swift
   swiftc "${FLAGS[@]}" ${LAST:--Onone -g} -module-name swallow -import-objc-header hosttest/host.h $O/src5/*.swift $O/libSwlBack.a $O/libSwlMiddle.a $O/libSwlFront.a -o $O/swallow 2> $O/swallow.log || { grep error: $O/swallow.log | sort -u; exit 1; }
   made $O/swallow
 fi
