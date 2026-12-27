@@ -365,6 +365,10 @@ extension SwlExprChecker {
         for v in scopeVars where Int(vars[Int(v)].parent) != Int(v) {
             let i = Int(place[find(Int(v))]); if i >= 0 { out[index[root(i)]].vars.append(v) }
         }
+        // And those that have a type, which connect the part when it is looked at again.
+        for (i, v) in fixedVars.enumerated() {
+            let at = index[root(open.count + i)]; if at >= 0 { out[at].vars.append(Int32(v)) }
+        }
         for (id, at) in live {
             if at < 0 { out.append(SwlPart(constraints: [id])) } else { out[index[root(at)]].constraints.append(id) }
         }
