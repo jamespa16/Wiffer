@@ -284,11 +284,11 @@ extension SwlSema {
             return best
         }
         func last(_ name: SwlName) -> SwlDecl? {
-            var open = inheritedProtocols(of: proto), seen: Set<Int32> = []
+            // One that is listed itself has its place there, also if a later one inherits it.
+            var open = inheritedProtocols(of: proto), seen = Set(open.map(\.id))
             while let p = open.popLast() {
-                guard seen.insert(p.id).inserted else { continue }
                 if let found = associatedType(name, p), !all.contains(where: { associatedType(name, $0) != nil && inherits($0, from: p) }) { return anchor(of: found) }
-                open += inheritedProtocols(of: p)
+                open += inheritedProtocols(of: p).filter { seen.insert($0.id).inserted }
             }
             return nil
         }

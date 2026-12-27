@@ -794,3 +794,12 @@ struct U14T12: U14Z12 { func ua(_ x: Int) { } }  // ! type 'inference.U14T12' do
 protocol U14F14 { associatedtype A; associatedtype B; func vb() -> B }
 protocol U14H14 where A == B { associatedtype A; associatedtype B }
 struct U14T14: U14F14, U14H14 { func vb() -> String { "" } }  // ! type 'inference.U14T14' does not conform to protocol 'U14F14': can't infer 'A' | type 'inference.U14T14' does not conform to protocol 'U14F14': nothing witnesses 'vb()' | type 'inference.U14T14' does not conform to protocol 'U14H14': can't infer 'A'
+protocol U15A { associatedtype A; func va() -> A }
+protocol U15F { associatedtype A }
+protocol U15E: U15A { associatedtype B = Bool }
+protocol U15Z1: U15A, U15F, U15E { func ua(_ x: [A]) }
+struct U15T1: U15Z1 { func va() -> Bool { fatalError() }; func ua(_ x: [Bool]) { } }  // ! type 'inference.U15T1' does not conform to protocol 'U15F': can't infer 'A'
+protocol U15Z2: U15A, U15F, U15E { func ub(_ x: B) }
+struct U15T2: U15Z2 { func va() -> Bool { fatalError() }; func ub(_ x: Bool) { } }
+protocol U15Z3: U15F, U15A, U15E { }
+struct U15T3: U15Z3 { func va() -> Bool { fatalError() } }  // ! type 'inference.U15T3' does not conform to protocol 'U15F': can't infer 'A'
