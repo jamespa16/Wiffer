@@ -562,6 +562,38 @@ func stTestMandatory(_ t: Tests) {
         }
     }
 
+    // The setter of an array's range checks both ends, and the getter that it uses does, too.
+    t.section("an index of an array checked twice")
+    let checked = """
+    import Builtin
+    import Swift
+    sil [_semantics "array.check_index"] @check : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+
+    """ + ["%0", "%1"].map { second in """
+    sil [ossa] @\(second == "%0" ? "same" : "other") : $@convention(thin) (Int, Int, @guaranteed Array<Int>) -> () {
+    bb0(%0 : $Int, %1 : $Int, %2 : @guaranteed $Array<Int>):
+      %3 = function_ref @check : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+      %4 = apply %3(%0, %2) : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+      %5 = apply %3(\(second), %2) : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+      %6 = tuple ()
+      return %6 : $()
+    }
+
+    """ }.joined()
+    for (name, pass, all, lost) in [("same", "bcopts", false, 0), ("same", "bcopts", true, 2), ("other", "bcopts", false, 1), ("same", "dce", false, 1)] {
+        stMandatory(t, library, checked, []) { l in
+            guard let f = l.module.function(named: name) else { t.check(false, name); return }
+            let m = SoptPassManager(l.module, SoptOptions())
+            m.watchesCalls = true
+            m.runPass(FunctionPass(name: pass) { f, c in
+                let a = calls(l, name)
+                for x in all ? a : [a[1]] { c.erase(instruction: x) }
+            }, on: f)
+            t.equal(m.lostCalls.count, lost, "\(name) in \(pass)" + (all ? ", both" : ""))
+            m.watchesCalls = false
+        }
+    }
+
     // The conformance that a class inherits has no substitutions of its own.
     t.section("the witness table of an inherited conformance")
     stMandatory(t, library, """
