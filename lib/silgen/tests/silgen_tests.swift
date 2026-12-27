@@ -11,7 +11,7 @@ func libTests(_ t: Tests) {
                  "thunks", "weakself", "walks", "devices", "chains", "conformances", "collections", "hashing", "functionnames", "cases", "captures", "numbering",
                  "drivers", "documents", "engine", "tasks", "mainlocals", "scripts", "columns", "methodvalues", "classwitnesses",
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
-                 "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "centries", "selfcaptures", "metatypethunks", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
+                 "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "centries", "selfcaptures", "metatypethunks", "anyobjects", "typesabove", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
                  "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch", "trees",
                  "boundmethods", "weakvalues", "collectioncasts", "sorting", "lazyandmodify", "errorkinds", "ownsequences",
@@ -100,6 +100,13 @@ private func silgenVerify(_ e: SgnEmitter) -> [String] {
             out.append("\(f.name): \(v.text)")
         }
         for i in f.instructions where !silgenConforms(i) { out.append("\(f.name): an existential without its conformances") }
+    }
+    // What a pass finds in the conformance is what the table says.
+    for t in e.module.witnessTables where t.conformance.isValid() {
+        for x in t.entries {
+            guard case .associatedConformance(let type, let c) = x.storage, c.isValid() else { continue }
+            if !t.conformance.getAssociatedConformance(type.getRawType(), c.node.proto.bridged).isValid() { out.append("\(nsilDescribe(t.conformance)): no \(nsilDescribe(type.getRawType()))") }
+        }
     }
     return out
 }
@@ -267,7 +274,7 @@ private func silgenDoubling(_ t: Tests, _ stdlib: [SwlSource]) {
     func uses(_ t: String) -> String {
         "func f(_ x: \(t)) -> \(t) { let y = x; var z = y; z = x; return z }\nfunc g(_ x: consuming \(t), _ o: \(t)?) { x = o ?? x }\nfinal class H { var v: \(t); init(_ v: \(t)) { self.v = v } }\n"
     }
-    let programs: [(name: String, source: String)] = [
+    var programs: [(name: String, source: String)] = [
         ("structs", chain("struct S0 { var a = 1 }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
         ("structs with arrays", chain("struct S0 { var a: [Int] }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
         ("structs with existentials", chain("protocol Q { func m() }\nstruct S0 { var a: any Q }") { "struct S\($0 + 1) { var a: S\($0), b: S\($0) }" } + uses("S\(n)")),
@@ -288,6 +295,9 @@ private func silgenDoubling(_ t: Tests, _ stdlib: [SwlSource]) {
         ("a switch of enums that double", chain("enum E0 { case a(Int), b }") { "enum E\($0 + 1) { case a(E\($0)), b(E\($0)) }" } + "func f(_ x: E\(n)) -> Int { switch x { case .a(.a): 1; case .a(.b(.a)): 2; case .a(.b(.b)): 3; case .b(_): 4 } }"),
         ("protocols", chain("protocol P0 { associatedtype A }", 6) { "protocol P\($0 + 1): P\($0) { associatedtype B\($0): P\($0); associatedtype C\($0): P\($0) }" } + "func f<T: P6>(_ x: T, _ y: T.B5) {}"),
     ]
+    let classes = 300
+    programs.append(("a long chain of classes", chain("class A<T> { func f(_ x: T) -> Int { 0 }; var v = 1 }\nclass C0: A<Int> { override func f(_ x: Int) -> Int { 1 } }", classes) { "class C\($0 + 1): C\($0) { override func f(_ x: Int) -> Int { \($0) }; var v\($0) = 1 }" }
+        + "func g(_ c: A<Int>) -> Int { c.f(1) }\nfunc h() -> Int { let c = C\(classes)(); return g(c) + c.v\(classes - 1) + c.f(2) }"))
     var slowest = (0, "")
     silgenOnStack {
         let sema = silgenSema(stdlib, programs.enumerated().map { ("w\($0.offset)", SwlSource(path: "w\($0.offset).swift", bytes: Array($0.element.source.utf8))) })
@@ -299,6 +309,21 @@ private func silgenDoubling(_ t: Tests, _ stdlib: [SwlSource]) {
             let took = hostMillis() - start
             t.check(took < 10000, p.name, "took \(took) ms")
             if took > slowest.0 { slowest = (took, p.name) }
+        }
+    }
+    // Every class's table has the entries of all above it, up to the limit; beyond it there is an error.
+    for count in [300, SgnEmitter.maxSuperclasses + 5] {
+        let text = chain("class C0 { func f() -> Int { 0 }; func g() {} }", count) { "class C\($0 + 1): C\($0) { override func f() -> Int { \($0) }; func f\($0)() {} }" }
+        silgenOnStack {
+            let e = silgenEmit(silgenSema(stdlib, [("main", SwlSource(path: "c.swift", bytes: Array(text.utf8)))]), "main")
+            if count > SgnEmitter.maxSuperclasses {
+                t.check(e.errors.first.map { $0.file >= 0 && $0.message.hasPrefix("not supported yet: a class with more than") } ?? false, "too many superclasses")
+                return
+            }
+            t.equal(e.errors.first?.message ?? "", "", "\(count) superclasses")
+            // f, g, init, deinit and each class's own.
+            t.equal(e.module.vTables.map { $0.entries.count }.max() ?? 0, count + 4, "entries of the last one's table")
+            t.equal(e.module.vTables.reduce(0) { $0 + $1.entries.count }, (0...count).reduce(0) { $0 + $1 + 4 }, "entries of all tables")
         }
     }
     print("silgen: \(programs.count) programs with types that double, slowest \(slowest.0) ms (\(slowest.1))")

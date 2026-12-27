@@ -266,7 +266,8 @@ extension SldPrinter {
 
     /// `any P & Q` from `<Self where Self : P, Self : Q>`.
     private func openedExistential(_ g: BridgedGenericSignature) -> StxType {
-        var parts: [StxTypeElem] = [], inverses: [StxTypeElem] = [], isPlain = true
+        // `AnyObject` comes after the protocols, wherever the signature has it.
+        var parts: [StxTypeElem] = [], last: [StxTypeElem] = [], isPlain = true
         for r in g.isNull ? [] : g.requirements {
             switch r {
             case .conformance(let t, let p) where t.node.kind == .genericParam:
@@ -280,13 +281,13 @@ extension SldPrinter {
                 parts.append(StxTypeElem(args.isEmpty ? n : ctx.internType(.name, name: ctx[n].name, args[...])))
             case .superclass(_, let c): isPlain = false; parts.append(StxTypeElem(type(c)))
             case .layout(_, let n, _):
-                if n.isEmpty { parts.append(StxTypeElem(simple("AnyObject"))); continue }
+                if n.isEmpty { last.insert(StxTypeElem(simple("AnyObject")), at: 0); continue }
                 let b = String(n.str())
-                if b.hasPrefix("~") { isPlain = false; inverses.append(StxTypeElem(one(.inverse, simple(String(b.dropFirst()))))) } else { isPlain = false; parts.append(StxTypeElem(simple(b))) }
+                if b.hasPrefix("~") { isPlain = false; last.append(StxTypeElem(one(.inverse, simple(String(b.dropFirst()))))) } else { isPlain = false; parts.append(StxTypeElem(simple(b))) }
             default: break
             }
         }
-        parts += inverses
+        parts += last
         if parts.isEmpty { return simple("Any") }
         let c = parts.count == 1 ? parts[0].type : ctx.internType(.composition, parts[...])
         return isPlain ? c : one(.prefixed, c, name: words.any)

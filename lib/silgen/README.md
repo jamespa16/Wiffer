@@ -93,6 +93,8 @@ when its fix comes in.
   an address; some conversions of function types, such as a closure's object as a protocol that isn't
   only for classes, or one protocol as another; C parameter forms; tuples yielded; derived
   CodingKey; parameter packs.
+- Setting a property through an `any R` that is only for classes, if the property's own protocol
+  isn't (`protocol R: AnyObject, P`, `any AnyObject & P`): the setter wants the object in memory.
 - From the checker: property wrappers, dynamicMemberLookup, dynamicCallable, `any P.Type.Type`.
 - stdlib: 10 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).
@@ -109,6 +111,8 @@ when its fix comes in.
 - Opaque results printed
   as the underlying type; [weak_imported], [_specialize], [export_implementation] of
   declarations.
+- `some P` that is only for classes is returned in memory, not as an object; a `Self` that a
+  method of an opened object returns goes through alloc_stack, not alloc_box.
 - Where a borrow ends in the getter of a key path to a stored function; `ignored_use` of a
   tuple's elements in some autoclosures.
 - The type printed after `class_method`'s constant (`Optional<C>` for `C?`; `Int...`,

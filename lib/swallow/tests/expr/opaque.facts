@@ -589,8 +589,89 @@
 12769-12774	closure	(main.ArSU) -> main.VlSU | captures()
 12771-12771	declref	main.ArSU | $0
 12771-12771	erasure	main.VlSU
+12901	pattern_named	Swift.String | name
+12901	pattern_typed	Swift.String
+12953	pattern_named	Swift.String | name
+12964-12964	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+13089-13089	constructor_ref_call	() -> main.KtSV
+13089-13089	declref	(main.KtSV.Type) -> () -> main.KtSV | implicit KtSV.init()
+13089-13089	type	main.KtSV.Type
+13089-13094	call	main.KtSV
+13089-13094	underlying_to_opaque	<<opaque return type of main.someSV>>.0
+13112-13112	declref	(<<opaque return type of main.someSV>>.0) -> () | lib/swallow/tests/expr/opaque.swift:12969<<<opaque return type of main.someSV>>.0>
+13112-13126	call	()
+13118-13118	declref	() -> <<opaque return type of main.someSV>>.0 | lib/swallow/tests/expr/opaque.swift:13048
+13118-13125	call	<<opaque return type of main.someSV>>.0
+13129-13129	declref	(<<opaque return type of main.someSV>>.0) -> () | lib/swallow/tests/expr/opaque.swift:13005<<<opaque return type of main.someSV>>.0>
+13129-13143	call	()
+13135-13135	declref	() -> <<opaque return type of main.someSV>>.0 | lib/swallow/tests/expr/opaque.swift:13048
+13135-13142	call	<<opaque return type of main.someSV>>.0
+13146-13146	discard_assignment	Swift.Bool
+13146-13170	assign	()
+13150-13150	declref	() -> <<opaque return type of main.someSV>>.0 | lib/swallow/tests/expr/opaque.swift:13048
+13150-13157	call	<<opaque return type of main.someSV>>.0
+13150-13157	erasure	Swift.AnyObject
+13150-13157	inject_into_optional	Swift.AnyObject?
+13150-13170	binary	Swift.Bool
+13159-13159	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+13163-13163	declref	() -> <<opaque return type of main.someSV>>.0 | lib/swallow/tests/expr/opaque.swift:13048
+13163-13170	call	<<opaque return type of main.someSV>>.0
+13163-13170	erasure	Swift.AnyObject
+13163-13170	inject_into_optional	Swift.AnyObject?
+13204	pattern_named	<<opaque return type of main.someSV>>.0? | w
+13212-13212	declref	() -> <<opaque return type of main.someSV>>.0 | lib/swallow/tests/expr/opaque.swift:13048
+13212-13219	call	<<opaque return type of main.someSV>>.0
+13212-13219	inject_into_optional	<<opaque return type of main.someSV>>.0?
+13222	pattern_named	main.NmSV & Swift.AnyObject | a
+13222	pattern_typed	main.NmSV & Swift.AnyObject
+13252-13252	constructor_ref_call	() -> main.KtSV
+13252-13252	declref	(main.KtSV.Type) -> () -> main.KtSV | implicit KtSV.init()
+13252-13252	type	main.KtSV.Type
+13252-13257	call	main.KtSV
+13252-13257	erasure	main.NmSV & Swift.AnyObject
+13265	pattern_named	(main.NmSV & Swift.AnyObject)? | v
+13273-13273	declref	main.NmSV & Swift.AnyObject | a
+13273-13273	inject_into_optional	(main.NmSV & Swift.AnyObject)?
+13283-13283	declref	<<opaque return type of main.someSV>>.0? | w
+13283-13284	bind_optional	<<opaque return type of main.someSV>>.0
+13283-13284	load	<<opaque return type of main.someSV>>.0
+13283-13286	inject_into_optional	Swift.String?
+13283-13286	member_ref	Swift.String | lib/swallow/tests/expr/opaque.swift:12905<<<opaque return type of main.someSV>>.0>
+13283-13286	optional_evaluation	Swift.String?
+13283-13297	binary	Swift.String?
+13291-13291	declref	(__owned Swift.String?, @autoclosure () throws -> Swift.String?) throws -> Swift.String? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.String>
+13294-13294	declref	(main.NmSV & Swift.AnyObject)? | v
+13294-13295	bind_optional	main.NmSV & Swift.AnyObject
+13294-13295	load	main.NmSV & Swift.AnyObject
+13294-13297	autoclosure	() throws -> Swift.String?
+13294-13297	inject_into_optional	Swift.String?
+13294-13297	member_ref	Swift.String | lib/swallow/tests/expr/opaque.swift:12905<main.NmSV & Swift.AnyObject>
+13294-13297	open_existential	Swift.String
+13294-13297	optional_evaluation	Swift.String?
+13351-13351	declref	(main.NmSV & Swift.AnyObject) -> () | lib/swallow/tests/expr/opaque.swift:13005<main.NmSV & Swift.AnyObject>
+13351-13358	call	()
+13351-13358	open_existential	()
+13357-13357	declref	main.NmSV & Swift.AnyObject | a
+13368-13368	declref	main.NmSV & Swift.AnyObject | a
+13368-13368	erasure	Swift.AnyObject
+13368-13368	inject_into_optional	Swift.AnyObject?
+13368-13368	open_existential	Swift.AnyObject
+13368-13374	binary	Swift.Bool
+13370-13370	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+13374-13374	declref	main.NmSV & Swift.AnyObject | a
+13374-13374	erasure	Swift.AnyObject
+13374-13374	inject_into_optional	Swift.AnyObject?
+13374-13374	open_existential	Swift.AnyObject
+13438-13438	declref	(A) -> () | lib/swallow/tests/expr/opaque.swift:12969<A>
+13438-13445	call	()
+13444-13444	declref	A | a
+13455-13455	constructor_ref_call	(A) -> Swift.ObjectIdentifier
+13455-13455	declref	(Swift.ObjectIdentifier.Type) -> (A) -> Swift.ObjectIdentifier | vendor/swift-stdlib/core/ObjectIdentifier.swift:2835<A>
+13455-13455	type	Swift.ObjectIdentifier.Type
+13455-13473	call	Swift.ObjectIdentifier
 1346	pattern_named	Swift.Int | vt
 1346	pattern_typed	Swift.Int
+13472-13472	declref	A | a
 1412	pattern_named	Swift.Int | vt
 1412	pattern_typed	Swift.Int
 1426-1426	declref	main.StSB | self
