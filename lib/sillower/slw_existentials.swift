@@ -518,7 +518,6 @@ extension SlwFunctionLowering {
         // `Self` of a witness: what the object is.
         guard try m.hiddenArguments(function.loweredFunctionType.rawType.bridged) != nil, let own = m.witnessSelf(info), let me = entry.arguments.last else { return }
         let x = try scalar(try value(of: me))
-        try m.wantReferenceWitnesses()
         opened[try key(own)] = me.type.objectType.isMetatype ? SlwOpened(metadata: me.type.isAddress ? f.load(.i64, x) : x) : SlwOpened(reference: me.type.isAddress ? f.load(.i64, x) : x)
     }
     /// What the callee is told about one of its type parameters.
@@ -583,7 +582,11 @@ extension SlwFunctionLowering {
         if t.node.kind == .dynamicSelf { try m.wantReferenceWitnesses(); return try metatype(t) }
         if t.node.kind != .archetype { return f.symaddr(try m.fullMetadata(t), 8) }
         let x = try openedType(t)
-        if x.metadata >= 0 { return x.metadata }
+        if x.metadata >= 0 {
+            // It may come from a class's metatype, which nobody needed more of so far.
+            if t.archetypeRequiresClass() { try m.wantReferenceWitnesses() }
+            return x.metadata
+        }
         // A class's own metadata has to have value witnesses then.
         try m.wantReferenceWitnesses()
         return f.load(.i64, x.reference)
@@ -604,10 +607,14 @@ extension SlwFunctionLowering {
         return load(x)
     }
 
-    /// The witness tables of an existential that is made.
-    private func tables(_ i: Instruction, _ count: Int) throws(SlwError) -> [Int32] {
-        var out: [Int32] = []
-        for c in i.detail?.conformances ?? [] {
+    /// The witness tables of an existential that is made. A marker protocol has none, and nobody
+    /// minds if the type doesn't conform to it: `\S.x as AnyKeyPath & Sendable`.
+    private func tables(_ i: Instruction, _ existential: BridgedASTType) throws(SlwError) -> [Int32] {
+        var out: [Int32] = [], t = existential
+        while t.node.kind == .existentialMetatype { t = t.node.children[0] }
+        let count = try layouts.witnessTableCount(t), all = i.detail?.conformances ?? [], protocols = t.node.protocols
+        for (k, c) in all.enumerated() {
+            if all.count == protocols.count && slwIsMarker(protocols[k]) { continue }
             guard c.isValid() else { throw SlwError("a conformance that isn't known") }
             if !slwIsMarker(c.node.proto) { out.append(try table(c)) }
         }
@@ -636,7 +643,7 @@ extension SlwFunctionLowering {
         func type() throws(SlwError) -> Type { if let v { return v.type }; throw SlwError("no type") }
         switch i.nsilKind {
         case .initExistentialRefInst:
-            try define(i, value([try scalar(i, 0)] + (try tables(i, try layouts.witnessTableCount(try type().bridged.ast)))))
+            try define(i, value([try scalar(i, 0)] + (try tables(i, try type().bridged.ast))))
         case .openExistentialRefInst:
             let t = try operand(i, 0).type.bridged.ast, x = scalars(try value(i, 0))
             guard let first = x.first else { throw SlwError("not a reference") }
@@ -646,7 +653,7 @@ extension SlwFunctionLowering {
         case .initExistentialAddrInst:
             let a = try address(i, 0), t = try content(i), e = try operand(i, 0).type.objectType.bridged.ast
             f.store(try fullMetadata(t), a, 24)
-            for (k, x) in try tables(i, try layouts.witnessTableCount(e)).enumerated() { f.store(x, a, Int64(32 + 8 * k)) }
+            for (k, x) in try tables(i, e).enumerated() { f.store(x, a, Int64(32 + 8 * k)) }
             let l = try layouts.layout(try type().objectType.bridged)
             if !l.isDynamic && l.isInline { try define(i, a) } else { try define(i, f.call(m.helper(.allocate), try m.signature(.allocate), [a])) }
         case .openExistentialAddrInst:
@@ -667,7 +674,8 @@ extension SlwFunctionLowering {
             f.start(end)
 
         case .allocExistentialBoxInst:
-            let t = try content(i), list = try tables(i, 1)
+            let t = try content(i), list = try tables(i, try type().bridged.ast)
+            guard list.count == 1 else { throw SlwError("a box for something else than an Error") }
             let box = f.call(try m.runtime("swift_allocError"), try m.swallow(3, [.i64, .i64], flag: true), [try fullMetadata(t), list[0], f.iconst(.i64, 0), f.iconst(.i1, 0)])
             try define(i, box)
         case .projectExistentialBoxInst:
@@ -681,7 +689,7 @@ extension SlwFunctionLowering {
         case .initExistentialMetatypeInst:
             // Who opens it can make values of the type, and copy them.
             try wantWitnesses(try operand(i, 0).type.bridged.ast.getInstanceTypeOfMetatype())
-            try define(i, value([try scalar(i, 0)] + (try tables(i, try layouts.witnessTableCount(try type().bridged.ast)))))
+            try define(i, value([try scalar(i, 0)] + (try tables(i, try type().bridged.ast))))
         case .openExistentialMetatypeInst:
             let t = try operand(i, 0).type.bridged.ast, x = scalars(try value(i, 0))
             guard let first = x.first else { throw SlwError("not a metatype") }
