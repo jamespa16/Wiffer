@@ -10,13 +10,15 @@ final class SldScope {
     fileprivate(set) var requirements: [NsilRequirement] = []
     fileprivate(set) var signature = BridgedGenericSignature()
     fileprivate var depth = 0
+    /// Of what is inside `any P<T>`: the scope that its arguments are written in.
+    fileprivate(set) var outside: SldScope? = nil
     /// Lowered types: StxType << 1 | lowered.
     var memo: [UInt64: BridgedASTType] = [:]
     init(id: Int) { self.id = id }
 }
 
 struct SldScopeKey: Hashable {
-    var outer: Int
+    var outer: Int, outside: Int
     var signature: StxType
     var requirements: StxType
 }
@@ -24,12 +26,14 @@ struct SldScopeKey: Hashable {
 extension SldLoader {
     /// The scope of `<A, B where ...>`, or of several of them, one per depth. `outer`: the
     /// one of the type around a declaration. `requirements`: a `where` clause of its own.
-    func scope(_ sig: StxType, _ requirements: StxType = .none, in outer: SldScope? = nil) throws(SldError) -> SldScope {
+    /// `outside`: of a signature with other parameters, which says something about its own types.
+    func scope(_ sig: StxType, _ requirements: StxType = .none, in outer: SldScope? = nil, outside: SldScope? = nil) throws(SldError) -> SldScope {
         if sig.isNone && requirements.isNone { return outer ?? root }
-        let key = SldScopeKey(outer: outer?.id ?? 0, signature: sig, requirements: requirements)
+        let key = SldScopeKey(outer: outer?.id ?? 0, outside: outside?.id ?? 0, signature: sig, requirements: requirements)
         if let s = scopes[key] { return s }
         let s = SldScope(id: scopeCount)
         scopeCount += 1
+        s.outside = outside
         if let outer {
             s.names = outer.names; s.params = outer.params; s.paramNames = outer.paramNames
             s.requirements = outer.requirements; s.depth = outer.depth
@@ -136,7 +140,7 @@ extension SldLoader {
                 s.requirements.append(.conformance(subject, p))
                 // `T : Sequence<Int>`
                 for r in try primaryRequirements(constraint, p, subject, s) { s.requirements.append(r) }
-            } else { s.requirements.append(.superclass(subject, try type(constraint, s, lowered: false))) }
+            } else { s.requirements.append(.superclass(subject, try argument(constraint, s))) }
         default: throw SldError("can't constrain a type to " + ctx.text(constraint))
         }
     }
@@ -151,9 +155,16 @@ extension SldLoader {
         var out: [NsilRequirement] = []
         for (name, a) in zip(table.decls[i].parameters, args) {
             let member = ast.dependentMember(subject, identifier(name), in: associatedTypeProtocol(name, [p]))
-            out.append(.sameType(member, try type(a.type, s, lowered: false)))
+            out.append(.sameType(member, try argument(a.type, s)))
         }
         return out
+    }
+
+    /// An argument of a constraint. That of an `any P<T>` in a function is the function's
+    /// archetype: its parameters have the same positions as those of the signature here.
+    private func argument(_ t: StxType, _ s: SldScope) throws(SldError) -> BridgedASTType {
+        guard let o = s.outside else { return try type(t, s, lowered: false) }
+        return o.signature.mapTypeIntoEnvironment(try type(t, o, lowered: false))
     }
 
     /// Whether the name is a layout constraint, and if so, whether of classes.

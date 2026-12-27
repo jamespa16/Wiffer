@@ -17,6 +17,7 @@ func libTests(_ t: Tests) {
     unprintedCases(t, library)
     errorCases(t, library)
     declarationCases(t, library)
+    primaryTypes(t, library)
     invalidFunctions(t, library)
     compatibleFunctions(t, library)
     memoryLifetimes(t, library)
