@@ -426,7 +426,12 @@ public struct BridgedBuilder {
     e.variable = nsilShortened(variable, regularLocation, v.getType())
     return make(.debugValueInst, [v.obj], extra: e) { $0.flags[NsilBit.deref] = variable.isDeref }
   }
-  public func createDebugStep() -> Inst { make(.debugStepInst, []) }
+  public func createDebugStep() -> Inst {
+    let i = make(.debugStepInst, [])
+    // As if the pass that asked for it had erased it again.
+    if module.leavesOutDebugSteps { module.eraseInst(i.obj) }
+    return i
+  }
 
   // MARK: Aggregates
 

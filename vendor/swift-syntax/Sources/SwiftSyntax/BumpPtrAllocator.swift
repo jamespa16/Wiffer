@@ -69,7 +69,8 @@ public final class BumpPtrAllocator {
   /// Calculate the size of the slab at the index.
   private func slabSize(at index: Int) -> Int {
     // Double the slab size every 'GROWTH_DELAY' slabs.
-    return self.initialSlabSize * (1 << min(30, index / Self.GROWTH_DELAY))
+    let size = self.initialSlabSize * (1 << min(30, index / Self.GROWTH_DELAY))
+    return size >= 4096 ? size - 16 : size
   }
 
   private func startNewSlab() {
@@ -134,7 +135,7 @@ public final class BumpPtrAllocator {
   @usableFromInline
   func allocateFromNewSlab(byteCount: Int, alignment: Int) -> UnsafeMutableRawBufferPointer {
     // If the size is too big, allocate a dedicated slab for it.
-    if byteCount >= self.initialSlabSize {
+    if byteCount >= self.slabSize(at: 0) {
       let customSlab = Slab.allocate(
         byteCount: byteCount,
         alignment: alignment

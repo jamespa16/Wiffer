@@ -88,6 +88,7 @@ public final class SoptPassManager {
     module = m
     self.options = options
     m.optimizes = !options.preservesDebugInfo
+    m.leavesOutDebugSteps = options.leavesOutDebugSteps
     tableContext = NsilContext(m)
     soptRegisterHooks()
   }
@@ -170,7 +171,7 @@ public final class SoptPassManager {
     if changes & Kind.Effects.rawValue != 0 { effectsGeneration += 1 }
     if changes & Kind.FunctionTables.rawValue != 0 {
       dropCallees()
-      for f in module.functionList { existingInfo(f.getAs(Function.self))?.completedPasses = [] }
+      for f in module.functionList { existingInfo(f.getAs(Function.self))?.completedPasses = SoptPassSet() }
     }
     // What a function does to memory is news for its callers, not for its own passes. (Upstream
     // runs them again.)
@@ -180,7 +181,7 @@ public final class SoptPassManager {
     if changes & Kind.Instructions.rawValue != 0 { f.bridged.node.lostInstructions = false }
     if changes & Kind.Branches.rawValue != 0 { f.bridged.node.lostBlocks = false }
     guard let i = existingInfo(f) else { return }
-    i.completedPasses = []
+    i.completedPasses = SoptPassSet()
     i.coldBlocks = nil
     i.shortestPaths = nil
     i.isSelfRecursive = nil
@@ -429,6 +430,8 @@ public final class SoptPassManager {
     subpassesRun = 0
   }
   private func finish(_ f: Function?) {
+    // No pass is left that could hold a location, and what the call log knew has been looked at.
+    if nesting == 0 { module.freeUnusedScopes() }
     passesRun += 1
     if currentPassChanged { passesThatChanged += 1 }
     didRun?(currentPass, f, currentPassChanged)

@@ -767,3 +767,10 @@ sub("SwiftOperators/PrecedenceGraph.swift",
     ,
      ""
     ))
+# 21. A slab leaves 16 bytes of its power of two for the allocator: with its header, one of
+# 4 KiB took two pages in Wiffer.
+sub("SwiftSyntax/BumpPtrAllocator.swift",
+    ("    return self.initialSlabSize * (1 << min(30, index / Self.GROWTH_DELAY))\n",
+     "    let size = self.initialSlabSize * (1 << min(30, index / Self.GROWTH_DELAY))\n"
+     "    return size >= 4096 ? size - 16 : size\n"),
+    ("    if byteCount >= self.initialSlabSize {\n", "    if byteCount >= self.slabSize(at: 0) {\n"))
