@@ -6692,8 +6692,129 @@
 3421-3421	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:409<Swift.Int>
 3421-3427	call	Swift.Int
 3426-3426	declref	Swift.Int | x
+34313-34313	declref	A | x
+34361-34361	declref	A | x
+34419	pattern_named	Swift.Int?? | r
+34419	pattern_typed	Swift.Int??
+34434-34434	declref	(Swift.Int??, Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/ranking.swift:34276<Swift.Int??>
+34434-34468	call	Swift.Int??
+34440-34440	declref	Swift.Int | i
+34440-34440	inject_into_optional	Swift.Int?
+34440-34440	inject_into_optional	Swift.Int??
+34443-34443	declref	Swift.Bool | b
+34443-34465	ternary	Swift.Int??
+34447-34447	declref	(Swift.Int, () -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34317<Swift.Int>
+34447-34461	call	Swift.Int
+34447-34461	inject_into_optional	Swift.Int?
+34447-34461	inject_into_optional	Swift.Int??
+34454-34454	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+34457-34461	closure	() -> Swift.Int | captures(i)
+34459-34459	declref	Swift.Int | i
+34465-34465	nil_literal	Swift.Int??
+34474-34474	declref	Swift.Int?? | r
+34474-34528	assign	()
+34478-34478	declref	(Swift.Int??, Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/ranking.swift:34276<Swift.Int??>
+34478-34528	call	Swift.Int??
+34484-34489	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+34484-34492	inject_into_optional	Swift.Int?
+34484-34492	inject_into_optional	Swift.Int??
+34484-34492	subscript	Swift.Int | vendor/swift-stdlib/core/Array.swift:29911<Swift.Int>
+34485-34485	declref	Swift.Int | i
+34488-34488	declref	Swift.Int | i
+34491-34491	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+34495-34495	declref	Swift.Int? | oi
+34495-34501	binary	Swift.Bool
+34495-34525	ternary	Swift.Int??
+34498-34498	declref	(Swift.Int?.Type) -> (Swift.Int?, Swift.Int?) -> Swift.Bool | vendor/swift-stdlib/core/Optional.swift:19002<Swift.Int>
+34498-34498	dot_syntax_call	(Swift.Int?, Swift.Int?) -> Swift.Bool
+34498-34498	type	Swift.Int?.Type
+34501-34501	nil_literal	Swift.Int?
+34507-34507	declref	(Swift.Int, () -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34317<Swift.Int>
+34507-34521	call	Swift.Int
+34507-34521	inject_into_optional	Swift.Int?
+34507-34521	inject_into_optional	Swift.Int??
+34514-34514	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+34517-34521	closure	() -> Swift.Int | captures(i)
+34519-34519	declref	Swift.Int | i
+34525-34525	nil_literal	Swift.Int??
+34534-34534	declref	Swift.Int?? | r
+34534-34572	assign	()
+34538-34538	declref	(Swift.Int??, Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/ranking.swift:34276<Swift.Int??>
+34538-34572	call	Swift.Int??
+34544-34544	declref	Swift.Bool | b
+34544-34566	ternary	Swift.Int??
+34548-34548	declref	(Swift.Int, () -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34317<Swift.Int>
+34548-34562	call	Swift.Int
+34548-34562	inject_into_optional	Swift.Int?
+34548-34562	inject_into_optional	Swift.Int??
+34555-34555	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+34558-34562	closure	() -> Swift.Int | captures(i)
+34560-34560	declref	Swift.Int | i
+34566-34566	nil_literal	Swift.Int??
+34571-34571	declref	Swift.Int | i
+34571-34571	inject_into_optional	Swift.Int?
+34571-34571	inject_into_optional	Swift.Int??
+34578-34578	declref	Swift.Int?? | r
+34578-34616	assign	()
+34582-34582	declref	(Swift.Int??, Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/ranking.swift:34276<Swift.Int??>
+34582-34616	call	Swift.Int??
+34588-34588	declref	Swift.Int | i
+34588-34588	inject_into_optional	Swift.Int?
+34588-34588	inject_into_optional	Swift.Int??
+34591-34591	declref	Swift.Bool | b
+34591-34613	ternary	Swift.Int??
+34595-34595	declref	(Swift.Int, () -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34317<Swift.Int>
+34595-34609	call	Swift.Int
+34595-34609	inject_into_optional	Swift.Int?
+34595-34609	inject_into_optional	Swift.Int??
+34602-34602	declref	Swift.Int | i
+34605-34609	closure	() -> Swift.Int | captures(i)
+34607-34607	declref	Swift.Int | i
+34613-34613	nil_literal	Swift.Int??
+34622-34622	declref	Swift.Int?? | r
+34622-34646	assign	()
+34626-34626	declref	(Swift.Int??, Swift.Int??) -> Swift.Int?? | lib/swallow/tests/expr/ranking.swift:34276<Swift.Int??>
+34626-34646	call	Swift.Int??
+34632-34632	declref	Swift.Int | i
+34632-34632	inject_into_optional	Swift.Int?
+34632-34632	inject_into_optional	Swift.Int??
+34635-34635	declref	Swift.Bool | b
+34635-34643	ternary	Swift.Int??
+34639-34639	inject_into_optional	Swift.Int?
+34639-34639	inject_into_optional	Swift.Int??
+34639-34639	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+34643-34643	nil_literal	Swift.Int??
+34652	pattern_named	[Any]?? | s
+34652	pattern_typed	[Any]??
+34669-34669	declref	([Any]??, [Any]??) -> [Any]?? | lib/swallow/tests/expr/ranking.swift:34276<[Any]??>
+34669-34708	call	[Any]??
+34675-34677	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+34675-34677	inject_into_optional	[Any]?
+34675-34677	inject_into_optional	[Any]??
+34676-34676	declref	Swift.Int | i
+34676-34676	erasure	Any
+34680-34680	declref	Swift.Bool | b
+34680-34705	ternary	[Any]??
+34684-34684	declref	([Any]??, () -> [Any]??) -> [Any]?? | lib/swallow/tests/expr/ranking.swift:34317<[Any]??>
+34684-34701	call	[Any]??
 3469-3469	discard_assignment	Swift.Int
 3469-3542	assign	()
+34691-34692	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+34691-34692	inject_into_optional	[Any]?
+34691-34692	inject_into_optional	[Any]??
+34695-34701	closure	() -> [Any]?? | captures(i)
+34697-34699	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+34697-34699	inject_into_optional	[Any]?
+34697-34699	inject_into_optional	[Any]??
+34698-34698	declref	Swift.Int | i
+34698-34698	erasure	Any
+34705-34705	nil_literal	[Any]??
+34714-34714	discard_assignment	(Swift.Int??, [Any]??)
+34714-34723	assign	()
+34718-34723	tuple	(Swift.Int??, [Any]??)
+34719-34719	declref	Swift.Int?? | r
+34719-34719	load	Swift.Int??
+34722-34722	declref	[Any]?? | s
 3473-3473	declref	(main.RkP, (main.RkP) throws -> Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/ranking.swift:336<main.RkP, Swift.Int>
 3473-3542	call	Swift.Int
 3478-3478	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>

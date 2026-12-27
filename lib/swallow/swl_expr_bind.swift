@@ -587,7 +587,6 @@ extension SwlExprChecker {
                 for l in sets[j].literals where !sets[i].literals.contains(where: { $0.proto == l.proto }) {
                     var l = l
                     l.isDirect = false
-                    l.isCovered = false
                     sets[i].literals.append(l)
                     sets[i].isMixed = true
                 }

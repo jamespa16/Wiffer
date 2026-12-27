@@ -386,3 +386,16 @@ func rkOrder(_ a: [Int], _ i: Int) {
     let s: [Int] = Array(Array(a.filter { $0 > i }.reversed()).reversed())
     _ = (r, s)
 }
+
+// A literal that something else is made from already counts for nothing further on: `T` is `Int??`.
+func rkOne<T>(_ x: T, _ y: T) -> T { x }
+func rkMade<T>(_ x: T, _ y: () -> T) -> T { x }
+func rkCovered(_ i: Int, _ b: Bool, _ oi: Int?) {
+    var r: Int?? = rkOne(i, b ? rkMade(1) { i } : nil)
+    r = rkOne([i, i][0], oi == nil ? rkMade(1) { i } : nil)
+    r = rkOne(b ? rkMade(1) { i } : nil, i)
+    r = rkOne(i, b ? rkMade(i) { i } : nil)
+    r = rkOne(i, b ? 1 : nil)
+    let s: [Any]?? = rkOne([i], b ? rkMade([]) { [i] } : nil)
+    _ = (r, s)
+}
