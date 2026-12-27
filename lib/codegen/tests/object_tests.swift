@@ -221,6 +221,22 @@ func goldenTests(_ t: Tests) {
         f.atomicStore(f.arg(1), f.ptradd(f.arg(0), 8), .seqcst)
         f.ret([v])
     }
+    // swift_retain: whether the object's count is one that never changes.
+    golden("the low half of a relaxed load", .swallow, [i64], [], "cmpl $-1, 8(%rdi)\nje 1f\nlock addq $1, 8(%rdi)\n1: ret") { _, f in
+        let one = f.block(), out = f.block(), at = f.ptradd(f.arg(0), 8)
+        f.br(f.icmp(.eq, f.bin(.and, f.atomicLoad(.i64, at, .monotonic), f.iconst(.i64, 0xffff_ffff)), f.iconst(.i64, 0xffff_ffff)), out, [], one, [])
+        f.start(one)
+        f.atomicRMW(.add, at, f.iconst(.i64, 1), .monotonic)
+        f.ret()
+        f.start(out)
+        f.ret()
+    }
+    golden("a relaxed load with a store behind it stays in front of it", .swallow, [i64, i64], [], "movq (%rdi), %rax\nmovq %rsi, (%rdi)\ncmpb $7, %al\njae 1f\nret\n1: ud2") { _, f in
+        let v = f.bin(.and, f.atomicLoad(.i64, f.arg(0), .monotonic), f.iconst(.i64, 0xff))
+        f.store(f.arg(1), f.arg(0))
+        f.trapif(f.icmp(.uge, v, f.iconst(.i64, 7)))
+        f.ret()
+    }
     golden("popcnt", .swallow, [i64], [.i64], features: CgFeatures(popcnt: true), "popcntq %rdi, %rax\nret") { _, f in
         f.ret([f.un(.ctpop, f.arg(0))])
     }
