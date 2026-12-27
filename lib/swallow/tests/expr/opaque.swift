@@ -220,3 +220,15 @@ func w6SU(_ a: [FaSU]) -> [ArSU] { a.map { $0 } }
 func w7SU(_ a: [Int]) -> [Int?] { a.map { $0 } }
 func ckSU(_ s: some Sequence<VlSU>) -> Int { var c = 0; for x in s { c += x.n }; return c }
 func w8SU(_ a: [ArSU]) -> Int { ckSU(a.map { $0 }) + ckSU(a.lazy.map { $0 }) }
+
+// MARK: sv
+// `AnyObject` beside a protocol: what is behind `some` and in an opened `any` is an object.
+protocol NmSV { var name: String { get } }
+final class KtSV: NmSV { var name = "" }
+func oneSV<T: AnyObject>(_ t: T) {}
+func twoSV<T: AnyObject & NmSV>(_ t: T) {}
+func someSV() -> some AnyObject & NmSV { KtSV() }
+func f1SV() { oneSV(someSV()); twoSV(someSV()); _ = someSV() === someSV() }
+func f2SV() -> String? { weak var w = someSV(); let a: any AnyObject & NmSV = KtSV(); weak var v = a; return w?.name ?? v?.name }
+func f3SV(_ a: any AnyObject & NmSV) -> Bool { twoSV(a); return a === a }
+func f4SV(_ a: some AnyObject & NmSV) -> ObjectIdentifier { oneSV(a); return ObjectIdentifier(a) }

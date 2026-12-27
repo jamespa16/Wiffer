@@ -284,6 +284,7 @@ extension SwlSema {
             let up = SwlType(id: types.operand(constraint, 0))
             if !up.isNone { requirements.append(.superclass(me, up)) }
             let flags = SwlExistentialFlags(rawValue: types.payload(constraint))
+            if flags.contains(.anyObject) { requirements.append(.anyObject(me)) }
             if !flags.contains(.noncopyable), let p = known(names.Copyable) { requirements.append(.conforms(me, p)) }
             if !flags.contains(.nonescapable), let p = known(names.Escapable) { requirements.append(.conforms(me, p)) }
         } else { requirements.append(.superclass(me, constraint)) }

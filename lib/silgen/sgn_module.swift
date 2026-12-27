@@ -597,7 +597,7 @@ extension SgnEmitter {
 
     // MARK: Classes
 
-    private struct Entry {
+    struct Entry {
         var method: SgnConstant
         var implementation: SgnConstant
         var kind: BridgedVTableEntry.Kind
@@ -609,13 +609,20 @@ extension SgnEmitter {
             || s.kind == .variable && s.modifiers.contains(.let)
     }
 
-    private func entries(_ d: SwlDecl, _ depth: Int = 0) -> [Entry] {
-        if depth > 100 { return [] }
-        var out: [Entry] = []
-        if let up = sema.superclassDecl(of: d) {
-            out = entries(up, depth + 1)
-            for i in out.indices { out[i].kind = .Inherited }
+    /// From the top class down, or on from the one that was asked for last: a long chain is
+    /// neither a deep recursion nor done again for each of its classes.
+    private func entries(_ d: SwlDecl) -> [Entry] {
+        var chain = [d], out: [Entry] = []
+        while let up = sema.superclassDecl(of: chain[chain.count - 1]), chain.count < sema.decls.count {
+            if lastEntries.of === up { out = lastEntries.entries; break }
+            chain.append(up)
         }
+        for c in chain.reversed() { add(entriesOf: c, to: &out) }
+        lastEntries = (d, out)
+        return out
+    }
+    private func add(entriesOf d: SwlDecl, to out: inout [Entry]) {
+        for i in out.indices { out[i].kind = .Inherited }
         sema.synthesizeInitializers(of: d)
         func add(_ c: SgnConstant, _ over: SgnConstant?) {
             if let over, let i = out.firstIndex(where: { $0.method == over || $0.implementation == over }) {
@@ -645,7 +652,6 @@ extension SgnEmitter {
             default: break
             }
         }
-        return out
     }
 
     /// Whether an override has another type than the method (NeedsNewVTableEntryRequest).
@@ -653,7 +659,7 @@ extension SgnEmitter {
     private func needsNewEntry(_ d: SwlDecl, over b: SwlDecl) -> Bool {
         guard let owner = d.parent?.selfNominal, let up = b.parent?.selfNominal else { return false }
         var over = sema.selfType(of: owner), steps = 0
-        while types.kind(over) == .nominal, types.payload(over) != up.id, steps < 1000 {
+        while types.kind(over) == .nominal, types.payload(over) != up.id, steps < sema.decls.count {
             let cl = sema.decls[Int(types.payload(over))], (params, args) = sema.contextSubstitution(of: cl, for: over)
             over = sema.substitute(sema.superclass(of: cl), params, args)
             steps += 1
@@ -739,7 +745,10 @@ extension SgnEmitter {
         if let t = tableTypes[c] { return t }
         let own = info(c).type
         var base = c, steps = 0
-        while steps < 100, let up = overriddenEntry(base) { base = up; steps += 1 }
+        while steps < sema.decls.count, let up = overriddenEntry(base) {
+            base = up; steps += 1
+            if let known = tableTypes[up] { base = known.base; break }
+        }
         var t = own
         // What a coroutine yields is as abstract as there, whether that needs a thunk or not.
         if base != c, own.node.function!.coroutineKind != 0 || !fits(c, base), let owner = decl(c).parent?.selfNominal, let up = decl(base).parent?.selfNominal { t = overrideType(base, c, owner, up) ?? own } else { base = c }

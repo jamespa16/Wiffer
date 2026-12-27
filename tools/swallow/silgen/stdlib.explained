@@ -1,5 +1,5 @@
 = 2 invalid, 10 errors
-= 19425 of 19541 made, 17950 equal
+= 19425 of 19541 made, 18036 equal
 # spelling: the conformance of an associated type by the parameter's name, `(Bound: Comparable)` for `(τ_0_0: Comparable)`
 d5e7376e5e4db9e4 sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : Comparable> ClosedRange<τ_0_0>: RangeExpression module Swift
 ec45a9de4db1a6ee sil_witness_table shared [serialized] <τ_0_0 where τ_0_0 : IteratorProtocol> _ClosureBasedSequence<τ_0_0>: Sequence module Swift
