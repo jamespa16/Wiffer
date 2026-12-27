@@ -44,6 +44,7 @@ func stTestSil(_ t: Tests) {
     stTestPhiArguments(t, library)
     stTestCounting(t, library)
     stTestInheritedWitness(t, library)
+    stTestSelfType(t, library)
     stTestDestroyAddr(t, library)
     t.section("a variable made of one object twice")
     stRun(t, library, """
@@ -1192,6 +1193,72 @@ private func stTestBounds(_ t: Tests, _ library: StxTypeTable) {
         }
     }
 
+    // The address of memory from builtin "stackAlloc" in a variable, inside of an alloc_stack.
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    import SwiftShims
+    sil [ossa] @temporary : $@convention(thin) (Builtin.Word) -> () {
+    bb0(%0 : $Builtin.Word):
+      %1 = alloc_stack $Int
+      %2 = builtin "stackAlloc"(%0 : $Builtin.Word, %0 : $Builtin.Word, %0 : $Builtin.Word) : $Builtin.RawPointer
+      %3 = move_value [var_decl] %2 : $Builtin.RawPointer
+      debug_value %3 : $Builtin.RawPointer, let, name "address"
+      %5 = builtin "stackDealloc"(%3 : $Builtin.RawPointer) : $()
+      extend_lifetime %3 : $Builtin.RawPointer
+      dealloc_stack %1 : $*Int
+      %8 = tuple ()
+      return %8 : $()
+    }
+    """, ["silgen-cleanup", "mandatory-allocbox-to-stack"]) { f in
+        t.check(stHas(f["temporary"], "stackDealloc"), "it is one of the function's allocations", f["temporary"] ?? "")
+    }
+
+    // Objects that are only written to.
+    func dead(_ name: String, _ make: String, _ uses: String) -> String {
+        """
+        sil @\(name) : $@convention(thin) (Int, @guaranteed C, @inout Int) -> () {
+        bb0(%0 : $Int, %1 : $C, %2 : $*Int):
+          \(make)
+          store %0 to %a : $*Int
+          \(uses)
+          %r = tuple ()
+          return %r : $()
+        }
+
+        """
+    }
+    let object = "%o = alloc_ref [stack] $D\n  %u = upcast %o : $D to $C\n  %a = ref_element_addr %u : $C, #C.n"
+    let gone = "%d = begin_dealloc_ref %o : $D of %o : $D\n  dealloc_ref %d : $D\n  dealloc_stack_ref %o : $D"
+    let memory = "%s = alloc_stack $Int\n  %a = begin_access [modify] [static] %s : $*Int"
+    let gone2 = "end_access %a : $*Int\n  dealloc_stack %s : $*Int"
+    let objects: [(StaticString, Bool, String)] = [
+        ("writtenObject", true, dead("writtenObject", object, "%c = end_cow_mutation %u : $C\n  fix_lifetime %c : $C\n  " + gone)),
+        ("readObject", false, dead("readObject", object, "%l = load %a : $*Int\n  store %l to %2 : $*Int\n  " + gone)),
+        ("holdingObject", false, dead("holdingObject", object, "%k = ref_element_addr %o : $D, #D.c\n  strong_retain %1 : $C\n  store %1 to %k : $*C\n  " + gone)),
+        ("passedObject", false, dead("passedObject", object, "%f = function_ref @look : $@convention(thin) (@guaranteed C) -> ()\n  %x = apply %f(%u) : $@convention(thin) (@guaranteed C) -> ()\n  " + gone)),
+        ("releasedObject", false, dead("releasedObject", "%o = alloc_ref $D\n  %u = upcast %o : $D to $C\n  %a = ref_element_addr %u : $C, #C.n", "strong_release %o : $D")),
+        ("writtenMemory", true, dead("writtenMemory", memory, gone2)),
+        ("copiedMemory", false, dead("copiedMemory", memory, "copy_addr %a to %2 : $*Int\n  " + gone2)),
+        ("escapingMemory", false, dead("escapingMemory", memory, "%p = address_to_pointer %a : $*Int to $Builtin.RawPointer\n  %q = alloc_stack $Builtin.RawPointer\n  store %p to %q : $*Builtin.RawPointer\n  %l = load %q : $*Builtin.RawPointer\n  fix_lifetime %l : $Builtin.RawPointer\n  dealloc_stack %q : $*Builtin.RawPointer\n  " + gone2)),
+    ]
+    var objectSIL = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    class C { var n: Int }
+    class D : C { var c: C }
+    sil @look : $@convention(thin) (@guaranteed C) -> ()
+
+    """
+    for o in objects { objectSIL += o.2 }
+    stRun(t, library, objectSIL, ["deadobject-elim"]) { f in
+        for (n, isDead, _) in objects {
+            let text = f["\(n)"] ?? ""
+            t.check(text != "" && (stHas(text, "alloc_") || stHas(text, "store")) != isDead, "\(n): \(isDead ? "goes" : "stays")", text)
+        }
+    }
+
     // Loops with the test at the start.
     func early(_ name: String, header: String = "", body: String = "", exit: String = "", result: String = "%i") -> String {
         """
@@ -1370,6 +1437,74 @@ private func stTestPhiArguments(_ t: Tests, _ library: StxTypeTable) {
     }
 }
 
+/// The value of `Self.self` in a class isn't the type that is written there.
+private func stTestSelfType(_ t: Tests, _ library: StxTypeTable) {
+    t.section("Self of a class")
+    var sil = """
+    import Builtin
+    import Swift
+    class Base { class func count() -> Builtin.Int64 }
+    class Leaf : Base { override class func count() -> Builtin.Int64 }
+    sil @base_count : $@convention(method) (@thick Base.Type) -> Builtin.Int64
+    sil @leaf_count : $@convention(method) (@thick Leaf.Type) -> Builtin.Int64
+    sil_vtable Base { #Base.count: (Base.Type) -> () -> Builtin.Int64 : @base_count }
+    sil_vtable Leaf { #Base.count: (Base.Type) -> () -> Builtin.Int64 : @leaf_count [override] }
+
+    """
+    for (name, type) in [("written", "Base"), ("own", "@dynamic_self Base")] {
+        sil += """
+        sil @\(name) : $@convention(method) (@guaranteed Base) -> Builtin.Int64 {
+        bb0(%0 : $Base):
+          %1 = metatype $@thick \(type).Type
+          %2 = \(name == "own" ? "upcast %1 : $@thick @dynamic_self Base.Type to $@thick Base.Type" : "metatype $@thick Base.Type")
+          %3 = class_method %2 : $@thick Base.Type, #Base.count : (Base.Type) -> () -> Builtin.Int64, $@convention(method) (@thick Base.Type) -> Builtin.Int64
+          %4 = apply %3(%2) : $@convention(method) (@thick Base.Type) -> Builtin.Int64
+          return %4 : $Builtin.Int64
+        }
+
+        """
+    }
+    stRun(t, library, sil, ["devirtualizer"]) { f in
+        t.check(stHas(f["written"], "function_ref @base_count") && !stHas(f["written"], "class_method"), "the type itself is known", f["written"] ?? "")
+        t.check(stHas(f["own"], "class_method") && !stHas(f["own"], "@base_count"), "Self may be a subclass", f["own"] ?? "")
+    }
+    // A method that asks for Self has it from its last parameter. Elsewhere that is something else.
+    let methods = """
+    import Builtin
+    import Swift
+    class Base {}
+    sil [always_inline] @method : $@convention(method) (@guaranteed Base) -> @thick Base.Type {
+    bb0(%0 : $Base):
+      %1 = metatype $@thick @dynamic_self Base.Type
+      %2 = upcast %1 : $@thick @dynamic_self Base.Type to $@thick Base.Type
+      return %2 : $@thick Base.Type
+    }
+    sil @elsewhere : $@convention(thin) (@guaranteed Base, Builtin.Int64) -> @thick Base.Type {
+    bb0(%0 : $Base, %1 : $Builtin.Int64):
+      %2 = function_ref @method : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      %3 = apply %2(%0) : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      return %3 : $@thick Base.Type
+    }
+    sil @last : $@convention(thin) (Builtin.Int64, @guaranteed Base) -> @thick Base.Type {
+    bb0(%0 : $Builtin.Int64, %1 : $Base):
+      %2 = function_ref @method : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      %3 = apply %2(%1) : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      return %3 : $@thick Base.Type
+    }
+    sil @other : $@convention(method) (@guaranteed Base, @guaranteed Base) -> @thick Base.Type {
+    bb0(%0 : $Base, %1 : $Base):
+      %2 = function_ref @method : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      %3 = apply %2(%0) : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      return %3 : $@thick Base.Type
+    }
+    """
+    stRun(t, library, methods, ["inline"]) { f in
+        t.check(stHas(f["elsewhere"], "apply"), "a function without Self", f["elsewhere"] ?? "")
+        t.check(stHas(f["other"], "apply"), "another object's Self", f["other"] ?? "")
+        t.check(!stHas(f["last"], "apply") && stHas(f["last"], "metatype $@thick @dynamic_self Base.Type"), "the same object, and last", f["last"] ?? "")
+    }
+}
+
 /// The witness that a class inherits takes the superclass's metatype.
 private func stTestInheritedWitness(_ t: Tests, _ library: StxTypeTable) {
     t.section("inherited witnesses")
@@ -1401,6 +1536,53 @@ private func stTestInheritedWitness(_ t: Tests, _ library: StxTypeTable) {
         for c in ["Base", "Middle", "Leaf"] {
             let b = f["of" + c]
             t.check(stHas(b, "function_ref @base_count") && !stHas(b, "witness_method $") && stHas(b, "upcast %0 : $@thick \(c).Type to $@thick Base.Type") == (c != "Base"), c, b ?? "")
+        }
+    }
+    // From a generic superclass: the witness's parameters are the superclass's, not the class.
+    sil = """
+    import Builtin
+    import Swift
+    protocol Counts {
+      static func count() -> Builtin.Int64
+      func add<U>(_ u: U) -> Builtin.Int64
+    }
+    class Box<T> : Counts { class func count() -> Builtin.Int64; func add<U>(_ u: U) -> Builtin.Int64 }
+    class Two<A, B> : Box<(B, A)> {}
+    class Half<B> : Two<Builtin.Int8, B> {}
+    class Leaf : Half<Builtin.Int16> {}
+    class Bytes : Box<Builtin.Int8> {}
+    sil @box_count : $@convention(witness_method: Counts) <τ_0_0> (@thick Box<τ_0_0>.Type) -> Builtin.Int64
+    sil @box_add : $@convention(witness_method: Counts) <τ_0_0><τ_1_0> (@in_guaranteed τ_1_0, @in_guaranteed Box<τ_0_0>) -> Builtin.Int64
+    sil_witness_table hidden <T> Box<T>: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self.Type) -> () -> Builtin.Int64 : @box_count
+      method #Counts.add: <Self where Self : Counts><U> (Self) -> (U) -> Builtin.Int64 : @box_add
+    }
+
+    """
+    let types = [("box", "Box<Builtin.Int8>", "Builtin.Int8"), ("bytes", "Bytes", "Builtin.Int8"), ("two", "Two<Builtin.Int8, Builtin.Int32>", "(Builtin.Int32, Builtin.Int8)"),
+                 ("half", "Half<Builtin.Int64>", "(Builtin.Int64, Builtin.Int8)"), ("leaf", "Leaf", "(Builtin.Int16, Builtin.Int8)")]
+    for (n, c, _) in types {
+        sil += """
+        sil [ossa] @count_\(n) : $@convention(thin) (@thick \(c).Type) -> Builtin.Int64 {
+        bb0(%0 : $@thick \(c).Type):
+          %1 = witness_method $\(c), #Counts.count : <Self where Self : Counts> (Self.Type) -> () -> Builtin.Int64 : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts> (@thick τ_0_0.Type) -> Builtin.Int64
+          %2 = apply %1<\(c)>(%0) : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts> (@thick τ_0_0.Type) -> Builtin.Int64
+          return %2 : $Builtin.Int64
+        }
+        sil [ossa] @add_\(n) : $@convention(thin) (@in_guaranteed Builtin.Word, @in_guaranteed \(c)) -> Builtin.Int64 {
+        bb0(%0 : $*Builtin.Word, %1 : $*\(c)):
+          %2 = witness_method $\(c), #Counts.add : <Self where Self : Counts><U> (Self) -> (U) -> Builtin.Int64 : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts><τ_1_0> (@in_guaranteed τ_1_0, @in_guaranteed τ_0_0) -> Builtin.Int64
+          %3 = apply %2<\(c), Builtin.Word>(%0, %1) : $@convention(witness_method: Counts) <τ_0_0 where τ_0_0 : Counts><τ_1_0> (@in_guaranteed τ_1_0, @in_guaranteed τ_0_0) -> Builtin.Int64
+          return %3 : $Builtin.Int64
+        }
+
+        """
+    }
+    stRun(t, library, sil, ["devirtualizer"]) { f in
+        for (n, _, a) in types {
+            let count = f["count_" + n], add = f["add_" + n]
+            t.check(stHas(count, "function_ref @box_count") && stHas(count, "<\(a)>(") && !stHas(count, "witness_method $"), "count of " + n, count ?? "")
+            t.check(stHas(add, "function_ref @box_add") && stHas(add, "<\(a), Builtin.Word>(") && !stHas(add, "witness_method $"), "add of " + n, add ?? "")
         }
     }
 }

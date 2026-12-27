@@ -412,6 +412,9 @@ final class CgOptimizer {
                     if y.op == .not && isUp { x = CgInst(op: .neg, type: t, a: find(y.a)); changes += 1; return nil }
                 }
             }
+            // A count is taken modulo the width.
+            if x.op == .shl || x.op == .lshr || x.op == .ashr, t == .i32 || t == .i64, let y = def(x.b), y.op == .and,
+               let m = constant(find(y.b)), ~m & UInt64(t.bits - 1) == 0 { x.b = find(y.a); changes += 1; return nil }
             guard let c = constant(x.b) else { return nil }
             if let k = constant(x.a) { return fold(x.op, t, k, c).map { const(t, $0) } }
             switch x.op {
@@ -429,10 +432,12 @@ final class CgOptimizer {
                 changes += 1
                 return simplify1(x)
             }
+            if x.op == .shl || x.op == .lshr { return shifted(&x, c) }
             // The bits that a shift or a conversion leaves
             if x.op == .and, let y = def(x.a) {
                 var top = ones
                 if y.op == .zext { top = CgOptimizer.mask(f.values[y.a].type) } else if y.op == .lshr, let s = constant(find(y.b)), s < UInt64(t.bits) { top = ones >> s }
+                else if y.op == .shl, let s = constant(find(y.b)), s < UInt64(t.bits) { top = ones & ones << s }
                 if top & c == top { return x.a }
                 if top & c == 0 { return const(t, 0) }
             }
@@ -487,6 +492,40 @@ final class CgOptimizer {
             default: break
             }
         default: break
+        }
+        return nil
+    }
+    /// `x` is y << c or y >> c: with what y is, one operation (positions in a string are packed
+    /// into 64 bits, and taken apart and put together again at every step).
+    private func shifted(_ x: inout CgInst, _ by: UInt64) -> Int32? {
+        let t = x.type, bits = UInt64(t.bits), ones = CgOptimizer.mask(t), isLeft = x.op == .shl
+        var c = by, steps = 0
+        func become(_ op: CgOp, _ z: Int32, _ k: UInt64) { x.op = op; x.a = z; x.b = const(t, k); changes += 1 }
+        while c < bits, steps < 8, let y = def(x.a), y.type == t, y.b >= 0, let k = constant(find(y.b)) {
+            steps += 1
+            let z = find(y.a), leaves = isLeft ? ones >> c : ones & ones << c      // the bits of y that count
+            switch y.op {
+            case .and where leaves & ~k == 0, .or where leaves & k == 0, .xor where leaves & k == 0:
+                become(x.op, z, c)
+            case .shl where isLeft && k < bits, .lshr where !isLeft && k < bits:
+                if k + c >= bits { return const(t, 0) }
+                c += k
+                become(x.op, z, c)
+            case .lshr where isLeft && k == c && (c < 32 || bits <= 32):
+                become(.and, z, ones & ones << c)
+                return nil
+            case .shl where !isLeft && k < bits:
+                fuel = 64
+                if range(z, 0, facts: true).high > ones >> k {
+                    if k == c && ones >> c <= 0xffff_ffff { become(.and, z, ones >> c) }
+                    return nil
+                }
+                if k == c { return z }
+                if k > c { become(.shl, z, k - c); return nil }
+                c -= k
+                become(.lshr, z, c)
+            default: return nil
+            }
         }
         return nil
     }
@@ -950,7 +989,7 @@ final class CgOptimizer {
             }
             f.insts[i] = x; list.append(i)
             return true
-        case .call, .callind, .cobegin, .cobeginind, .coend, .machine, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier,
+        case .fill, .call, .callind, .cobegin, .cobeginind, .coend, .machine, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier,
              .alloca, .stacksave, .stackrestore, .yield:
             forgetShared()
             epoch += 1
@@ -1068,7 +1107,7 @@ final class CgOptimizer {
     }
     private static func hasEffect(_ x: CgInst) -> Bool {
         switch x.op {
-        case .store, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin, .cobeginind,
+        case .store, .fill, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin, .cobeginind,
              .coend, .machine, .alloca, .stackrestore, .trapif: return true
         case .load: return x.volatile
         default: return x.op.isTerminator

@@ -532,11 +532,12 @@ public struct BridgedFunction {
   }
   public func hasSemanticsAttr(_ name: BridgedStringRef) -> Bool { node.nsilSemanticsAttrs.contains { $0.isSame(name) } }
   public func hasUnsafeNonEscapableResult() -> Bool { flag(.hasUnsafeNonEscapableResult) }
-  /// The last parameter is the metadata of the dynamic Self.
+  /// The last parameter says what `Self` is: it is the type, or an object of a class or a class's
+  /// type, as `self` of a method.
   public func hasDynamicSelfMetadata() -> Bool {
     guard let p = node.nsilType.node.function?.parameters.last, !nsilIsIndirect(p.convention, true) else { return false }
     let t = p.type.getRawType()
-    return t.isMetatypeType() && t.getInstanceTypeOfMetatype().isDynamicSelf()
+    return (t.isMetatypeType() ? t.getInstanceTypeOfMetatype() : t).getClassOrBoundClass() != nil
   }
   public func getEffectAttribute() -> EffectsKind { node.nsilEffectAttribute }
   public func getPerformanceConstraints() -> PerformanceConstraints { node.nsilPerformanceConstraints }

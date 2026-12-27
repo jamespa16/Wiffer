@@ -109,6 +109,7 @@ enum CgMOp: UInt8 {
     case xchg         // defReuse, useGap, mem
     case cmpxchg      // defFixed rax, useFixed rax, use, mem
     case rmwLoop      // defFixedEarly rax, useLate, defEarly, mem (late); sub: CgRMW
+    case fill         // useFixed rdi, useFixed rax; clobbers rdi, rcx. 8 bytes: useFixed rcx, the count; else useLate
     case mfence
     case adjustSP     // imm; only in functions whose rsp moves
     case alloca       // def, useAny; imm: alignment
@@ -184,6 +185,8 @@ struct CgMBlock {
     var loopEnd: Int32 = -1
     /// Error paths, placed at the end.
     var cold = false
+    /// A loop's test that only the rounds come to (turn.swift): it goes behind the block that jumps to it.
+    var isTurned = false
     /// IR block, or -1 for a block made for an edge.
     var ir: Int32 = -1
 }

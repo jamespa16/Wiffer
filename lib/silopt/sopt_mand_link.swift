@@ -59,6 +59,18 @@ struct SoptLinker {
       var functions: [Function] = []
       k.visitReferencedFunctions { functions.append($0) }
       for f in functions { add(f) }
+      if let d = (k.staticInstanceClassType ?? k.type).nominal as? ClassDecl { linkTables(of: d) }
+    // Casts and values of types need the class, and so its table and the superclasses', without an object of it.
+    case let m as MetatypeInst where findsNeeded:
+      if m.type.representationOfMetatype == .thick, let d = m.type.canonicalType.instanceTypeOfMetatype.nominal as? ClassDecl { linkTables(of: d) }
+    case let c as UnconditionalCheckedCastInst where findsNeeded:
+      if let d = c.targetFormalType.nominal as? ClassDecl { linkTables(of: d) }
+    case let c as UnconditionalCheckedCastAddrInst where findsNeeded:
+      if let d = c.targetFormalType.nominal as? ClassDecl { linkTables(of: d) }
+    case let c as CheckedCastBranchInst where findsNeeded:
+      if let d = c.targetFormalType.nominal as? ClassDecl { linkTables(of: d) }
+    case let c as CheckedCastAddrBranchInst where findsNeeded:
+      if let d = c.targetFormalType.nominal as? ClassDecl { linkTables(of: d) }
     case is DestroyValueInst where findsNeeded, is DestroyAddrInst where findsNeeded:
       let t = i.operands[0].value.type
       if t.isMoveOnly, let d = t.nominal { for x in manager.module.deinits where x.decl === d { add(x.function.getAs(Function.self)) } }
@@ -82,10 +94,15 @@ struct SoptLinker {
       let c = tables[next]
       next += 1
       guard c.isConcrete(), let key = c.opaqueValue, tablesSeen.insert(key).inserted else { continue }
-      // Another module's table for a generic type stands for all of its types.
-      let root = c.isSpecializedConformance() && manager.module.witnessTable(of: c) == nil ? c.getGenericConformance() : c
+      // An inherited conformance has a table of its own if "mandatory-performance-optimizations"
+      // specialised one of its methods, and uses its superclass's if not. And another module's
+      // table for a generic type stands for all of its types.
+      var root = c
+      while root.isInheritedConformance() && manager.module.witnessTable(of: root) == nil { root = root.getInheritedConformance() }
+      if root.isSpecializedConformance() && manager.module.witnessTable(of: root) == nil { root = root.getGenericConformance() }
       guard let t = manager.module.witnessTable(of: root), !t.isDeclaration else { continue }
-      if t.linkage != t.linkage.withoutExternal && c.node.proto.requiresClass { t.linkage = .Hidden }
+      // From here on it is this module's own, or it would go as a dead external one.
+      if t.linkage != t.linkage.withoutExternal { t.linkage = c.node.proto.requiresClass ? .Hidden : .Shared }
       for e in t.entries {
         switch e.getKind() {
         case .method: if let f = e.getMethodWitness().function { add(f) }

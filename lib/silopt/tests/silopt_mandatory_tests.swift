@@ -198,6 +198,51 @@ func stTestMandatory(_ t: Tests) {
         t.equal(names(l), ["deeper", "in_table", "main", "public", "shared", "swift_runtime"], "all that can be reached, and the runtime")
         t.equal(l.module.function(named: "swift_runtime")?.linkage == .public, true, "nothing removes the runtime")
     }
+    func tableNames(_ l: SldLoader, _ isMeant: (BridgedLinkage) -> Bool) -> [String] {
+        l.module.witnessTables.filter { isMeant($0.linkage) }.map { nsilDescribe($0.conformance.getType()) }.sorted { $0 < $1 }
+    }
+    // Another module's tables, of what goes into existentials: a struct, and a class that has the
+    // conformance from two classes further up.
+    let tables = """
+    import Builtin
+    import Swift
+    protocol Counts { func count() -> Int }
+    struct Cell : Counts { func count() -> Int }
+    struct Other : Counts { func count() -> Int }
+    class Base : Counts { func count() -> Int }
+    class Middle : Base {}
+    class Leaf : Middle {}
+    sil shared @cell_count : $@convention(witness_method: Counts) (@in_guaranteed Cell) -> Int
+    sil shared @other_count : $@convention(witness_method: Counts) (@in_guaranteed Other) -> Int
+    sil shared @base_count : $@convention(witness_method: Counts) (@in_guaranteed Base) -> Int
+    sil_witness_table public_external Cell: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self) -> () -> Int : @cell_count
+    }
+    sil_witness_table public_external Other: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self) -> () -> Int : @other_count
+    }
+    sil_witness_table public_external Base: Counts module main {
+      method #Counts.count: <Self where Self : Counts> (Self) -> () -> Int : @base_count
+    }
+    sil @cell : $@convention(thin) (Cell) -> @out any Counts {
+    bb0(%0 : $*any Counts, %1 : $Cell):
+      %2 = init_existential_addr %0 : $*any Counts, $Cell
+      store %1 to %2 : $*Cell
+      %4 = tuple ()
+      return %4 : $()
+    }
+    sil @leaf : $@convention(thin) (@owned Leaf) -> @out any Counts {
+    bb0(%0 : $*any Counts, %1 : $Leaf):
+      %2 = init_existential_addr %0 : $*any Counts, $Leaf
+      store %1 to %2 : $*Leaf
+      %4 = tuple ()
+      return %4 : $()
+    }
+    """
+    stMandatory(t, library, tables, ["mandatory-linker"], bodies: "", { $0.isEmbedded = true }) { l in
+        t.equal(tableNames(l) { $0 == .Shared }, ["Base", "Cell"], "tables that existentials need stay, also a superclass's")
+        t.equal(tableNames(l) { $0 == .PublicExternal }, ["Other"], "the others are still external")
+    }
     // A variable whose address goes to a callee that is a barrier for deinits is lexical from
     // then on, also what a closure captures (@inout_aliasable), but not what is modified (@inout).
     // A callee whose effects say that it's none changes nothing.
@@ -485,6 +530,91 @@ func stTestMandatory(_ t: Tests) {
             t.equal(m.lostCalls.count, 2, "calls that nothing replaces are lost")
             m.watchesCalls = false
         }
+    }
+
+    t.section("a method of a class asked twice")
+    let asked = """
+    import Builtin
+    class Base { class func count() -> Builtin.Int64; class func mark() -> Builtin.Int64 }
+    sil_global @marks : $Builtin.Int64
+    sil [ossa] @base_count : $@convention(method) (@thick Base.Type) -> Builtin.Int64 {
+    bb0(%0 : $@thick Base.Type):
+      %1 = integer_literal $Builtin.Int64, 3
+      return %1 : $Builtin.Int64
+    }
+    sil [ossa] @base_mark : $@convention(method) (@thick Base.Type) -> Builtin.Int64 {
+    bb0(%0 : $@thick Base.Type):
+      %1 = integer_literal $Builtin.Int64, 3
+      %2 = global_addr @marks : $*Builtin.Int64
+      store %1 to [trivial] %2 : $*Builtin.Int64
+      return %1 : $Builtin.Int64
+    }
+    sil_vtable Base {
+      #Base.count: (Base.Type) -> () -> Builtin.Int64 : @base_count
+      #Base.mark: (Base.Type) -> () -> Builtin.Int64 : @base_mark
+    }
+
+    """ + [("same", "count", "%0"), ("other", "count", "%1"), ("marks", "mark", "%0")].map { (f, m, second) in """
+    sil [ossa] @\(f) : $@convention(thin) (@thick Base.Type, @thick Base.Type) -> Builtin.Int64 {
+    bb0(%0 : $@thick Base.Type, %1 : $@thick Base.Type):
+      %2 = class_method %0 : $@thick Base.Type, #Base.\(m) : (Base.Type) -> () -> Builtin.Int64, $@convention(method) (@thick Base.Type) -> Builtin.Int64
+      %3 = apply %2(%0) : $@convention(method) (@thick Base.Type) -> Builtin.Int64
+      %4 = class_method \(second) : $@thick Base.Type, #Base.\(m) : (Base.Type) -> () -> Builtin.Int64, $@convention(method) (@thick Base.Type) -> Builtin.Int64
+      %5 = apply %4(\(second)) : $@convention(method) (@thick Base.Type) -> Builtin.Int64
+      %6 = builtin "xor_Int64"(%3 : $Builtin.Int64, %5 : $Builtin.Int64) : $Builtin.Int64
+      return %6 : $Builtin.Int64
+    }
+
+    """ }.joined()
+    func calls(_ l: SldLoader, _ name: String) -> [ApplyInst] { l.module.function(named: name)?.instructions.compactMap { $0 as? ApplyInst } ?? [] }
+    stMandatory(t, library, asked, ["compute-side-effects", "common-subexpression-elimination"]) { l in
+        t.equal(calls(l, "same").count, 1, "once is enough")
+        t.equal(calls(l, "other").count, 2, "of another class")
+        t.equal(calls(l, "marks").count, 2, "a method that does something")
+    }
+    // The pass forgets the last call, or all of them: only one that another answers may go.
+    for (name, all, lost) in [("same", false, 0), ("same", true, 2), ("other", false, 1), ("marks", false, 1)] {
+        stMandatory(t, library, asked, ["compute-side-effects"]) { l in
+            guard let f = l.module.function(named: name) else { t.check(false, name); return }
+            let m = SoptPassManager(l.module, SoptOptions())
+            m.watchesCalls = true
+            m.runPass(FunctionPass(name: "common-subexpression-elimination") { f, c in
+                let a = calls(l, name)
+                for x in all ? a : [a[1]] { x.uses.replaceAll(with: Undef.get(type: x.type, c), c); c.erase(instruction: x) }
+            }, on: f)
+            t.equal(m.lostCalls.count, lost, name + (all ? ", both" : ""))
+            m.watchesCalls = false
+        }
+    }
+
+    // The conformance that a class inherits has no substitutions of its own.
+    t.section("the witness table of an inherited conformance")
+    stMandatory(t, library, """
+    import Builtin
+    import Swift
+    protocol Holds : AnyObject { associatedtype Unit; func unit() -> Unit }
+    class Base<T> : Holds { typealias Unit = T; func unit() -> T }
+    class Derived : Base<Int> {}
+    sil [ossa] @Base_unit : $@convention(witness_method: Holds) <T> (@guaranteed Base<T>) -> @out T {
+    bb0(%0 : $*T, %1 : @guaranteed $Base<T>):
+      unreachable
+    }
+    sil_witness_table <T> Base<T>: Holds module main {
+      associated_type Unit: T
+      method #Holds.unit: <Self where Self : Holds> (Self) -> () -> Self.Unit : @Base_unit
+    }
+    sil_vtable Base {}
+    sil_vtable Derived {}
+    sil [ossa] @hides : $@convention(thin) (@owned Derived) -> @owned any Holds {
+    bb0(%0 : @owned $Derived):
+      %1 = init_existential_ref %0 : $Derived : $Derived, $any Holds
+      return %1 : $any Holds
+    }
+    """, ["mandatory-performance-optimizations"]) { l in
+        let made = l.module.witnessTables.filter { $0.isSpecialized }
+        t.equal(made.count, 1, "one table")
+        let types = (made.first?.entries ?? []).compactMap { e -> String? in if case .associatedType(_, let w) = e.storage { return nsilDescribe(w.getRawType()) } else { return nil } }
+        t.equal(types, ["Int"], "the associated type")
     }
 
     // What only a debug_value names goes, and the function that has it changes.

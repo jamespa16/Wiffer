@@ -32,6 +32,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_loop_rotate.swift`, `sopt_loop_unroll.swift` | `loop-rotate`: the test that ends a loop goes to its end, and each loop gets one way in and one way back; `loop-unroll`: short loops between two literals |
 | `sopt_bounds.swift` | `bcopts`: checks of indices of arrays, spans and inline arrays that an earlier check covers, or that one check in front of the loop can stand for |
 | `sopt_array_count.swift` | `array-count-propagation`: the count of an array that the function has just made |
+| `sopt_dead_object.swift` | `deadobject-elim`: objects and stack memory that are only written to, on lowered SIL; not if a value with a destructor is stored in them |
 | `sopt_phi_args.swift` | `redundant-phi-elimination`: two arguments of a block with the same value, also around a loop; `phi-expansion`: a struct of which only one field is read is passed on as that field |
 | `sopt_access_markers.swift` | `access-marker-elim` |
 | `sopt_fast.swift` | quick answers to what passes ask about most instructions |
@@ -58,7 +59,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_mand_return.swift` | `dataflow-diagnostics`: a missing `return` |
 | `sopt_mand_move.swift`, `sopt_mand_move_uses.swift`, `sopt_mand_move_values.swift`, `sopt_mand_move_liveness.swift` | `sil-move-only-checker`: the pass and its messages; what is done to a variable's parts; copies of one owned value; where each part of a type is alive |
 | `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
-| `sopt_library.swift` | the standard library's own passes for its generic functions, before a program's copies of them |
+| `sopt_library.swift` | the standard library's own passes for its functions, before a program sees them |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
 ## Using it
@@ -104,14 +105,27 @@ for e in manager.errors { ... }                     // with options.verifyEach
 
 swiftc finds the standard library's functions in `Swift.swiftmodule` as SIL that has been
 through the library's own build: -O with `-sil-inline-generics`, up to `serialize-sil`. Swallow
-compiles the library's sources with the program. So with `SoptOptions.isLibrary` a generic
-function of the library goes through the same passes (`SoptPipelines.library`) just before the
-first copy of it is made for a program's types, and what it calls goes first. Without this,
-`InlineArray(repeating:)` still calls a closure when `initialize-static-globals` runs, and the
-global gets an initialiser that runs at start-up instead of static data. Only calls of generic
-functions of the library are inlined there, so the result doesn't depend on which program
-asks first. `isLibrary` is asked long after functions have been added: answer from a set made
-before the first pass. Not with -Onone, where swiftc's bodies are optimised, too.
+compiles the library's sources with the program. So with `SoptOptions.isLibrary` a function of
+the library goes through the same passes (`SoptPipelines.library`) before
+`mandatory-performance-optimizations` uses it, and what it calls goes first: a generic function
+just before the first copy of it is made for a program's types, one that isn't generic when the
+pass gets to it or may inline it. The second kind then goes
+through the program's passes as well, as with swiftc. Without this, `InlineArray(repeating:)`
+still calls a closure when `initialize-static-globals` runs, or an array of a hundred strings has
+a hundred copies of `String`'s unoptimised initialiser, and the global gets an initialiser that
+runs at start-up instead of static data.
+
+A function that isn't generic goes through `mandatory-performance-optimizations` by itself first
+(`optMandatoryOptimize`), which copies and inlines other functions of the library as they were
+before their passes (`SoptLibrary.before`). These copies are named as those of `[serialized]` functions, so a
+program never gets one instead of its own. Only calls of functions that are through are inlined,
+so the result doesn't depend on which one is wanted first. `isLibrary` is asked long after functions have been added: answer from a set
+made before the first pass.
+
+**Not with -Onone.** swiftc's bodies come out of the module optimised there, too, so a program
+that swiftc compiles with -Onone has faster library code than ours, and a debugger steps through
+less of it. What the code does is the same. Nothing we build or run uses -Onone: the kernel and
+all programs are -Osize, and only `programs.sh` with `LEVEL=-Onone` compares answers with it.
 
 A transparent function of the library goes into others as the library's own mandatory passes
 leave it (`finishTransparent`), as swiftc's serialised bodies do. That is also done with -Onone. These passes don't look into
@@ -173,8 +187,10 @@ module's (`sopt_ondemand.swift`), and the passes from `mandatory-inlining` up to
 - on the program's own functions, always, also on those that nothing calls: each error in them is
   reported;
 - on the library's only when something needs the body: a call from a function that is needed, a
-  specialisation, the vtable or deinit of a class of which there is an object, the witness table of
-  a value in an existential, a key path, a global's initialiser, a name in `linkedFunctions`.
+  specialisation, the vtable or deinit of a class of which there is an object or that a key path,
+  a cast or a metatype names, the witness table of a value in an existential (it becomes `shared`,
+  or it would go as a dead external one), a key path, a global's initialiser, a name in
+  `linkedFunctions`.
   **Errors in library functions that nothing needs are not reported.** They have no bodies after
   `sil-deadfuncelim`.
 
@@ -243,7 +259,7 @@ Missing, in the pipeline's order:
 - **values and code:** `outliner`, `performance-constant-propagation`, `condition-forwarding`,
   `early-codemotion`, `late-codemotion`, `string-optimization`, `code-sinking`
 - **memory and objects:** `access-enforcement-release`, `access-enforcement-opts`,
-  `access-enforcement-dom`, `access-enforcement-wmo`, `deadobject-elim`,
+  `access-enforcement-dom`, `access-enforcement-wmo`,
   `global-property-opt`, `let-properties-opt`, `alloc-stack-hoisting`
 - **functions and modules:** `differentiability-witness-devirtualizer`, `performance-linker`, `cmo`,
   `dead-arg-signature-opt`, `function-signature-opts`

@@ -47,8 +47,26 @@ struct CmpReach {
         for c in detail?.conformances ?? [] { add(c, isWhole: true) }
         if let a = i as? ApplySite { for c in a.substitutionMap.bridged.conformances { add(c) } }
         else if let d = detail { for c in d.substitutions.conformances { add(c) } }
-        if let a = i as? AllocRefInstBase, let d = a.type.nominal as? ClassDecl { add(d) }
+        // The classes whose tables "mandatory-performance-optimizations" specialises.
+        switch i {
+        case let a as AllocRefInstBase: add(classOf: a.type)
+        case let c as UnconditionalCheckedCastInst: add(classOf: c.type)
+        case let c as UncheckedRefCastInst: add(classOf: c.type)
+        case let c as UnconditionalCheckedCastAddrInst: add(classOf: c.targetFormalType)
+        case let c as CheckedCastBranchInst: add(classOf: c.targetFormalType)
+        case let c as CheckedCastAddrBranchInst: add(classOf: c.targetFormalType)
+        case let m as MetatypeInst: if let d = m.type.canonicalType.instanceTypeOfMetatype.nominal as? ClassDecl { add(d) }
+        case let k as KeyPathInst:
+            // A constant object.
+            add(classOf: k.staticInstanceClassType ?? k.type)
+            var functions: [Function] = []
+            k.visitReferencedFunctions { functions.append($0) }
+            for f in functions { add(f) }
+        default: break
+        }
     }
+    private mutating func add(classOf t: Type) { if let d = t.nominal as? ClassDecl { add(d) } }
+    private mutating func add(classOf t: CanonicalType) { if let d = t.nominal as? ClassDecl { add(d) } }
     private mutating func add(_ first: ClassDecl) {
         var d: ClassDecl? = first
         while let c = d, classes.insert(SwiftObject(c)).inserted {

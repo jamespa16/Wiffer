@@ -106,6 +106,7 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
             case .fround: try need(t.isFloat && shape.0 == t && x.aux < 4 && f.module.options.features.sse41, "fround needs sse41")
             case .load, .atomicload: try need(shape.0 == .i64 && t != .void, "address type")
             case .store, .atomicstore: try need(shape.0 == .i64 && shape.1 == t && t != .void, "operand types")
+            case .fill: try need(shape.0 == .i64 && shape.1 == .i64 && shape.2 == .i64 && t.isInt && t != .i1, "operand types")
             case .lea:
                 try need(shape.0 == .i64 && (x.b < 0 || shape.1 == .i64), "operand types")
                 try need(x.aux == 1 || x.aux == 2 || x.aux == 4 || x.aux == 8, "scale")
@@ -169,6 +170,7 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
     if f.noSSE { for p in sig.params where p.type.isSSE { throw CgError("\(name): SSE parameter in a noSSE function") } }
 
     // Dominators (Cooper, Harvey, Kennedy), then every use.
+    f.verifierBlockOf.removeAll()       // (Instructions may have moved since the last time.)
     let cfg = CgCFG()
     cfg.build(f, layout: false)
     let order = cfg.order, dom = CgDominators()
@@ -274,6 +276,7 @@ func cgOpName(_ op: CgOp) -> String {
     case .fround: return "fround"
     case .load: return "load"
     case .store: return "store"
+    case .fill: return "fill"
     case .lea: return "lea"
     case .atomicload: return "atomicload"
     case .atomicstore: return "atomicstore"

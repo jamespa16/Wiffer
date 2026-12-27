@@ -8,7 +8,7 @@ func cgDumpMIR(_ m: CgMIR, _ from: Int = 0, _ to: Int = Int.max) -> String {
         .call: "call", .callR: "callR", .callM: "callM", .ret: "ret", .fload: "fload", .fstore: "fstore", .farith: "farith", .farithM: "farithM",
         .shiftRI: "shiftRI", .shiftRC: "shiftRC", .mulWide: "mulWide", .div: "div", .unary: "unary", .bitRI: "bitRI", .imulRR: "imulRR", .imulRI: "imulRI",
         .adjustSP: "adjustSP", .alloca: "alloca", .yield: "yield", .coend: "coend", .switchTable: "switchTable", .switchTree: "switchTree",
-        .cmpxchg: "cmpxchg", .xadd: "xadd", .xchg: "xchg", .rmwLoop: "rmwLoop", .tail: "tail", .tailR: "tailR", .ucomis: "ucomis",
+        .cmpxchg: "cmpxchg", .xadd: "xadd", .xchg: "xchg", .rmwLoop: "rmwLoop", .fill: "fill", .tail: "tail", .tailR: "tailR", .ucomis: "ucomis",
         .saveSP: "saveSP", .restoreSP: "restoreSP", .cvtIF: "cvtIF", .cvtFI: "cvtFI", .flogic: "flogic", .flogicM: "flogicM"]
     func loc(_ l: Int32) -> String { l < 0 ? "?" : l < 32 ? CgReg.name(Int(l)) : "s\(l - cgSlotBase)" }
     var s = ""
@@ -19,7 +19,7 @@ func cgDumpMIR(_ m: CgMIR, _ from: Int = 0, _ to: Int = Int.max) -> String {
         for k in x.predStart..<(x.predStart + x.predCount) { s += " \(m.preds[k])" }
         s += " succs"
         for k in x.succStart..<(x.succStart + x.succCount) { s += " \(m.succs[k])" }
-        for p in m.paramStart[b]..<m.paramStart[b + 1] { s += " param v\(m.params[p])" }
+        if b + 1 < m.paramStart.count { for p in m.paramStart[b]..<m.paramStart[b + 1] { s += " param v\(m.params[p])" } }
         for a in 0..<x.argCount where a & 1 == 0 { s += " v\(m.edgeArgs[x.argStart + a])<-v\(m.edgeArgs[x.argStart + a + 1])" }
         s += "\n"
         for i in max(from, Int(x.first))..<min(to, Int(x.first + x.count)) {

@@ -77,6 +77,10 @@ struct CgStats {
     var virtualRegisters = 0, segments = 0
     var spilledValues = 0, reloads = 0, moves = 0, rematerialised = 0
     var frameBytes = 0
+    /// Functions whose frame isn't made at the entry, and the returns written twice for that.
+    var lateFrames = 0, copiedReturns = 0
+    /// Unconditional jumps to what was written before them; loops' tests written twice, moves put in front of a condition.
+    var jumpsBack = 0, turnedTests = 0, hoistedMoves = 0
     var inlinedCalls = 0
     var mergedFunctions = 0, mergedBytes = 0
 }
@@ -98,6 +102,8 @@ final class CgModule {
     var unreached: [CgReference] = []
     private(set) lazy var inliner = CgInliner(self)
     private lazy var merger = CgStoreMerger()
+    private(set) lazy var fills = CgFillLoops()
+    private(set) lazy var hoister = CgHoister()
 
     init(_ options: CgOptions = CgOptions()) { self.options = options }
 
@@ -240,6 +246,12 @@ final class CgModule {
     }
     /// Compile it as it is.
     func emit(_ f: CgFunction) throws(CgError) {
+        if options.optimize {
+            fills.run(f)
+            if options.check { do throws(CgError) { try cgVerify(f) } catch { throw CgError("after the fills: " + error.message) } }
+            hoister.run(f)
+            if options.check { do throws(CgError) { try cgVerify(f) } catch { throw CgError("in front of the loops: " + error.message) } }
+        }
         try compiler.compile(f)
         emitted?(f)
     }

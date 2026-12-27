@@ -8,7 +8,7 @@ private let stOnDemandPasses = [
 ]
 
 /// What is left of the module: its definitions, in their order, and their bodies; and the diagnostics.
-private func stOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, onDemand: Bool, linked: [String] = []) -> (names: [String], bodies: [String: String], diagnostics: [String]) {
+private func stOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, onDemand: Bool, linked: [String] = [], librarysPasses: Bool = false) -> (names: [String], bodies: [String: String], diagnostics: [String]) {
     var r: (names: [String], bodies: [String: String], diagnostics: [String]) = ([], [:], [])
     var said: [String] = []
     stMandatory(t, library, sil, stOnDemandPasses, { o in
@@ -16,6 +16,7 @@ private func stOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, onDe
         o.linkedFunctions = linked
         o.isLibrary = { $0.name.string.hasPrefix("lib_") }
         o.isOnDemand = onDemand
+        o.optimizesLibrary = librarysPasses
     }, prepare: { l in l.module.ast.diagnosticHandler = { said.append("\($0.location.position): \($0.message)") } }) { l in
         l.module.ast.diagnosticHandler = nil
         r.names = l.module.functions.filter { $0.isDefinition }.map { $0.name.string }
@@ -33,6 +34,12 @@ private func stSameOnDemand(_ t: Tests, _ library: StxTypeTable, _ sil: String, 
     for n in without { t.check(!some.names.contains(n), what, "@\(n) isn't needed") }
     t.equal(some.names, all.names.filter { some.names.contains($0) }, what + ": the order")
     for n in some.names { t.equal(some.bodies[n], all.bodies[n], what + ": @" + n) }
+    // After the library's own passes less is needed: what it calls has gone into the callers.
+    let small = stOnDemand(t, library, sil, onDemand: true, linked: linked, librarysPasses: true)
+    let others = stOnDemand(t, library, sil, onDemand: false, linked: linked, librarysPasses: true)
+    for n in without + small.names.filter({ !some.names.contains($0) }) { t.check(!small.names.contains(n), what, "@\(n) isn't needed after the library's own passes") }
+    for n in linked { t.check(small.names.contains(n), what, "@\(n) stays") }
+    for n in small.names { t.equal(small.bodies[n], others.bodies[n], what + " after the library's own passes: @" + n) }
 }
 
 private let stOnDemandStart = """
@@ -107,27 +114,27 @@ func stTestOnDemand(_ t: Tests, _ library: StxTypeTable) {
     stSameOnDemand(t, library, stOnDemandLibrary([]), ["lib_unused", "lib_c"], without: ["lib_a", "lib_b"], linked: ["lib_unused", "lib_c"], "by name")
 
     // Specialisation: only the copy is needed.
-    let generic = stOnDemandStart + """
-    sil [ossa] @lib_generic : $@convention(thin) <T> (@in_guaranteed T) -> @out T {
+    let generic = { (linkage: String) in stOnDemandStart + """
+    sil \(linkage)[ossa] @lib_generic : $@convention(thin) <T> (@in_guaranteed T) -> @out T {
     bb0(%0 : $*T, %1 : $*T):
       copy_addr %1 to [init] %0
       %3 = function_ref @lib_other : $@convention(thin) <T> (@in_guaranteed T) -> ()
       %4 = apply %3<T>(%1) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
       return %4
     }
-    sil [ossa] @lib_other : $@convention(thin) <T> (@in_guaranteed T) -> () {
+    sil \(linkage)[ossa] @lib_other : $@convention(thin) <T> (@in_guaranteed T) -> () {
     bb0(%1 : $*T):
       %3 = function_ref @lib_plain : $@convention(thin) () -> ()
       %4 = apply %3() : $@convention(thin) () -> ()
       return %4
     }
-    sil [ossa] @lib_plain : $@convention(thin) () -> () {
+    sil \(linkage)[ossa] @lib_plain : $@convention(thin) () -> () {
     bb0:
       %1 = function_ref @opaque : $@convention(thin) () -> ()
       %2 = apply %1() : $@convention(thin) () -> ()
       return %2
     }
-    sil [ossa] @lib_never : $@convention(thin) () -> () {
+    sil \(linkage)[ossa] @lib_never : $@convention(thin) () -> () {
     bb0:
       %1 = function_ref @lib_plain : $@convention(thin) () -> ()
       %2 = apply %1() : $@convention(thin) () -> ()
@@ -145,8 +152,10 @@ func stTestOnDemand(_ t: Tests, _ library: StxTypeTable) {
       dealloc_stack %1
       return %6
     }
-    """
-    stSameOnDemand(t, library, generic, ["user", "lib_plain"], without: ["lib_never"], "specialisation")
+    """ }
+    stSameOnDemand(t, library, generic(""), ["user", "lib_plain"], without: ["lib_never"], "specialisation")
+    // As the compiler has them: the generic functions go, and nothing may refer to them any more.
+    stSameOnDemand(t, library, generic("shared "), ["user", "lib_plain"], without: ["lib_never", "lib_generic", "lib_other"], "specialisation, then only for the module")
 
     // A global's static initialiser and one that runs once.
     let globals = stOnDemandStart + """

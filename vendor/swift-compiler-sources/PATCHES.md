@@ -96,6 +96,13 @@ within a module.
   tracing enums.
 - **diagnostic-arguments** (EmbeddedSwiftDiagnostics): a diagnostic's arguments as
   text, without a cast to `CustomStringConvertible`.
+- **direct-overrides** (GenericSpecialization): a method of `class D: C<Int>` that
+  overrides one of `C<T>` is a thunk with `C<T>`'s conventions, `T` in memory. The
+  calls through `C<Int>`'s table pass it directly, so `D`'s table gets a copy of the
+  thunk that takes it so. Upstream leaves the thunk, and the call passes a value for an address.
+- **inherited-type** (GenericSpecialization): the associated types of an inherited
+  conformance's witness table take the substitutions of the superclass's
+  conformance, as its methods do. An inherited conformance has none itself.
 - **user-twice** (SimplifyGlobalValue): a debug_value of an object and of its
   upcast is one user found twice. Upstream erases it twice.
 - **fast** (AliasAnalysis, RedundantLoadElimination, OptUtils,
@@ -112,4 +119,8 @@ within a module.
   needs them (lib/silopt/sopt_ondemand.swift). They are definitions, so `loadFunction` has to ask
   for them, too; who reads another function's body says so, and may be refused; and when its worklist is empty, the
   pass asks what the module needs besides. Without such functions nothing changes.
+- **library-stage** (MandatoryPerformanceOptimizations): a function of the library gets the
+  library's own passes before the pass looks at it or may inline it
+  (`finishLibraryFunction`), and `optMandatoryOptimize` is the pass on one function of the library
+  (lib/silopt/sopt_library.swift). Without `SoptOptions.isLibrary` nothing changes.
 - **reflection**, **short-description**, **print**, **test-registry**: as above.

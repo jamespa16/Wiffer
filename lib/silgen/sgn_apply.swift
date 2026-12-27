@@ -763,7 +763,7 @@ extension SgnFunction {
         if d.isLocal, d.isInTypeContext == false, let k = try localFunction(d) { return callee(.constant(k), k, subs) }
         resolveCaptures(of: d)
         var k = e.constant(.function, d)
-        if let n = e.cName(d), !n.isDefined { k.isForeign = true }
+        if let n = e.cName(d), !n.isDefined || e.isOnlyC(d) { k.isForeign = true }
         return callee(.constant(k), k, subs)
     }
 

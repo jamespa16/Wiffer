@@ -70,7 +70,9 @@ public final class SoptPassManager {
   /// sopt_library.swift
   var library: SoptLibrary? = nil
   var transparentPasses: [SoptPass]? = nil
-  var isOptimizingLibrary = false, isFinishingTransparent = false
+  var isOptimizingLibrary = false, isMakingLibrary = false, isFinishingTransparent = false
+  /// The function that "mandatory-performance-optimizations" works on, outside of a nested run.
+  var beingOptimized: SwiftObject? = nil
   private var effectsGeneration = 0
   private var droppedAliasCaches: [SoptAliasCache] = []
   private var calleeCache: SoptCallees? = nil
@@ -322,6 +324,8 @@ public final class SoptPassManager {
   /// Runs the passes. Neighbouring function passes run function by function: all of them on
   /// one function, then on the next.
   public func run(_ passes: [SoptPass]) {
+    // What was erased before is none of the first pass's doing.
+    if nesting == 0 { flushDeleted(reports: false) }
     var i = 0
     while i < passes.count && passesRun < options.maxPasses {
       let count = runOnDemand(passes[i...])
@@ -455,7 +459,8 @@ public final class SoptPassManager {
   }
 
   @inline(never)
-  func runModulePass(_ pass: ModulePass) {
+  /// `only`: the pass works on this function and changes no other.
+  func runModulePass(_ pass: ModulePass, only f: Function? = nil) {
     if isDisabled(pass.name) { return }
     start(pass.name)
     willRun?(pass.name, nil)
@@ -466,7 +471,7 @@ public final class SoptPassManager {
     if !currentPassChanged && module.deletedCount != deletedBefore { invalidateAll() }
     flushDeleted()
     // In a nested run the pass outside is in the middle of a function.
-    if options.verifyEach && currentPassChanged && nesting == 0 { verifyModule() }
+    if options.verifyEach && currentPassChanged { if let f { verify(f) } else if nesting == 0 { verifyModule() } }
     finish(nil)
   }
 
@@ -481,7 +486,7 @@ public final class SoptPassManager {
 
   /// Frees what the pass erased. Analyses are full of addresses: none may be left that knows
   /// something that goes, even if the pass forgot to say so.
-  private func flushDeleted() {
+  private func flushDeleted(reports: Bool = true) {
     // The pass outside of this one may hold some of it.
     if nesting > 0 { return }
     droppedCallees.removeAll()
@@ -491,7 +496,7 @@ public final class SoptPassManager {
       let knowsBlocks = i.dominators != nil || i.postDominators != nil || i.loops != nil || i.deadEnds != nil
         || i.coldBlocks != nil || i.shortestPaths != nil
       if !(n.lostInstructions && i.alias != nil) && !(n.lostBlocks && knowsBlocks) { continue }
-      if options.verifyEach { report("erased \(n.lostBlocks && knowsBlocks ? "blocks" : "instructions") without saying so", f) }
+      if options.verifyEach && reports { report("erased \(n.lostBlocks && knowsBlocks ? "blocks" : "instructions") without saying so", f) }
       invalidate(f, SoptPassManager.everything)
     }
     droppedAliasCaches.removeAll()
@@ -551,6 +556,8 @@ public final class SoptPassManager {
         if let f = e.callee?.getAs(Function.self), currentPass == "high-level-common-subexpression-elimination",
            f.bridged.node.nsilSemanticsAttrs.contains(where: { $0.hasPrefix("array.") }),
            e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
+        // A method of a class twice.
+        if e.callee == nil, currentPass == "common-subexpression-elimination" || currentPass == "high-level-common-subexpression-elimination", isAnsweredByOther(e) { continue }
         // A key path that is written down, and the access that takes the call's place.
         if l.takesCopy(of: e) || e.asksForOffset && l.takesEnum(of: e) { continue }
         if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
@@ -567,6 +574,20 @@ public final class SoptPassManager {
     l.enumsMade = []
     l.copiesMade = []
     l.inlined = nil
+  }
+
+  /// Whether the caller still has the same call of a class's method, and none of the methods that
+  /// it may be has an effect. That is what CSE has to ask before it takes the result of the first.
+  private func isAnsweredByOther(_ e: NsilCallLog.Erased) -> Bool {
+    guard let method = e.method else { return false }
+    let f = e.caller.getAs(Function.self)
+    let analysis = FunctionPassContext(_bridged: SoptContext(self, function: f).bridged).calleeAnalysis
+    return f.instructions.contains { i in
+      guard let a = i as? ApplyInst, let m = a.callee as? ClassMethodInst, m.member.bridged.isEqualTo(method),
+            a.arguments.count == e.methodArguments.count else { return false }
+      for (x, y) in zip(a.arguments, e.methodArguments) where x.bridged.obj != y { return false }
+      return analysis.getSideEffects(ofApply: a).getMemBehavior(observeRetains: false) == .None
+    }
   }
 
   /// Checks the function with sopt_verify.swift and lib/silload's verifier, and that no cached

@@ -159,6 +159,11 @@ These apply to programs and to `lib/`:
   `unowned(unsafe)` and design ownership so it can't dangle). Generics,
   protocols as generic constraints and class hierarchies are fine; for
   "a protocol value" use a base class (e.g. `BrowserTransport`) or generics.
+* **No subclass of a generic class** that overrides a method with the generic
+  parameter in its signature (`class Bytes: Base<UInt8> { override func
+  take(_ x: UInt8) }`): called through the base class it gets a wrong
+  argument from `swiftc`, without an error. Our compiler gets it right,
+  but the default build is `swiftc`'s.
 * **Typed throws.** `throws(SysError)`, `throws(HTTPError)` etc. Closures
   that throw must spell the type out:
   `{ (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in ... }`.

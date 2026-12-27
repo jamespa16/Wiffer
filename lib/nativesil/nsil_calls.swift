@@ -12,6 +12,9 @@ public final class NsilCallLog {
     /// The arguments of a call that goes through a key path.
     var arguments: [SwiftObject] = []
     var asksForOffset = false
+    /// Of a call of a class's method: which one, and with what.
+    public var method: BridgedDeclRef? = nil
+    public var methodArguments: [SwiftObject] = []
   }
   public var erased: [Erased] = []
   /// Where calls were made: a call takes the place of another at the same position.
@@ -33,7 +36,11 @@ public final class NsilCallLog {
     let r = i as? FunctionRefInst
     var e = Erased(callee: r.map { SwiftObject($0.referencedFunction) }, caller: nsilBlock(n.parent!).parent!, type: n.nsilValueType.opaqueValue, location: n.nsilLocation)
     if let r, NsilCallLog.setsThroughKeyPath(r.referencedFunction) != nil { e.arguments = (1 ..< Int(n.numOperands)).compactMap { (n.nsilOperands! + $0).pointee.value } }
-    if let m = i as? ClassMethodInst { e.asksForOffset = NsilCallLog.isInlineOffset(m) }
+    if let m = i as? ClassMethodInst {
+      e.asksForOffset = NsilCallLog.isInlineOffset(m)
+      e.method = m.member.bridged
+      e.methodArguments = (1 ..< Int(n.numOperands)).compactMap { (n.nsilOperands! + $0).pointee.value }
+    }
     erased.append(e)
   }
 

@@ -231,6 +231,11 @@ func stTestCalls(_ t: Tests, _ w: NtWorld) {
         t.check(m.existingInfo(g)?.alias == nil, "no alias cache with freed instructions")
         t.check(m.errors.count == 1 && m.errors[0].pass == "silent", "the pass is found out", "\(m.errors.count)")
         m.clearErrors()
+        // What was erased between two runs is none of the first pass's doing.
+        analyse()
+        w.module.eraseBlock(g.bridged.appendBlock().obj)
+        m.run([SoptPass(FunctionPass(name: "early") { f, c in _ = m.dominators(f); _ = m.aliasCache(f); c.notifyEffectsChanged() })])
+        t.equal(m.errors.count, 0, "a block that was erased before the first pass")
         analyse()
         m.runPass(FunctionPass(name: "silent blocks") { f, c in
             let b = c.createBlock(after: f.entryBlock)

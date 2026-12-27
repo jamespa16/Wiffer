@@ -120,7 +120,7 @@ final class CgSelector {
     /// Things loads must not move across (a volatile load included).
     static func hasEffect(_ x: CgInst) -> Bool {
         switch x.op {
-        case .store, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin,
+        case .store, .fill, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin,
              .cobeginind, .coend, .machine, .alloca, .stackrestore, .stacksave: return true
         case .load: return x.volatile
         default: return false
@@ -867,8 +867,9 @@ final class CgSelector {
 
     /// Whether the instruction defining `v` can be done at the current one:
     /// nothing between them uses its results. An instruction with effects
-    /// also needs that nothing between them touches memory.
-    private func canSink(_ v: Int32) -> Bool {
+    /// also needs that nothing between them touches memory. `user`: an instruction between them
+    /// that is done here, too.
+    private func canSink(_ v: Int32, for user: Int32 = -1) -> Bool {
         guard uses[v] == 1, inBlock(v), vregOf[v] < 0 else { return false }
         let d = f.values[v].def, x = f.insts[d]
         if curInst - d > 24 || sunk[d] { return false }
@@ -876,7 +877,7 @@ final class CgSelector {
         for i in (d + 1)..<max(d + 1, curInst) {
             let y = f.insts[i]
             var used = false
-            f.forEachUse(y) { if $0 >= x.result && $0 < x.result + Int32(x.resultCount) { used = true } }
+            if i != user { f.forEachUse(y) { if $0 >= x.result && $0 < x.result + Int32(x.resultCount) { used = true } } }
             if used { return false }
             if effect && (CgSelector.hasEffect(y) || y.op == .load || y.op == .trapif) { return false }
         }
@@ -893,11 +894,28 @@ final class CgSelector {
         default: return false
         }
     }
+    /// The low 8 or 32 bits of something with a constant: the comparison looks at nothing else,
+    /// so the mask isn't needed. An atomic load that is only for this happens here, too: what it
+    /// reads is part of what it would have read.
+    private func compareLow(_ a: Int32, _ cc: CgCC, _ c: Int64, _ size: Int, _ loads: Bool) -> CgCond? {
+        guard c > 0, let y = def(a), y.op == .and, uses[a] == 1, vregOf[a] < 0 else { return nil }
+        let p = f.constant(y.a) != nil ? y.b : y.a
+        guard let k = f.constant(p == y.a ? y.b : y.a), k == 0xff || k == 0xffff_ffff && size == 8, c <= k else { return nil }
+        let n = k == 0xff ? 1 : 4, imm = n == 1 ? Int64(Int8(truncatingIfNeeded: c)) : Int64(Int32(truncatingIfNeeded: c))
+        if loads, let l = def(p), l.op == .atomicload, canSink(p, for: f.values[a].def) {
+            sunk[f.values[p].def] = true
+            begin(CgMInst(.cmpMI, size: n, imm: imm)); mem(address(l.a, l.imm)); end()
+        } else {
+            begin(CgMInst(.cmpRI, size: n, imm: imm)); o(.useAny, reg(p)); end()
+        }
+        return CgCond(cc: cc.unsigned.rawValue)
+    }
     private func compare(_ x: CgInst, loads: Bool) -> CgCond {
         var a = x.a, b = x.b, cc = CgCC(rawValue: x.aux)!
         let size = x.type.size
         if f.constant(a) != nil && f.constant(b) == nil { swap(&a, &b); cc = cc.swapped }
         if x.type == .i64, let c = f.constant(b), let r = compareHigh(a, cc, UInt64(bitPattern: c)) { return r }
+        if size >= 4, let c = f.constant(b), let r = compareLow(a, cc, c, size, loads) { return r }
         if let c = imm32(b) {
             // Less than 0 is the sign alone: no processor minds, and an emulator needn't
             // work out the overflow flag for it.
@@ -1558,6 +1576,13 @@ final class CgSelector {
         case .load, .atomicload:
             loadInto(dst(x), x.type, address(x.a, x.imm))
         case .store: if x.volatile || !readModifyWrite(x) { store(x.b, address(x.a, x.imm)) }
+        case .fill:
+            var i = CgMInst(.fill, size: x.type.size)
+            i.clobbers = 1 << 7 | 1 << 1
+            let to = reg(x.a), n = reg(x.c), v = reg(x.b)
+            begin(i); o(.useFixed, to, 7); o(.useFixed, v, 0)
+            if x.type == .i64 { o(.useFixed, n, 1) } else { o(.useLate, n) }
+            end()
         case .lea:
             var a = CgAddr(base: x.a, index: x.b, scale: log2(Int64(x.aux)))
             if x.b >= 0 {

@@ -15,6 +15,9 @@ let soptDevirtualizer = FunctionPass(name: "devirtualizer") { (f: Function, c: F
   }
 }
 
+/// Not with `Self` of a class, which may be a subclass.
+func soptIsExact(_ m: MetatypeInst) -> Bool { !m.type.bridged.ast.hasDynamicSelf() }
+
 /// What Devirtualize.cpp calls getExactDynamicType: an object made here.
 private func soptExactClass(_ v: Value) -> Type? {
   var v = v
@@ -27,7 +30,7 @@ private func soptExactClass(_ v: Value) -> Type? {
     case let m as MoveValueInst: v = m.fromValue
     case let e as EndInitLetRefInst: v = e.operand.value
     case let a as AllocRefInst: return a.isObjC ? nil : a.type
-    case let m as MetatypeInst: return m.type
+    case let m as MetatypeInst: return soptIsExact(m) ? m.type : nil
     default: return nil
     }
   }
@@ -128,11 +131,19 @@ extension BridgedPassContext {
     if f.isGeneric {
       let signature = f.bridged.node.signature, parameters = signature.getGenericParams().types
       let mine = original.replacements
-      let base = conformance.isSpecializedConformance() ? conformance.getSpecializedSubstitutions() : BridgedSubstitutionMap()
+      // Those of the type that states the conformance: a class can inherit it from a generic
+      // superclass, and then the arguments are the superclass's.
+      var base = BridgedSubstitutionMap(), c = conformance, steps = 0
+      while steps < 1000 {
+        if c.isInheritedConformance() { c = c.getInheritedConformance() }
+        else if c.isSpecializedConformance() { base = c.getSpecializedSubstitutions().subst(base); c = c.getGenericConformance() }
+        else { break }
+        steps += 1
+      }
       let selfOnly = Array(mine.dropFirst())
       // A witness for a class has the class as an extra first parameter; a default witness
-      // is generic over Self.
-      let first = parameters.first.map { signature.superclass(of: $0).type != nil } ?? false
+      // is generic over Self. The type's own first parameter can have a superclass, too.
+      let first = parameters.count == base.replacements.count + selfOnly.count + 1 && signature.superclass(of: parameters[0]).type != nil
       let all: [BridgedASTType]
       if first { all = mine.prefix(1) + base.replacements + selfOnly }
       else if base.replacements.isEmpty && mine.count == parameters.count { all = mine }

@@ -913,9 +913,15 @@ upstream and our own verifier:
   function now goes through it before its first specialised copy (`lib/silopt/sopt_library.swift`;
   `SWALLOW_LIBRARY=1` turns it off), and `array-count-propagation` is written. The kernel's
   `heap` and `pmm` are static data from source, too.
-- **Open:** the same for library functions that aren't generic. Without it two long arrays of
-  strings in js are built at start-up (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`). And at
-  -Onone upstream's library bodies are optimised as well.
+- **The same for library functions that aren't generic, done (2026-12-25):** each goes through
+  the library's passes before the program copies or inlines it, whatever it calls first. Two long
+  arrays of strings in js are static data now (`jsDTFBuiltinFormats`, `jsIntlNumberingSystems`);
+  that needed `deadobject-elim` (`sopt_dead_object.swift`), which leaves objects with a
+  reference count to the other passes. wc's code is 5 % smaller, js's and browse's 1.5 %, the
+  kernel's 0.6 %. Compiling them takes about a third less time, and no more memory. At -Onone
+  upstream's library bodies are optimised as well, ours aren't: nothing that we build uses it.
+- **`SWALLOW_VERIFY=1`** verifies after each pass, and finds nothing in the 30 programs and the
+  kernel: about 25 s for a small one, 4 minutes for js, 9 for browse.
 - **`destroy-addr-hoisting`, done (2026-12-25):** memory is destroyed right after its last use, or
   the last `load [copy]` or `copy_addr` takes it. js's code is 0.9 % smaller, vktest's 3.5 %. Variables at the end of a scope are still destroyed in a
   slightly different order than `swiftc`'s, each once; Swift doesn't promise an order.
@@ -1099,8 +1105,69 @@ the overflow checks that ranges prove needless gone (`ranges.swift`) in every bu
   and QEMU takes the slow path for every write to a page that it has translated code from:
   a small loop with a spilled variable on such a page made `iotest /disk` take 46 to 53 s
   instead of 1.4 to 1.9.
-- **Open:** the allocator knows nothing about loops, so it can spill in a small one
-  (`regalloc.swift` has the example).
+
+**As built, registers in loops (2026-12-25):** the blocks on the way out of a loop stand among
+its own and cut live ranges in pieces, and a piece without a use always went to memory, so the
+back edge stored and loaded. Now it keeps its register if one is free all along it.
+
+- **js, before → after** (54a84ea against 9f9e303, `swiftc`'s SIL; ms under QEMU TCG, the
+  median and the minimum of 24 runs in turns):
+
+  | | json | regex | richards | strings |
+  |---|---|---|---|---|
+  | median | 1470 → 1500 (+2.0%) | 1660 → 1720 (+3.6%) | 2710 → 2560 (-5.5%) | 1610 → 1590 (-1.2%) |
+  | minimum | 1400 → 1400 | 1600 → 1650 | 2570 → 2460 | 1520 → 1520 |
+  | instructions | -1.4% | -0.6% | -4.9% | -5.2% |
+
+  regex is slower although it runs fewer instructions. The cause isn't known.
+- **The kernel** by our own compiler: the stretch of the selftest from `fatFormatGeometry` to
+  `execFromMount` went from 3,397 to 2,999 million instructions (`swiftc`'s kernel: 1,331).
+- **Still open:** the allocator knows nothing about loops. Choosing what to spill by how near the
+  next round is gained nothing; what could still leave js's loops is at most 0.3 to 2.7% of its
+  instructions (`regalloc.swift`).
+
+**As built, fills (2026-12-25):** a loop that only stores the same thing to neighbouring elements
+becomes `rep stosq` and a rest, or a few stores (`lib/codegen/fills.swift`, with the conditions
+and the timings of the alternatives). Volatile stores (all of `Machine.mmio*`), atomics, loads,
+calls, checks that trap in a round and second ways out keep the loop. Copies stay loops:
+`rep movsb` is as slow as one under TCG, and wider ones would need to know that nothing overlaps.
+The kernel's stretch above: 2,999 → 1,756 million instructions (a `rep stos` may count as one),
+1.54 → 1.06 s at best (`swiftc`'s kernel: 0.97 s).
+
+**As built, late frames (2026-12-25):** the pushes are made where something needs them, not at the
+entry, if there is a way out that doesn't (`lib/codegen/frame.swift`): `swift_release`,
+`Array.makeMutableAndUnique`, `reserveCapacity`. js executes 2.6% (json), 4.3% (regex), 1.1%
+(richards) and 1.4% (strings) fewer instructions. Measured and left alone, as less than about 1%:
+
+- **The carry flag**, cleared before `ret` by functions that can't throw, because their address may
+  be used as that of one that can: 1.0 to 1.4% of js's instructions (a `testl` each) at most.
+  Leaving it out needs to know which addresses are, through tail calls, too.
+
+**As built, loops turned round (2026-12-26):** no round ends with a jump back
+(`lib/codegen/turn.swift`, after allocation). The short test at a loop's top is written a second
+time in front of it, for the ways in; jumping to the one at the bottom instead gained nothing, as
+js's loops are short. Moves for the next round go in front of the condition if the way out doesn't
+read what they write. js, over ten random layouts: -0.2% (json), -0.1% (regex), -0.7% (richards) and
+-0.2% (strings) of the instructions, -1.3, -0.3, -3.1 and -0.7% of the blocks. The browser with three
+pages: -0.15% and -0.4%. The programs are 0.3% bigger.
+
+**As built, work repeated in loops (2026-12-26):** shifts by constants that undo each other, the masks
+between them and the mask of a shift's count fold into one operation if no bit that counts is lost
+(`lib/codegen/optimizer.swift`, `shifted`): stepping a `String.Index` was four of them. What is the same
+in every round and takes three instructions or more is computed in front of the loop
+(`lib/codegen/hoist.swift`), and a branch that goes the same way every time and only chooses between
+such values becomes a select there: a small or a large string, in every loop over one. Loads, what can
+trap and error paths stay. js, over ten random layouts: -1.1% (json), -0.5% (regex), 0.0% (richards) and
+-0.1% (strings) of the instructions. The browser with three pages: -4.0% of the instructions, -3.3% of
+the blocks. The programs are 0.1% smaller.
+
+**As built, comparisons without a mask (2026-12-26):** comparing the low 8 or 32 bits of something with a
+constant takes no mask, and an atomic load that is only for this is part of the comparison (`compareLow`
+in `lib/codegen/select.swift`): that is how `swift_retain` and `swift_release` start. js: -1.4% (json),
+-0.8% (regex), -0.3% (richards) and -0.2% (strings) of the instructions; the browser: -1.6%. Measured there
+and left alone: copies of a register that is given up, 1.4%, nearly all of them arguments on their way
+to a call; a comparison whose flags are still there from the block before, 0.25%, almost all of it in
+`Heap.allocate`; the cleared carry flag, 1.1%.
 
 ---
 

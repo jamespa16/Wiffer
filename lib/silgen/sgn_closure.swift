@@ -151,18 +151,26 @@ extension SgnFunction {
         return out
     }
 
-    /// `Self` of a class, which comes as the last capture if something in there has it in its type.
+    /// `Self` of a class, which comes as the last capture if something in there has it in its type,
+    /// or a local function or variable that is used there: their own captures may not be known yet.
     private func dynamicSelf(_ b: SwlBody, _ root: Int32) -> [SgnCapture] {
         guard let nominal = owner.selfNominalAround, nominal.kind == .class else { return [] }
-        var work = [root]
-        while let id = work.popLast() {
-            guard id >= 0 else { continue }
-            let n = b[id]
-            var isFound = !n.type.isNone && types.flags(n.type).contains(.hasDynamicSelf)
-            if n.kind == .declRef, n.decl >= 0, let list = e.localCaptures[n.decl], list.contains(where: { $0.kind == .selfMetatype }) { isFound = true }
-            if isFound { return [SgnCapture(decl: nominal, kind: .selfMetatype)] }
-            work += b.children(id)
-            if n.kind == .closure || n.kind == .autoclosure && n.value >= 0 { for c in b.closures[Int(n.value)].captureList { work.append(c.value) } }
+        var bodies = [(b, root)], seen: Set<Int32> = []
+        while let (b, root) = bodies.popLast() {
+            var work = [root]
+            while let id = work.popLast() {
+                guard id >= 0 else { continue }
+                let n = b[id]
+                if !n.type.isNone, types.flags(n.type).contains(.hasDynamicSelf) { return [SgnCapture(decl: nominal, kind: .selfMetatype)] }
+                if n.kind == .declRef, n.decl >= 0 {
+                    let d = sema.decls[Int(n.decl)]
+                    for x in [n.decl] + (d.kind == .variable && d.isLocal ? d.accessors.map { $0.id } : []) {
+                        if let inner = e.localBodies[x], seen.insert(x).inserted { bodies.append((inner, inner.root)) }
+                    }
+                }
+                work += b.children(id)
+                if n.kind == .closure || n.kind == .autoclosure && n.value >= 0 { for c in b.closures[Int(n.value)].captureList { work.append(c.value) } }
+            }
         }
         return []
     }
@@ -469,6 +477,8 @@ extension SgnFunction {
             guard e.info(c).shape.captures.isEmpty else { throw error("internal error: a C function that captures") }
             return SgnValue(try functionRef(e.function(k)))
         }
+        var c = c
+        if c.isForeign { c.isForeign = false; c.isNative = true }
         // Its captures decide its type.
         let g = e.function(c), i = e.info(c), f = i.type.node.function!
         let fn = try functionRef(g)
@@ -528,8 +538,32 @@ extension SgnFunction {
             return isOwned ? managed(t) : SgnValue(t)
         }
         if v.isAddress { throw unsupported("\(nsilDescribe(from)) in memory as \(nsilDescribe(want))") }
+        if want.ast.isClassExistential(), let made = try classExistential(v, want) { return made }
         if from.ast.sgnIsReference, want.ast.sgnIsReference { return try upcast(v, want) }
         throw unsupported("\(nsilDescribe(from)) as \(nsilDescribe(want))")
+    }
+
+    /// An object as a value of a protocol type for classes. Nil if that isn't what it is.
+    private func classExistential(_ v: SgnValue, _ want: BridgedType) throws(SgnError) -> SgnValue? {
+        let from = v.type.ast
+        guard from.node.kind == .nominal, from.getClassOrBoundClass() != nil, want.ast.node.kind == .existential else { return nil }
+        var s = NsilInstSpec(.initExistentialRefInst)
+        for p in want.ast.node.protocols {
+            let c = ast.lookupConformance(from, p)
+            guard c.isValid() else { return nil }
+            s.conformances.append(c)
+        }
+        s.operands = [try forward(try plusOne(v))]; s.types = [want]; s.formalTypes = [from]
+        return managed(try value(s))
+    }
+
+    /// Whether both are references to objects, which are the same bits as optionals, too
+    /// (checkForABIDifferences): neither has witness tables with it.
+    private func isSameReference(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
+        func isPlain(_ t: BridgedASTType) -> Bool {
+            t.getClassOrBoundClass() != nil || t.node.kind == .existential && t.isClassExistential() && t.node.protocols.isEmpty
+        }
+        return isPlain(a) && isPlain(b)
     }
 
     /// An optional whose value has to be converted (emitOptionalToOptional), or a value as one.
@@ -541,6 +575,10 @@ extension SgnFunction {
             return x.hasCleanup ? managed(try enumValue(want, someIndex, try forward(x))) : SgnValue(try enumValue(want, someIndex, x.value!))
         }
         if let e = v.value as? EnumInst, e.caseIndex == noneIndex { return SgnValue(try none(want)) }
+        if isTranslating, isSameReference(t.getEnumCasePayload(someIndex, fb).ast, inner.ast) {
+            let isOwned = v.hasCleanup, x = try simple(.uncheckedRefCastInst, [isOwned ? try forward(v) : v.value!], want)
+            return isOwned ? managed(x) : SgnValue(x)
+        }
         let next = makeBlock(), no = makeBlock(), yes = makeBlock(), x = try forward(try plusOne(v))
         // What is known to be a function without a context is passed on as if it had one.
         try switchEnum(x, [(someIndex, yes), (noneIndex, no)])
@@ -572,7 +610,9 @@ extension SgnFunction {
         }
         return zip(parts(a), parts(b)).allSatisfy { x, y in
             // Functions of two types aren't one representation, even if both could be called alike.
-            x == y
+            if x == y { return true }
+            func object(_ t: BridgedType) -> BridgedASTType { t.ast.isOptional() ? t.getEnumCasePayload(someIndex, fb).ast : t.ast }
+            return !x.isAddress() && !y.isAddress() && isSameReference(object(x), object(y))
         }
     }
 

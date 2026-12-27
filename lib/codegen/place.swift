@@ -9,11 +9,15 @@ final class CgPlacer {
     private let m: CgMIR
     /// The blocks to write, in order.
     let sequence = CgVec<Int32>()
+    private let at = CgVec<Int32>()
     private let next = CgVec<Int32>(), prev = CgVec<Int32>(), chain = CgVec<Int32>(), done = CgVec<Bool>()
 
     private struct Edge { var from: Int32, to: Int32, rank: Int32 }
 
     init(_ m: CgMIR) { self.m = m }
+
+    /// Whether block b is the `k`th or before it.
+    func isWritten(_ b: Int32, by k: Int) -> Bool { at[b] <= Int32(k) }
 
     private func find(_ b: Int32) -> Int32 {
         var x = b
@@ -32,8 +36,10 @@ final class CgPlacer {
             func add(_ i: Int32) {
                 let s = thread[Int32(m.insts[i].imm)], y = m.blocks[s]
                 if s == 0 || s == b || y.cold != x.cold { return }
+                // A turned loop's test comes last in it: its condition jumps back.
+                if x.isTurned && y.depth >= x.depth { return }
                 // Deep in loops first, then those that have no other way in.
-                edges.append(Edge(from: b, to: s, rank: min(1000, min(x.depth, y.depth)) * -2 + (y.predCount == 1 ? 0 : 1)))
+                edges.append(Edge(from: b, to: s, rank: min(1000, min(x.depth, y.depth)) * -2 + (y.predCount == 1 || (y.isTurned && s < b) ? 0 : 1)))
             }
             if m.insts[last].op != .jmp { continue }
             add(last)
@@ -50,12 +56,12 @@ final class CgPlacer {
             if p == q { continue }
             next[e.from] = e.to; prev[e.to] = e.from; chain[q] = p
         }
-        sequence.removeAll()
+        sequence.removeAll(); at.fill(0, nb)
         for cold in [false, true] {
             for b in 0..<Int32(nb) where thread[b] == b && !done[b] && m.blocks[b].cold == cold {
                 var x = b
                 while prev[x] >= 0 { x = prev[x] }
-                while x >= 0 { sequence.append(x); done[x] = true; x = next[x] }
+                while x >= 0 { at[x] = Int32(sequence.count); sequence.append(x); done[x] = true; x = next[x] }
             }
         }
     }
