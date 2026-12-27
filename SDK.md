@@ -1652,7 +1652,10 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
 - **`--compiler swallow`** (`WIFFER_COMPILER=swallow`): the kernel and the programs in
   `tools/swallow/compile/PROGRAMS` are made by our compiler alone (`BuildModes.ownKernel`,
   `.ownPrograms`); everything else is the default build's. Only their keys cover the compiler.
-  `swallow-programs`: without the kernel.
+  `swallow-programs`: without the kernel. With it, `--stage1` (`WIFFER_STAGE1=1`,
+  `BuildModes.stage1`) also makes `build/user/swallow`, our compiler as a program for Wiffer,
+  by itself, and links with wld. It isn't in `rootfs.tar`; `tools/selfhost/mkimage.py` puts it
+  into the self-host image's as `/bin/swallow`.
 - **Keys.** Upstream: build.sh's own, so the two share `build/cache`.
   Swallow: the commands, the tools' contents
   and the inputs' contents, without permission bits, so a tree has the same

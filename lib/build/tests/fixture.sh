@@ -15,7 +15,7 @@ for f in kernel.swift Zed.swift alpha.swift alpha_two.swift heap.swift .hidden.s
     lib/bytes/reader.swift lib/crypto/{common,tables,sha2,chacha,drbg}.swift \
     lib/asm/a.swift tools/asm/driver.swift lib/wld/w.swift tools/wld/main.swift tools/wld/wld_host.h \
     lib/{codegen,nativesil,siltext,silload,sillower,silopt,silgen,swallow}/a.swift lib/swallow/shims/s.swift \
-    tools/swallow/compile/main.swift tools/swallow/silroute/{load,check}.swift tools/swallow/silroute/silopt/outline.swift tools/swallow/silgen/build.sh vendor/swift-syntax/Sources/s.swift tools/swallow/silroute/silopt/a.swift lib/silopt/tests/silopt_{library,filecheck}.swift vendor/swift-compiler-sources/s.swift \
+    tools/swallow/compile/main.swift tools/swallow/compile/swallow/platform.swift tools/swallow/silroute/{load,check}.swift tools/swallow/silroute/hostfiles/files.swift tools/swallow/silroute/silopt/outline.swift tools/swallow/silgen/build.sh vendor/swift-syntax/Sources/s.swift tools/swallow/silroute/silopt/a.swift lib/silopt/tests/silopt_{library,filecheck}.swift vendor/swift-compiler-sources/s.swift \
     vendor/swift-stdlib/core/s.swift tools/swallow/silroute/main.swift tools/swallow/silcorpus/local/js.decls \
     hosttest/host.h hosttest/runtime.swift \
     user/libwiffer/{runtime,asm}.swift user/libwiffer/start.S user/libwiffer/font.S user/user.ld \
@@ -34,6 +34,7 @@ printf 'a a_c empty\n' > lib/diamond/DEPS
 for f in vendor/x/one.swift vendor/x/b/1.swift vendor/x/b/2.swift vendor/x/b-c/1.swift vendor/x/b/.no.swift \
     vendor/x/b/deep/3.swift vendor/x/readme.txt extra.swiftpart shared/s.swift shared/u.swift; do put "$f"; done
 printf 'vendor/x/*.swift\nvendor/x/*/*.swift vendor/x/*/*/?.swift\nvendor/x/b/1.swift heap.swift shared/s.swift\n' > lib/a/SRCS
+printf 'vendor/x/b/[!2]*.swift vendor/[w-y]/b/[0-2].swift' > lib/base/SRCS
 printf 'shared/s.swift' > lib/a_c/SRCS
 printf 'shared/u.swift shared/s.swift\n' > lib/a-b/USERSRCS
 printf -- '-package-name base\n-Xllvm -some-option=a,b\n' > lib/base/FLAGS
@@ -84,5 +85,7 @@ printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/wld/build-wld.sh; chmo
 printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/swallow/silroute/build-silroute.sh
 printf '#!/bin/sh\nmkdir -p build/silcorpus/Stdlib\necho decls > build/silcorpus/Stdlib/Swift.decls\n' > tools/swallow/silcorpus/stdlib.sh
 printf 'plain\n\t p_y' > tools/swallow/compile/PROGRAMS
+printf 'diamond\n' > tools/swallow/compile/swallow/LIBS
+printf 'tools/swallow/compile/*.swift tools/swallow/silroute/check.swift' > tools/swallow/compile/swallow/SRCS
 printf '#!/bin/sh\nmkdir -p "$OUT"\ncp "$FIXTURE/bin/tool" "$OUT/swallow"\necho list > "$OUT/stdlib.list"\n' > tools/swallow/compile/build.sh
 chmod +x tools/swallow/compile/build.sh tools/swallow/silroute/build-silroute.sh tools/swallow/silcorpus/stdlib.sh

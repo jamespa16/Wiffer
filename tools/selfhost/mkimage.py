@@ -12,6 +12,8 @@ A GPT disk (sparse on the host):
                  /limine/limine.conf            made from the repo's: `wiffer`
                                                 and `wiffer-previous`
                  /kernel.elf /rootfs.tar /fat32-lfn.sparse
+                                                with WIFFER_STAGE1=1 (build.sh)
+                                                the rootfs has /bin/swallow, too
                  /kernel.elf.prev /rootfs.tar.prev   for `wiffer-previous`;
                                                 `wbuild install` keeps them
                  /boot.manifest                 what was copied, below
@@ -34,11 +36,13 @@ Read results back with the same tool the harness uses:
 """
 import argparse
 import hashlib
+import io
 import os
 import re
 import struct
 import subprocess
 import sys
+import tarfile
 import time
 import uuid
 import zlib
@@ -151,6 +155,24 @@ def mkdirs(v, path):
             v.mkdir(parts[:i])
 
 
+def with_program(rootfs, name, data):
+    """The ustar archive `rootfs` with /bin/<name> at its end, always the same bytes."""
+    out = io.BytesIO(rootfs)
+    with tarfile.open(fileobj=out, mode="a", format=tarfile.USTAR_FORMAT) as tar:
+        info = tarfile.TarInfo(f"./bin/{name}")
+        info.size, info.mode, info.uname, info.gname = len(data), 0o755, "root", "root"
+        tar.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def boot_rootfs(build):
+    """build/rootfs.tar; if the build made our compiler for Wiffer, with it."""
+    rootfs = read(os.path.join(build, "rootfs.tar"))
+    if os.environ.get("WIFFER_STAGE1", "0") != "1":
+        return rootfs  # (one that is there is an older build's)
+    return with_program(rootfs, "swallow", read(os.path.join(build, "user", "swallow")))
+
+
 def sync_boot(img, cmdline, kernel_dir=None):
     """Bring the ESP's files up to date. Returns the names replaced."""
     share, build = limine_share(), kernel_dir or os.path.join(ROOT, "build")
@@ -159,7 +181,7 @@ def sync_boot(img, cmdline, kernel_dir=None):
         {"/EFI/BOOT/BOOTX64.EFI": read(os.path.join(share, "BOOTX64.EFI"))},
         {"/limine/limine-bios.sys": read(os.path.join(share, "limine-bios.sys"))},
         {"/limine/limine.conf": limine_conf(cmdline)},
-        {kernel: read(os.path.join(build, "kernel.elf")), rootfs: read(os.path.join(build, "rootfs.tar"))},
+        {kernel: read(os.path.join(build, "kernel.elf")), rootfs: boot_rootfs(build)},
         {"/fat32-lfn.sparse": read(os.path.join(ROOT, "tests", "fixtures", "fat32-lfn.sparse"))},
     ]
     changed = []

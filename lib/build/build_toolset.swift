@@ -23,6 +23,10 @@ struct BuildModes {
     var ownKernel = false {
         didSet { if ownKernel { ownPrograms = true } }
     }
+    /// WIFFER_STAGE1=1, with `ownKernel`: our compiler, too, made by itself for Wiffer (`buildStage1`).
+    var stage1 = false {
+        didSet { if stage1 { wld = true } }
+    }
     /// WIFFER_SILOPT; without `silRoute` it says nothing.
     var silOpt = BuildSilOpt.none
     var optimizesPrograms: Bool { silRoute && silOpt != .none }
@@ -111,7 +115,7 @@ let buildStdlibDecls = "build/silcorpus/Stdlib/Swift.decls"
 let buildOwnPrograms = "tools/swallow/compile/PROGRAMS"
 let buildOwnLibraries = ["asm", "codegen", "nativesil", "silgen", "silload", "sillower", "silopt", "siltext", "swallow"]
 let buildOwnInputs = [
-    "tools/swallow/compile/build.sh", "tools/swallow/silgen/build.sh", "tools/swallow/silroute/load.swift",
+    "tools/swallow/compile/build.sh", "tools/swallow/silgen/build.sh",
     "tools/swallow/silroute/check.swift", "tools/swallow/silroute/silopt/outline.swift", "tools/swallow/silroute/hostfiles",
     "vendor/swift-syntax/Sources", "vendor/swift-compiler-sources", "vendor/swift-stdlib", "hosttest/host.h",
 ]
@@ -130,6 +134,13 @@ func buildOwnMemoryMB(_ program: String) -> Int {
 }
 /// The same for the kernel (1990).
 let buildOwnKernelMemoryMB = 2500
+/// Our compiler as a program for Wiffer: the folder with its LIBS and SRCS, like user/<name>. -Onone,
+/// for now. Its stack is what cmpStackBytes in tools/swallow/compile/main.swift says. Only the
+/// self-host image has it.
+let buildStage1 = (name: "swallow", directory: "tools/swallow/compile/swallow", stack: "0x4000000",
+                   options: ["-Onone", "--package-name", "swallow", "--parse-as-library"])
+/// 5400 measured, up to the code generator.
+let buildStage1MemoryMB = 6500
 let buildOwnTool = "build/tools/swallowc/swallow", buildOwnStdlib = "build/tools/swallowc/stdlib.list"
 
 struct BuildUpstreamTools {
@@ -231,7 +242,7 @@ struct BuildUpstreamTools {
 
     /// `own`: by our compiler alone.
     func program(_ p: BuildProgram, own: Bool) -> [BuildStep] {
-        let out = "build/user/" + p.name
+        let out = "build/user/" + p.name, isStage1 = p.directory == buildStage1.directory
         var compile = ["swiftc"] + target
         compile += ["-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern", "-wmo", "-Osize",
                     "-Xfrontend", "-disable-stack-protector", "-Xfrontend", "-disable-swift-specific-llvm-optzns"]
@@ -239,6 +250,7 @@ struct BuildUpstreamTools {
         var link: [String]
         if modes.wld {
             link = ["build/tools/wld", "-T", "user/user.ld", "--gc-sections", "-z", "max-page-size=0x1000"]
+                + (isStage1 ? ["-z", "stack-size=" + buildStage1.stack] : [])
         } else {
             link = ["ld.lld", "-T", "user/user.ld", "-nostdlib", "-static", "--gc-sections", "-z", "max-page-size=0x1000",
                     "--build-id=none", "--lto-O2", "-mllvm", "-relocation-model=pic"]
@@ -246,7 +258,7 @@ struct BuildUpstreamTools {
         link += [out + ".o", "build/user/start.o", "build/user/font.o", paths.unicodeTables, "-o", out]
         if own {
             return [
-                .run([buildOwnTool, "-o", out + ".o", "--outline", out + ".outline", "--stdlib", "@" + buildOwnStdlib, "--module", p.name] + p.sources),
+                .run([buildOwnTool] + (isStage1 ? buildStage1.options : []) + ["-o", out + ".o", "--outline", out + ".outline", "--stdlib", "@" + buildOwnStdlib, "--module", p.name] + p.sources),
                 .run(link),
                 .run([buildOwnTool, "check", out + ".outline", out]),
                 .refuseOutput(["llvm-nm", "-u", out], "undefined symbols in \(p.name)"),

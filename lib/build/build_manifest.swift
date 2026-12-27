@@ -13,7 +13,7 @@ enum BuildLimit {
 
 struct BuildProgram {
     var name: String
-    /// user/<name>
+    /// user/<name>, or buildStage1's
     var directory: String
     /// The libs it uses, dependencies first.
     var libs: [String]
@@ -47,13 +47,60 @@ func buildWords(_ bytes: [UInt8], _ path: String) throws(BuildError) -> [String]
     return words
 }
 
-/// `*` and `?` (one byte, as in the C locale) against a file name.
+/// Whether the `[` at `at` begins a set we know, and where its `]` is: bytes and ranges, after a
+/// `!` those that don't match. No classes ([:alpha:]), no `]` or `[` among the members.
+private func buildSetEnd(_ p: [UInt8], _ at: Int) -> Int? {
+    let from = at + 1 < p.count && p[at + 1] == 0x21 ? at + 2 : at + 1
+    var i = from
+    while i < p.count && p[i] != 0x5D {
+        if p[i] == 0x5B || p[i] == 0x2F { return nil }
+        i += 1
+    }
+    return i < p.count && i > from && p[from] != 0x5E ? i : nil
+}
+
+/// Every `[` of a pattern begins a set that buildMatches knows.
+func buildSetsAreKnown(_ pattern: String) -> Bool {
+    let p = Array(pattern.utf8)
+    var i = 0
+    while i < p.count {
+        if p[i] == 0x5B {
+            guard let end = buildSetEnd(p, i) else { return false }
+            i = end
+        }
+        i += 1
+    }
+    return true
+}
+
+func buildIsPattern(_ s: some StringProtocol) -> Bool { s.utf8.contains { $0 == 0x2A || $0 == 0x3F || $0 == 0x5B } }
+
+/// `*`, `?` and `[A-Q]`, `[!u]` (one byte, as in the C locale) against a file name.
 func buildMatches(_ name: String, _ pattern: String) -> Bool {
     let n = Array(name.utf8), p = Array(pattern.utf8)
     var i = 0, j = 0, star = -1, mark = 0
     while i < n.count {
         if j < p.count && p[j] == 0x2A {
             star = j; mark = i; j += 1
+        } else if j < p.count, p[j] == 0x5B, let end = buildSetEnd(p, j) {
+            let isNot = p[j + 1] == 0x21
+            var k = isNot ? j + 2 : j + 1, isIn = false
+            while k < end {
+                if k + 2 < end && p[k + 1] == 0x2D {
+                    isIn = isIn || n[i] >= p[k] && n[i] <= p[k + 2]
+                    k += 3
+                } else {
+                    isIn = isIn || n[i] == p[k]
+                    k += 1
+                }
+            }
+            if isIn != isNot {
+                i += 1; j = end + 1
+            } else if star >= 0 {
+                mark += 1; i = mark; j = star + 1
+            } else {
+                return false
+            }
         } else if j < p.count && (p[j] == 0x3F || p[j] == n[i]) {
             i += 1; j += 1
         } else if star >= 0 {
@@ -98,7 +145,7 @@ final class BuildTree<H: BuildHost> {
         var found = [""]
         let parts = pattern.split(separator: "/")
         for (k, part) in parts.enumerated() {
-            let wild = part.utf8.contains(0x2A) || part.utf8.contains(0x3F)
+            let wild = buildIsPattern(part)
             var next: [String] = []
             for base in found {
                 let prefix = base.isEmpty ? "" : base + "/"
@@ -131,11 +178,11 @@ final class BuildTree<H: BuildHost> {
         guard word.utf8.first != 0x2F, !word.split(separator: "/").contains("..") else {
             throw BuildError(message: "\(list): \(word) is outside the tree")
         }
-        guard !word.utf8.contains(0x5B) else { throw BuildError(message: "\(list): \(word): no [...] in globs") }
+        guard buildSetsAreKnown(word) else { throw BuildError(message: "\(list): \(word): a [...] that isn't a plain set") }
         let f = try glob(word)
         guard !f.isEmpty else { throw BuildError(message: "\(list): no such file: \(word)") }
         // The word itself, not our tidied path: bash keeps `a//b` too.
-        return f.count == 1 && !word.utf8.contains(0x2A) && !word.utf8.contains(0x3F) ? [word] : f
+        return f.count == 1 && !buildIsPattern(word) ? [word] : f
     }
 
     /// `roots` and everything they need, dependencies first, each once
@@ -185,8 +232,9 @@ final class BuildTree<H: BuildHost> {
         return out.sorted { buildPrecedes($0 + "/", $1 + "/") }
     }
 
-    func program(_ name: String) throws(BuildError) -> BuildProgram {
-        let dir = "user/" + name
+    /// `directory`: another one than user/<name>.
+    func program(_ name: String, in directory: String? = nil) throws(BuildError) -> BuildProgram {
+        let dir = directory ?? "user/" + name
         let libs = try libOrder(try words(dir + "/LIBS") ?? [], from: dir + "/LIBS")
         var sources = try files(dir + "/*.swift")
         sources += try files("user/libwiffer/*.swift")
