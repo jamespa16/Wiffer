@@ -528,8 +528,8 @@ extension SwlSema {
     }
 
     /// Requirement signatures: what a protocol's witness table has beyond its members.
-    /// `base` has the rules from before the group's were added.
-    func minimizeRequirements(of group: [SwlDecl], on base: SwlRewriteSystem) {
+    /// `base` without what is `hidden` has the rules from before the group's were added.
+    func minimizeRequirements(of group: [SwlDecl], on base: SwlRewriteSystem, without hidden: Set<Int32>) {
         let start = ruleWork
         defer { mostMinimizing = max(mostMinimizing, ruleWork - start) }
         for proto in group {
@@ -538,7 +538,7 @@ extension SwlSema {
             let system = makeSystem([.conforms(me, proto)])
             let written = writtenRequirements(of: proto)
             var list = canonicalRequirements(written, system, isProtocol: true) {
-                (self.protocolSystem(for: group, on: base) { p in
+                (self.protocolSystem(for: group, on: base, without: hidden) { p in
                     p === proto ? written.filter { $0.kind != .sameType }.map { self.byName($0) } : self.writtenRequirements(of: p)
                 }, proto)
             }
@@ -564,7 +564,7 @@ extension SwlSema {
                     continue
                 }
                 if isTooMuch(start, proto) { break }
-                let without = protocolSystem(for: group, on: base) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }
+                let without = protocolSystem(for: group, on: base, without: hidden) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }
                 if implies(without, requirement, root: proto) { kept = others }
             }
             proto.requirementSignature = chained(kept).sorted { compareRequirements($0, $1) < 0 }
