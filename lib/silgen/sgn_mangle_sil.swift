@@ -10,7 +10,7 @@ extension BridgedASTType {
         while next < list.count {
             let n = list[next].node
             next += 1
-            if n.kind == .silFunction || n.kind == .metatype && n.a != 0 { return true }
+            if n.kind == .silFunction || (n.kind == .metatype || n.kind == .existentialMetatype) && n.a != 0 { return true }
             if n.kind == .function { continue }
             list += n.children
             if list.count > 10_000 { return true }
@@ -38,6 +38,7 @@ extension SgnEmitter {
         case .tuple:
             return types.tuple(children.enumerated().map { (i, c) in (c, i < n.labels.count ? types.name(String(n.labels[i].str())) : .empty) })
         case .metatype: return types.metatype(children[0])
+        case .existentialMetatype: return types.make(.existentialMetatype, 0, [children[0].id])
         case .genericParam: return types.param(n.a, n.b)
         case .dependentMember:
             guard let p = n.decl.decl.flatMap({ origin($0) }) else { return nil }
@@ -76,6 +77,9 @@ extension SgnMangler {
         case .metatype:
             lowered(n.children[0], sig, e, &isGood, depth + 1)
             op(n.a == 1 ? "XMt" : n.a == 2 ? "XMT" : "XMo")
+        case .existentialMetatype:
+            lowered(n.children[0], sig, e, &isGood, depth + 1)
+            op(n.a == 1 ? "Xmt" : n.a == 2 ? "XmT" : "Xmo")
         case .tuple:
             var isFirst = true
             for (i, c) in n.children.enumerated() {
