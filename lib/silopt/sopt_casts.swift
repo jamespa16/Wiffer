@@ -118,6 +118,6 @@ func classifyDynamicCastBridged(_ inst: BridgedInstruction) -> BridgedDynamicCas
   case let c as UnconditionalCheckedCastAddrInst: (from, to) = (c.sourceFormalType, c.targetFormalType)
   default: return .maySucceed
   }
-  let exact = i.operands[0].value is MetatypeInst
+  let exact = (i.operands[0].value as? MetatypeInst).map(soptIsExact) ?? false
   return classifyDynamicCastBridged(from.bridged, to.bridged, f, exact)
 }

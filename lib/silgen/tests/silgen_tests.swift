@@ -11,7 +11,7 @@ func libTests(_ t: Tests) {
                  "thunks", "weakself", "walks", "devices", "chains", "conformances", "collections", "hashing", "functionnames", "cases", "captures", "numbering",
                  "drivers", "documents", "engine", "tasks", "mainlocals", "scripts", "columns", "methodvalues", "classwitnesses",
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
-                 "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "centries", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
+                 "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "centries", "selfcaptures", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
                  "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch", "trees",
                  "boundmethods", "weakvalues", "collectioncasts", "sorting", "lazyandmodify", "errorkinds", "ownsequences",

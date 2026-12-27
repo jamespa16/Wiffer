@@ -44,6 +44,7 @@ func stTestSil(_ t: Tests) {
     stTestPhiArguments(t, library)
     stTestCounting(t, library)
     stTestInheritedWitness(t, library)
+    stTestSelfType(t, library)
     stTestDestroyAddr(t, library)
     t.section("a variable made of one object twice")
     stRun(t, library, """
@@ -1433,6 +1434,74 @@ private func stTestPhiArguments(_ t: Tests, _ library: StxTypeTable) {
         for n in ["both", "whole"] { t.check(!stHas(f[n], "bb1(%4 : $Builtin.Int64)") && stHas(f[n], " : $Pair):"), "\(n): the struct stays", f[n] ?? "") }
         t.check(stHas(f["endless"], "return"), "a long chain")
         t.check(stCount(f["nested"], "struct_extract") == 2 && !stHas(f["nested"], "bb1(%3 : $Outer)"), "a struct in a struct", f["nested"] ?? "")
+    }
+}
+
+/// The value of `Self.self` in a class isn't the type that is written there.
+private func stTestSelfType(_ t: Tests, _ library: StxTypeTable) {
+    t.section("Self of a class")
+    var sil = """
+    import Builtin
+    import Swift
+    class Base { class func count() -> Builtin.Int64 }
+    class Leaf : Base { override class func count() -> Builtin.Int64 }
+    sil @base_count : $@convention(method) (@thick Base.Type) -> Builtin.Int64
+    sil @leaf_count : $@convention(method) (@thick Leaf.Type) -> Builtin.Int64
+    sil_vtable Base { #Base.count: (Base.Type) -> () -> Builtin.Int64 : @base_count }
+    sil_vtable Leaf { #Base.count: (Base.Type) -> () -> Builtin.Int64 : @leaf_count [override] }
+
+    """
+    for (name, type) in [("written", "Base"), ("own", "@dynamic_self Base")] {
+        sil += """
+        sil @\(name) : $@convention(method) (@guaranteed Base) -> Builtin.Int64 {
+        bb0(%0 : $Base):
+          %1 = metatype $@thick \(type).Type
+          %2 = \(name == "own" ? "upcast %1 : $@thick @dynamic_self Base.Type to $@thick Base.Type" : "metatype $@thick Base.Type")
+          %3 = class_method %2 : $@thick Base.Type, #Base.count : (Base.Type) -> () -> Builtin.Int64, $@convention(method) (@thick Base.Type) -> Builtin.Int64
+          %4 = apply %3(%2) : $@convention(method) (@thick Base.Type) -> Builtin.Int64
+          return %4 : $Builtin.Int64
+        }
+
+        """
+    }
+    stRun(t, library, sil, ["devirtualizer"]) { f in
+        t.check(stHas(f["written"], "function_ref @base_count") && !stHas(f["written"], "class_method"), "the type itself is known", f["written"] ?? "")
+        t.check(stHas(f["own"], "class_method") && !stHas(f["own"], "@base_count"), "Self may be a subclass", f["own"] ?? "")
+    }
+    // A method that asks for Self has it from its last parameter. Elsewhere that is something else.
+    let methods = """
+    import Builtin
+    import Swift
+    class Base {}
+    sil [always_inline] @method : $@convention(method) (@guaranteed Base) -> @thick Base.Type {
+    bb0(%0 : $Base):
+      %1 = metatype $@thick @dynamic_self Base.Type
+      %2 = upcast %1 : $@thick @dynamic_self Base.Type to $@thick Base.Type
+      return %2 : $@thick Base.Type
+    }
+    sil @elsewhere : $@convention(thin) (@guaranteed Base, Builtin.Int64) -> @thick Base.Type {
+    bb0(%0 : $Base, %1 : $Builtin.Int64):
+      %2 = function_ref @method : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      %3 = apply %2(%0) : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      return %3 : $@thick Base.Type
+    }
+    sil @last : $@convention(thin) (Builtin.Int64, @guaranteed Base) -> @thick Base.Type {
+    bb0(%0 : $Builtin.Int64, %1 : $Base):
+      %2 = function_ref @method : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      %3 = apply %2(%1) : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      return %3 : $@thick Base.Type
+    }
+    sil @other : $@convention(method) (@guaranteed Base, @guaranteed Base) -> @thick Base.Type {
+    bb0(%0 : $Base, %1 : $Base):
+      %2 = function_ref @method : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      %3 = apply %2(%0) : $@convention(method) (@guaranteed Base) -> @thick Base.Type
+      return %3 : $@thick Base.Type
+    }
+    """
+    stRun(t, library, methods, ["inline"]) { f in
+        t.check(stHas(f["elsewhere"], "apply"), "a function without Self", f["elsewhere"] ?? "")
+        t.check(stHas(f["other"], "apply"), "another object's Self", f["other"] ?? "")
+        t.check(!stHas(f["last"], "apply") && stHas(f["last"], "metatype $@thick @dynamic_self Base.Type"), "the same object, and last", f["last"] ?? "")
     }
 }
 

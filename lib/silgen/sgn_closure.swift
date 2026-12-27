@@ -151,18 +151,26 @@ extension SgnFunction {
         return out
     }
 
-    /// `Self` of a class, which comes as the last capture if something in there has it in its type.
+    /// `Self` of a class, which comes as the last capture if something in there has it in its type,
+    /// or a local function or variable that is used there: their own captures may not be known yet.
     private func dynamicSelf(_ b: SwlBody, _ root: Int32) -> [SgnCapture] {
         guard let nominal = owner.selfNominalAround, nominal.kind == .class else { return [] }
-        var work = [root]
-        while let id = work.popLast() {
-            guard id >= 0 else { continue }
-            let n = b[id]
-            var isFound = !n.type.isNone && types.flags(n.type).contains(.hasDynamicSelf)
-            if n.kind == .declRef, n.decl >= 0, let list = e.localCaptures[n.decl], list.contains(where: { $0.kind == .selfMetatype }) { isFound = true }
-            if isFound { return [SgnCapture(decl: nominal, kind: .selfMetatype)] }
-            work += b.children(id)
-            if n.kind == .closure || n.kind == .autoclosure && n.value >= 0 { for c in b.closures[Int(n.value)].captureList { work.append(c.value) } }
+        var bodies = [(b, root)], seen: Set<Int32> = []
+        while let (b, root) = bodies.popLast() {
+            var work = [root]
+            while let id = work.popLast() {
+                guard id >= 0 else { continue }
+                let n = b[id]
+                if !n.type.isNone, types.flags(n.type).contains(.hasDynamicSelf) { return [SgnCapture(decl: nominal, kind: .selfMetatype)] }
+                if n.kind == .declRef, n.decl >= 0 {
+                    let d = sema.decls[Int(n.decl)]
+                    for x in [n.decl] + (d.kind == .variable && d.isLocal ? d.accessors.map { $0.id } : []) {
+                        if let inner = e.localBodies[x], seen.insert(x).inserted { bodies.append((inner, inner.root)) }
+                    }
+                }
+                work += b.children(id)
+                if n.kind == .closure || n.kind == .autoclosure && n.value >= 0 { for c in b.closures[Int(n.value)].captureList { work.append(c.value) } }
+            }
         }
         return []
     }

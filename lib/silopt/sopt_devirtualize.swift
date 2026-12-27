@@ -15,6 +15,9 @@ let soptDevirtualizer = FunctionPass(name: "devirtualizer") { (f: Function, c: F
   }
 }
 
+/// Not with `Self` of a class, which may be a subclass.
+func soptIsExact(_ m: MetatypeInst) -> Bool { !m.type.bridged.ast.hasDynamicSelf() }
+
 /// What Devirtualize.cpp calls getExactDynamicType: an object made here.
 private func soptExactClass(_ v: Value) -> Type? {
   var v = v
@@ -27,7 +30,7 @@ private func soptExactClass(_ v: Value) -> Type? {
     case let m as MoveValueInst: v = m.fromValue
     case let e as EndInitLetRefInst: v = e.operand.value
     case let a as AllocRefInst: return a.isObjC ? nil : a.type
-    case let m as MetatypeInst: return m.type
+    case let m as MetatypeInst: return soptIsExact(m) ? m.type : nil
     default: return nil
     }
   }
