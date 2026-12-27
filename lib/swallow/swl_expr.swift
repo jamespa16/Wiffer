@@ -200,6 +200,10 @@ final class SwlExprChecker {
     var isObservedValue = false
     /// What such values throw, by variable.
     var observedThrows: [Int32: SwlType] = [:]
+    /// In an expression pattern, or in the body of what one declares.
+    var isInPattern = false
+    /// The bodies in local declarations, by the declaration's node.
+    var localBodies: [Int32: [SwlExprChecker]] = [:]
     var pendingSwitches: [Int32] = []
     /// Nodes of expressions whose turn hasn't come (`make`), and the types that
     /// expressions name; `none` is a value.

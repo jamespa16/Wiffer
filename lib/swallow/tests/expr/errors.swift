@@ -527,4 +527,12 @@ func caught6u(_ x: Int) { if case caughtAuto(try! throwing()) = x { } }  // ! th
 func caught7u(_ x: Int) throws { defer { if case try! throwing() = x { } } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
 func caught8u(_ x: Int) { do { if case try! throwing() = x { } } catch { } }
 func caught9u(_ x: Int) throws { if case (try? caughtOwn()) = x { }; if case { try! throwing() }() = x { } }
+func caught11u(_ x: Int) { if case { func f() throws { _ = try throwing() }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func caught12u(_ x: Int) { if case { struct L { var a: Int { get throws { try throwing() } } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func caught13u(_ x: Int) { if case { func f() throws { func g() throws(CaughtE) { _ = try caughtOwn() } }; return 1 }() = x { } }  // ! thrown expression type 'main.CaughtE' cannot be converted to error type 'Swift.Never'
+func caught14u(_ x: Int) throws { if case { func f() throws { _ = try throwing() }; return 1 }() = x { } }
+func unseen1(_ x: Int, _ v: Int) { if case { (v: Int) -> Int in v }(1) = x { } }  // ! cannot find 'v' in scope: names that are declared inside a pattern aren't found there
+func unseen2(_ x: Int) { if case { struct L { var a = 1; func f() -> Self { self } }; return L().a }() = x { } }  // ! cannot find 'L' in scope: names that are declared inside a pattern aren't found there
+func unseen3(_ x: Int) { if case { func f(_ a: Int) -> Int { a }; return 1 }() = x { } }  // ! cannot find 'a' in scope: names that are declared inside a pattern aren't found there
+func unseen4(_ x: Int, _ v: Int) { if case { $0 + v }(1) = x { let y = v; _ = { y }() } }
 func caught10u(_ x: Int) { if case caughtAuto(try throwing()) = x { }; if (try! throwing()) == x { } }

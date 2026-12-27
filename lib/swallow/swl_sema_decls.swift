@@ -43,6 +43,8 @@ public struct SwlModifiers: OptionSet {
     static let infix = SwlModifiers(rawValue: 1 << 28)
     /// Declared in a statement that is itself outside of declarations.
     static let inStatement = SwlModifiers(rawValue: 1 << 29)
+    /// Declared inside an expression pattern, by a closure: upstream finds no such name.
+    static let inPattern = SwlModifiers(rawValue: 1 << 30)
 }
 
 public enum SwlAccess: UInt8, Comparable {

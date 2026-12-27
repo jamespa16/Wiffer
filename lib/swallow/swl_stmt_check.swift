@@ -616,6 +616,7 @@ extension SwlExprChecker {
             totalWork += c.totalWork
             mostWork = max(mostWork, c.mostWork)
             body.nested.append(c.body)
+            localBodies[id, default: []].append(c)
             localValues[d.id] = nil
             if c.isObservedValue, c.body.root >= 0 { observedThrows[d.id] = c.thrown(c.body.root, isTried: false) }
             // What it could see isn't asked for again.
@@ -654,6 +655,7 @@ extension SwlExprChecker {
         let c = SwlExprChecker(sema, d, file)
         c.scopes = scopes.map { ($0.name, $0.decl, -1) }
         c.later = later.map { ($0.name, $0.decl, -1) }
+        c.isInPattern = sema.decls[Int(body[id].decl)].modifiers.contains(.inPattern)
         if !d.isInTypeContext { (c.selfDecl, c.selves) = (selfDecl, selves(at: id)) }
         c.checkFunction(statements)
         localValues[d.id] = c
@@ -671,6 +673,7 @@ extension SwlExprChecker {
         defer { context.memberTable = outer }
         let c = SwlExprChecker(sema, d, file)
         c.scopes = scopes.filter { $0.decl.kind != .variable || !d.isInTypeContext }.map { ($0.name, $0.decl, -1) }
+        c.isInPattern = sema.decls[Int(body[id].decl)].modifiers.contains(.inPattern)
         if !d.isInTypeContext {
             (c.selfDecl, c.selves) = (selfDecl, selves(at: id))
             if isNested {

@@ -290,10 +290,12 @@ Also refused though right: `() throws(_) -> Void` as a type; a closure whose ret
 `Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`; and
 `Array([1])` in a module that has its own `func Array`; `f(a, b)` with one `T` for two functions of which only one's type says `borrowing`.
 
-Accepted though `swiftc` refuses it: in a function that doesn't throw, a pattern with a
-closure in which a local function throws, `if case { func f() throws { try g() }; return 1 }() = x`.
-`swiftc` looks up what catches an error by its place in the source, and finds nothing inside
-a pattern; the rest of that rule (`if case try! g() = x`) is ported.
+`swiftc` looks up names, and what catches an error, by their place in the source, and finds
+nothing inside an expression pattern. So in `if case { let v = 1; return v }() = x` it can't find
+`v`, or takes another `v` from further out. Here a name that is declared inside of a pattern is
+always an error, also `{ [x] in x }`, for which `swiftc` finds the outer `x`. What is thrown there,
+also in a function or type that a closure declares, has to fit what is around the pattern. Accepted
+though `swiftc` refuses it: a default argument there that throws, `func f(a: Int = try! g())`.
 
 `swiftc` tries a failed expression once more to find a good message, and takes what that
 finds without an error. Swallow does this only for closures with an `inout` parameter

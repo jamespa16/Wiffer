@@ -143,7 +143,9 @@ extension SwlExprChecker {
     /// anything in an expression pattern: neither a `try!` nor a closure or a `do`. There it has
     /// to fit what is around the pattern, so `if case try! f() = x` is an error in a function that
     /// doesn't throw. Only what an autoclosure itself throws is known (getCaughtErrorTypeAt).
-    private func checkThrownTypes(_ root: Int32, _ wanted: SwlType) {
+    /// It is the same in a function or type that a closure in a pattern declares: those bodies
+    /// are gone through again with what is `around`.
+    private func checkThrownTypes(_ root: Int32, _ wanted: SwlType, around: SwlType = .none) {
         func isWrong(_ type: SwlType, _ wanted: SwlType) -> Bool {
             !wanted.isNone && !wanted.isError && wanted != types.anyError && !type.isNone && !type.isError && type != types.never && type != wanted
         }
@@ -157,7 +159,7 @@ extension SwlExprChecker {
             types.kind(type) == .function && functionFlags(type).contains(.throwing) ? throwsType(type) : .none
         }
         // `around` is what the context of the pattern takes, none outside of patterns.
-        var stack = [(node: root, wanted: wanted, around: SwlType.none)]
+        var stack = [(node: root, wanted: wanted, around: around)]
         while let (id, wanted, around) = stack.popLast() {
             work += 1
             let node = body[id], children = body.children(id)
@@ -190,6 +192,10 @@ extension SwlExprChecker {
             case .localDecl:
                 let type = observedThrows[node.decl] ?? .none
                 if isWrong(type, wanted) { report(id, isEnd: false, type, wanted) }
+                for c in around.isNone ? [] : localBodies[id] ?? [] where c.body.root >= 0 {
+                    c.checkThrownTypes(c.body.root, around, around: around)
+                    hasErrors = hasErrors || c.hasErrors
+                }
             default: break
             }
             for c in children { stack.append((c, inside, around)) }
