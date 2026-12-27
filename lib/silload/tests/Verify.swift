@@ -227,6 +227,92 @@ func declarationCases(_ t: Tests, _ library: StxTypeTable) {
     }
 }
 
+/// `any Holder<Branch>`: what is inside has `Self.Item == Branch`, which the call's requirement
+/// `Item : Node` follows from.
+func primaryTypes(_ t: Tests, _ library: StxTypeTable) {
+    t.section("primary associated types")
+    let sil = """
+    sil_stage canonical
+    import Builtin
+    import Swift
+
+    protocol Node : AnyObject { var weight: Int { get } }
+    class Branch : Node { init() }
+    class Root : Node { init() }
+    protocol Holder<Item> : AnyObject { associatedtype Item; var item: Self.Item { get } }
+    protocol Link<From, To> : AnyObject { associatedtype From; associatedtype To }
+
+    sil @inside : $@convention(thin) <H where H : Holder, H.Item : Node> (@guaranteed H) -> Int
+    sil @both : $@convention(thin) <L where L : Link, L.From : Node, L.To : Node> (@guaranteed L) -> Int
+    sil @first : $@convention(thin) <L where L : Link, L.From : Node, L.To == Int> (@guaranteed L) -> Int
+
+    sil @holder : $@convention(thin) (@guaranteed any Holder<Branch>) -> @out Branch {
+    bb0(%0 : $*Branch, %1 : $any Holder<Branch>):
+      %2 = open_existential_ref %1 to $@opened(1, any Holder<Branch>) Self
+      %3 = function_ref @inside : $@convention(thin) <H where H : Holder, H.Item : Node> (@guaranteed H) -> Int
+      %4 = apply %3<@opened(1, any Holder<Branch>) Self>(%2) : $@convention(thin) <H where H : Holder, H.Item : Node> (@guaranteed H) -> Int
+      %5 = witness_method $@opened(1, any Holder<Branch>) Self, #Holder.item!getter : <Self where Self : Holder> (Self) -> () -> Self.Item, %2 : $@opened(1, any Holder<Branch>) Self : $@convention(witness_method: Holder) <Self where Self : Holder> (@guaranteed Self) -> @out Self.Item
+      %6 = apply %5<@opened(1, any Holder<Branch>) Self>(%0, %2) : $@convention(witness_method: Holder) <Self where Self : Holder> (@guaranteed Self) -> @out Self.Item
+      %7 = tuple ()
+      return %7
+    }
+
+    sil @links : $@convention(thin) (@guaranteed any Link<Branch, Root>, @guaranteed any Link<Root, Int>) -> () {
+    bb0(%0 : $any Link<Branch, Root>, %1 : $any Link<Root, Int>):
+      %2 = open_existential_ref %0 to $@opened(1, any Link<Branch, Root>) Self
+      %3 = function_ref @both : $@convention(thin) <L where L : Link, L.From : Node, L.To : Node> (@guaranteed L) -> Int
+      %4 = apply %3<@opened(1, any Link<Branch, Root>) Self>(%2) : $@convention(thin) <L where L : Link, L.From : Node, L.To : Node> (@guaranteed L) -> Int
+      %5 = open_existential_ref %1 to $@opened(2, any Link<Root, Int>) Self
+      %6 = function_ref @first : $@convention(thin) <L where L : Link, L.From : Node, L.To == Int> (@guaranteed L) -> Int
+      %7 = apply %6<@opened(2, any Link<Root, Int>) Self>(%5) : $@convention(thin) <L where L : Link, L.From : Node, L.To == Int> (@guaranteed L) -> Int
+      %8 = tuple ()
+      return %8
+    }
+
+    sil @given : $@convention(thin) <T where T : Node> (@guaranteed any Holder<T>) -> Int {
+    bb0(%0 : $any Holder<T>):
+      %1 = open_existential_ref %0 to $@opened(1, any Holder<T>) Self
+      %2 = function_ref @inside : $@convention(thin) <H where H : Holder, H.Item : Node> (@guaranteed H) -> Int
+      %3 = apply %2<@opened(1, any Holder<T>) Self>(%1) : $@convention(thin) <H where H : Holder, H.Item : Node> (@guaranteed H) -> Int
+      return %3
+    }
+
+    sil @given_branch : $@convention(thin) (@guaranteed any Holder<Branch>) -> Int
+    """
+    /// What the associated types that the calls have requirements on are, if they conform.
+    /// (T of the function around the call, its archetype, is written τ_0_0.)
+    func items(_ f: Function) -> String {
+        var r: [String] = []
+        for i in f.instructions {
+            guard let a = i as? ApplyInst else { continue }
+            let m = a.substitutionMap.bridged
+            var types: [BridgedASTType] = []
+            for q in m.signature.requirements { if case .conformance(let t, _) = q { types.append(t.subst(m)) } }
+            for (c, u) in zip(m.conformances, types).dropFirst() { r.append(c.isValid() && c.getType().type == u.type && !u.hasTypeParameter() ? nsilDescribe(u) : "none") }
+        }
+        return r.joined(separator: " ")
+    }
+    load(library, sil) { l, errors in
+        for e in errors + l.problems { t.check(false, "loads", "\(l.ctx.string(e.item)) %\(e.instruction): \(e.message)") }
+        let context = NsilContext(l.module)
+        for f in Array(l.module.functions) { for e in sldVerify(f, context) { t.check(false, "valid: @\(f.name.string)", e.text) } }
+        for (name, want) in [("holder", "Branch"), ("links", "Branch Root Root"), ("given", "τ_0_0")] {
+            guard let f = l.module.function(named: name) else { t.check(false, "functions"); continue }
+            t.equal(items(f), want, "@\(name): what conforms to Node")
+        }
+        // Specialised: T in the signature of the opened type is Branch as well.
+        guard let from = l.module.function(named: "given"), let to = l.module.function(named: "given_branch"),
+              let branch = l.module.function(named: "holder")?.arguments.first?.type.rawType.bridged else { t.check(false, "functions"); return }
+        let native = NsilContext(l.module, function: to)
+        let map = l.ast.substitutionMap(from.bridged.node.signature, [branch])
+        var cloner = TypeSubstitutionCloner(fromFunction: from, toEmptyFunction: to, substitutions: SubstitutionMap(bridged: map), NsilPassContext(native))
+        cloner.cloneFunctionBody()
+        cloner.deinitialize()
+        t.equal(items(to), "Branch", "@given for Branch: what conforms to Node")
+        for e in sldVerify(to, native) { t.check(false, "valid: @given for Branch", e.text) }
+    }
+}
+
 /// Changes that a pass with a bug could make, each undone again.
 func brokenGraphs(_ t: Tests, _ library: StxTypeTable) {
     t.section("broken graphs")

@@ -34,6 +34,24 @@ final class NsilCloneTypes: NsilTypeMapper {
     if !hasLocals || !r.isValid() || !r.getType().hasLocalArchetype() { return r }
     return ast.lookupConformance(map(r.getType()), r.node.proto)
   }
+  /// The signature of an opened type. `any P<T>` has `Self.A == T`, where T is an archetype of
+  /// the function around it; parameters are its own.
+  func map(opened g: BridgedGenericSignature) -> BridgedGenericSignature {
+    if g.isNull || isIdentity { return g }
+    func outer(_ t: BridgedASTType) -> BridgedASTType { ast.map(t) { $0.node.kind == .archetype ? self.map($0) : nil } }
+    var changed = false
+    let all = g.requirements.map { r -> NsilRequirement in
+      let new: NsilRequirement
+      switch r {
+      case .sameType(let a, let b): new = .sameType(outer(a), outer(b))
+      case .superclass(let a, let c): new = .superclass(a, outer(c))
+      default: return r
+      }
+      if !new.isSame(r) { changed = true }
+      return new
+    }
+    return changed ? ast.genericSignature(g.node.params, all) : g
+  }
   override func map(_ s: BridgedSubstitutionMap) -> BridgedSubstitutionMap {
     if s.isEmpty() || isIdentity { return s }
     return ast.substitutionMap(s.signature, s.replacements.map { map($0) }, s.conformances.map { map($0) })
@@ -127,7 +145,7 @@ final class NsilInstCloner {
     // Opened archetypes are defined by the clone, so they get a new identity.
     var environment: BridgedGenericEnvironment? = nil
     if definesArchetypes, let e = n.detail?.environment {
-      environment = BridgedGenericEnvironment(signature: e.signature, id: module.ast.makeEnvironmentID(from: e.id))
+      environment = BridgedGenericEnvironment(signature: types.map(opened: e.signature), id: module.ast.makeEnvironmentID(from: e.id))
       types.rename(e, environment!)
     }
     let mapper: NsilTypeMapper? = types.isIdentity ? nil : types
