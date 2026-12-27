@@ -125,7 +125,7 @@ extension SwlExprChecker {
                 // The path's type first.
                 let value = simplify(types.typeOperand(c.b, 2))
                 if types.contains(value, { $0 == me }) { out.isDelayed = true }
-            case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .patternBody, .classLayout, .forEach, .arguments, .keyPath: break
+            case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .patternBody, .classLayout, .forEach, .arguments, .keyPath, .initializerParams: break
             }
         }
         if !options.contains(.lvalue) { out.mayBeLValue = false }

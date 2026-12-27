@@ -138,6 +138,13 @@ final class SwlPartsStep: SwlStep {
         order = parts.indices.sorted { choices[$0] != choices[$1] ? choices[$0] < choices[$1] : $0 > $1 }
     }
 
+    /// Upstream puts the parts' constraints back one part after the other (SplitterStep::resume).
+    private func regroup(_ c: SwlExprChecker) {
+        var part: [Int32: Int] = [:], lists = [[Int32]](repeating: [], count: parts.count)
+        for i in parts.indices { for id in parts[i].constraints { part[id] = i } }
+        for id in c.inOrder(Array(part.keys)) { lists[part[id]!].append(id) }
+        for list in lists { for id in list { c.lift(id); c.place(id, before: 0) } }
+    }
     override func next(_ c: SwlExprChecker, _ goals: inout [SwlSearch]) -> Bool {
         if isRunning {
             var goal = goals.removeLast()
@@ -147,6 +154,7 @@ final class SwlPartsStep: SwlStep {
             c.score = score
             c.bestScore = best
             isRunning = false
+            if solved + 1 == parts.count || goal.solutions.isEmpty { regroup(c) }
             if goal.solutions.isEmpty || c.isTooComplex { c.failed = true; return false }
             c.filter(&goal.solutions, minimize: true)
             found[order[solved]] = goal.solutions
@@ -164,7 +172,7 @@ final class SwlPartsStep: SwlStep {
             isRunning = true
             return true
         }
-        for part in parts { for id in part.constraints { c.retire(id) } }
+        for part in parts { for id in part.constraints { c.retire(id, keepsPlace: true) } }
         // Every combination, unless there are too many.
         var at = [Int](repeating: 0, count: found.count)
         while true {
@@ -234,7 +242,7 @@ extension SwlExprChecker {
             let best = bestBindings()
             #if SWL_TRACE
             trace("state")
-            for id in scopeConstraints where states[Int(id)] != .retired { trace("  " + text(constraints[Int(id)])) }
+            for id in inOrder(scopeConstraints) where states[Int(id)] != .retired { trace("  " + text(constraints[Int(id)])) }
             if let best { trace("  best $\(best.variable): " + best.bindings.map { sema.text(simplify($0.type)) }.joined(separator: ", ") + " exact \(best.exactCount)") }
             #endif
             if let best, best.exactCount == 1 {

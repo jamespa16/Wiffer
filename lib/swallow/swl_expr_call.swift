@@ -460,6 +460,7 @@ extension SwlExprChecker {
         let list = viableMembers(sema.names.`init`, of: types.metatype(type), node: node, isImplicit: false)
         if list.isEmpty { return .failed }
         if chooseAmong(list, v, loc) == .failed { return .failed }
+        if isVariableOrMember(resolved(v)) { add(SwlConstraint(kind: .initializerParams, a: v, b: .none, loc: c.loc)) }
         var again = c
         again.b = v
         again.loc = c.loc.with(.applyArgs)

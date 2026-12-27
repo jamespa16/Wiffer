@@ -60,7 +60,7 @@ extension SwlExprChecker {
         for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .disjunction { list.append(id) }
         if list.isEmpty { return nil }
         // In the order of when they were looked at: which of them is best isn't transitive.
-        list.sort { looked[Int($0)] != looked[Int($1)] ? looked[Int($0)] < looked[Int($1)] : $0 < $1 }
+        list = inOrder(list)
         var infos: [Info] = []
         chains.removeAll(keepingCapacity: true)
         for id in list { infos.append(info(id)); if failed { return nil } }

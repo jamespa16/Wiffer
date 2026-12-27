@@ -234,13 +234,13 @@ final class SwlExprChecker {
     var classes: [[Int32]] = []
     /// In which look at a variable's constraints (`look`) each was last seen: once in each.
     var lookedAt: [Int] = [], look = 0
-    /// The sets of ways to convert one type to another, and when each constraint was last
-    /// looked at. Of equal sets the one that waits longest since then is tried first.
+    /// The sets of ways to convert one type to another.
     var conversionSets: [Int32] = []
-    var looked: [Int32] = []
-    /// Counts what was looked at. It only goes up.
-    var looks: Int32 = 0
-    /// Sets that were looked at again while a goal's constraints are made.
+    /// Upstream's list of the constraints that wait (InactiveConstraints): of equal sets the
+    /// first in it is tried first. By a constraint's number + 1, with -1 for one that isn't in
+    /// it; 0 is its end. One that is looked at again goes to the end.
+    var listNext: [Int32] = [0], listBefore: [Int32] = [0]
+    /// What was looked at again while a goal's constraints are made.
     var lookedEarly: [Int32]?
     /// The types that each constraint was made with, and when.
     var origins: [SwlOrigin] = []

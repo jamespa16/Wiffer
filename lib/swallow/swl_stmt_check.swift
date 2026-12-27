@@ -932,7 +932,7 @@ extension SwlExprChecker {
         lookedEarly = []
         t.closure = closure
         makeConstraints(&t)
-        for id in lookedEarly ?? [] { noteLook(id) }
+        for id in lookedEarly ?? [] where listNext[Int(id) + 1] >= 0 { lift(id); place(id, before: 0) }
         lookedEarly = outer
     }
     private func makeConstraints(_ t: inout SwlGoal) {
