@@ -2,7 +2,7 @@
 // lib/silgen, lib/silopt, lib/sillower and lib/codegen, all in memory. A host tool.
 // SELF_HOST_ROADMAP.md SH9.
 //   swallow [-Onone] [--kernel] [-D condition] [--sil file] [--verify] -o out.o
-//       [--outline file] --stdlib @list --module name file...
+//       [--package-name name] [--outline file] --stdlib @list --module name file...
 //   swallow check file.outline program [entry]
 // The exit status is 0 only if nothing at all went wrong; without --sil the first stage with an
 // error is the last. out.o.inlined and out.o.unreached are written too, for `check`, which is
@@ -13,8 +13,8 @@
 // passes leave, for `silroute check`. SWALLOW_EAGER=1: the library's functions get the mandatory
 // passes whether something needs them or not. SWALLOW_LIBRARY=1: programs get them as they are in
 // their sources, without the library's own passes. SWALLOW_DEBUGINFO=1: debug_values stay
-// until the end, for --sil. SWALLOW_TIMES=1 prints how long each part and
-// pass takes.
+// until the end, for --sil. SWALLOW_MESSAGES=n: so many of the checker's messages, not 100.
+// SWALLOW_TIMES=1 prints how long each part and pass takes.
 
 private var cmpStart: UInt = 0
 private func cmpLap(_ what: String) {
@@ -44,7 +44,7 @@ private func cmpCheckStaticGlobals(_ m: NsilModule) {
 struct CmpArguments {
     var modules: [(name: String, paths: [String])] = []
     var conditions: Set<String> = []
-    var out = "", sil = "", stop = "", outline = "", isKernel = false, isOptimized = true, isVerified = false, isLibrary = false, disabled: [String] = []
+    var out = "", sil = "", stop = "", outline = "", package: String? = nil, isKernel = false, isOptimized = true, isVerified = false, isLibrary = false, disabled: [String] = []
 
     init?(_ args: [String]) {
         var i = 0
@@ -65,6 +65,7 @@ struct CmpArguments {
                 conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
                 modules += [("SwiftShims", ["lib/swallow/shims/SwiftShims.swift"]), ("Swift", [])]
                 guard add(next()) else { return nil }
+            case "--package-name": package = next()
             case "--without": disabled.append(next())
             case "--module": modules.append((next(), []))
             default:
@@ -100,6 +101,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     }
     cmpLap("parsed")
     let name = a.modules[a.modules.count - 1].name, sema = SwlSema(front)
+    sema.packageName = a.package
     for m in sema.modules where sema.types.text(m.name) == name { sema.checkAll(m) }
     cmpLap("checked")
 
@@ -126,7 +128,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     cmpLap("SILGen, the library: \(module.functions.count) functions")
     if getenv("SWALLOW_TIMES") != nil { print("  \(cmpInstructions(module)) instructions") }
     let messages = front.diagnostics + sema.diagnostics
-    for d in messages.prefix(100) { print(front.format(d)) }
+    for d in messages.prefix(getenv("SWALLOW_MESSAGES").flatMap { Int(String(cString: $0)) } ?? 100) { print(front.format(d)) }
+    if messages.count > 100 { print("\(messages.count) messages of the checker") }
     // One of these anywhere, and there is no object.
     var isBroken = !emitter.errors.isEmpty || messages.contains { $0.severity == .error }
     for x in emitter.errors {
@@ -236,7 +239,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         if getenv("SWALLOW_TIMES") == nil { return }
         for f in module.functions where f.isDefinition && !f.isGeneric {
             for i in f.instructions {
-                guard let x = i as? ApplySite, !x.callee.type.hasValidSignatureForEmbedded else { continue }
+                guard let x = i.nsilAsApplySite, !x.callee.type.hasValidSignatureForEmbedded else { continue }
                 print("\(stage): generic call in \(f.name.string): \(i)")
             }
         }
@@ -337,7 +340,7 @@ func cmpMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CC
     }
     cmpParsed = CmpArguments(cmpArguments)
     guard cmpParsed != nil else {
-        print("usage: swallow [-Onone] [--kernel] [--parse-as-library] [-D condition]... [--verify] [--sil file [--stop raw|canonical|optimized]] [--outline file] [-o out.o] [--stdlib @list] --module name file|@list...")
+        print("usage: swallow [-Onone] [--kernel] [--parse-as-library] [--package-name name] [-D condition]... [--verify] [--sil file [--stop raw|canonical|optimized]] [--outline file] [-o out.o] [--stdlib @list] --module name file|@list...")
         return 2
     }
     // The checker's recursion is bounded by requests, not by the host's 8 MB.
