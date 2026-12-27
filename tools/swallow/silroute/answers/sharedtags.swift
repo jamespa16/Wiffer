@@ -28,3 +28,30 @@ enum Change {
 var kept: [Change] = []
 for n in 5 ..< 8 { var x = all(n); let y = x; x.append(contentsOf: y); kept += x[n...]; x.removeAll() }
 for c in kept { if let e = c.edit { print("\(e.range.lowerBound) \(e.range.upperBound) \(e.text)") } else { print("none") } }
+
+// The tag is in the reference's bits, next to an existential.
+enum Held {
+  case one(any Data, Raw)
+  case two(Int, Int, Int, Int, Int, Raw)
+  case three(any Data, Raw)
+  case four(Raw, any Data, Raw)
+  case none
+  @inline(never) var sum: Int {
+    switch self {
+    case .one(let d, let r): return d.new.end + r.n
+    case .two(let a, _, _, _, let b, let r): return a * b + r.n
+    case .three(let d, let r): return d.at.upperBound * 1000 + r.n
+    case .four(let q, let d, let r): return q.n * 10000 + d.new.end * 100 + r.n
+    case .none: return -1
+    }
+  }
+}
+@inline(never) func held(_ n: Int) -> [Held] {
+  let r = Raw(n), d = Child(node: Node(raw: r, k: 1), extra: (r, n, n, n)), e = Child(node: Node(raw: Raw(n + 1), k: 2), extra: ())
+  return [.one(d, r), .two(n, 0, 0, 0, 3, r), .three(e, r), .one(e, Raw(8)), .none, .three(d, Raw(9)), .four(r, e, Raw(7))]
+}
+var more: [Held] = []
+for n in 1 ..< 4 { let x = held(n); var y = x; y.append(contentsOf: x); more += y[(n + 2)...]; y.removeAll() }
+let again = more + more.reversed()
+more = []
+for h in again { print("\(h.sum)") }

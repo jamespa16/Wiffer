@@ -464,8 +464,8 @@ extension SlwFunctionLowering {
             guard let p = e.payloads[k] else { continue }
             f.start(b)
             if p.isCopiedInPlace {
-                if e.strategy == .multi && !e.pattern(k).isZero {
-                    // It shares its bits with the tag: the copy is made of what it is without.
+                if e.isShared(with: p) && !e.pattern(k).isZero {
+                    // It shares bits with the tag: the copy is made of what it is without.
                     let bare = try storage(p)
                     try copy(p, from: f.arg(1), to: bare)
                     try clearTag(e, p, bare)
@@ -518,6 +518,7 @@ extension SlwFunctionLowering {
         // `Self` of a witness: what the object is.
         guard try m.hiddenArguments(function.loweredFunctionType.rawType.bridged) != nil, let own = m.witnessSelf(info), let me = entry.arguments.last else { return }
         let x = try scalar(try value(of: me))
+        try m.wantReferenceWitnesses()
         opened[try key(own)] = me.type.objectType.isMetatype ? SlwOpened(metadata: me.type.isAddress ? f.load(.i64, x) : x) : SlwOpened(reference: me.type.isAddress ? f.load(.i64, x) : x)
     }
     /// What the callee is told about one of its type parameters.
@@ -572,6 +573,11 @@ extension SlwFunctionLowering {
         return x
     }
 
+    /// A metatype of the type is about to be used as its full metadata.
+    private func wantWitnesses(_ t: BridgedASTType) throws(SlwError) {
+        // One that isn't known here is a class, or came out of an existential.
+        if t.node.kind == .archetype || t.node.kind == .dynamicSelf { try m.wantReferenceWitnesses() } else { _ = try m.fullMetadata(t) }
+    }
     /// The address of the metadata by which values of the type can be copied.
     func fullMetadata(_ t: BridgedASTType) throws(SlwError) -> Int32 {
         if t.node.kind == .dynamicSelf { try m.wantReferenceWitnesses(); return try metatype(t) }
@@ -673,6 +679,8 @@ extension SlwFunctionLowering {
             try define(i, f.call(m.helper(.projectError), try m.signature(.projectError), [box]))
 
         case .initExistentialMetatypeInst:
+            // Who opens it can make values of the type, and copy them.
+            try wantWitnesses(try operand(i, 0).type.bridged.ast.getInstanceTypeOfMetatype())
             try define(i, value([try scalar(i, 0)] + (try tables(i, try layouts.witnessTableCount(try type().bridged.ast)))))
         case .openExistentialMetatypeInst:
             let t = try operand(i, 0).type.bridged.ast, x = scalars(try value(i, 0))
