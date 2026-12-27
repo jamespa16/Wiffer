@@ -946,6 +946,21 @@ extension SwlSema {
                 }
             }
         }
+        // Where a protocol says that Self is `Self.E.B`, `T.E == U.E` says that T is U.
+        if !isProtocol, list.contains(where: { $0.kind == .sameType }) {
+            var bases: [SwlType] = []
+            for r in list {
+                for side in [r.subject, r.type] where !side.isNone && types.isTypeParameter(side) {
+                    var base = side
+                    while types.kind(base) != .param { base = types.typeOperand(base, 0) }
+                    if !bases.contains(base) { bases.append(base) }
+                }
+            }
+            for base in bases {
+                let whole = reduce(base, in: system, keepParameter: true)
+                if types.isTypeParameter(whole), whole != base { join(base, whole) }
+            }
+        }
         // Where a protocol says that Self is one of its types, that can be what is needed of it:
         // `T: P & Q` is `T: Q, T == T.E` if Q says that E is a P.
         if !isProtocol {

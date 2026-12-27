@@ -1606,81 +1606,113 @@
 15901 func	result	()
 15901 func	throws	
 15901 func	flags	
-16087 protocol	access	internal
-16087 protocol	name	SgPart
-16087 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
-16105 associatedtype	access	internal
-16105 associatedtype	name	E
-16124 protocol	access	internal
-16124 protocol	name	SgWhole
-16124 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E == A.S.E, A.I == A.X.E, A.S: main.SgPart, A.X: main.SgPart
-16143 associatedtype	access	internal
-16143 associatedtype	name	E
-16161 associatedtype	access	internal
-16161 associatedtype	name	I
-16179 associatedtype	access	internal
-16179 associatedtype	name	S
-16220 associatedtype	access	internal
-16220 associatedtype	name	X
-16262 struct	conforms Swift.BitwiseCopyable	synthesized
-16262 struct	access	internal
-16262 struct	name	SgOuter
-16262 struct	signature	<A, B where A == B.I, B: main.SgWhole>
-16262 struct	init	() internal
-16309 func	access	internal
-16309 func	name	inner()
-16309 func	signature	<A, B where A == B.E, B: main.SgWhole, B.S == B.X>
-16309 func	params	()
-16309 func	result	()
-16309 func	throws	
-16309 func	flags	
-16344 func	access	internal
-16344 func	name	inner(_:)
-16344 func	signature	<A, B, A1 where A == A1, B: main.SgWhole, A1 == B.E, B.S == B.X>
-16344 func	params	(_: A)
-16344 func	result	()
-16344 func	throws	
-16344 func	flags	
-16397 struct	conforms Swift.BitwiseCopyable	synthesized
-16397 struct	access	internal
-16397 struct	name	SgIndices
-16397 struct	signature	<A, B where A == B.Index, B: Swift.Collection>
-16397 struct	init	() internal
-16453 func	access	internal
-16453 func	name	inner()
-16453 func	signature	<A, B where A == B.Element, B: Swift.Collection, B.Indices == B.SubSequence>
-16453 func	params	()
-16453 func	result	()
-16453 func	throws	
-16453 func	flags	
-16505 struct	conforms Swift.BitwiseCopyable	synthesized
-16505 struct	access	internal
-16505 struct	name	SgTwo
-16505 struct	signature	<A, B where A: main.SgWhole, B: main.SgWhole, A.I == B.I>
-16505 struct	init	() internal
-16561 func	access	internal
-16561 func	name	inner()
-16561 func	signature	<A, B where A: main.SgWhole, B: main.SgWhole, A.I == B.E, B.S == B.X>
-16561 func	params	()
-16561 func	result	()
-16561 func	throws	
-16561 func	flags	
-16596 func	access	internal
-16596 func	name	both()
-16596 func	signature	<A, B where A: main.SgWhole, B: main.SgWhole, A.E == B.E, A.S == A.X, B.S == B.X>
-16596 func	params	()
-16596 func	result	()
-16596 func	throws	
-16596 func	flags	
-16643 func	access	internal
-16643 func	name	sgFlat(_:_:)
-16643 func	signature	<A, B where A == B.E, B: main.SgWhole, B.S == B.X>
-16643 func	params	(_: A, _: B)
-16643 func	result	()
-16643 func	throws	
-16643 func	flags	
-16713 protocol	access	internal
-16713 protocol	name	SgLonger
-16713 protocol	requirements	A: main.SgWhole, A.D == A.E, A.S == A.X
-16755 associatedtype	access	internal
-16755 associatedtype	name	D
+16136 protocol	access	internal
+16136 protocol	name	SgPart
+16136 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable
+16154 associatedtype	access	internal
+16154 associatedtype	name	E
+16173 protocol	access	internal
+16173 protocol	name	SgWhole
+16173 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E == A.S.E, A.I == A.X.E, A.S: main.SgPart, A.X: main.SgPart
+16192 associatedtype	access	internal
+16192 associatedtype	name	E
+16210 associatedtype	access	internal
+16210 associatedtype	name	I
+16228 associatedtype	access	internal
+16228 associatedtype	name	S
+16269 associatedtype	access	internal
+16269 associatedtype	name	X
+16311 struct	conforms Swift.BitwiseCopyable	synthesized
+16311 struct	access	internal
+16311 struct	name	SgOuter
+16311 struct	signature	<A, B where A == B.I, B: main.SgWhole>
+16311 struct	init	() internal
+16358 func	access	internal
+16358 func	name	inner()
+16358 func	signature	<A, B where A == B.E, B: main.SgWhole, B.S == B.X>
+16358 func	params	()
+16358 func	result	()
+16358 func	throws	
+16358 func	flags	
+16393 func	access	internal
+16393 func	name	inner(_:)
+16393 func	signature	<A, B, A1 where A == A1, B: main.SgWhole, A1 == B.E, B.S == B.X>
+16393 func	params	(_: A)
+16393 func	result	()
+16393 func	throws	
+16393 func	flags	
+16446 struct	conforms Swift.BitwiseCopyable	synthesized
+16446 struct	access	internal
+16446 struct	name	SgIndices
+16446 struct	signature	<A, B where A == B.Index, B: Swift.Collection>
+16446 struct	init	() internal
+16502 func	access	internal
+16502 func	name	inner()
+16502 func	signature	<A, B where A == B.Element, B: Swift.Collection, B.Indices == B.SubSequence>
+16502 func	params	()
+16502 func	result	()
+16502 func	throws	
+16502 func	flags	
+16554 struct	conforms Swift.BitwiseCopyable	synthesized
+16554 struct	access	internal
+16554 struct	name	SgTwo
+16554 struct	signature	<A, B where A: main.SgWhole, B: main.SgWhole, A.I == B.I>
+16554 struct	init	() internal
+16610 func	access	internal
+16610 func	name	inner()
+16610 func	signature	<A, B where A: main.SgWhole, B: main.SgWhole, A.I == B.E, B.S == B.X>
+16610 func	params	()
+16610 func	result	()
+16610 func	throws	
+16610 func	flags	
+16645 func	access	internal
+16645 func	name	both()
+16645 func	signature	<A, B where A: main.SgWhole, B: main.SgWhole, A.E == B.E, A.S == A.X, B.S == B.X>
+16645 func	params	()
+16645 func	result	()
+16645 func	throws	
+16645 func	flags	
+16692 func	access	internal
+16692 func	name	sgFlat(_:_:)
+16692 func	signature	<A, B where A == B.E, B: main.SgWhole, B.S == B.X>
+16692 func	params	(_: A, _: B)
+16692 func	result	()
+16692 func	throws	
+16692 func	flags	
+16762 protocol	access	internal
+16762 protocol	name	SgLonger
+16762 protocol	requirements	A: main.SgWhole, A.D == A.E, A.S == A.X
+16804 associatedtype	access	internal
+16804 associatedtype	name	D
+16836 protocol	access	internal
+16836 protocol	name	SgSelf
+16836 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A == A.E.B, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable, A.E: main.SgSelf
+16854 associatedtype	access	internal
+16854 associatedtype	name	A
+16872 associatedtype	access	internal
+16872 associatedtype	name	B
+16890 associatedtype	access	internal
+16890 associatedtype	name	E
+16940 protocol	access	internal
+16940 protocol	name	SgSelfToo
+16940 protocol	requirements	A: main.SgSelf, A.B: AnyObject, A.B: main.SgSelf
+16969 associatedtype	access	internal
+16969 associatedtype	name	B
+16969 associatedtype	overrides	lib/swallow/tests/sema/signatures.swift:16872
+17006 associatedtype	access	internal
+17006 associatedtype	name	A
+17006 associatedtype	overrides	lib/swallow/tests/sema/signatures.swift:16854
+17025 func	access	internal
+17025 func	name	sgSame(_:_:)
+17025 func	signature	<A, B where A: main.SgSelf, A == B>
+17025 func	params	(_: A, _: A)
+17025 func	result	()
+17025 func	throws	
+17025 func	flags	
+17092 func	access	internal
+17092 func	name	sgSame(_:_:_:)
+17092 func	signature	<A, B where A: main.SgSelfToo, A == B, A.A: main.SgSelfToo>
+17092 func	params	(_: A, _: A, _: Swift.Int)
+17092 func	result	()
+17092 func	throws	
+17092 func	flags	

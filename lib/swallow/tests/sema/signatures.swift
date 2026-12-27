@@ -246,7 +246,7 @@ protocol RoundP2: RoundP where E.A: RoundQ, E.B == E.A {}
 func round_d<T: RoundP>(_: T) where T.E.A: RoundQ, T.B == T.E.B {}
 
 // The other side of an equation is as short as the other requirements make it, also if it comes
-// from further out.
+// from further out; and equal members can make the parameters equal.
 protocol SgPart { associatedtype E }
 protocol SgWhole { associatedtype E; associatedtype I; associatedtype S: SgPart where S.E == E; associatedtype X: SgPart where X.E == I }
 struct SgOuter<T, U: SgWhole> where T == U.I { func inner() where U.S == U.X { }; func inner<W>(_: W) where U.S == U.X, W == U.I { } }
@@ -254,3 +254,7 @@ struct SgIndices<T, U: Collection> where U.Index == T { func inner() where U.Ind
 struct SgTwo<T: SgWhole, U: SgWhole> where T.I == U.I { func inner() where U.S == U.X { }; func both() where T.S == T.X, U.S == U.X { } }
 func sgFlat<T, U: SgWhole>(_: T, _: U) where T == U.I, U.S == U.X { }
 protocol SgLonger: SgWhole where S == X { associatedtype D where D == I }
+protocol SgSelf { associatedtype A; associatedtype B; associatedtype E: SgSelf where Self == Self.E.B }
+protocol SgSelfToo: SgSelf { associatedtype B: SgSelf, AnyObject; associatedtype A }
+func sgSame<T: SgSelf, U: SgSelf>(_: T, _: U) where T.E == U.E { }
+func sgSame<T: SgSelfToo & SgSelf, U: SgSelfToo>(_: T, _: U, _: Int) where T.A: SgSelfToo, T.E == U.E { }
