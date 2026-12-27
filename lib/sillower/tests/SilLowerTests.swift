@@ -209,6 +209,23 @@ func errorTests(_ t: Tests, _ library: Library) {
             + "sil @d : $@convention(method) (@owned D) -> () {\nbb0(%0 : $D):\n  dealloc_ref %0\n  %2 = tuple ()\n  return %2\n}\n"
             + "sil_vtable D {\n\(entries)  #D.deinit!deallocator: @d\n}\n"
     }
+    /// The same among overloads; `second` is the type of the other one's implementation.
+    func overload(_ entries: String, second: String = "(Builtin.Int64, @guaranteed D) -> ()") -> String {
+        let all = method("D.m", entries).split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            line.hasPrefix("class C ") ? "class C { init(); func m(); func m(_ x: Builtin.Int64) }"
+                : line.hasPrefix("class D ") ? "class D : C { override func m(); override func m(_ x: Builtin.Int64) }" : String(line)
+        }.joined(separator: "\n")
+        let n = second.hasPrefix("(Builtin") ? 1 : 0
+        return all + "sil @h : $@convention(method) \(second) {\nbb0(" + (n == 1 ? "%0 : $Builtin.Int64, " : "") + "%\(n) : $D):\n  %\(n + 1) = tuple ()\n  return %\(n + 1)\n}\n"
+    }
+    /// A requirement that is generic over a class, of a protocol for classes or for all types.
+    func requirement(_ bound: String, _ convention: String, _ opened: String) -> String {
+        "sil_stage canonical\nimport Builtin\nimport Swift\nimport SwiftShims\nprotocol V : AnyObject { }\nprotocol P\(bound) { func f<T>(_ t: T) where T : V }\n"
+            + "sil @f : $@convention(thin) (@guaranteed any V, \(convention) any P) -> () {\nbb0(%0 : $any V, %1 : $\(bound.isEmpty ? "*" : "")any P):\n  %2 = open_existential_ref %0 to $@opened(1, any V) Self\n  %3 = \(opened) %1 to $\(bound.isEmpty ? "*" : "")@opened(2, any P) Self\n"
+            + "  %4 = witness_method $@opened(2, any P) Self, #P.f : <Self where Self : P><T where T : V> (Self) -> (T) -> (), %3 : $\(bound.isEmpty ? "*" : "")@opened(2, any P) Self : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P><τ_1_0 where τ_1_0 : V> (@guaranteed τ_1_0, \(convention) τ_0_0) -> ()\n"
+            + "  %5 = apply %4<@opened(2, any P) Self, @opened(1, any V) Self>(%2, %3) : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P><τ_1_0 where τ_1_0 : V> (@guaranteed τ_1_0, \(convention) τ_0_0) -> ()\n  %6 = tuple ()\n  return %6\n}\n"
+            + "struct S : P { func f<T>(_ t: T) where T : V }\nfinal class K : P { init(); func f<T>(_ t: T) where T : V }\nsil_witness_table \(bound.isEmpty ? "S" : "K"): P module m {\n  method #P.f: <Self where Self : P><T where T : V> (Self) -> (T) -> () : nil\n}\nfinal class Z : V { init() }\nsil_witness_table Z: V module m {\n}\n"
+    }
     func path(_ pattern: String) -> String {
         "sil_stage canonical\nimport Builtin\nimport Swift\nimport SwiftShims\nstruct S { var a: Int }\n"
             + "sil @f : $@convention(thin) () -> () {\nbb0:\n  %0 = keypath $WritableKeyPath<S, Int>, (root $S; \(pattern))\n  strong_release %0\n  %2 = tuple ()\n  return %2\n}\n"
@@ -217,6 +234,18 @@ func errorTests(_ t: Tests, _ library: Library) {
         (method("D.m", "  #C.m: (C) -> () -> () : @g [override]\n"), ""),
         (method("D.m", ""), "f: class_method: a method that isn't in the sil_vtable of D"),
         (method("D.m", "  #C.n: (C) -> () -> () : @g [override]\n"), "f: class_method: a method that isn't in the sil_vtable of D"),
+        // Overloads: the type of the implementation says which one is overridden.
+        (overload("  #C.m: (C) -> () -> () : @g [override]\n  #C.m: (C) -> (Builtin.Int64) -> () : @h [override]\n"), ""),
+        (overload("  #C.m: (C) -> () -> () : @g [override]\n  #C.n: (C) -> () -> () : @h [override]\n", second: "(@guaranteed D) -> ()"), ""),
+        (overload("  #C.m: (C) -> (Builtin.Int64) -> () : @h [override]\n  #C.m: (C) -> (Builtin.Int64) -> () : @h [override]\n"), "f: class_method: a method that isn't in the sil_vtable of D"),
+        // Labels would tell these apart, but SIL text doesn't have them.
+        (overload("  #D.m: (D) -> () -> () : @g\n  #D.m: (D) -> () -> () : @h\n", second: "(@guaranteed D) -> ()"), "f: class_method: a method that could be several in the sil_vtable of D"),
+        (overload("  #C.m: (C) -> () -> () : @g [override]\n  #C.m: (C) -> (Builtin.Int64) -> () : @h [override]\n", second: "(@guaranteed D) -> ()"), "f: class_method: a method that could be several in the sil_vtable of D"),
+        // A witness that wants to be told what T is; the caller can't know that it does if the
+        // protocol isn't for classes only.
+        (requirement(" : AnyObject", "@guaranteed", "open_existential_ref"), ""),
+        (requirement("", "@in_guaranteed", "open_existential_addr immutable_access"), "f: apply: a requirement that is generic itself, of a protocol that isn't for classes"),
+        (f("  %1 = tuple ()\n  return %1", "<T> (@guaranteed T) -> ()", "%0 : $T"), "f: a generic function type: @convention(thin) <τ_0_0> (@guaranteed τ_0_0) -> ()"),
         (path("stored_property #S.a : $Int"), "f: keypath: no sil_vtable for WritableKeyPath<S, Int>"),
         (path("optional_force : $Int"), "f: keypath: not an optional: S"),
         (path("tuple_element #0 : $Int"), "f: keypath: S is not a tuple"),

@@ -10,6 +10,10 @@ extension SlwEnum {
         }
         return r
     }
+    /// Whether some of the tag's bits, or of those that are cleared with them, are in the payload.
+    func isShared(with p: SlwLayout) -> Bool {
+        strategy == .multi && SlwFunctionLowering.words(p.size).contains { commonSpare.extract($0.offset * 8, $0.type.size * 8) != 0 }
+    }
     /// What has to be written to make case `i` out of storage that holds its payload.
     func written(_ i: Int) -> SlwBits {
         var r = SlwBits(count: payloadSize * 8)

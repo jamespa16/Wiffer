@@ -1068,7 +1068,13 @@ extension SgnFunction {
 
     private func erasure(_ id: Int32, _ t: SwlType, _ want: SgnWant) throws(SgnError) -> SgnValue {
         let from = type(id), lt = lowered(t), concrete = formal(from)
-        let conformances = concrete.canonical.collectExistentialConformances(formal(t).canonical).conformances
+        // For an `any P.Type` they are of what the metatypes are of.
+        var conforming = concrete, existential = formal(t)
+        while existential.isExistentialMetatypeType(), conforming.isMetatypeType() || conforming.isExistentialMetatypeType() {
+            conforming = conforming.getInstanceTypeOfMetatype()
+            existential = existential.getInstanceTypeOfMetatype()
+        }
+        let conformances = conforming.canonical.collectExistentialConformances(existential.canonical).conformances
         if t == types.anyError {
             let v = try buffer(lt, want) { (a) throws(SgnError) in
                 var s = NsilInstSpec(.allocExistentialBoxInst)

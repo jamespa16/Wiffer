@@ -11,7 +11,7 @@ func libTests(_ t: Tests) {
                  "thunks", "weakself", "walks", "devices", "chains", "conformances", "collections", "hashing", "functionnames", "cases", "captures", "numbering",
                  "drivers", "documents", "engine", "tasks", "mainlocals", "scripts", "columns", "methodvalues", "classwitnesses",
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
-                 "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "centries", "selfcaptures", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
+                 "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "centries", "selfcaptures", "metatypethunks", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
                  "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch", "trees",
                  "boundmethods", "weakvalues", "collectioncasts", "sorting", "lazyandmodify", "errorkinds", "ownsequences",
@@ -99,8 +99,24 @@ private func silgenVerify(_ e: SgnEmitter) -> [String] {
         for v in sldVerify(f, context, lifetimes: .incomplete, limit: 4) where !v.text.hasSuffix("block is unreachable") && !v.text.hasSuffix("function has infinite loop") {
             out.append("\(f.name): \(v.text)")
         }
+        for i in f.instructions where !silgenConforms(i) { out.append("\(f.name): an existential without its conformances") }
     }
     return out
+}
+
+/// An existential is made with a conformance to each of its protocols. The text doesn't have them.
+private func silgenConforms(_ i: Instruction) -> Bool {
+    var t: BridgedASTType
+    switch i {
+    case let i as InitExistentialAddrInst: t = i.operands[0].value.type.bridged.ast
+    case let i as InitExistentialRefInst: t = i.type.bridged.ast
+    case let i as InitExistentialMetatypeInst: t = i.type.bridged.ast
+    case let i as AllocExistentialBoxInst: t = i.type.bridged.ast
+    default: return true
+    }
+    while t.isExistentialMetatypeType() { t = t.getInstanceTypeOfMetatype() }
+    let c = i.bridged.InitExistentialAddrInst_getConformances()
+    return c.getCount() == t.node.protocols.count && (0..<c.getCount()).allSatisfy { c.getAt($0).isValid() }
 }
 
 /// Lines and FNV-1a of each function and table, as compare.py's facts() has them.

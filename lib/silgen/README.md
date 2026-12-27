@@ -93,7 +93,7 @@ when its fix comes in.
   an address; some conversions of function types, such as a closure's object as a protocol that isn't
   only for classes, or one protocol as another; C parameter forms; tuples yielded; derived
   CodingKey; parameter packs.
-- From the checker: property wrappers, dynamicMemberLookup, dynamicCallable.
+- From the checker: property wrappers, dynamicMemberLookup, dynamicCallable, `any P.Type.Type`.
 - stdlib: 10 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).
 

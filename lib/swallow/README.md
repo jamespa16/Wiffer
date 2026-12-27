@@ -263,12 +263,15 @@ initial values in each other (`maxOpenBodies`), also string interpolations in
 interpolations (20; `swiftc` gives up at 12). An error that
 starts with "internal error" is a bug here, whatever the source is.
 
-These limits refuse some programs that `swiftc` takes: a closure over literals only, with
-operators on literals in it (`[2.5, 0.5].contains { $0 != 1 + 2 && $0 == 2 * 1.5 }`, 0.6
-seconds in `swiftc`), needs more steps than `maxWork`, and so does a chain of closures on an
-empty literal that is added to another literal
-(`let r: Any = [].filter { $0.p > i }.sorted { $0.p < $1.p } + [try? f(c) ?? true as! C]`, 2.7
-seconds in `swiftc`); `let b = (a, a)`,
+These limits refuse some programs that `swiftc` takes. Integer and floating-point literals
+mixed in an array that a closure goes over, `[2 * 1.5, 2 * 1.5].starts(with: [1 + 2]) { $1 == 2.5 }`,
+can need more steps than `maxWork`, and so does a chain of closures on an empty literal that is
+added to another literal
+(`let r: Any = [].filter { $0.p > i }.sorted { $0.p < $1.p } + [try? f(c) ?? true as! C]`, with a
+generic `f`; 2.7 seconds in `swiftc`). That is the size of the search, not another search:
+`-Xfrontend -print-stats` counts 74,018 overloads tried for the first and 78,873 for the second, and
+Swallow tries 74,018 and 78,846. `swiftc` gives up after 2^20 states, which is later, since one costs it
+less. `let b = (a, a)`,
 `let c = (b, b)` and so on, 14 times, where the tuple is converted or passed, is "this
 expression's type is too large". A message writes the first 100 parts of a type and `...` for
 the rest (`sema.shown`); facts and keys have all of it (`sema.text`).

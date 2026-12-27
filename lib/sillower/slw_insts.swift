@@ -270,7 +270,7 @@ extension SlwFunctionLowering {
 
     /// The value of a type; only told apart from others, never looked into, unless it is
     /// a class.
-    private func metatype(_ t: BridgedASTType) throws(SlwError) -> Int32 {
+    func metatype(_ t: BridgedASTType) throws(SlwError) -> Int32 {
         if t.node.kind == .dynamicSelf {
             // What `self` is, not what the class around the method is.
             guard let me = function?.entryBlock.arguments.last, try layout(me.type).size > 0 else { return try metatype(t.node.children[0]) }
@@ -410,6 +410,8 @@ extension SlwFunctionLowering {
             for u in a.uses {
                 n += 1
                 if n > 1000 { return false }
+                // Says which type was opened, and does nothing with the memory.
+                if u.isTypeDependent { continue }
                 let i = u.instruction
                 switch i.nsilKind {
                 case .structElementAddrInst, .tupleElementAddrInst, .uncheckedInPlaceEnumDataAddrInst, .openExistentialAddrInst:
