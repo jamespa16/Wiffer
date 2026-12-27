@@ -5282,3 +5282,682 @@
 27781 func	result	<<opaque return type of main.AyM4.i>>.0
 27781 func	throws	
 27781 func	flags	
+27921 protocol	access	internal
+27921 protocol	name	NamedPlain
+27921 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.N: Swift.Copyable, A.N: Swift.Escapable
+27943 associatedtype	access	internal
+27943 associatedtype	name	N
+27962 protocol	access	internal
+27962 protocol	name	NamedValue
+27962 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.N: Swift.Copyable, A.N: Swift.Escapable
+27984 associatedtype	access	internal
+27984 associatedtype	name	N
+28009 func	access	internal
+28009 func	name	value(_:)
+28009 func	signature	<A where A: main.NamedValue>
+28009 func	params	(_: A)
+28009 func	result	A.N
+28009 func	throws	
+28009 func	flags	static
+28038 protocol	access	internal
+28038 protocol	name	NamedOther
+28038 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.N: Swift.Copyable, A.N: Swift.Escapable
+28060 associatedtype	access	internal
+28060 associatedtype	name	N
+28079 protocol	access	internal
+28079 protocol	name	NamedLast
+28079 protocol	requirements	A: main.NamedPlain, A: main.NamedValue
+28124 func	access	internal
+28124 func	name	use(_:)
+28124 func	signature	<A where A: main.NamedLast>
+28124 func	params	(_: [A.N])
+28124 func	result	()
+28124 func	throws	
+28124 func	flags	
+28145 struct	conforms Swift.BitwiseCopyable	synthesized
+28145 struct	access	internal
+28145 struct	name	NamedLast1
+28145 struct	conforms main.NamedLast	explicit
+28145 struct	witness NamedLast.use(_:)	lib/swallow/tests/sema/inference.swift:383:90
+28145 struct	conforms main.NamedPlain	implied
+28145 struct	type NamedPlain.N	String
+28145 struct	conforms main.NamedValue	implied
+28145 struct	type NamedValue.N	String
+28145 struct	witness NamedValue.value(_:)	lib/swallow/tests/sema/inference.swift:383:44
+28145 struct	init	() internal
+28183 func	access	internal
+28183 func	name	value(_:)
+28183 func	params	(_: main.NamedLast1)
+28183 func	result	Swift.String
+28183 func	throws	
+28183 func	flags	static
+28229 func	access	internal
+28229 func	name	use(_:)
+28229 func	params	(_: [Swift.String])
+28229 func	result	()
+28229 func	throws	
+28229 func	flags	
+28259 protocol	access	internal
+28259 protocol	name	NamedNested
+28259 protocol	requirements	A: main.NamedValue
+28296 protocol	access	internal
+28296 protocol	name	NamedInner
+28296 protocol	requirements	A: main.NamedNested, A: main.NamedPlain
+28343 func	access	internal
+28343 func	name	use(_:)
+28343 func	signature	<A where A: main.NamedInner>
+28343 func	params	(_: A.N)
+28343 func	result	()
+28343 func	throws	
+28343 func	flags	
+28362 struct	conforms Swift.BitwiseCopyable	synthesized
+28362 struct	access	internal
+28362 struct	name	NamedInner1
+28362 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+28362 struct	conforms main.NamedInner	explicit
+28362 struct	witness NamedInner.use(_:)	lib/swallow/tests/sema/inference.swift:386:94
+28362 struct	conforms main.NamedNested	implied
+28362 struct	conforms main.NamedPlain	implied
+28362 struct	type NamedPlain.N	T
+28362 struct	conforms main.NamedValue	implied
+28362 struct	type NamedValue.N	T
+28362 struct	witness NamedValue.value(_:)	lib/swallow/tests/sema/inference.swift:386:49
+28362 struct	init	() internal
+28405 func	access	internal
+28405 func	name	value(_:)
+28405 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+28405 func	params	(_: main.NamedInner1<A>)
+28405 func	result	A
+28405 func	throws	
+28405 func	flags	static
+28450 func	access	internal
+28450 func	name	use(_:)
+28450 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+28450 func	params	(_: A)
+28450 func	result	()
+28450 func	throws	
+28450 func	flags	
+28473 protocol	access	internal
+28473 protocol	name	NamedAlias
+28473 protocol	requirements	A: main.NamedOther, A: main.NamedPlain, A: main.NamedValue
+28531 typealias	access	internal
+28531 typealias	name	L
+28531 typealias	signature	<A where A: main.NamedAlias>
+28531 typealias	type	[A.N]
+28550 func	access	internal
+28550 func	name	use(_:)
+28550 func	signature	<A where A: main.NamedAlias>
+28550 func	params	(_: [A.N])
+28550 func	result	()
+28550 func	throws	
+28550 func	flags	
+28575 class	access	internal
+28575 class	name	NamedAlias1
+28575 class	conforms main.NamedAlias	explicit
+28575 class	witness NamedAlias.use(_:)	lib/swallow/tests/sema/inference.swift:388:94
+28575 class	conforms main.NamedOther	implied
+28575 class	type NamedOther.N	Int
+28575 class	conforms main.NamedPlain	implied
+28575 class	type NamedPlain.N	Int
+28575 class	conforms main.NamedValue	implied
+28575 class	type NamedValue.N	Int
+28575 class	witness NamedValue.value(_:)	lib/swallow/tests/sema/inference.swift:388:51
+28575 class	init	() internal
+28614 func	access	internal
+28614 func	name	value(_:)
+28614 func	params	(_: main.NamedAlias1)
+28614 func	result	Swift.Int
+28614 func	throws	
+28614 func	flags	static
+28657 func	access	internal
+28657 func	name	use(_:)
+28657 func	params	(_: [Swift.Int])
+28657 func	result	()
+28657 func	throws	
+28657 func	flags	
+28684 protocol	access	internal
+28684 protocol	name	NamedAValue
+28684 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.N: Swift.Copyable, A.N: Swift.Escapable
+28707 associatedtype	access	internal
+28707 associatedtype	name	N
+28732 func	access	internal
+28732 func	name	value(_:)
+28732 func	signature	<A where A: main.NamedAValue>
+28732 func	params	(_: A)
+28732 func	result	A.N
+28732 func	throws	
+28732 func	flags	static
+28761 protocol	access	internal
+28761 protocol	name	NamedWhere
+28761 protocol	requirements	A: main.NamedAValue, A: main.NamedPlain, A.N: Swift.Equatable
+28829 struct	conforms Swift.BitwiseCopyable	synthesized
+28829 struct	access	internal
+28829 struct	name	NamedWhere1
+28829 struct	conforms main.NamedAValue	implied
+28829 struct	type NamedAValue.N	String
+28829 struct	witness NamedAValue.value(_:)	lib/swallow/tests/sema/inference.swift:391:46
+28829 struct	conforms main.NamedPlain	implied
+28829 struct	type NamedPlain.N	String
+28829 struct	conforms main.NamedWhere	explicit
+28829 struct	init	() internal
+28869 func	access	internal
+28869 func	name	value(_:)
+28869 func	params	(_: main.NamedWhere1)
+28869 func	result	Swift.String
+28869 func	throws	
+28869 func	flags	static
+28917 protocol	access	internal
+28917 protocol	name	NamedSelf
+28917 protocol	requirements	A: main.NamedAValue, A: main.NamedPlain
+28963 func	access	internal
+28963 func	name	use(_:)
+28963 func	signature	<A where A: main.NamedSelf>
+28963 func	params	(_: [A.N])
+28963 func	result	()
+28963 func	throws	
+28963 func	flags	
+28989 struct	conforms Swift.BitwiseCopyable	synthesized
+28989 struct	access	internal
+28989 struct	name	NamedSelf1
+28989 struct	init	() internal
+29011 extension	extends	main.NamedSelf1
+29011 extension	conforms main.NamedAValue	implied
+29011 extension	type NamedAValue.N	String
+29011 extension	witness NamedAValue.value(_:)	lib/swallow/tests/sema/inference.swift:394:47
+29011 extension	conforms main.NamedPlain	implied
+29011 extension	type NamedPlain.N	String
+29011 extension	conforms main.NamedSelf	explicit
+29011 extension	witness NamedSelf.use(_:)	lib/swallow/tests/sema/inference.swift:394:93
+29052 func	access	internal
+29052 func	name	value(_:)
+29052 func	params	(_: main.NamedSelf1)
+29052 func	result	Swift.String
+29052 func	throws	
+29052 func	flags	static
+29098 func	access	internal
+29098 func	name	use(_:)
+29098 func	params	(_: [Swift.String])
+29098 func	result	()
+29098 func	throws	
+29098 func	flags	
+29128 func	access	internal
+29128 func	name	namedUse(_:_:_:_:_:)
+29128 func	params	(_: Swift.String, _: Swift.Int, _: Swift.Int, _: Swift.String, _: Swift.String)
+29128 func	result	()
+29128 func	throws	
+29128 func	flags	
+29249 protocol	access	internal
+29249 protocol	name	OrderC1
+29249 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+29268 associatedtype	access	internal
+29268 associatedtype	name	A
+29287 protocol	access	internal
+29287 protocol	name	OrderH1
+29287 protocol	requirements	A: main.OrderC1
+29315 associatedtype	access	internal
+29315 associatedtype	name	A
+29315 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:29268
+29333 func	access	internal
+29333 func	name	va()
+29333 func	signature	<A where A: main.OrderH1>
+29333 func	params	()
+29333 func	result	A.A
+29333 func	throws	
+29333 func	flags	
+29350 protocol	access	internal
+29350 protocol	name	OrderZ1
+29350 protocol	requirements	A: main.OrderH1, A.A: Swift.Hashable
+29407 struct	conforms Swift.BitwiseCopyable	synthesized
+29407 struct	access	internal
+29407 struct	name	OrderT1
+29407 struct	conforms main.OrderC1	implied
+29407 struct	type OrderC1.A	String
+29407 struct	conforms main.OrderH1	implied
+29407 struct	type OrderH1.A	String
+29407 struct	witness OrderH1.va()	lib/swallow/tests/sema/inference.swift:399:32
+29407 struct	conforms main.OrderZ1	explicit
+29407 struct	init	() internal
+29433 func	access	internal
+29433 func	name	va()
+29433 func	params	()
+29433 func	result	Swift.String
+29433 func	throws	
+29433 func	flags	
+29472 protocol	access	internal
+29472 protocol	name	OrderC2
+29472 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+29491 associatedtype	access	internal
+29491 associatedtype	name	A
+29510 protocol	access	internal
+29510 protocol	name	OrderH2
+29510 protocol	requirements	A: main.OrderC2
+29538 associatedtype	access	internal
+29538 associatedtype	name	A
+29538 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:29491
+29556 func	access	internal
+29556 func	name	va()
+29556 func	signature	<A where A: main.OrderH2>
+29556 func	params	()
+29556 func	result	A.A
+29556 func	throws	
+29556 func	flags	
+29573 protocol	access	internal
+29573 protocol	name	OrderZ2
+29573 protocol	requirements	A: main.OrderH2
+29610 func	access	internal
+29610 func	name	ua(_:)
+29610 func	signature	<A where A: main.OrderZ2>
+29610 func	params	(_: [A.A])
+29610 func	result	()
+29610 func	throws	
+29610 func	flags	
+29635 struct	conforms Swift.BitwiseCopyable	synthesized
+29635 struct	access	internal
+29635 struct	name	OrderT2
+29635 struct	conforms main.OrderC2	implied
+29635 struct	type OrderC2.A	String
+29635 struct	conforms main.OrderH2	implied
+29635 struct	type OrderH2.A	String
+29635 struct	witness OrderH2.va()	lib/swallow/tests/sema/inference.swift:403:32
+29635 struct	conforms main.OrderZ2	explicit
+29635 struct	witness OrderZ2.ua(_:)	lib/swallow/tests/sema/inference.swift:403:70
+29635 struct	init	() internal
+29661 func	access	internal
+29661 func	name	va()
+29661 func	params	()
+29661 func	result	Swift.String
+29661 func	throws	
+29661 func	flags	
+29699 func	access	internal
+29699 func	name	ua(_:)
+29699 func	params	(_: [Swift.String])
+29699 func	result	()
+29699 func	throws	
+29699 func	flags	
+29728 protocol	access	internal
+29728 protocol	name	OrderC3
+29728 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+29747 associatedtype	access	internal
+29747 associatedtype	name	A
+29765 func	access	internal
+29765 func	name	va()
+29765 func	signature	<A where A: main.OrderC3>
+29765 func	params	()
+29765 func	result	A.A
+29765 func	throws	
+29765 func	flags	
+29782 protocol	access	internal
+29782 protocol	name	OrderH3
+29782 protocol	requirements	A: main.OrderC3
+29810 associatedtype	access	internal
+29810 associatedtype	name	A
+29810 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:29747
+29829 protocol	access	internal
+29829 protocol	name	OrderZ3
+29829 protocol	requirements	A: main.OrderH3
+29868 struct	conforms Swift.BitwiseCopyable	synthesized
+29868 struct	access	internal
+29868 struct	name	OrderT3
+29868 struct	conforms main.OrderC3	implied
+29868 struct	type OrderC3.A	String
+29868 struct	witness OrderC3.va()	lib/swallow/tests/sema/inference.swift:407:32
+29868 struct	conforms main.OrderH3	implied
+29868 struct	type OrderH3.A	String
+29868 struct	conforms main.OrderZ3	explicit
+29868 struct	init	() internal
+29894 func	access	internal
+29894 func	name	va()
+29894 func	params	()
+29894 func	result	Swift.String
+29894 func	throws	
+29894 func	flags	
+29933 protocol	access	internal
+29933 protocol	name	OrderC5
+29933 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+29952 associatedtype	access	internal
+29952 associatedtype	name	A
+29970 func	access	internal
+29970 func	name	va()
+29970 func	signature	<A where A: main.OrderC5>
+29970 func	params	()
+29970 func	result	A.A
+29970 func	throws	
+29970 func	flags	
+29987 protocol	access	internal
+29987 protocol	name	OrderH5
+29987 protocol	requirements	A: main.OrderC5
+30015 associatedtype	access	internal
+30015 associatedtype	name	A
+30015 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:29952
+30034 protocol	access	internal
+30034 protocol	name	OrderZ5
+30034 protocol	requirements	A: main.OrderH5
+30064 struct	conforms Swift.BitwiseCopyable	synthesized
+30064 struct	access	internal
+30064 struct	name	OrderT5
+30064 struct	conforms main.OrderC5	explicit
+30064 struct	type OrderC5.A	String
+30064 struct	witness OrderC5.va()	lib/swallow/tests/sema/inference.swift:411:41
+30064 struct	conforms main.OrderH5	implied
+30064 struct	type OrderH5.A	String
+30064 struct	conforms main.OrderZ5	explicit
+30064 struct	init	() internal
+30099 func	access	internal
+30099 func	name	va()
+30099 func	params	()
+30099 func	result	Swift.String
+30099 func	throws	
+30099 func	flags	
+30138 protocol	access	internal
+30138 protocol	name	OrderG6
+30138 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+30157 associatedtype	access	internal
+30157 associatedtype	name	A
+30176 protocol	access	internal
+30176 protocol	name	OrderF6
+30176 protocol	requirements	A: main.OrderG6
+30204 associatedtype	access	internal
+30204 associatedtype	name	A
+30204 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:30157
+30222 func	access	internal
+30222 func	name	va()
+30222 func	signature	<A where A: main.OrderF6>
+30222 func	params	()
+30222 func	result	A.A
+30222 func	throws	
+30222 func	flags	
+30239 protocol	access	internal
+30239 protocol	name	OrderB6
+30239 protocol	requirements	A: main.OrderG6, A.B: Swift.Copyable, A.B: Swift.Escapable
+30267 associatedtype	access	internal
+30267 associatedtype	name	A
+30267 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:30157
+30285 associatedtype	access	internal
+30285 associatedtype	name	B
+30303 func	access	internal
+30303 func	name	vb()
+30303 func	signature	<A where A: main.OrderB6>
+30303 func	params	()
+30303 func	result	A.B
+30303 func	throws	
+30303 func	flags	
+30320 protocol	access	internal
+30320 protocol	name	OrderZ6
+30320 protocol	requirements	A: main.OrderB6, A: main.OrderF6
+30357 func	access	internal
+30357 func	name	ua(_:)
+30357 func	signature	<A where A: main.OrderZ6>
+30357 func	params	(_: A.A?)
+30357 func	result	()
+30357 func	throws	
+30357 func	flags	
+30376 struct	conforms Swift.BitwiseCopyable	synthesized
+30376 struct	access	internal
+30376 struct	name	OrderT6
+30376 struct	conforms main.OrderB6	implied
+30376 struct	type OrderB6.A	String
+30376 struct	type OrderB6.B	Bool
+30376 struct	witness OrderB6.vb()	lib/swallow/tests/sema/inference.swift:416:97
+30376 struct	conforms main.OrderF6	implied
+30376 struct	type OrderF6.A	String
+30376 struct	witness OrderF6.va()	lib/swallow/tests/sema/inference.swift:416:59
+30376 struct	conforms main.OrderG6	implied
+30376 struct	type OrderG6.A	String
+30376 struct	conforms main.OrderZ6	explicit
+30376 struct	witness OrderZ6.ua(_:)	lib/swallow/tests/sema/inference.swift:416:32
+30376 struct	init	() internal
+30402 func	access	internal
+30402 func	name	ua(_:)
+30402 func	params	(_: Swift.String?)
+30402 func	result	()
+30402 func	throws	
+30402 func	flags	
+30429 func	access	internal
+30429 func	name	va()
+30429 func	params	()
+30429 func	result	Swift.String
+30429 func	throws	
+30429 func	flags	
+30467 func	access	internal
+30467 func	name	vb()
+30467 func	params	()
+30467 func	result	Swift.Bool
+30467 func	throws	
+30467 func	flags	
+30504 protocol	access	internal
+30504 protocol	name	OrderC7
+30504 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+30523 associatedtype	access	internal
+30523 associatedtype	name	A
+30542 protocol	access	internal
+30542 protocol	name	OrderE7
+30542 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+30561 associatedtype	access	internal
+30561 associatedtype	name	A
+30579 func	access	internal
+30579 func	name	va()
+30579 func	signature	<A where A: main.OrderE7>
+30579 func	params	()
+30579 func	result	A.A
+30579 func	throws	
+30579 func	flags	
+30595 associatedtype	access	internal
+30595 associatedtype	name	B
+30613 func	access	internal
+30613 func	name	vb()
+30613 func	signature	<A where A: main.OrderE7>
+30613 func	params	()
+30613 func	result	A.B
+30613 func	throws	
+30613 func	flags	
+30630 protocol	access	internal
+30630 protocol	name	OrderZ7
+30630 protocol	requirements	A: main.OrderC7, A: main.OrderE7
+30667 func	access	internal
+30667 func	name	ub(_:)
+30667 func	signature	<A where A: main.OrderZ7>
+30667 func	params	(_: A.B?)
+30667 func	result	()
+30667 func	throws	
+30667 func	flags	
+30686 struct	conforms Swift.BitwiseCopyable	synthesized
+30686 struct	access	internal
+30686 struct	name	OrderT7
+30686 struct	conforms main.OrderC7	implied
+30686 struct	type OrderC7.A	String
+30686 struct	conforms main.OrderE7	implied
+30686 struct	type OrderE7.A	String
+30686 struct	type OrderE7.B	Int
+30686 struct	witness OrderE7.va()	lib/swallow/tests/sema/inference.swift:420:91
+30686 struct	witness OrderE7.vb()	lib/swallow/tests/sema/inference.swift:420:32
+30686 struct	conforms main.OrderZ7	explicit
+30686 struct	witness OrderZ7.ub(_:)	lib/swallow/tests/sema/inference.swift:420:67
+30686 struct	init	() internal
+30712 func	access	internal
+30712 func	name	vb()
+30712 func	params	()
+30712 func	result	Swift.Int
+30712 func	throws	
+30712 func	flags	
+30747 func	access	internal
+30747 func	name	ub(_:)
+30747 func	params	(_: Swift.Int?)
+30747 func	result	()
+30747 func	throws	
+30747 func	flags	
+30771 func	access	internal
+30771 func	name	va()
+30771 func	params	()
+30771 func	result	Swift.String
+30771 func	throws	
+30771 func	flags	
+30810 protocol	access	internal
+30810 protocol	name	OrderP11
+30810 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A == Swift.String
+30848 associatedtype	access	internal
+30848 associatedtype	name	A
+30867 protocol	access	internal
+30867 protocol	name	OrderZ11
+30867 protocol	requirements	A: main.OrderP11
+30897 associatedtype	access	internal
+30897 associatedtype	name	A
+30897 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:30848
+30915 func	access	internal
+30915 func	name	ua(_:)
+30915 func	signature	<A where A: main.OrderZ11>
+30915 func	params	(_: Swift.String)
+30915 func	result	()
+30915 func	throws	
+30915 func	flags	
+30933 struct	conforms Swift.BitwiseCopyable	synthesized
+30933 struct	access	internal
+30933 struct	name	OrderT11
+30933 struct	conforms main.OrderP11	implied
+30933 struct	type OrderP11.A	String
+30933 struct	conforms main.OrderZ11	explicit
+30933 struct	type OrderZ11.A	String
+30933 struct	witness OrderZ11.ua(_:)	lib/swallow/tests/sema/inference.swift:423:34
+30933 struct	init	() internal
+30961 func	access	internal
+30961 func	name	ua(_:)
+30961 func	params	(_: Swift.String)
+30961 func	result	()
+30961 func	throws	
+30961 func	flags	
+30988 protocol	access	internal
+30988 protocol	name	OrderF13
+30988 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.A == A.B
+31021 associatedtype	access	internal
+31021 associatedtype	name	A
+31039 func	access	internal
+31039 func	name	va()
+31039 func	signature	<A where A: main.OrderF13>
+31039 func	params	()
+31039 func	result	A.A
+31039 func	throws	
+31039 func	flags	
+31055 associatedtype	access	internal
+31055 associatedtype	name	B
+31074 protocol	access	internal
+31074 protocol	name	OrderZ13
+31074 protocol	requirements	A: main.OrderF13
+31104 associatedtype	access	internal
+31104 associatedtype	name	B
+31104 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:31055
+31123 struct	conforms Swift.BitwiseCopyable	synthesized
+31123 struct	access	internal
+31123 struct	name	OrderT13
+31123 struct	conforms main.OrderF13	implied
+31123 struct	type OrderF13.A	String
+31123 struct	type OrderF13.B	String
+31123 struct	witness OrderF13.va()	lib/swallow/tests/sema/inference.swift:426:34
+31123 struct	conforms main.OrderZ13	explicit
+31123 struct	type OrderZ13.B	String
+31123 struct	init	() internal
+31151 func	access	internal
+31151 func	name	va()
+31151 func	params	()
+31151 func	result	Swift.String
+31151 func	throws	
+31151 func	flags	
+31190 protocol	access	internal
+31190 protocol	name	OrderA20
+31190 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+31210 associatedtype	access	internal
+31210 associatedtype	name	B
+31210 associatedtype	default	Swift.String
+31238 protocol	access	internal
+31238 protocol	name	OrderF20
+31238 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.B: Swift.Copyable, A.B: Swift.Escapable
+31258 associatedtype	access	internal
+31258 associatedtype	name	A
+31276 associatedtype	access	internal
+31276 associatedtype	name	B
+31294 func	access	internal
+31294 func	name	vb()
+31294 func	signature	<A where A: main.OrderF20>
+31294 func	params	()
+31294 func	result	A.B
+31294 func	throws	
+31294 func	flags	
+31311 protocol	access	internal
+31311 protocol	name	OrderZ20
+31311 protocol	requirements	A: main.OrderA20, A: main.OrderF20
+31351 func	access	internal
+31351 func	name	ua(_:)
+31351 func	signature	<A where A: main.OrderZ20>
+31351 func	params	(_: A.A)
+31351 func	result	()
+31351 func	throws	
+31351 func	flags	
+31368 associatedtype	access	internal
+31368 associatedtype	name	A
+31368 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:31258
+31387 struct	conforms Swift.BitwiseCopyable	synthesized
+31387 struct	access	internal
+31387 struct	name	OrderT20
+31387 struct	conforms main.OrderA20	implied
+31387 struct	type OrderA20.B	String
+31387 struct	conforms main.OrderF20	implied
+31387 struct	type OrderF20.A	Bool
+31387 struct	type OrderF20.B	String
+31387 struct	witness OrderF20.vb()	lib/swallow/tests/sema/inference.swift:430:34
+31387 struct	conforms main.OrderZ20	explicit
+31387 struct	type OrderZ20.A	Bool
+31387 struct	witness OrderZ20.ua(_:)	lib/swallow/tests/sema/inference.swift:430:62
+31387 struct	init	() internal
+31415 func	access	internal
+31415 func	name	vb()
+31415 func	params	()
+31415 func	result	Swift.String
+31415 func	throws	
+31415 func	flags	
+31443 func	access	internal
+31443 func	name	ua(_:)
+31443 func	params	(_: Swift.Bool)
+31443 func	result	()
+31443 func	throws	
+31443 func	flags	
+31468 protocol	access	internal
+31468 protocol	name	OrderC21
+31468 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable
+31488 associatedtype	access	internal
+31488 associatedtype	name	A
+31507 protocol	access	internal
+31507 protocol	name	OrderD21
+31507 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.A: Swift.Copyable, A.A: Swift.Escapable, A.A == A.B
+31540 associatedtype	access	internal
+31540 associatedtype	name	A
+31558 associatedtype	access	internal
+31558 associatedtype	name	B
+31577 protocol	access	internal
+31577 protocol	name	OrderZ21
+31577 protocol	requirements	A: main.OrderC21, A: main.OrderD21
+31617 associatedtype	access	internal
+31617 associatedtype	name	B
+31617 associatedtype	overrides	lib/swallow/tests/sema/inference.swift:31558
+31635 func	access	internal
+31635 func	name	ub(_:)
+31635 func	signature	<A where A: main.OrderZ21>
+31635 func	params	(_: A.A)
+31635 func	result	()
+31635 func	throws	
+31635 func	flags	
+31653 struct	conforms Swift.BitwiseCopyable	synthesized
+31653 struct	access	internal
+31653 struct	name	OrderT21
+31653 struct	conforms main.OrderC21	implied
+31653 struct	type OrderC21.A	Bool
+31653 struct	conforms main.OrderD21	implied
+31653 struct	type OrderD21.A	Bool
+31653 struct	type OrderD21.B	Bool
+31653 struct	conforms main.OrderZ21	explicit
+31653 struct	type OrderZ21.B	Bool
+31653 struct	witness OrderZ21.ub(_:)	lib/swallow/tests/sema/inference.swift:434:34
+31653 struct	init	() internal
+31681 func	access	internal
+31681 func	name	ub(_:)
+31681 func	params	(_: Swift.Bool)
+31681 func	result	()
+31681 func	throws	
+31681 func	flags	

@@ -152,6 +152,8 @@ public final class SwlSema {
     var mostMinimizing = 0
     /// Declarations with `@_implements(P, name)`, by protocol.
     var implementers: [Int32: [SwlDecl]] = [:]
+    /// By protocol: `namedTypes(of:)`.
+    var namedAssociatedTypes: [Int32: [SwlDecl]] = [:]
     /// Extensions of an associated type, `extension String.StringInterpolation`.
     var boundByWitness: Set<Int32> = []
     /// The class of `protocol P: C`, or none.

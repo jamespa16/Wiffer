@@ -13626,6 +13626,7 @@
 88344-88349	tuple	((), [main.Open.A])
 88345-88345	declref	() | x
 88348-88348	declref	[main.Open.A] | y
+88462-88462	declref	A | a
 885-885	declref	(Swift.UnsafeMutablePointer<Swift.Int>, Swift.Int) -> () | lib/swallow/tests/expr/gaps.swift:369
 885-901	call	()
 8851-8851	declref	main.Link? | c
@@ -13635,18 +13636,173 @@
 8851-8854	load	Swift.Int
 8851-8854	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:6231
 8851-8854	optional_evaluation	Swift.Int?
+88533-88533	nil_literal	A?
+88589-88589	declref	A | b
+88684	pattern_named	[main.Open.A.Type] | x
+88684	pattern_named	[main.Open.A.Type] | y
+88692-88707	array	[main.Open.A.Type] | vendor/swift-stdlib/core/Array.swift:34249<main.Open.A.Type>
+88692-88709	dot_syntax_call	((main.Open.A.Type) -> main.Open.A.Type) -> [main.Open.A.Type]
+88692-88738	call	[main.Open.A.Type]
+88693-88693	type	main.Open.A.Type
+88693-88695	dot_self	main.Open.A.Type
+88701-88701	type	main.Open.C.Type
+88701-88703	dot_self	main.Open.C.Type
+88701-88703	metatype_conversion	main.Open.A.Type
+88709-88709	declref	([main.Open.A.Type]) -> ((main.Open.A.Type) -> main.Open.A.Type) -> [main.Open.A.Type] | vendor/swift-stdlib/core/Collection.swift:47123<[main.Open.A.Type], main.Open.A.Type, Swift.Never>
+88713-88738	closure	(main.Open.A.Type) -> main.Open.A.Type | captures(c, self)
+88720-88720	declref	(main.Open.Type) -> (main.Open.A.Type, main.Open.A.Type) -> main.Open.A.Type | lib/swallow/tests/expr/gaps.swift:88429<main.Open.A.Type>
+88720-88720	declref	main.Open.Type | self
+88720-88720	dot_syntax_call	(main.Open.A.Type, main.Open.A.Type) -> main.Open.A.Type
+88720-88736	call	main.Open.A.Type
+88722-88722	declref	main.Open.A.Type | x
+88725-88735	metatype	main.Open.A.Type
 8873-8873	discard_assignment	Swift.Int?
 8873-8877	assign	()
+88734-88734	declref	main.Open.C | c
+88734-88734	derived_to_base	main.Open.A
+88745-88760	array	[main.Open.A.Type] | vendor/swift-stdlib/core/Array.swift:34249<main.Open.A.Type>
+88745-88762	dot_syntax_call	((main.Open.A.Type) throws -> main.Open.A.Type?) throws -> [main.Open.A.Type]
+88745-88798	call	[main.Open.A.Type]
+88746-88746	type	main.Open.A.Type
+88746-88748	dot_self	main.Open.A.Type
+88754-88754	type	main.Open.A.Type
+88754-88756	dot_self	main.Open.A.Type
+88762-88762	declref	([main.Open.A.Type]) -> ((main.Open.A.Type) throws -> main.Open.A.Type?) throws -> [main.Open.A.Type] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:32576<[main.Open.A.Type], main.Open.A.Type>
 8877-8877	declref	Swift.Int? | r
+88773-88798	closure	(main.Open.A.Type) -> main.Open.A.Type? | captures(c, self)
+88773-88798	function_conversion	(main.Open.A.Type) throws -> main.Open.A.Type?
+88780-88780	declref	(main.Open.Type) -> (main.Open.A.Type, main.Open.A.Type) -> main.Open.A.Type | lib/swallow/tests/expr/gaps.swift:88429<main.Open.A.Type>
+88780-88780	declref	main.Open.Type | self
+88780-88780	dot_syntax_call	(main.Open.A.Type, main.Open.A.Type) -> main.Open.A.Type
+88780-88796	call	main.Open.A.Type
+88780-88796	inject_into_optional	main.Open.A.Type?
+88782-88792	metatype	main.Open.A.Type
+88791-88791	declref	main.Open.C | c
+88791-88791	derived_to_base	main.Open.A
+88795-88795	declref	main.Open.A.Type | x
+88808	pattern_named	main.Open.A.Type | r
+88808-88865	for	vendor/swift-stdlib/core/Collection.swift:39951<[main.Open.A.Type]> vendor/swift-stdlib/core/Collection.swift:4676<[main.Open.A.Type]>
+88817-88817	declref	[main.Open.C] | l
+88817-88819	dot_syntax_call	((main.Open.C) -> main.Open.A.Type) -> [main.Open.A.Type]
+88817-88855	call	[main.Open.A.Type]
+88819-88819	declref	([main.Open.C]) -> ((main.Open.C) -> main.Open.A.Type) -> [main.Open.A.Type] | vendor/swift-stdlib/core/Collection.swift:47123<[main.Open.C], main.Open.A.Type, Swift.Never>
+88823-88854	closure	(main.Open.C) -> main.Open.A.Type | captures(a, self)
+88825-88825	declref	(main.Open.Type) -> (main.Open.A.Type, main.Open.A.Type) -> main.Open.A.Type | lib/swallow/tests/expr/gaps.swift:88429<main.Open.A.Type>
+88825-88825	declref	main.Open.Type | self
+88825-88825	dot_syntax_call	(main.Open.A.Type, main.Open.A.Type) -> main.Open.A.Type
+88825-88852	call	main.Open.A.Type
+88827-88838	metatype	main.Open.C.Type
+88827-88838	metatype_conversion	main.Open.A.Type
+88836-88836	declref	main.Open.C | $0
+88841-88851	metatype	main.Open.A.Type
+88850-88850	declref	main.Open.A | a
+88859-88859	discard_assignment	main.Open.A.Type
+88859-88863	assign	()
+88863-88863	declref	main.Open.A.Type | r
+88875	pattern_named	[main.Open.A.Type] | z
+88875	pattern_named	main.Open.A | s
+88875	pattern_named	main.Open.A? | v
+88883-88908	array	[main.Open.A.Type] | vendor/swift-stdlib/core/Array.swift:34249<main.Open.A.Type>
+88884-88894	metatype	main.Open.C.Type
+88884-88894	metatype_conversion	main.Open.A.Type
+88893-88893	declref	main.Open.C | c
+88897-88907	metatype	main.Open.A.Type
+88906-88906	declref	main.Open.A | a
+88915-88915	declref	(main.Open.Type) -> (main.Open.A.Type, main.Open.A.Type) -> main.Open.A? | lib/swallow/tests/expr/gaps.swift:88477<main.Open.A>
+88915-88915	declref	main.Open.Type | self
+88915-88915	dot_syntax_call	(main.Open.A.Type, main.Open.A.Type) -> main.Open.A?
+88915-88942	call	main.Open.A?
+88918-88928	metatype	main.Open.A.Type
+88927-88927	declref	main.Open.C | c
+88927-88927	derived_to_base	main.Open.A
+88931-88941	metatype	main.Open.A.Type
+88940-88940	declref	main.Open.A | a
+88949-88949	declref	(main.Open.Type) -> (main.Open.A.Type, main.Open.A) -> main.Open.A | lib/swallow/tests/expr/gaps.swift:88550<main.Open.A>
+88949-88949	declref	main.Open.Type | self
+88949-88949	dot_syntax_call	(main.Open.A.Type, main.Open.A) -> main.Open.A
+88949-88966	call	main.Open.A
+88952-88962	metatype	main.Open.A.Type
+88961-88961	declref	main.Open.A | a
+88965-88965	declref	main.Open.C | c
+88965-88965	derived_to_base	main.Open.A
+88976	pattern_named	Any | any
+88976	pattern_named	Any.Type | e
+88976	pattern_named	main.Open.A.Type | up
+88976	pattern_named	main.Open.P.Type? | m
+88976	pattern_typed	Any
+88976	pattern_typed	main.Open.A.Type
+88976	pattern_typed	main.Open.P.Type?
+88993-89003	metatype	main.Open.C.Type
+88993-89003	metatype_conversion	main.Open.A.Type
+89002-89002	declref	main.Open.C | c
+89017-89027	erasure	Any
+89017-89027	metatype	main.Open.C.Type
+89026-89026	declref	main.Open.C | c
+89049-89059	inject_into_optional	main.Open.P.Type?
+89049-89059	metatype	main.Open.P.Type
+89058-89058	declref	main.Open.P | p
+89066-89066	declref	(main.Open.Type) -> (Any.Type, Any.Type) -> Any.Type | lib/swallow/tests/expr/gaps.swift:88429<Any.Type>
+89066-89066	declref	main.Open.Type | self
+89066-89066	dot_syntax_call	(Any.Type, Any.Type) -> Any.Type
+89066-89092	call	Any.Type
+89068-89078	erasure	Any.Type
+89068-89078	metatype	Swift.Int.Type
+89077-89077	declref	Swift.Int | i
+89081-89091	erasure	Any.Type
+89081-89091	metatype	main.Open.C.Type
+89090-89090	declref	main.Open.C | c
+89102	pattern_named	(Swift.Bool) -> main.Open.A.Type | f
+89102	pattern_named	main.Open.A.Type | t
+89110-89173	closure	(Swift.Bool) -> main.Open.A.Type | captures(a, c)
+89128-89128	declref	Swift.Bool | w
+89139-89149	metatype	main.Open.A.Type
+89148-89148	declref	main.Open.A | a
+89161-89171	metatype	main.Open.C.Type
+89161-89171	metatype_conversion	main.Open.A.Type
+89170-89170	declref	main.Open.C | c
+89180-89180	declref	Swift.Bool | w
+89180-89208	ternary	main.Open.A.Type
+89184-89194	metatype	main.Open.C.Type
+89184-89194	metatype_conversion	main.Open.A.Type
 8919-8930	optional_try	Swift.Int??
+89193-89193	declref	main.Open.C | c
+89198-89208	metatype	main.Open.A.Type
 892-893	inout	inout Swift.Int
 892-893	inout_to_pointer	Swift.UnsafeMutablePointer<Swift.Int>
+89207-89207	declref	main.Open.A | a
+89218-89218	discard_assignment	([main.Open.A.Type], [main.Open.A.Type], [main.Open.A.Type], main.Open.A?, main.Open.A, main.Open.A.Type, Any, main.Open.P.Type?, Any.Type, (Swift.Bool) -> main.Open.A.Type, main.Open.A.Type, Swift.Bool, Swift.Int.Type.Type)
+89218-89308	assign	()
+89222-89308	tuple	([main.Open.A.Type], [main.Open.A.Type], [main.Open.A.Type], main.Open.A?, main.Open.A, main.Open.A.Type, Any, main.Open.P.Type?, Any.Type, (Swift.Bool) -> main.Open.A.Type, main.Open.A.Type, Swift.Bool, Swift.Int.Type.Type)
+89223-89223	declref	[main.Open.A.Type] | x
+89226-89226	declref	[main.Open.A.Type] | y
+89229-89229	declref	[main.Open.A.Type] | z
+89232-89232	declref	main.Open.A? | v
+89235-89235	declref	main.Open.A | s
+89238-89238	declref	main.Open.A.Type | up
 8924-8924	declref	() throws -> Swift.Int | lib/swallow/tests/expr/gaps.swift:6392
 8924-8930	call	Swift.Int | throws Swift.Error
 8924-8930	inject_into_optional	Swift.Int?
 8924-8930	inject_into_optional	Swift.Int??
+89242-89242	declref	Any | any
+89247-89247	declref	main.Open.P.Type? | m
+89250-89250	declref	Any.Type | e
+89253-89253	declref	(Swift.Bool) -> main.Open.A.Type | f
+89256-89256	declref	main.Open.A.Type | t
+89259-89269	erasure	any Any<Self: ~Swift.Copyable, Self: ~Swift.Escapable>.Type
+89259-89269	inject_into_optional	any Any<Self: ~Swift.Copyable, Self: ~Swift.Escapable>.Type?
+89259-89269	metatype	main.Open.C.Type
+89259-89284	binary	Swift.Bool
+89268-89268	declref	main.Open.C | c
+89271-89271	declref	(any Any<Self: ~Swift.Copyable, Self: ~Swift.Escapable>.Type?, any Any<Self: ~Swift.Copyable, Self: ~Swift.Escapable>.Type?) -> Swift.Bool | vendor/swift-stdlib/core/Builtin.swift:6214
+89274-89284	erasure	any Any<Self: ~Swift.Copyable, Self: ~Swift.Escapable>.Type
+89274-89284	inject_into_optional	any Any<Self: ~Swift.Copyable, Self: ~Swift.Escapable>.Type?
+89274-89284	metatype	main.Open.A.Type
+89283-89283	declref	main.Open.A | a
+89287-89307	metatype	Swift.Int.Type.Type
+89296-89306	metatype	Swift.Int.Type
 893-893	declref	main.Buffer | self
 893-893	member_ref	Swift.Int | lib/swallow/tests/expr/gaps.swift:720
+89305-89305	declref	Swift.Int | i
 8954	pattern_named	Swift.Int?? | x
 8954	pattern_typed	Swift.Int??
 8969-8980	inject_into_optional	Swift.Int??

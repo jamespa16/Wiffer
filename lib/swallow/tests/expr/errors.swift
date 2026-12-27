@@ -499,3 +499,18 @@ func literals1u(_ l: [Int]) { literals([1, 2], ["a"]) { l } }  // ! no way to ca
 func literals2u(_ l: [Int]) { literals2(["a"], (l, 1)) }  // ! no way to call this with arguments of type ([Swift.String], ([Swift.Int], Swift.Int))
 func literals3<T>(_ a: T, _ g: () -> T) {}
 func literals3u(_ l: [String]) { literals3([1, 2]) { l } }  // ! no way to call this with arguments of type ([Swift.Int], () -> [Swift.String])
+protocol OpenP { func over(_ x: Int) -> Self; func over(_ x: String) -> Self; func one() -> Self }
+protocol OpenO {}
+struct OpenK { init<T: OpenP>(_ x: T) {}; init<T: OpenO>(_ x: T) {} }
+struct OpenI { init<T: OpenP>(_ x: T) {}; init(_ x: Int) {} }
+func openH<T: OpenP>(_ x: T, _ f: (Int) -> Int = { $0 }, g: (Int) -> Int = { $0 }) {}
+func openH<T: OpenO>(_ x: T, _ f: (Int) -> Int = { $0 }, g: (Int) -> Int = { $0 }) {}
+func open1u(_ s: any OpenP) { _ = OpenK(s); _ = OpenK(s.one()); _ = OpenI(s.one()); openH(s.one()) { $0 } }
+func open2u(_ s: any OpenP) { _ = OpenK(s.over(1)) }  // ! no way to call this with arguments of type (main.OpenP)
+func open3u(_ s: any OpenP) { _ = OpenI(s.over(1)) }  // ! no way to call this with arguments of type (main.OpenP)
+func open4u(_ s: any OpenP) { openH(s.over(1)) { $0 } }  // ! no way to call this with arguments of type (main.OpenP, (_) -> _)
+func open5u(_ s: any BinaryFloatingPoint) { _ = Int(s); _ = Int(s.rounded(.up)) }  // ! no way to call this with arguments of type (Swift.BinaryFloatingPoint)
+func inner1u(_ n: [String]) -> [String] { return n + ["\(n.count)", n.nope(1)] }  // ! value of type '[Swift.String]' has no member 'nope'
+func inner2u(_ n: Int) -> [String] { ["\("\(n.nope)") \(n)"] }  // ! value of type 'Swift.Int' has no member 'nope'
+func inner3u(_ n: Int) -> String { return "\(n) \(n + "a")" }  // ! operator '+' cannot be applied to operands of type 'Swift.Int' and 'Swift.String'
+func inner4u(_ n: Int) -> [String] { ["\(n, nope: 1)"] }  // ! this expression has no valid type

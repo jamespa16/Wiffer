@@ -1241,6 +1241,8 @@ extension SwlExprChecker {
                 }
             }
         case .inoutRef: set(list)
+        case .dynamicType where types.typeOperand(type(id), 0) != rvalues(type(list[0])):
+            set([coerce(list[0], types.typeOperand(type(id), 0))])
         case .consume, .copy, .borrow, .dynamicType:
             set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })
             if node.kind == .consume, let message = whyNotConsumable(body[id].first) { fail(id, message) }

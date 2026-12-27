@@ -85,6 +85,7 @@ extension SwlSema {
     func checkConformances(of nominal: SwlDecl, in context: SwlDecl? = nil) {
         for c in conformances(of: nominal).list where c.source != .inherited && !isInvertible(c.proto) && (context == nil || c.context === context) {
             for assoc in c.proto.members where assoc.kind == .associatedType { _ = typeWitness(assoc.name, c) }
+            askNamed(c)
             checkImplied(c)
             checkInterpolation(c)
             checkRequirements(c)

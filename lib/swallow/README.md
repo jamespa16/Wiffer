@@ -198,7 +198,8 @@ wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bo
 a closure (`o1`, ...), calls of generic functions whose parameters depend on each other
 (`a0` to `a35`), with `swiftc`'s answer for each. `declare.py` does the same for
 declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
-generic signatures (`g1`), also with the library's types and typealiases (`h1`).
+generic signatures (`g1`), also with the library's types and typealiases (`h1`), and
+protocols that inherit the same associated type in several ways (`d1`).
 `mutate.py` takes a valid file and changes a token in copies of its functions and types.
 `growth.py` repeats a part of an expression three and six times and compares how the work
 grows with how `swiftc`'s does.
@@ -212,7 +213,8 @@ grows with how `swiftc`'s does.
 | `let (a, b): (Int, Base) = f { ([].min()!, sub) }` with `f<T>(_ g: () -> T) -> T` | `T` is `(Int, Sub)` and the call's result is converted; `swiftc` has `(Int, Base)` and converts in the closure. The values are the same. |
 
 A generic signature whose parameters are equal to their own associated types
-(`T == T.E.E`) can have other requirements than `swiftc`'s that say the same.
+(`T == T.E.E`), or a protocol whose associated type is (`A == A.A.Indices`), can have other
+requirements than `swiftc`'s that say the same.
 
 ## Accepted though wrong
 
@@ -263,7 +265,10 @@ starts with "internal error" is a bug here, whatever the source is.
 
 These limits refuse some programs that `swiftc` takes: a closure over literals only, with
 operators on literals in it (`[2.5, 0.5].contains { $0 != 1 + 2 && $0 == 2 * 1.5 }`, 0.6
-seconds in `swiftc`), needs more steps than `maxWork`; `let b = (a, a)`,
+seconds in `swiftc`), needs more steps than `maxWork`, and so does a chain of closures on an
+empty literal that is added to another literal
+(`let r: Any = [].filter { $0.p > i }.sorted { $0.p < $1.p } + [try? f(c) ?? true as! C]`, 2.7
+seconds in `swiftc`); `let b = (a, a)`,
 `let c = (b, b)` and so on, 14 times, where the tuple is converted or passed, is "this
 expression's type is too large". A message writes the first 100 parts of a type and `...` for
 the rest (`sema.shown`); facts and keys have all of it (`sema.text`).

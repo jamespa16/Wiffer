@@ -356,6 +356,9 @@ extension SwlExprChecker {
     /// then stands for the type of what is in it: `canOpenExistentialCallArgument` upstream.
     private func opening(_ chosen: SwlOverload, _ i: Int, _ to: SwlType, _ from: SwlType, _ written: Int32) -> (variable: SwlType, binding: SwlType, existential: SwlType)? {
         guard chosen.choice.kind == .decl else { return nil }
+        // The argument's type as it was when the call was made: one that only an overload
+        // chosen since then says is a variable there, and isn't opened.
+        if isVariable(types.kind(from) == .lvalue ? types.typeOperand(from, 0) : from) { return nil }
         let from = resolvedValue(from)
         guard types.kind(from) == .existential || types.kind(from) == .existentialMetatype else { return nil }
         let d = sema.decls[Int(chosen.choice.decl)]

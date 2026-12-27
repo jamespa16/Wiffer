@@ -53,6 +53,20 @@ def blocks(text):
     return out
 
 
+def beside(whole):
+    """What else is declared on a block's lines: `struct A { }; enum B { }` has B."""
+    out, depth, last = [], 0, ''
+    for m in TOKEN.finditer(whole):
+        t = m[0]
+        if depth == 0 and last == ';' and not t.isspace():
+            head = re.match(r'(?:final |indirect |public |private )*(func|struct|class|enum|protocol|typealias) (\w+)', whole[m.start():])
+            if head:
+                out.append((head[1], head[2]))
+        depth += (t in '({[') - (t in ')}]')
+        last = last if t.isspace() else t
+    return out
+
+
 def slip(r, tokens):
     """Changes a token, if there is something to change it to."""
     places = [i for i, t in enumerate(tokens) if not t.isspace() and not t.startswith(('//', '/*'))]
@@ -118,7 +132,9 @@ def program(name, seed, count=150):
             if all_of(slip(r, tokens) for _ in range(r.choice((1, 1, 1, 2)))) and ''.join(tokens) != whole:
                 break
         # What uses its own name means the copy, but in a function.
-        new = re.sub(r'\b(func )' + own + r'\b' if kind == 'func' else r'\b()' + own + r'\b', lambda m: f'{m[1]}{own}_m{k}', ''.join(tokens), count=1 if kind == 'func' else 0)
+        new = ''.join(tokens)
+        for kind, own in [(kind, own)] + beside(whole):
+            new = re.sub(r'\b(func )' + own + r'\b' if kind == 'func' else r'\b()' + own + r'\b', lambda m: f'{m[1]}{own}_m{k}', new, count=1 if kind == 'func' else 0)
         added = new.split('\n')
         lines += added
         unit += [k] * len(added)

@@ -620,7 +620,9 @@ extension SwlExprChecker {
                     }
                     // Whether a pointer's parameter was known by itself makes a difference (convert).
                     let isPointer = c.kind == .argument && pointerKind(withoutOptionals(c.b)) != nil
-                    setTypes(id, simplify(c.a), c.b.isNone || isPointer ? c.b : simplify(c.b))
+                    // And whether an argument's type was known when the call was made (opening).
+                    let isCall = c.kind == .disjunction && choices[Int(c.extra)].first?.kind == .direction
+                    setTypes(id, isCall ? c.a : simplify(c.a), c.b.isNone || isPointer ? c.b : simplify(c.b))
                 }
             }
         }
@@ -657,7 +659,11 @@ extension SwlExprChecker {
             }
             return result
         case .conforms, .literal, .transitivelyConforms: return simplifyConformance(c)
-        case .applicable: return simplifyApplicable(c)
+        case .applicable:
+            // With the arguments' types as they were when the call was made (opening).
+            var call = c
+            call.a = origins[Int(id)].a
+            return simplifyApplicable(call)
         case .disjunction: return simplifyDisjunction(id)
         case .member, .implicitMember: return simplifyMember(c)
         case .optionalObject: return simplifyOptionalObject(c)
@@ -672,7 +678,15 @@ extension SwlExprChecker {
         case .chainBase: return simplifyChainBase(c)
         case .dynamicType:
             let b = resolvedValue(c.b)
-            if isVariableOrMember(b) { return .unsolved }
+            if isVariableOrMember(b) {
+                // The other way, once the metatype is known.
+                let a = resolvedValue(c.a)
+                if isVariableOrMember(a) { return .unsolved }
+                guard types.kind(a) == .metatype || types.kind(a) == .existentialMetatype else { return .failed }
+                let instance = types.typeOperand(a, 0)
+                if types.kind(a) == .metatype, isVariableOrMember(resolved(instance)) { return .unsolved }
+                return later(.bind, instance, b, c.loc)
+            }
             let type = types.kind(b) == .existential ? types.make(.existentialMetatype, 0, [b.id]) : types.metatype(b)
             require(.bind, c.a, type, c.loc)
             return failed ? .failed : .solved

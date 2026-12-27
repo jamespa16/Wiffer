@@ -124,7 +124,7 @@ protocol P11_77y where Self.B: Comparable { associatedtype B; var v10: Int { get
 protocol P11_77z: P11_77x { associatedtype A; var v20: (A) -> Int { get set }; func f21(_ x: [Self]) -> [A] }
 extension P11_77z where A: Collection { var v20: (A) -> Int { get { fatalError() } set { } } }
 extension P11_77z where A == String { func f21(_ x: [Self]) -> [A] { fatalError() } }
-class T11_77a: P11_77z { var v01: Int { get { fatalError() } set { } }; func g00<T: Equatable>(_ x: T, _ y: T11_77a?) -> T { fatalError() } }  // ! type 'inference.T11_77a' does not conform to protocol 'P11_77z': can't infer 'A' | type 'inference.T11_77a' does not conform to protocol 'P11_77z': nothing witnesses 'f21(_:)' | type 'inference.T11_77a' does not conform to protocol 'P11_77z': nothing witnesses 'v20'
+class T11_77a: P11_77z { var v01: Int { get { fatalError() } set { } }; func g00<T: Equatable>(_ x: T, _ y: T11_77a?) -> T { fatalError() } }  // ! type 'inference.T11_77a' does not conform to protocol 'P11_77x': nothing witnesses 'v01' | type 'inference.T11_77a' does not conform to protocol 'P11_77z': can't infer 'A' | type 'inference.T11_77a' does not conform to protocol 'P11_77z': nothing witnesses 'f21(_:)' | type 'inference.T11_77a' does not conform to protocol 'P11_77z': nothing witnesses 'v20'
 final class T11_77b { var v10: Int { fatalError() }; func m11(_ x: Int) -> Self { fatalError() } }
 extension T11_77b: P11_77y {  }
 protocol P12_29x { func t00() throws -> (String, Int); func f01(a: [Int], b: (String, Int)) }
@@ -753,3 +753,44 @@ extension U12Su { func mj() -> Bool { true } }
 struct U12X6: U12Su { }
 extension U12It { func mj() -> Self { self } }
 struct U12X7: U12Sr, U12It { func nx() -> Int? { nil } }  // ! type 'inference.U12X7' does not conform to protocol 'U12Sr': 'J' could be more than one type
+// An associated type that a protocol only inherits, from two: the one that a member of it
+// names is inferred first, and without what the other could say.
+protocol U13V { associatedtype N; static func nv(_ x: Self) -> N }
+protocol U13N { associatedtype N }
+protocol U13Vn: U13V, U13N { func nm(_ a: [N]) }
+struct U13X1: U13Vn { static func nv(_ x: U13X1) -> String { "" }; func nm(_ a: [String]) { } }  // ! type 'inference.U13X1' does not conform to protocol 'U13N': can't infer 'N' | type 'inference.U13X1' does not conform to protocol 'U13Vn': nothing witnesses 'nm(_:)'
+struct U13X2: U13Vn, U13V { static func nv(_ x: U13X2) -> String { "" }; func nm(_ a: [String]) { } }  // ! type 'inference.U13X2' does not conform to protocol 'U13N': can't infer 'N' | type 'inference.U13X2' does not conform to protocol 'U13Vn': nothing witnesses 'nm(_:)'
+struct U13X3: U13V, U13Vn { static func nv(_ x: U13X3) -> String { "" }; func nm(_ a: [String]) { } }
+protocol U13Al: U13V, U13N { typealias L = [N]; func nm(_ a: L) }
+struct U13X4: U13Al { static func nv(_ x: U13X4) -> String { "" }; func nm(_ a: [String]) { } }  // ! type 'inference.U13X4' does not conform to protocol 'U13Al': nothing witnesses 'nm(_:)' | type 'inference.U13X4' does not conform to protocol 'U13N': can't infer 'N'
+protocol U13Se: U13N, U13V { func nm(_ a: [Self.N]) }
+struct U13X5: U13Se { static func nv(_ x: U13X5) -> String { "" }; func nm(_ a: [String]) { } }  // ! type 'inference.U13X5' does not conform to protocol 'U13N': can't infer 'N' | type 'inference.U13X5' does not conform to protocol 'U13Se': nothing witnesses 'nm(_:)'
+protocol U13Wh: U13N, U13V where N: Equatable { }
+struct U13X6: U13Wh { static func nv(_ x: U13X6) -> String { "" } }  // ! type 'inference.U13X6' does not conform to protocol 'U13N': can't infer 'N'
+protocol U13No: U13V, U13N { }
+struct U13X7: U13No { static func nv(_ x: U13X7) -> String { "" } }
+// In which order they are inferred, and what is known by then.
+protocol U14C0 { associatedtype A }
+protocol U14H0: U14C0 { associatedtype A; func va() -> A }
+protocol U14Z0: U14C0, U14H0 { }
+struct U14T0: U14Z0 { func va() -> String { fatalError() } }  // ! type 'inference.U14T0' does not conform to protocol 'U14C0': can't infer 'A' | type 'inference.U14T0' does not conform to protocol 'U14H0': nothing witnesses 'va()'
+protocol U14C4 { associatedtype A; func va() -> A }
+protocol U14H4: U14C4 { associatedtype A }
+protocol U14Z4: U14C4, U14H4 { func ua(_ x: A) }
+struct U14T4: U14Z4 { func va() -> String { fatalError() }; func ua(_ x: String) { } }  // ! type 'inference.U14T4' does not conform to protocol 'U14C4': nothing witnesses 'va()' | type 'inference.U14T4' does not conform to protocol 'U14H4': can't infer 'A' | type 'inference.U14T4' does not conform to protocol 'U14Z4': nothing witnesses 'ua(_:)'
+protocol U14C8 { associatedtype A; associatedtype B; func vb() -> B }
+protocol U14B8: U14C8 { associatedtype A; func va() -> A }
+protocol U14Z8: U14B8 { func ub(_ x: Self.B) }
+struct U14T8: U14Z8 { func va() -> String { fatalError() }; func vb() -> String { fatalError() }; func ub(_ x: String) { } }  // ! type 'inference.U14T8' does not conform to protocol 'U14B8': nothing witnesses 'va()' | type 'inference.U14T8' does not conform to protocol 'U14C8': can't infer 'A' | type 'inference.U14T8' does not conform to protocol 'U14C8': nothing witnesses 'vb()' | type 'inference.U14T8' does not conform to protocol 'U14Z8': nothing witnesses 'ub(_:)'
+protocol U14E9 { associatedtype A }
+protocol U14Z9: U14E9 { associatedtype A; func ua(_ x: A) }
+struct U14T9: U14E9, U14Z9 { func ua(_ x: String) { } }  // ! type 'inference.U14T9' does not conform to protocol 'U14E9': can't infer 'A' | type 'inference.U14T9' does not conform to protocol 'U14Z9': nothing witnesses 'ua(_:)'
+protocol U14P10 where A == String { associatedtype A }
+protocol U14Z10: U14P10 { func ua(_ x: A); associatedtype A }
+struct U14T10: U14Z10 { func ua(_ x: String) { } }  // ! type 'inference.U14T10' does not conform to protocol 'U14Z10': can't infer 'A'
+protocol U14F12 where A == B { associatedtype A; associatedtype B }
+protocol U14Z12: U14F12 { associatedtype B; func ua(_ x: A) }
+struct U14T12: U14Z12 { func ua(_ x: Int) { } }  // ! type 'inference.U14T12' does not conform to protocol 'U14F12': can't infer 'A' | type 'inference.U14T12' does not conform to protocol 'U14Z12': can't infer 'B' | type 'inference.U14T12' does not conform to protocol 'U14Z12': nothing witnesses 'ua(_:)'
+protocol U14F14 { associatedtype A; associatedtype B; func vb() -> B }
+protocol U14H14 where A == B { associatedtype A; associatedtype B }
+struct U14T14: U14F14, U14H14 { func vb() -> String { "" } }  // ! type 'inference.U14T14' does not conform to protocol 'U14F14': can't infer 'A' | type 'inference.U14T14' does not conform to protocol 'U14F14': nothing witnesses 'vb()' | type 'inference.U14T14' does not conform to protocol 'U14H14': can't infer 'A'
