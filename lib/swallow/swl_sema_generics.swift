@@ -568,6 +568,9 @@ extension SwlSema {
                 let without = protocolSystem(for: group, on: base, without: hidden) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }
                 if implies(without, requirement, root: proto) { kept = others }
             }
+            shorten(&kept, start, proto, root: proto) { some in
+                protocolSystem(for: group, on: base, without: hidden) { p in p === proto ? some.map { self.byName($0) } : self.writtenRequirements(of: p) }
+            }
             proto.requirementSignature = chained(kept).sorted { compareRequirements($0, $1) < 0 }
         }
     }
@@ -1023,7 +1026,22 @@ extension SwlSema {
             if isTooMuch(start, decl) { break }
             if implies(makeSystem(independent(others, of: requirement).map { byName($0) }), requirement) { kept = others }
         }
+        shorten(&kept, start, decl, root: nil) { makeSystem($0.map { byName($0) }) }
         return chained(kept).sorted { compareRequirements($0, $1) < 0 }
+    }
+
+    /// `T == U.Index, U.Indices == U.SubSequence` is `T == U.Element` and the second: the other
+    /// side of an equation is as short as the other requirements make it.
+    private func shorten(_ kept: inout [SwlRequirement], _ start: Int, _ decl: SwlDecl?, root: SwlDecl?, _ system: ([SwlRequirement]) -> SwlRewriteSystem) {
+        guard kept.lazy.filter({ $0.kind == .sameType }).count > 1 else { return }
+        for i in kept.indices where kept[i].kind == .sameType && types.kind(kept[i].type) == .member {
+            if isTooMuch(start, decl) { return }
+            let r = kept[i]
+            var others = kept
+            others.remove(at: i)
+            let shorter = reduce(r.type, in: system(others), root: root, keepParameter: true)
+            if types.kind(shorter) == .member, !types.flags(shorter).contains(.hasNameMember), shorter != r.subject, compareTypes(shorter, r.type) < 0 { kept[i] = .same(r.subject, shorter) }
+        }
     }
 
     /// Those that can say that T conforms to P: `T.A: Q` can't if A is only P's, because
