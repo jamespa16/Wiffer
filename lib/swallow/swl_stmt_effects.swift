@@ -139,6 +139,10 @@ extension SwlExprChecker {
     /// clauses don't take everything throws what it catches again, also when nothing in it
     /// throws; then that is `any Error` (checkNonExhaustiveDoBody, checkThrownErrorType).
     /// `wanted` is what the place of `root` takes, or none where nothing may be thrown.
+    /// What catches an error is looked up by its place in the source, and that doesn't find
+    /// anything in an expression pattern: neither a `try!` nor a closure or a `do`. There it has
+    /// to fit what is around the pattern, so `if case try! f() = x` is an error in a function that
+    /// doesn't throw. Only what an autoclosure itself throws is known (getCaughtErrorTypeAt).
     private func checkThrownTypes(_ root: Int32, _ wanted: SwlType) {
         func isWrong(_ type: SwlType, _ wanted: SwlType) -> Bool {
             !wanted.isNone && !wanted.isError && wanted != types.anyError && !type.isNone && !type.isError && type != types.never && type != wanted
@@ -152,18 +156,20 @@ extension SwlExprChecker {
         func thrown(by type: SwlType) -> SwlType {
             types.kind(type) == .function && functionFlags(type).contains(.throwing) ? throwsType(type) : .none
         }
-        var stack = [(node: root, wanted: wanted)]
-        while let (id, wanted) = stack.popLast() {
+        // `around` is what the context of the pattern takes, none outside of patterns.
+        var stack = [(node: root, wanted: wanted, around: SwlType.none)]
+        while let (id, wanted, around) = stack.popLast() {
             work += 1
             let node = body[id], children = body.children(id)
-            var inside = wanted
+            var inside = wanted, around = around
             switch node.kind {
             case .closure:
                 let closure = body.closures[Int(node.value)]
-                for c in closure.captureList where c.value >= 0 { stack.append((c.value, wanted)) }
-                inside = thrown(by: body[closure.node].type)
+                for c in closure.captureList where c.value >= 0 { stack.append((c.value, wanted, around)) }
+                inside = around.isNone ? thrown(by: body[closure.node].type) : around
             case .autoclosure: inside = thrown(by: node.type)
-            case .forceTry, .optionalTry: inside = types.anyError
+            case .forceTry, .optionalTry: inside = around.isNone ? types.anyError : around
+            case .exprPattern where around.isNone: around = wanted.isNone ? types.never : wanted
             case .deferStmt: inside = .none
             case .doStmt where children.count > 1:
                 let explicit = node.flags.contains(.explicit) ? node.thrown : .none
@@ -172,17 +178,21 @@ extension SwlExprChecker {
                     body.children(clause).prefix(Int(body[clause].value)).contains { body[body.child($0, 1)].kind == .none && isIrrefutable(body[$0].first) }
                 }
                 if !isExhaustive, isWrong(type, wanted) { report(children.last!, isEnd: true, type, wanted) }
-                for c in children.dropFirst() { stack.append((c, wanted)) }
-                stack.append((children[0], !isExhaustive && wanted.isNone ? .none : type))
+                for c in children.dropFirst() { stack.append((c, wanted, around)) }
+                stack.append((children[0], !around.isNone ? around : !isExhaustive && wanted.isNone ? .none : type, around))
                 continue
             case .call, .binary, .prefixUnary, .postfixUnary, .memberRef, .subscriptRef, .declRef:
                 if node.flags.contains(.throwing), isWrong(node.thrown, wanted) { report(id, isEnd: false, node.thrown, wanted) }
+            case .throwStmt where !around.isNone:
+                var value = children[0]
+                while [.erasure, .paren].contains(body[value].kind) { value = body[value].first }
+                if isWrong(body[value].type, wanted) { report(value, isEnd: false, body[value].type, wanted) }
             case .localDecl:
                 let type = observedThrows[node.decl] ?? .none
                 if isWrong(type, wanted) { report(id, isEnd: false, type, wanted) }
             default: break
             }
-            for c in children { stack.append((c, inside)) }
+            for c in children { stack.append((c, inside, around)) }
         }
     }
     /// Each call without a `try`, if there is nothing else wrong.

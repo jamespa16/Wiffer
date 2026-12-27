@@ -1012,12 +1012,12 @@ extension SwlExprChecker {
             // `if case 1 = .max`: the pattern can say what the value is, but only when nothing
             // else does. In `if case x = 0` the value is an `Int`, whatever `x` is.
             else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .exprPattern, solvesPattern, hasVariables(simplify(v)) {
-                let match = body[t.pattern].first
+                let match = comparison(in: t.pattern)
                 if body[body.child(match, 2)].kind != .matchVariable || body[body.child(match, 1)].kind == .nilLiteral { return }
                 let type = fresh(SwlLoc(node: t.pattern, part: .pattern), .noescape)
                 require(.conversion, v, type, loc)
                 hasPatternBody = true
-                add(SwlConstraint(kind: .patternBody, a: type, b: .none, loc: SwlLoc(node: match), extra: match))
+                add(SwlConstraint(kind: .patternBody, a: type, b: .none, loc: SwlLoc(node: match), extra: t.pattern))
             }
         }
     }
@@ -1161,8 +1161,8 @@ extension SwlExprChecker {
             run(SwlGoal(node: statements[0], wanted: type, purpose: .argument))
             for s in statements.dropFirst() { if failed { return }; run(SwlGoal(node: s)) }
         case .patternBody:
-            body[body.child(c.extra, 2)].type = simplify(c.a)
-            run(SwlGoal(node: c.extra, wanted: boolType, purpose: .condition))
+            body[body.child(comparison(in: c.extra), 2)].type = simplify(c.a)
+            run(SwlGoal(node: body[c.extra].first, wanted: boolType, purpose: .condition))
         case .statementBody:
             // What is thrown in a branch is for the closure to throw, not for a `do` around it.
             if let own = statementClosures[c.extra], own != closure, let info = closureInfo[own] {

@@ -707,29 +707,56 @@ extension SwlExprChecker {
     private func make(patternOrValue e: ExprSyntax) -> Int32 {
         make(patternFrom: e) ?? make(matching: e)
     }
-    /// `value ~= $match`
+    /// `value ~= $match`; an `unsafe` in front of the value goes around all of it.
     func make(matching e: ExprSyntax) -> Int32 {
-        let range = span(e)
+        let whole = span(e), location = self.location(e)
         let outer = patternLet
         patternLet = nil
         defer { patternLet = outer }
+        var e = e, isUnsafe = false
+        if case .unsafeExpr(let u) = e.as(ExprSyntaxEnum.self), !isFolded(e) { (e, isUnsafe) = (u.expression, true) }
+        let range = span(e)
         let value = make(e)
-        let place = SwlRange(range.end, range.end), location = self.location(e)
+        let place = SwlRange(range.end, range.end)
         let function = named(types.name("~="), operators(types.name("~=")).filter { $0.labels.count == 2 }, SwlRange(location, location), nil)
         body[function].flags.formUnion([.implicit, .applied])
         let subject = body.add(.matchVariable, place, [], .implicit)
-        let match = body.add(.binary, range, [function, value, subject], .implicit)
-        return body.add(.exprPattern, range, [match])
+        var match = body.add(.binary, range, [function, value, subject], .implicit)
+        if isUnsafe { match = body.add(.unsafeExpr, whole, [match]) }
+        return body.add(.exprPattern, whole, [match])
+    }
+    /// Whether operators were sorted out here, below any `try` and `unsafe` in front:
+    /// those were in front of the first operand only.
+    private func isFolded(_ e: ExprSyntax) -> Bool {
+        var e = e
+        while true {
+            switch e.as(ExprSyntaxEnum.self) {
+            case .tryExpr(let t): e = t.expression
+            case .unsafeExpr(let u): e = u.expression
+            case .infixOperatorExpr, .ternaryExpr, .asExpr, .isExpr, .sequenceExpr: return true
+            default: return false
+            }
+        }
     }
 
     /// Where swiftc says that an expression is before its operators are sorted out: at a
-    /// member's name, a call's function, the start of `a + b`.
+    /// member's name, a call's function, what is after a `try`, the start of `a + b`.
+    /// (The getLoc of each expression.)
     private func location(_ e: ExprSyntax) -> Int {
         var e = e
         while true {
             switch e.as(ExprSyntaxEnum.self) {
-            case .memberAccessExpr(let m): return offset(m.declName.baseName.positionAfterSkippingLeadingTrivia)
+            case .memberAccessExpr(let m):
+                // `x.self` is where `x` is.
+                guard let base = m.base, m.declName.baseName.tokenKind == .keyword(.self) else { return offset(m.declName.baseName.positionAfterSkippingLeadingTrivia) }
+                e = base
             case .functionCallExpr(let c): e = c.calledExpression
+            case .tryExpr(let t) where !isFolded(e): e = t.expression
+            case .tupleExpr(let t):
+                guard t.elements.count == 1, let only = t.elements.first, only.label == nil else { return offset(e.positionAfterSkippingLeadingTrivia) }
+                e = only.expression
+            case .optionalChainingExpr(let o): return offset(o.questionMark.positionAfterSkippingLeadingTrivia)
+            case .genericSpecializationExpr(let g): return offset(g.genericArgumentClause.leftAngle.positionAfterSkippingLeadingTrivia)
             case .subscriptCallExpr(let s): return offset(s.leftSquare.positionAfterSkippingLeadingTrivia)
             case .postfixOperatorExpr(let p): return offset(p.operator.positionAfterSkippingLeadingTrivia)
             case .forceUnwrapExpr(let f): return offset(f.exclamationMark.positionAfterSkippingLeadingTrivia)

@@ -119,10 +119,13 @@ extension SwlExprChecker {
             }
             if node.first >= 0 { bind(pattern: node.first, to) }
         case .exprPattern:
-            let match = node.first
-            let value = body.child(match, 1)
+            let match = comparison(in: id)
+            var value = body.child(match, 1)
+            // `nil` has to be there itself, `true` can be behind a `try` or an `unsafe`.
+            let isNil = body[value].kind == .nilLiteral && match == node.first
+            while [.paren, .tryExpr, .unsafeExpr, .dotSelf].contains(body[value].kind) { value = body[value].first }
             if !isOpen, body[match].kind == .binary || body[match].kind == .call {
-                if body[value].kind == .nilLiteral, object(type) != nil, let none = optionalDecl?.memberTable[types.name("none")]?.first(where: { $0.kind == .enumElement }) {
+                if isNil, object(type) != nil, let none = optionalDecl?.memberTable[types.name("none")]?.first(where: { $0.kind == .enumElement }) {
                     body[id].kind = .enumPattern
                     body[id].decl = none.id
                     body[id].first = -1
@@ -140,16 +143,21 @@ extension SwlExprChecker {
                     for level in levels { place = body.wrap(place, .somePattern, level) }
                     return
                 }
-            } else if isOpen, body[value].kind == .nilLiteral && object(type) != nil || body[value].kind == .booleanLiteral && withoutOptionals(type) == boolType { return }
+            } else if isOpen, isNil && object(type) != nil || body[value].kind == .booleanLiteral && withoutOptionals(type) == boolType { return }
             let subject = body.child(match, 2)
             // `case nil` for what isn't optional was converted when it was solved.
             if body[subject].kind == .matchVariable { body[subject].type = type }
-            let target = SwlGoal(node: match, wanted: boolType, purpose: .condition)
+            let target = SwlGoal(node: node.first, wanted: boolType, purpose: .condition)
             // Done already where the pattern said what the value is.
-            if isNestedTarget(match) { return }
+            if isNestedTarget(node.first) { return }
             if isOpen { solveNested(target) } else { pendingMatches.append(target) }
         default: break
         }
+    }
+    /// The `value ~= $match` of an expression pattern.
+    func comparison(in pattern: Int32) -> Int32 {
+        let id = body[pattern].first
+        return body[id].kind == .unsafeExpr ? body[id].first : id
     }
     private func isNestedTarget(_ node: Int32) -> Bool { targets.contains { $0.node == node } }
     func hasUnbound(_ t: SwlType) -> Bool { types.contains(t) { self.isUnbound($0) } }

@@ -249,10 +249,15 @@ extension SwlSema {
         var hidden: Set<Int32> = []
         func add(_ list: [SwlDecl]) {
             for decl in list where isVisible(decl, from: context) && !out.contains(where: { $0 === decl }) {
-                if !hidden.contains(decl.id) { out.append(decl) }
+                out.append(decl)
                 // Also what one that is hidden itself overrides.
                 if let over = overridden(by: decl) { hidden.insert(over.id) }
             }
+        }
+        // What a type's protocols have comes before what its superclass has.
+        func addProtocols() {
+            if nominal.kind == .protocol { for p in allInheritedProtocols(of: nominal) { add(p.memberTable[name] ?? []) } }
+            else { for p in conformances(of: nominal).searched { add(p.memberTable[name] ?? []) } }
         }
         var at: SwlDecl? = nominal
         if name == names.`init` {
@@ -261,15 +266,19 @@ extension SwlSema {
             var isInherited = false
             while let next = at {
                 add(members(named: name, of: next).filter { !isInherited || $0.modifiers.contains(.convenience) })
+                if !isInherited { addProtocols() }
                 if next.members.contains(where: { $0.isStub }) { break }
                 isInherited = true
                 at = superclassDecl(of: next)
             }
         } else {
-            while let next = at { add(members(named: name, of: next)); at = superclassDecl(of: next) }
+            while let next = at {
+                add(members(named: name, of: next))
+                if next === nominal { addProtocols() }
+                at = superclassDecl(of: next)
+            }
         }
-        if nominal.kind == .protocol { for p in allInheritedProtocols(of: nominal) { add(p.memberTable[name] ?? []) } }
-        else { for c in conformances(of: nominal).list { add(c.proto.memberTable[name] ?? []) } }
+        out.removeAll { hidden.contains($0.id) }
         return out
     }
 }
