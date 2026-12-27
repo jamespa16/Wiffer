@@ -175,7 +175,7 @@ private func swlTestHostile(_ t: Tests) {
         ("a long ring of aliases", lines(3000) { "typealias A\($0) = A\(($0 + 1) % 3000)" }, true),
         // With the last one first each class is asked for before those above it are known.
         ("a long chain of classes", "class C0 {}\n" + lines(899) { "class C\($0 + 1): C\($0) {}" }, false),
-        ("a long chain of classes, the last one first", lines(899) { "class C\(899 - $0): C\(898 - $0) {}" } + "\nclass C0: P { init(_: Int) {} }\nprotocol P {}\nextension C0 { typealias A = Int }\nvar a: C899.A", false),
+        ("a long chain of classes, the last one first", lines(899) { "class C\(899 - $0): C\(898 - $0) {}" } + "\nclass C0: P { init(_: Int) {} }\nprotocol P {}\nextension C0 { typealias A = Int }\nfunc f(_ a: C899.A) -> Int { a }", false),
         ("the same, too long", lines(20_000) { "class C\(20_000 - $0): C\(19_999 - $0) {}" } + "\nclass C0 {}", true),
         ("generic classes, too many", lines(3000) { "class C\(3000 - $0)<T>: C\(2999 - $0)<T> { override init(_: T) {} }" } + "\nclass C0<T> { init(_: T) {} }", true),
         ("a long ring of classes", lines(20_000) { "class C\($0): C\(($0 + 1) % 20_000) {}" }, true),
