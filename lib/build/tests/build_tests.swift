@@ -137,6 +137,9 @@ func buildNameTests(_ t: Tests) {
     t.check(buildMatches("a.swift", "*.swift") && buildMatches("ab", "?b") && buildMatches("aXbXc", "a*b*c"), "globs match")
     t.check(!buildMatches("a.swiftx", "*.swift") && !buildMatches("b", "?b") && !buildMatches("", "?"), "globs don't match")
     t.check(buildMatches("", "*") && buildMatches("aaab", "*ab"), "star backs up")
+    t.check(buildMatches("Q.swift", "[A-Q]*.swift") && !buildMatches("R.swift", "[A-Q]*.swift") && !buildMatches("q.swift", "[A-Q]*.swift"), "a range")
+    t.check(buildMatches("Alias.swift", "A[!u]*.swift") && !buildMatches("Autodiff.swift", "A[!u]*.swift") && !buildMatches("A", "A[!u]"), "a set of others")
+    t.check(buildMatches("a-", "a[x-]") && buildMatches("xxab", "*[ab]b") && !buildMatches("xxcb", "*[ab]b") && buildMatches("bab", "*[ab]"), "sets with a dash, and after a star")
     t.check(buildNumber("64", max: 64) == 64 && buildNumber("65", max: 64) == nil && buildNumber("-1", max: 64) == nil
             && buildNumber("", max: 64) == nil && buildNumber("99999999999999999999999", max: Int.max) == nil, "numbers")
 }
@@ -182,7 +185,10 @@ func buildManifestTests(_ t: Tests) {
     t.equal(sources([("lib/a/SRCS", "x/*")]), "lib/a/SRCS: no such file: x/*", "a glob without files")
     t.equal(sources([("lib/a/SRCS", "../x")]), "lib/a/SRCS: ../x is outside the tree", "above the tree")
     t.equal(sources([("lib/a/USERSRCS", "/etc/passwd")]), "lib/a/USERSRCS: /etc/passwd is outside the tree", "absolute")
-    t.equal(sources([("lib/a/SRCS", "x[ab].swift")]), "lib/a/SRCS: x[ab].swift: no [...] in globs", "a glob we don't do")
+    t.equal(sources([("lib/a/SRCS", "x[ab].swift")]), "lib/a/SRCS: no such file: x[ab].swift", "a set without files")
+    for bad in ["x[ab.swift", "x[].swift", "x[!].swift", "x[^a].swift", "x[[:alpha:]].swift", "x[a/b].swift"] {
+        t.equal(sources([("lib/a/SRCS", bad)]), "lib/a/SRCS: \(bad): a [...] that isn't a plain set", "a glob we don't do")
+    }
 
     // A long chain needs no recursion.
     let h = buildSmallTree()
@@ -578,7 +584,7 @@ func buildCommandTests(_ t: Tests) {
 func buildFuzzTests(_ t: Tests) {
     t.section("fuzz")
     let hash = String(repeating: "a", count: 64)
-    t.fuzz("manifests", seeds: [Array("a b vendor/x/*.swift\n../q ?/*/x\n".utf8), Array("b a".utf8), []], iterations: 3000) { bytes in
+    t.fuzz("manifests", seeds: [Array("a b vendor/x/*.swift\n../q ?/*/x\nlib/[!a-c]*/[xX-]\n".utf8), Array("b a".utf8), []], iterations: 3000) { bytes in
         let h = buildSmallTree()
         for f in ["lib/a/DEPS", "lib/a/SRCS", "lib/b/USERSRCS", "user/hi/LIBS", "lib/b/FLAGS"] { h.files[f] = bytes }
         _ = try? BuildTree(h).program("hi")
@@ -693,6 +699,7 @@ let buildModeList: [(String, [String])] = [
     ("WIFFER_COMPILER=sil-route-verified WIFFER_SILOPT=all", ["--compiler", "sil-route-verified", "--silopt", "all"]),
     ("WIFFER_COMPILER=swallow", ["--compiler", "swallow"]),
     ("WIFFER_COMPILER=swallow WIFFER_LINKER=wld", ["--compiler", "swallow", "--linker", "wld"]),
+    ("WIFFER_COMPILER=swallow WIFFER_STAGE1=1", ["--compiler", "swallow", "--stage1"]),
     ("WIFFER_COMPILER=swallow-programs", ["--compiler", "swallow-programs"]),
     ("WIFFER_SILOPT=all", ["--silopt", "all"]), // Without the SIL route it says nothing.
 ]

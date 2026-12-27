@@ -83,7 +83,8 @@ EDITS = {
     ],
     'SIL/Utilities/SequenceUtilities.swift': [
         ('reflection', Cut('private struct CustomMirrorChild', '/// Makes a Sequence'), '', 1),
-        ('reflection', 'CustomStringConvertible, CustomReflectable {', 'CustomStringConvertible {', 1),
+        ('short-description', 'public protocol FormattedLikeArray : Sequence, CustomStringConvertible, CustomReflectable {\n',
+         'public protocol FormattedLikeArray : Sequence, CustomStringConvertible {\n  static func nsilShortDescription(_ element: Element) -> String\n', 1),
         ('reflection', Cut('  \n  /// The mirror which adds the children', '}\n\n/// A Sequence which is not consuming'), '', 1),
         ('reflection', ',\n                         /*@retroactive*/ Swift.CustomReflectable', '', 1),
         ('reflection', ',\n                            /*@retroactive*/ Swift.CustomReflectable', '', 2),
@@ -92,7 +93,7 @@ EDITS = {
         return named.shortDescription
       }
       return String(describing: $0)
-''', '''      nsilShortDescription($0)
+''', '''      Self.nsilShortDescription($0)
 ''', 1),
     ],
     'SIL/Argument.swift': [

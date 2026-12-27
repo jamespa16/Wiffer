@@ -60,6 +60,15 @@ OURS_KERNEL=0; [[ "$COMPILER" == swallow ]] && OURS_KERNEL=1
 [[ "$COMPILER" == swallow-programs ]] && COMPILER=swallow
 [[ "$COMPILER" == upstream || "$COMPILER" == sil-route || "$COMPILER" == swallow ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
+# SH10: WIFFER_STAGE1=1 with WIFFER_COMPILER=swallow (implies wld, which can give a program a
+# larger stack): build/user/swallow, too, our compiler made by itself as a program for Wiffer. Only
+# the self-host image gets it (tools/selfhost/mkimage.py), as /bin/swallow.
+STAGE1="${WIFFER_STAGE1:-0}"
+[[ "$STAGE1" == 0 || "$STAGE1" == 1 ]] || { echo "invalid WIFFER_STAGE1: $STAGE1 (0 or 1)" >&2; exit 1; }
+if [[ "$STAGE1" == 1 ]]; then
+  (( OURS_KERNEL )) || { echo "WIFFER_STAGE1=1 needs WIFFER_COMPILER=swallow" >&2; exit 1; }
+  LINKER=wld
+fi
 # SH5: WIFFER_SILOPT=1 with sil-route: swiftc stops before its performance pipeline, for
 # which lib/silopt's passes run in silroute. 1: /bin's programs, all: the kernel as well.
 # They are checked against what those passes leave (--outline), not swiftc's SIL.
@@ -162,9 +171,10 @@ if [[ "$COMPILER" == swallow ]]; then
     [[ -f "user/$prog/main.swift" ]] || { echo "error: tools/swallow/compile/PROGRAMS: no such program: $prog" >&2; exit 1; }
     OURS+="$prog "
   done
+  [[ "$STAGE1" == 1 ]] && OURS+="swallow "
   OURS_KEY="$(cache_key lib/{asm,codegen,nativesil,silgen,silload,sillower,silopt,siltext,swallow}/*.swift \
     lib/{nativesil,silopt,swallow}/SRCS lib/swallow/shims tools/swallow/compile/*.swift tools/swallow/compile/build.sh \
-    tools/swallow/silgen/build.sh tools/swallow/silroute/{load,check}.swift tools/swallow/silroute/silopt/outline.swift \
+    tools/swallow/silgen/build.sh tools/swallow/silroute/check.swift tools/swallow/silroute/silopt/outline.swift \
     tools/swallow/silroute/hostfiles vendor/swift-syntax/Sources vendor/swift-compiler-sources vendor/swift-stdlib hosttest/host.h)"
   if ! cache_hit build/cache/swallowc "$OURS_KEY" build/tools/swallowc/swallow build/tools/swallowc/stdlib.list; then
     unstamp build/cache/swallowc
@@ -347,9 +357,12 @@ build_user() {
   local check="$mid" optimize=() ours=0
   [[ "$OURS" == *" $prog "* ]] && ours=1
   [[ "$SILOPT" != 0 ]] && check="build/user/$prog.outline" optimize=(--optimize --outline "build/user/$prog.outline")
+  local options=() stack=()
+  # Itself: without optimization for now, and with the stack that cmpStackBytes in its main.swift says.
+  [[ "$prog" == swallow ]] && options=(-Onone --package-name swallow --parse-as-library) stack=(-z "stack-size=$STAGE1_STACK")
   if (( ours )); then
   # The whole compiler: sources (the standard library's, too) to an object.
-  run build/tools/swallowc/swallow -o "build/user/$prog.o" --outline "build/user/$prog.outline" \
+  run build/tools/swallowc/swallow ${options[@]+"${options[@]}"} -o "build/user/$prog.o" --outline "build/user/$prog.outline" \
     --stdlib @build/tools/swallowc/stdlib.list --module "$prog" "${SRCS[@]}"
   else
   run swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
@@ -365,7 +378,7 @@ build_user() {
   fi
   fi
   if [[ "$LINKER" == wld ]]; then
-    run build/tools/wld -T user/user.ld --gc-sections -z max-page-size=0x1000 \
+    run build/tools/wld -T user/user.ld --gc-sections -z max-page-size=0x1000 ${stack[@]+"${stack[@]}"} \
       "build/user/$prog.o" build/user/start.o build/user/font.o "$UNICODE_TABLES" -o "build/user/$prog"
   else
   run ld.lld -T user/user.ld -nostdlib -static --gc-sections -z max-page-size=0x1000 --build-id=none \
@@ -385,9 +398,12 @@ build_user() {
   stamp "build/cache/user-$prog" "$key"
   if (( ours )); then say "OK: user/$prog (swallow)"; else say "OK: user/$prog"; fi
 }
-for dir in user/*/; do
+DIRS=(user/*/)
+[[ "$STAGE1" == 1 ]] && DIRS+=(tools/swallow/compile/swallow/)
+STAGE1_STACK=0x4000000
+for dir in "${DIRS[@]}"; do
   prog="$(basename "$dir")"
-  [[ "$prog" == libwiffer || ! -f "$dir/main.swift" ]] && continue
+  [[ "$dir" == user/* ]] && [[ "$prog" == libwiffer || ! -f "$dir/main.swift" ]] && continue
   USER_LIB_ORDER=()
   if [[ -f "$dir/LIBS" ]]; then for l in $(cat "$dir/LIBS"); do user_lib_visit "$l"; done; fi
   SRCS=("$dir"*.swift user/libwiffer/*.swift abi/*.swift heap.swift)
@@ -431,6 +447,11 @@ for dir in user/*/; do
     echo "CACHED: user/$prog$mark"
   elif (( PRINT )); then
     build_user "$prog" "" "${SRCS[@]}" # not in the background: in order
+  elif [[ "$prog" == swallow ]]; then
+    # It takes as much memory as all others together: after them.
+    for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid"; done
+    PIDS=()
+    build_user "$prog" "$key" "${SRCS[@]}"
   else
     build_user "$prog" "$key" "${SRCS[@]}" &
     PIDS+=("$!")
@@ -439,7 +460,7 @@ for dir in user/*/; do
       PIDS=("${PIDS[@]:1}")
     fi
   fi
-  USER_PROGS+=("$prog")
+  [[ "$prog" == swallow ]] || USER_PROGS+=("$prog")
 done
 for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid"; done
 say "OK: user programs: ${USER_PROGS[*]}"

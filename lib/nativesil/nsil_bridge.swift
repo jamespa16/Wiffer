@@ -98,16 +98,19 @@ extension Value {
   var nsilIdentity: ObjectIdentifier { ObjectIdentifier(bridged.node) }
 }
 
-/// Element descriptions in a list: blocks and functions by name only.
-func nsilShortDescription<T>(_ x: T) -> String {
-  if let b = x as? BasicBlock { return b.shortDescription }
-  if let f = x as? Function { return f.shortDescription }
-  if let g = x as? GlobalVariable { return g.shortDescription }
-  if let v = x as? NsilValueNode {
-    return v.nodeKind == .instruction ? nsilDescribe(BridgedInstruction(SwiftObject(v))) : nsilDescribe(BridgedValue(obj: SwiftObject(v)))
-  }
-  if let o = x as? Operand { return o.description }
-  return "_"       // there is no way to ask in Embedded Swift
+/// Element descriptions in a list: blocks, functions and globals by name only. The type of the list
+/// decides, when it conforms: Embedded Swift can't ask a value of a generic type what it is.
+extension FormattedLikeArray {
+  public static func nsilShortDescription(_ x: Element) -> String { "_" }
+}
+extension FormattedLikeArray where Element: CustomStringConvertible {
+  public static func nsilShortDescription(_ x: Element) -> String { x.description }
+}
+extension FormattedLikeArray where Element: CustomStringConvertible & HasShortDescription {
+  public static func nsilShortDescription(_ x: Element) -> String { x.shortDescription }
+}
+extension FormattedLikeArray where Element == any Value {
+  public static func nsilShortDescription(_ x: Element) -> String { nsilDescribe(x.bridged) }
 }
 
 // MARK: - Operands

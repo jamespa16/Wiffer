@@ -23,6 +23,7 @@ private struct TSym {
     var sec: Int                     // 1-based section number; 0 undef; 0xfff1 abs; 0xfff2 common
     var value: UInt64 = 0
     var size: UInt64 = 0
+    var extended = false             // `sec` through SHN_XINDEX, also where it equals a SHN_* value
 }
 
 private func tHas(_ s: String, _ sub: String) -> Bool {
@@ -52,6 +53,7 @@ private func tObject(_ secs: [TSec], _ syms: [TSym]) -> [UInt8] {
     let nUser = secs.count
     let relaSecs = secs.enumerated().filter { !$0.element.relocs.isEmpty }.map { $0.offset }
     let symtabIndex = nUser + relaSecs.count + 1
+    let extended = syms.contains { $0.extended }
     let firstGlobal = 1 + syms.prefix { $0.bind == WLDELF.stbLocal }.count
     for s in secs {
         while body.count % 8 != 0 { body.append(0) }
@@ -75,13 +77,21 @@ private func tObject(_ secs: [TSec], _ syms: [TSym]) -> [UInt8] {
     let symOff = body.count
     body += [UInt8](repeating: 0, count: 24)
     for s in syms {
-        body += le(UInt64(add(&strtab, s.name)), 4) + [s.bind << 4 | s.type, 0] + le(UInt64(s.sec), 2) + le(s.value, 8) + le(s.size, 8)
+        body += le(UInt64(add(&strtab, s.name)), 4) + [s.bind << 4 | s.type, 0] + le(s.extended ? 0xffff : UInt64(s.sec), 2) + le(s.value, 8) + le(s.size, 8)
     }
     headers.append(hdr(add(&shstr, ".symtab"), WLDELF.shtSymtab, 0, symOff, UInt64((syms.count + 1) * 24),
                        UInt32(symtabIndex + 1), UInt32(firstGlobal), 8, 24))
     let strOff = body.count
     body += strtab
     headers.append(hdr(add(&shstr, ".strtab"), WLDELF.shtStrtab, 0, strOff, UInt64(strtab.count), 0, 0, 1, 0))
+    if extended {
+        while body.count % 8 != 0 { body.append(0) }
+        let off = body.count
+        body += le(0, 4)
+        for s in syms { body += le(s.extended ? UInt64(s.sec) : 0, 4) }
+        headers.append(hdr(add(&shstr, ".symtab_shndx"), WLDELF.shtSymtabShndx, 0, off, UInt64((syms.count + 1) * 4),
+                           UInt32(symtabIndex), 0, 4, 4))
+    }
     let shName = add(&shstr, ".shstrtab")
     let shstrOff = body.count
     body += shstr
@@ -90,7 +100,14 @@ private func tObject(_ secs: [TSec], _ syms: [TSym]) -> [UInt8] {
     let shoff = 64 + body.count
     var ehdr: [UInt8] = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0] + [UInt8](repeating: 0, count: 8)
     ehdr += le(1, 2) + le(62, 2) + le(1, 4) + le(0, 8) + le(0, 8) + le(UInt64(shoff), 8) + le(0, 4)
-    ehdr += le(64, 2) + le(0, 2) + le(0, 2) + le(64, 2) + le(UInt64(headers.count), 2) + le(UInt64(headers.count - 1), 2)
+    // Numbers from SHN_LORESERVE on are in the first section header.
+    if headers.count >= 0xff00 {
+        headers[0].replaceSubrange(32..<40, with: le(UInt64(headers.count), 8))
+        headers[0].replaceSubrange(40..<44, with: le(UInt64(headers.count - 1), 4))
+        ehdr += le(64, 2) + le(0, 2) + le(0, 2) + le(64, 2) + le(0, 2) + le(0xffff, 2)
+    } else {
+        ehdr += le(64, 2) + le(0, 2) + le(0, 2) + le(64, 2) + le(UInt64(headers.count), 2) + le(UInt64(headers.count - 1), 2)
+    }
     var out = ehdr + body
     for h in headers { out += h }
     return out
@@ -410,6 +427,30 @@ private func resolutionTests(_ t: Tests) {
         let text = out.sections.first { $0.name == ".text" }
         t.equal(Int(text?.size ?? 0), 6, "second copy dropped")
     } else { t.check(false, "COMDAT link") }
+    // More than 65,280 sections: numbers that equal SHN_LORESERVE, SHN_ABS,
+    // SHN_COMMON and SHN_XINDEX are real sections when they come through
+    // the table of extended numbers.
+    let many: [Int] = [0xfeff, 0xff00, 0xfff1, 0xfff2, 0xffff, 0x10000]
+    var secs = [TSec(name: ".text._start", flags: AX, data: [UInt8](repeating: 0, count: many.count * 8),
+                     relocs: many.indices.map { (UInt64($0 * 8), WLDReloc.r64, $0 + 2, 0) })]
+    for k in 2...0x10000 { secs.append(TSec(name: ".text.f", flags: AX, data: [UInt8(truncatingIfNeeded: k * 7 >> 3)])) }
+    let big = tObject(secs, [TSym(name: "_start", sec: 1)]
+                      + many.map { TSym(name: "f\($0)", type: WLDELF.sttFunc, sec: $0, size: 1, extended: $0 >= 0xff00) }
+                      + [TSym(name: "abs", sec: 0xfff1, value: 0x1234)])
+    for gc in [false, true] {
+        switch link([big], gc: gc) {
+        case .success(let out):
+            for (i, k) in many.enumerated() {
+                let a = u64(bytesAt(out, (out.symbols["_start"] ?? 0) + UInt64(i * 8), 8))
+                t.equal(a, out.symbols["f\(k)"] ?? 0, "section \(k), gc \(gc): the reference")
+                t.equal(bytesAt(out, a, 1), [UInt8(truncatingIfNeeded: k * 7 >> 3)], "section \(k), gc \(gc): its bytes")
+            }
+            t.equal(out.symbols["abs"] ?? 0, 0x1234, "SHN_ABS itself, gc \(gc)")
+            let size = out.sections.first { $0.name == ".text" }?.size ?? 0
+            t.equal(Int(size), many.count * 8 + (gc ? many.count : 0xffff), "size of .text, gc \(gc)")
+        case .failure(let e): t.check(false, "many sections, gc \(gc)", e.message)
+        }
+    }
     // __start_/__stop_ for a C-identifier section.
     let ss = tObject([TSec(name: ".text", flags: AX, data: [UInt8](repeating: 0, count: 16),
                            relocs: [(0, WLDReloc.r64, 2, 0), (8, WLDReloc.r64, 3, 0)]),

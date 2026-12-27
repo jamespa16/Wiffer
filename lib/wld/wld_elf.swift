@@ -194,13 +194,19 @@ struct WLDInputSymbol {
     var size: UInt64
     var info: UInt8
     var other: UInt8
-    /// The real section index (SHN_XINDEX resolved), or a SHN_* value.
+    /// The real section index (SHN_XINDEX resolved), or `absolute` or
+    /// `common`. Not the file's SHN_ABS and SHN_COMMON: in an object with
+    /// more than 65,280 sections those are the numbers of real sections too.
     var shndx: UInt32
+
+    static let absolute: UInt32 = 0xffff_fff1
+    static let common: UInt32 = 0xffff_fff2
 
     var binding: UInt8 { info >> 4 }
     var type: UInt8 { info & 0xf }
     var isUndefined: Bool { shndx == WLDELF.shnUndef }
-    var isCommon: Bool { shndx == WLDELF.shnCommon }
+    var isCommon: Bool { shndx == WLDInputSymbol.common }
+    var isAbsolute: Bool { shndx == WLDInputSymbol.absolute }
 }
 
 struct WLDRela {
@@ -351,15 +357,19 @@ func wldParseObject(name: String, bytes b: [UInt8]) throws(WLDError) -> WLDObjec
             guard UInt64(nm) <= strs.size, let sname = wldCString(b, strs.offset + Int(nm), end: strEnd)
             else { throw WLDError("\(name): bad symbol name at index \(i)") }
             var shndx = UInt32(sx)
-            if shndx == WLDELF.shnXindex {
-                guard shndxTable >= 0, let x = wldRead32(b, obj.sections[shndxTable].offset + i * 4),
-                      UInt64(i * 4 + 4) <= obj.sections[shndxTable].size
-                else { throw WLDError("\(name): symbol \(i): missing SHT_SYMTAB_SHNDX entry") }
-                shndx = x
-            } else if shndx >= WLDELF.shnLoReserve && shndx != WLDELF.shnAbs && shndx != WLDELF.shnCommon {
-                throw WLDError("\(name): symbol \(sname): unsupported section index \(shndx)")
-            }
-            if shndx != WLDELF.shnUndef && shndx != WLDELF.shnAbs && shndx != WLDELF.shnCommon {
+            if shndx == WLDELF.shnAbs {
+                shndx = WLDInputSymbol.absolute
+            } else if shndx == WLDELF.shnCommon {
+                shndx = WLDInputSymbol.common
+            } else {
+                if shndx == WLDELF.shnXindex {
+                    guard shndxTable >= 0, let x = wldRead32(b, obj.sections[shndxTable].offset + i * 4),
+                          UInt64(i * 4 + 4) <= obj.sections[shndxTable].size
+                    else { throw WLDError("\(name): symbol \(i): missing SHT_SYMTAB_SHNDX entry") }
+                    shndx = x
+                } else if shndx >= WLDELF.shnLoReserve {
+                    throw WLDError("\(name): symbol \(sname): unsupported section index \(shndx)")
+                }
                 guard Int(shndx) < obj.sections.count else { throw WLDError("\(name): symbol \(sname): section \(shndx) out of range") }
             }
             obj.symbols.append(WLDInputSymbol(name: sname, value: val, size: sz, info: info, other: other, shndx: shndx))

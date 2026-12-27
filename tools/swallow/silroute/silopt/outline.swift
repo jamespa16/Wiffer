@@ -7,21 +7,32 @@
 
 /// Not a name in a debug_value, and not that of a closure on the stack that nobody calls or
 /// passes on, which is left at -Onone where a call of the closure became one of the function.
+/// It may be captured by another such closure, which changed how it is called.
 private func slrIsUse(_ u: Operand) -> Bool {
     if u.instruction is DebugValueInst { return false }
     guard let p = u.instruction as? PartialApplyInst, p.isOnStack, u.index == 0 else { return true }
-    var closures: [Value] = [p]
+    var closures: [Value] = [p], steps = 0
     while let c = closures.popLast() {
+        steps += 1
+        if steps > 1000 { return true }
         for u in c.uses {
             switch u.instruction {
             case is DeallocStackInst, is DebugValueInst: break
             case let i as ConvertFunctionInst: closures.append(i)
-            case let i as MarkDependenceInst where u.index == 0: closures.append(i)
+            case let i as MarkDependenceInst: if u.index == 0 { closures.append(i) }
+            case let i as PartialApplyInst where i.isOnStack && u.index > 0: closures.append(i)
             default: return true
             }
         }
     }
     return false
+}
+
+/// KeyPath.swift makes a `nil` of any type, where only an Optional can come: for another type
+/// the lowering makes a trap of it.
+private func slrIsTagOfNoEnum(_ i: Instruction) -> Bool {
+    guard let b = i as? BuiltinInst, b.name == "injectEnumTag", let to = b.operands.first else { return false }
+    return !to.value.type.canonicalType.rawType.isEnum
 }
 
 /// It writes to memory that isn't the function's own stack. Calls are listed by themselves, and
@@ -31,7 +42,7 @@ private func slrWrites(_ i: Instruction) -> Bool {
     switch i {
     case let s as StoreInst: to = s.destinationOperand.value
     case let c as CopyAddrInst: to = c.destinationOperand.value
-    case let b as BuiltinInst: return b.mayWriteToMemory && !(b.name == "int_trap" || b.name == "condfail_message" || b.name == "condUnreachable")
+    case let b as BuiltinInst: return b.mayWriteToMemory && !slrIsTagOfNoEnum(b) && !(b.name == "int_trap" || b.name == "condfail_message" || b.name == "condUnreachable")
     default: return false
     }
     if case .stack = to.accessBase { return false }
@@ -58,7 +69,9 @@ func slrWriteOutline(_ module: NsilModule, to path: String) -> Bool {
         put(" : {\n")
         if f.entryBlock.next != nil { put("bb1:\n") }
         if f.instructions.contains(where: slrWrites) { put("  store \n") }
-        for i in f.instructions {
+        var trapped: BasicBlock? = nil
+        for i in f.instructions where trapped == nil || i.parentBlock != trapped! {
+            if slrIsTagOfNoEnum(i) { trapped = i.parentBlock; continue }
             switch i {
             case let r as FunctionRefInst:
                 guard r.uses.contains(where: slrIsUse) else { continue }

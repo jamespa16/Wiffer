@@ -2,11 +2,14 @@
 
 Needs `limine` on PATH, not a build: the kernel and rootfs are stand-ins.
 """
+import io
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -203,6 +206,31 @@ class TestImage(unittest.TestCase):
                     v.write(mkimage.BOOT_MANIFEST, bad)
             self.assertEqual(self.boot(build), ["/kernel.elf", "/rootfs.tar"])
             self.assertEqual(self.boot(build), [])
+
+    def test_our_compiler_is_only_in_a_stage_1_build(self):
+        build, tar = self.build("one"), io.BytesIO()
+        with tarfile.open(fileobj=tar, mode="w", format=tarfile.USTAR_FORMAT) as t:
+            info = tarfile.TarInfo("./motd")
+            info.size = 5
+            t.addfile(info, io.BytesIO(b"hello"))
+        os.makedirs(os.path.join(build, "user"))
+        for name, data in (("rootfs.tar", tar.getvalue()), ("user/swallow", b"program" * 1000)):
+            with open(os.path.join(build, name), "wb") as f:
+                f.write(data)
+
+        def names():
+            with fat32.Volume(self.img, readonly=True, part="esp") as v:
+                with tarfile.open(fileobj=io.BytesIO(v.read("/rootfs.tar"))) as t:
+                    return {m.name: (m.mode, t.extractfile(m).read()) for m in t}
+        self.boot(build)
+        self.assertEqual(set(names()), {"./motd"})
+        with mock.patch.dict(os.environ, WIFFER_STAGE1="1"):
+            self.assertEqual(self.boot(build), ["/rootfs.tar"])
+            self.assertEqual(names(), {"./motd": (0o644, b"hello"), "./bin/swallow": (0o755, b"program" * 1000)})
+            self.assertEqual(self.boot(build), [])
+            os.unlink(os.path.join(build, "user", "swallow"))
+            with self.assertRaises(OSError):
+                self.boot(build)
 
     def test_reserve_and_patch(self):
         with fat32.Volume(self.img, part="data") as v:

@@ -162,9 +162,11 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
 
     let manifests = try manifestPaths(tree, "DEPS") + manifestPaths(tree, "SRCS") + manifestPaths(tree, "USERSRCS")
     var names: [String] = [], programs: [Int] = []
-    for name in try tree.programNames() {
-        let p = try tree.program(name), isOwn = own.contains(name)
-        programs.append(plan.jobs.count)
+    let inUser = try tree.programNames()
+    for name in inUser + (old && modes.stage1 ? [buildStage1.name] : []) {
+        let isStage1 = names.count == inUser.count
+        let p = try tree.program(name, in: isStage1 ? buildStage1.directory : nil), isOwn = isStage1 || own.contains(name)
+        if !isStage1 { programs.append(plan.jobs.count) }
         names.append(name)
         plan.jobs.append(BuildJob(
             label: "user/" + name + (isOwn ? " (swallow)" : ""), target: name, stamp: "user-" + name,
@@ -173,13 +175,14 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
             outputs: ["build/user/" + name],
             steps: old ? up.program(p, own: isOwn) : swallow.program(p),
             needs: toolJobs + (isOwn ? [ownTool ?? start] : []) + [start], keyTools: isOwn ? plan.keyTools.count : tools,
-            memoryMB: isOwn ? buildOwnMemoryMB(name) : buildCompileMemoryMB(p.sources, host)))
+            memoryMB: isStage1 ? buildStage1MemoryMB : isOwn ? buildOwnMemoryMB(name) : buildCompileMemoryMB(p.sources, host)))
     }
-    for n in own where !names.contains(n) { throw BuildError(message: "\(buildOwnPrograms): no such program: \(n)") }
+    let packagedNames = Array(names.prefix(inUser.count))
+    for n in own where !packagedNames.contains(n) { throw BuildError(message: "\(buildOwnPrograms): no such program: \(n)") }
 
     var packaged = scripts + ["rootfs", "lib/js/fixtures/bench"]
     if old { packaged.append("build/kernel.elf") }
-    packaged += names.map { "build/user/" + $0 }
+    packaged += packagedNames.map { "build/user/" + $0 }
     if old {
         packaged += ["tests/fixtures/fat32-lfn.sparse", "limine.conf", upstream.limineShare,
                      upstream.bsdtar, upstream.xorriso, upstream.limine]
@@ -187,7 +190,7 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
     plan.jobs.append(BuildJob(
         label: old ? "bootable ISOs" : "build/rootfs.tar", target: "rootfs", stamp: "package", inputs: packaged,
         outputs: ["build/rootfs.tar"] + (old ? ["build/wiffer.iso", "build/wiffer-nodesktop.iso"] : []),
-        steps: old ? up.package(programs: names) : swallow.package(programs: names),
+        steps: old ? up.package(programs: packagedNames) : swallow.package(programs: packagedNames),
         needs: (old ? [kernel] : []) + programs, keyTools: tools, memoryMB: 100))
     plan.products = ["build/kernel.elf"] + names.map { "build/user/" + $0 } + ["build/rootfs.tar"]
     return plan
