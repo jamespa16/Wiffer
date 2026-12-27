@@ -363,3 +363,13 @@ func rkOrder(_ c: AnyObject, _ a: RkA, _ b: RkB, _ s: [Int: RkA], _ t: String) {
     let r: Any = RkS2().f(1.0), q: Any = [RkS1()].lazy.map { $0.f(2) }.first, u: Any = RkC2().h() as String
     _ = (r, q, u, RkS1().f(1), RkC2().f(1))
 }
+
+// Which of a branch's literals comes last decides which variable gets a type first, and what was
+// tried before decides that.
+func rkLiterals(_ ia: [Int], _ i: Int, _ o: Int?) {
+    let r = [ia].flatMap { $0 == ia ? 1 : 2.5 }
+    let q = [ia].compactMap { $0 == ia ? 1 : 2.5 }
+    let u = [[], [1]].flatMap { $0 == [i] + ia ? 1 : 2.5 }
+    let v = [o].flatMap { x in x == o ? 1 : 2.5 }
+    _ = (r, q, u, v)
+}

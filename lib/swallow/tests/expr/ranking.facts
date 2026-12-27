@@ -6438,6 +6438,93 @@
 33116-33116	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 332-332	declref	main.RkP | x
 3323-3323	declref	Swift.Int | x
+33307	pattern_named	[Swift.Double] | r
+33315-33318	array	[[Swift.Int]] | vendor/swift-stdlib/core/Array.swift:34249<[Swift.Int]>
+33315-33320	dot_syntax_call	(([Swift.Int]) throws -> Swift.Double?) throws -> [Swift.Double]
+33315-33349	call	[Swift.Double]
+33316-33316	declref	[Swift.Int] | ia
+33320-33320	declref	([[Swift.Int]]) -> (([Swift.Int]) throws -> Swift.Double?) throws -> [Swift.Double] | vendor/swift-stdlib/core/MigrationSupport.swift:29112<[[Swift.Int]], Swift.Double>
+33328-33349	closure	([Swift.Int]) -> Swift.Double? | captures(ia)
+33328-33349	function_conversion	([Swift.Int]) throws -> Swift.Double?
+33330-33330	declref	[Swift.Int] | $0
+33330-33336	binary	Swift.Bool
+33330-33345	inject_into_optional	Swift.Double?
+33330-33345	ternary	Swift.Double
+33333-33333	declref	([Swift.Int].Type) -> ([Swift.Int], [Swift.Int]) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<[Swift.Int]>
+33333-33333	dot_syntax_call	([Swift.Int], [Swift.Int]) -> Swift.Bool
+33333-33333	type	[Swift.Int].Type
+33336-33336	declref	[Swift.Int] | ia
+33341-33341	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+33345-33345	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+33355	pattern_named	[Swift.Double] | q
+33363-33366	array	[[Swift.Int]] | vendor/swift-stdlib/core/Array.swift:34249<[Swift.Int]>
+33363-33368	dot_syntax_call	(([Swift.Int]) throws -> Swift.Double?) throws -> [Swift.Double]
+33363-33400	call	[Swift.Double]
+33364-33364	declref	[Swift.Int] | ia
+33368-33368	declref	([[Swift.Int]]) -> (([Swift.Int]) throws -> Swift.Double?) throws -> [Swift.Double] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:32576<[[Swift.Int]], Swift.Double>
+33379-33400	closure	([Swift.Int]) -> Swift.Double? | captures(ia)
+33379-33400	function_conversion	([Swift.Int]) throws -> Swift.Double?
+33381-33381	declref	[Swift.Int] | $0
+33381-33387	binary	Swift.Bool
+33381-33396	inject_into_optional	Swift.Double?
+33381-33396	ternary	Swift.Double
+33384-33384	declref	([Swift.Int].Type) -> ([Swift.Int], [Swift.Int]) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<[Swift.Int]>
+33384-33384	dot_syntax_call	([Swift.Int], [Swift.Int]) -> Swift.Bool
+33384-33384	type	[Swift.Int].Type
+33387-33387	declref	[Swift.Int] | ia
+33392-33392	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+33396-33396	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+33406	pattern_named	[Swift.Double] | u
+33414-33422	array	[[Swift.Int]] | vendor/swift-stdlib/core/Array.swift:34249<[Swift.Int]>
+33414-33424	dot_syntax_call	(([Swift.Int]) throws -> Swift.Double?) throws -> [Swift.Double]
+33414-33459	call	[Swift.Double]
+33415-33416	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+33419-33421	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+33420-33420	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+33424-33424	declref	([[Swift.Int]]) -> (([Swift.Int]) throws -> Swift.Double?) throws -> [Swift.Double] | vendor/swift-stdlib/core/MigrationSupport.swift:29112<[[Swift.Int]], Swift.Double>
+33432-33459	closure	([Swift.Int]) -> Swift.Double? | captures(i, ia)
+33432-33459	function_conversion	([Swift.Int]) throws -> Swift.Double?
+33434-33434	declref	[Swift.Int] | $0
+33434-33446	binary	Swift.Bool
+33434-33455	inject_into_optional	Swift.Double?
+33434-33455	ternary	Swift.Double
+33437-33437	declref	([Swift.Int].Type) -> ([Swift.Int], [Swift.Int]) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<[Swift.Int]>
+33437-33437	dot_syntax_call	([Swift.Int], [Swift.Int]) -> Swift.Bool
+33437-33437	type	[Swift.Int].Type
+33440-33442	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+33440-33446	binary	[Swift.Int]
+33441-33441	declref	Swift.Int | i
+33444-33444	declref	([Swift.Int].Type) -> ([Swift.Int], [Swift.Int]) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:58522<Swift.Int>
+33444-33444	dot_syntax_call	([Swift.Int], [Swift.Int]) -> [Swift.Int]
+33444-33444	type	[Swift.Int].Type
+33446-33446	declref	[Swift.Int] | ia
+33451-33451	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+33455-33455	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+33465	pattern_named	[Swift.Double] | v
+33473-33475	array	[Swift.Int?] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int?>
+33473-33477	dot_syntax_call	((Swift.Int?) throws -> Swift.Double?) throws -> [Swift.Double]
+33473-33509	call	[Swift.Double]
+33474-33474	declref	Swift.Int? | o
+33477-33477	declref	([Swift.Int?]) -> ((Swift.Int?) throws -> Swift.Double?) throws -> [Swift.Double] | vendor/swift-stdlib/core/MigrationSupport.swift:29112<[Swift.Int?], Swift.Double>
+33485-33509	closure	(Swift.Int?) -> Swift.Double? | captures(o)
+33485-33509	function_conversion	(Swift.Int?) throws -> Swift.Double?
+33492-33492	declref	Swift.Int? | x
+33492-33497	binary	Swift.Bool
+33492-33505	inject_into_optional	Swift.Double?
+33492-33505	ternary	Swift.Double
+33494-33494	declref	(Swift.Int?.Type) -> (Swift.Int?, Swift.Int?) -> Swift.Bool | vendor/swift-stdlib/core/Optional.swift:19002<Swift.Int>
+33494-33494	dot_syntax_call	(Swift.Int?, Swift.Int?) -> Swift.Bool
+33494-33494	type	Swift.Int?.Type
+33497-33497	declref	Swift.Int? | o
+33501-33501	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+33505-33505	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+33515-33515	discard_assignment	([Swift.Double], [Swift.Double], [Swift.Double], [Swift.Double])
+33515-33530	assign	()
+33519-33530	tuple	([Swift.Double], [Swift.Double], [Swift.Double], [Swift.Double])
+33520-33520	declref	[Swift.Double] | r
+33523-33523	declref	[Swift.Double] | q
+33526-33526	declref	[Swift.Double] | u
+33529-33529	declref	[Swift.Double] | v
 3363-3363	discard_assignment	Swift.Int
 3363-3431	assign	()
 3367-3367	declref	(Swift.Int, (Swift.Int) throws -> Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/ranking.swift:336<Swift.Int, Swift.Int>

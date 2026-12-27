@@ -148,6 +148,11 @@ extension SwlExprChecker {
             order.sort { $0.at != $1.at ? $0.at < $1.at : $0.index < $1.index }
             for o in order { add(potential[o.index], to: &out) }
         }
+        // So do the variables that convert to it: the last one's literal decides its rank.
+        if out.supertypeOf.count > 1 {
+            let order = out.supertypeOf.indices.map { (at: lastChange(out.supertypeOf[$0].source, of: v), index: $0) }.sorted { $0.at != $1.at ? $0.at < $1.at : $0.index < $1.index }
+            out.supertypeOf = order.map { out.supertypeOf[$0.index] }
+        }
         combineBindings(&out)
         return out
     }
