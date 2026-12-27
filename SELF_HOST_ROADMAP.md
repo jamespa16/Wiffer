@@ -1169,6 +1169,22 @@ and left alone: copies of a register that is given up, 1.4%, nearly all of them 
 to a call; a comparison whose flags are still there from the block before, 0.25%, almost all of it in
 `Heap.allocate`; the cleared carry flag, 1.1%.
 
+**As built, functions that stay generic (2026-12-27):** a function that is generic over types which can only
+be classes needn't be specialized. swiftc doesn't in Embedded Swift either (measured at -Onone and -Osize;
+`canBeEmittedInEmbeddedSwift`), and such a function called with what is in an `any V` can't be: the type is
+only known at run time. So this is the back end's work and no pass's. As with upstream's IRGen, the caller
+passes one word for each type parameter, its metadata, and one for each conformance that the signature
+requires, the witness table (`SlwHidden`, `hiddenArguments` in `lib/sillower/slw_signature.swift`), behind the
+arguments SIL has. A closure keeps them in its context. Unlike upstream, a witness gets nothing for `Self`:
+it takes the type from the object. What has no agreed convention is a message: a requirement that is
+generic itself in a protocol not limited to classes (swiftc rejects the existential), and methods and
+witnesses of a generic class that isn't specialized.
+- `class_method` can name an override that the sil_vtable lists as the method it overrides. Among
+  overloads the type of the implementation says which one it is. SIL text has no argument labels: overloads
+  that differ only in these are a message in the sil-route, which took the first one before.
+- A payload that is copied by code of its own type (an existential) and shares its bits with the enum's
+  tag is copied from a temporary without the tag.
+
 ---
 
 ## Phase SH7: declarations, types, generics

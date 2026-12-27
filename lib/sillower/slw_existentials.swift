@@ -51,6 +51,20 @@ struct SlwOpened {
     var tables: [SlwTablePath] = []
 }
 
+/// A type parameter in a function's body: what was opened, by number, or one of the function's own.
+struct SlwArchetype: Hashable {
+    var opened = -1
+    var parameter: UInt = 0
+    /// `t`: an archetype whose interface type is `root` or a member of it.
+    init?(_ t: BridgedASTType, root: BridgedASTType) {
+        switch t.node.a {
+        case NsilArchetypeKind.primary.rawValue: parameter = UInt(bitPattern: root.type)
+        case NsilArchetypeKind.pack.rawValue: return nil
+        default: opened = t.node.b
+        }
+    }
+}
+
 struct SlwWitnessTable {
     var symbol: Int32
     var table: NsilWitnessTable
@@ -66,7 +80,7 @@ struct SlwTypeMetadata {
 }
 
 private func slwKey(_ p: ProtocolDecl) -> UInt { UInt(bitPattern: SwiftObject(p)) }
-private func slwIsMarker(_ p: ProtocolDecl) -> Bool { p.bridged.ProtocolDecl_isMarkerProtocol() }
+func slwIsMarker(_ p: ProtocolDecl) -> Bool { p.bridged.ProtocolDecl_isMarkerProtocol() }
 
 extension SlwLayout {
     /// Fits the three words of an existential.
@@ -135,13 +149,22 @@ extension SlwModule {
         return s
     }
 
+    /// The table with which the class or the one that it inherits from conforms.
+    func witnessTable(_ t: BridgedASTType, _ p: ProtocolDecl) throws(SlwError) -> Int32? {
+        guard let x = classTable(t, p) else { return nil }
+        return try witnessTable(x.conformance)
+    }
     /// A class has its superclass's table if it has none of its own.
     private func concreteTable(_ c: BridgedConformance) -> NsilWitnessTable? {
         if let t = sil.witnessTable(of: c), !t.isDeclaration { return t }
-        var u = c.getType()
+        return classTable(c.getType(), c.node.proto)
+    }
+    private func classTable(_ t: BridgedASTType, _ p: ProtocolDecl) -> NsilWitnessTable? {
+        var u = t
+        if u.type != nil && u.node.kind == .archetype { u = u.getSuperClassType() }
         for _ in 0 ..< 1000 {
             guard u.type != nil else { return nil }
-            for t in sil.witnessTables where !t.isDeclaration && t.conformance.isValid() && t.conformance.node.proto === c.node.proto && t.conformance.getType().type == u.type { return t }
+            for t in sil.witnessTables where !t.isDeclaration && t.conformance.isValid() && t.conformance.node.proto === p && t.conformance.getType().type == u.type { return t }
             guard u.node.decl.decl is ClassDecl else { return nil }
             u = u.getSuperClassType()
         }
@@ -441,9 +464,14 @@ extension SlwFunctionLowering {
             guard let p = e.payloads[k] else { continue }
             f.start(b)
             if p.isCopiedInPlace {
-                // Its bits may be shared with the tag, which the copy has then.
-                if e.strategy == .multi && !e.pattern(k).isZero { throw SlwError("a payload that shares its bits with the tag") }
-                try copyInPlace(p, from: f.arg(1), to: f.arg(0))
+                if e.strategy == .multi && !e.pattern(k).isZero {
+                    // It shares its bits with the tag: the copy is made of what it is without.
+                    let bare = try storage(p)
+                    try copy(p, from: f.arg(1), to: bare)
+                    try clearTag(e, p, bare)
+                    try copyInPlace(p, from: bare, to: f.arg(0))
+                    try writeCase(l, k, f.arg(0))
+                } else { try copyInPlace(p, from: f.arg(1), to: f.arg(0)) }
             } else { try count(.copy, p, try payload(.memory(f.arg(1)), l, k, p)) }
             f.jump(end)
         }
@@ -471,17 +499,55 @@ extension SlwFunctionLowering {
         return all
     }
 
-    /// `Self` of an opened existential, or an associated type of it, of one of those...
+    /// What the type parameters of this function are, from the arguments behind those SIL has.
+    func typeParameters(_ entry: BasicBlock, _ next: () -> Int32) throws(SlwError) {
+        guard let function, let info = function.loweredFunctionType.rawType.bridged.node.function, !info.invocationSignature.isNull else { return }
+        let g = info.invocationSignature
+        func key(_ p: BridgedASTType) throws(SlwError) -> SlwArchetype {
+            guard let k = SlwArchetype(g.mapTypeIntoEnvironment(p), root: p) else { throw SlwError("a type parameter pack") }
+            return k
+        }
+        for h in signature.hidden {
+            switch h {
+            case .type(let k): opened[try key(g.node.params[k]), default: SlwOpened()].metadata = next()
+            case .table(_, let u, let p):
+                let path = SlwTablePath(proto: p, table: next())
+                if u.node.kind == .genericParam { opened[try key(u), default: SlwOpened()].tables.append(path) } else { memberTables[UInt(bitPattern: u.type), default: []].append(path) }
+            }
+        }
+        // `Self` of a witness: what the object is.
+        guard try m.hiddenArguments(function.loweredFunctionType.rawType.bridged) != nil, let own = m.witnessSelf(info), let me = entry.arguments.last else { return }
+        let x = try scalar(try value(of: me))
+        opened[try key(own)] = me.type.objectType.isMetatype ? SlwOpened(metadata: me.type.isAddress ? f.load(.i64, x) : x) : SlwOpened(reference: me.type.isAddress ? f.load(.i64, x) : x)
+    }
+    /// What the callee is told about one of its type parameters.
+    func hiddenArgument(_ h: SlwHidden, _ s: BridgedSubstitutionMap) throws(SlwError) -> Int32 {
+        switch h {
+        case .type(let k):
+            guard k < s.replacements.count else { throw SlwError("a call without the types of its generic callee") }
+            let t = s.replacements[k]
+            // An existential that is a class instance has witness tables, too.
+            guard try layouts.layout(t).plainReferences()?.count == 1, try layouts.layout(t).size == 8 else { throw SlwError("a call of a generic function with " + slwName(t)) }
+            return try fullMetadata(t)
+        case .table(let k, _, let p):
+            guard k < s.conformances.count, s.conformances[k].isValid(), s.conformances[k].node.proto === p else { throw SlwError("a call without the conformances of its generic callee") }
+            return try table(s.conformances[k])
+        }
+    }
+
+    /// `Self` of an opened existential, a type parameter of the function, or an associated type of
+    /// one, of one of those...
     private func openedType(_ t: BridgedASTType) throws(SlwError) -> SlwOpened {
-        guard t.node.kind == .archetype, var x = opened[t.node.b] else { throw SlwError("the generic type " + slwName(t)) }
-        var names: [swift.Identifier] = [], at = t.node.children[0]
+        guard t.node.kind == .archetype else { throw SlwError("the generic type " + slwName(t)) }
+        var members: [BridgedASTType] = [], at = t.node.children[0]
         while at.node.kind == .dependentMember {
-            if names.count > 100 { throw SlwError("types nest too deeply") }
-            names.append(at.node.name)
+            if members.count > 100 { throw SlwError("types nest too deeply") }
+            members.append(at)
             at = at.node.children[0]
         }
-        guard at.node.kind == .genericParam else { throw SlwError("the generic type " + slwName(t)) }
-        while let name = names.popLast() {
+        guard at.node.kind == .genericParam, let key = SlwArchetype(t, root: at), var x = opened[key] else { throw SlwError("the generic type " + slwName(t)) }
+        while let member = members.popLast() {
+            let name = member.node.name
             var next = SlwOpened()
             for p in try closure(x.tables) {
                 for (n, e) in try m.requirements(p.proto).enumerated() {
@@ -499,6 +565,8 @@ extension SlwFunctionLowering {
                 }
             }
             if next.metadata < 0 { throw SlwError("no witness table has the associated type of " + slwName(t)) }
+            // What the function itself requires of it.
+            if key.opened < 0 { next.tables += memberTables[UInt(bitPattern: member.type)] ?? [] }
             x = next
         }
         return x
@@ -506,6 +574,7 @@ extension SlwFunctionLowering {
 
     /// The address of the metadata by which values of the type can be copied.
     func fullMetadata(_ t: BridgedASTType) throws(SlwError) -> Int32 {
+        if t.node.kind == .dynamicSelf { try m.wantReferenceWitnesses(); return try metatype(t) }
         if t.node.kind != .archetype { return f.symaddr(try m.fullMetadata(t), 8) }
         let x = try openedType(t)
         if x.metadata >= 0 { return x.metadata }
@@ -520,7 +589,12 @@ extension SlwFunctionLowering {
         return try table(c.getType(), c.node.proto)
     }
     private func table(_ t: BridgedASTType, _ p: ProtocolDecl) throws(SlwError) -> Int32 {
-        guard let x = try closure(try openedType(t).tables).first(where: { $0.proto === p }) else { throw SlwError("no witness table for " + slwName(t) + ": " + slwDeclName(p)) }
+        guard let x = try closure(try openedType(t).tables).first(where: { $0.proto === p }) else {
+            // A subclass conforms as its class does.
+            let above = t.getSuperClassType()
+            if above.type != nil, let s = try m.witnessTable(above, p) { return f.symaddr(s) }
+            throw SlwError("no witness table for " + slwName(t) + ": " + slwDeclName(p))
+        }
         return load(x)
     }
 
@@ -543,10 +617,10 @@ extension SlwFunctionLowering {
         while a.node.kind == .metatype { a = a.node.children[0] }
         let p = existential.node.kind == .existentialMetatype ? existential.node.children[0].node.protocols : existential.node.protocols
         let named = p.filter { !slwIsMarker($0) }
-        guard a.node.kind == .archetype, named.count == tables.count else { throw SlwError("not the type in " + slwName(existential)) }
+        guard a.node.kind == .archetype, named.count == tables.count, let key = SlwArchetype(a, root: a.node.children[0]) else { throw SlwError("not the type in " + slwName(existential)) }
         var x = x
         for (k, p) in named.enumerated() { x.tables.append(SlwTablePath(proto: p, table: tables[k])) }
-        opened[a.node.b] = x
+        opened[key] = x
     }
 
     // MARK: Instructions
