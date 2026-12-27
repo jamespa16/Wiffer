@@ -211,13 +211,15 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         guard let l = try? layouts.layout(t), !l.isDynamic else { return nil }
         return SoptOptions.Layout(size: l.size, alignment: l.align, stride: l.stride, isBitwiseTakable: true)
     }
-    var failed = 0
+    var failed = 0, isLeftOut = false
     module.ast.diagnosticHandler = { d in
+        if d.id.severity == .note && isLeftOut { return }
+        isLeftOut = false
         // Only `-no-allocations` asks for these.
         switch d.id {
         case .embedded_swift_allocating, .embedded_swift_allocating_async, .embedded_swift_allocating_closure, .embedded_swift_allocating_coroutine,
              .embedded_swift_allocating_existential_box, .embedded_swift_allocating_existential_metatype_box, .embedded_swift_allocating_type,
-             .embedded_swift_allocation_raw: return
+             .embedded_swift_allocation_raw: isLeftOut = true; return
         default: break
         }
         let isError = d.id.severity == .error
@@ -342,9 +344,16 @@ func cmpPath(_ d: Decl) -> String {
 
 private var cmpArguments: [String] = [], cmpParsed: CmpArguments? = nil, cmpStatus: Int32 = 1
 
+/// String(cString:) without strlen, which Wiffer's programs don't have.
+private func cmpText(_ p: UnsafePointer<CChar>) -> String {
+    var n = 0
+    while p[n] != 0 { n += 1 }
+    return String(decoding: UnsafeRawBufferPointer(start: p, count: n), as: UTF8.self)
+}
+
 @_cdecl("main")
 func cmpMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
-    for k in 1 ..< max(1, Int(argc)) { if let p = argv[k] { cmpArguments.append(String(cString: p)) } }
+    for k in 1 ..< max(1, Int(argc)) { if let p = argv[k] { cmpArguments.append(cmpText(p)) } }
     while let a = cmpArguments.first, a.hasPrefix("SWALLOW_"), let at = a.firstIndex(of: "=") {
         cmpSettings[String(a[..<at].dropFirst(8))] = String(a[a.index(after: at)...])
         cmpArguments.removeFirst()
