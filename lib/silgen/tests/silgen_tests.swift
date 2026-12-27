@@ -321,9 +321,9 @@ private func silgenDoubling(_ t: Tests, _ stdlib: [SwlSource]) {
                 return
             }
             t.equal(e.errors.first?.message ?? "", "", "\(count) superclasses")
-            // f, g, init and each class's own.
-            t.equal(e.module.vTables.map { $0.entries.count }.max() ?? 0, count + 3, "entries of the last one's table")
-            t.equal(e.module.vTables.reduce(0) { $0 + $1.entries.count }, (0...count).reduce(0) { $0 + $1 + 3 }, "entries of all tables")
+            // f, g, init, deinit and each class's own.
+            t.equal(e.module.vTables.map { $0.entries.count }.max() ?? 0, count + 4, "entries of the last one's table")
+            t.equal(e.module.vTables.reduce(0) { $0 + $1.entries.count }, (0...count).reduce(0) { $0 + $1 + 4 }, "entries of all tables")
         }
     }
     print("silgen: \(programs.count) programs with types that double, slowest \(slowest.0) ms (\(slowest.1))")
