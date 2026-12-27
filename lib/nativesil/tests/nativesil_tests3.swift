@@ -322,8 +322,13 @@ func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
     let own = BridgedType(w.ast.metatype(of: w.ast.dynamicSelfType(w.c.bridged.ast), .Thick)).type
     let plain = BridgedType(w.ast.metatype(of: w.c.bridged.ast, .Thick)).type
     let x = w.function("dynamic", [(w.int, .Direct_Unowned), (own, .Direct_Unowned)]), y = w.function("static", [(plain, .Direct_Unowned)])
-    t.check(x.f.dynamicSelfMetadata.map { $0 == x.args(1) } ?? false && y.f.dynamicSelfMetadata == nil, "dynamic Self")
-    x.ret(); y.ret()
+    // As swiftc's inliner has it: the last parameter if it is a class's type or an object, whatever the function is.
+    let object = w.function("object", [(w.c, .Direct_Guaranteed)]), number = w.function("number", [(plain, .Direct_Unowned), (w.int, .Direct_Unowned)])
+    t.check(x.f.dynamicSelfMetadata.map { $0 == x.args(1) } ?? false, "dynamic Self")
+    t.check(y.f.dynamicSelfMetadata.map { $0 == y.args(0) } ?? false && object.f.dynamicSelfMetadata.map { $0 == object.args(0) } ?? false,
+            "a class's type or an object says what Self is")
+    t.check(number.f.dynamicSelfMetadata == nil, "only the last parameter does")
+    x.ret(); y.ret(); object.ret(); number.ret()
     t.check(w.ast.lower(w.ast.dynamicSelfType(w.c.bridged.ast), opaquePattern: false).type == w.c.bridged.ast.type, "values of the dynamic Self are values of the class")
     let cf = w.module.makeFunction("cf", w.functionType([], []) { $0.representation = .CFunctionPointer })!
     t.check(cf.abi == .C && y.f.abi == .Swift, "the language comes with the type")
