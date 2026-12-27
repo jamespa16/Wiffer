@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-23): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5, SH8 and SH9 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-23): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5, SH8, SH9 and SH10 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -1461,6 +1461,63 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
 **Done when:** the stage 1 = stage 2 check passes, all suites are green
 with Swallow, the numbers are recorded, and the default is decided by
 them.
+
+
+**State (2026-12-27), in progress:**
+
+- **Where stage 1 runs: inside Wiffer,** as `/bin/swallow` on the `--selfhost` machine
+  (8 GiB), at `-Onone` first. Our back end only makes x86-64 ELF programs for Wiffer, so stage 1
+  can't run on the arm64 Mac itself: it would need another back end, or a second set of system
+  calls and an x86-64 host. In Wiffer nothing has to be installed, and it is the path that SH13
+  takes anyway. The price is speed on a host without KVM for x86-64, and it is high (below).
+- **One source for both** (`tools/swallow/compile`): what the driver needs of the system is seven
+  functions and a class. `../silroute/hostfiles` has them for the host, over its C library;
+  `compile/swallow/platform.swift` for Wiffer, over libwiffer. A file that is missing or can't be
+  read to its end is a message and exit status 1, never a shorter file.
+  `compile/swallow/test/run.sh` and `run.py` run one program with both, on the host, in the
+  interpreter and in QEMU, and compare what it says. Wiffer has no environment: the
+  `SWALLOW_...=` settings are arguments, too.
+- **The build:** `WIFFER_STAGE1=1 WIFFER_COMPILER=swallow ./build.sh` (`wbuild --compiler swallow
+  --stage1`) also makes `build/user/swallow`: 684 files, by our compiler, linked with wld.
+  `tools/selfhost/mkimage.py` adds it to the image's rootfs as `/bin/swallow`. No other build and
+  no other image has it. The program has 39.4 MB, 21.0 of them loaded (19.5 of code); the object
+  has 93.2 MB. `silroute check` finds nothing missing in it.
+- **What stops stage 1 now: nothing in the compile.** Our own source has no message left at
+  either level since 37e1a695. Linking showed two things, both fixed: the driver used the
+  library's `String(cString:)`, which wants a `strlen`; and the object has 234,668 sections, and
+  `wld` took number 65,521 for `SHN_ABS`, so that function had the address 0.
+- **First run (2026-12-27):** `/bin/swallow` compiles `user/hello` inside Wiffer, and the object
+  is byte for byte stage 0's (`compile/swallow/test/stage1.py hello`, QEMU without KVM, 6 GB).
+  Not run yet: a larger program, the compiler itself (so stage 1 = stage 2 is open), and stage 1
+  built at `-Osize`. **What stands in the way is time:** 2,173 s for `hello`, 4.5 s for stage 0
+  on the same machine.
+- **Stack: 64 MB** (`cmpStackBytes`, and `-z stack-size` for the linker), a quarter of Wiffer's
+  limit. It was 512. Measured on the host by looking for the lowest page written to: our own source
+  uses 390 KB, at `-Onone` and at `-Osize`. The deepest inputs of the tests of `lib/silgen` and
+  `lib/swallow`, and graphs made to be deep, use at most 3.3 MB: a sum of 400 terms (8 KB a term, in
+  the checker), and a chain of 3,000 functions that call each other (1.1 KB each, in upstream's
+  `FunctionChecker`, which recurses along calls: the one recursion here that no limit bounds).
+  The code that our back end makes at `-Onone` has larger frames: the factor of 20 is for that.
+- **What it costs** on an M3 with 24 GB, stage 0 (the host tool, made by `swiftc -O`) on its own
+  681 files and 359,121 lines (2026-12-26), measured:
+
+  | | time | peak memory |
+  |---|---|---|
+  | to raw SIL (670 files) | 72 s | 3.1 GB |
+  | `-Onone`, up to the code generator | 226 to 264 s | 4.2 GB |
+  | the same with every check on | | up to 5.4 GB |
+  | `-Osize`, up to the code generator | 12.5 min, 10 of them in the optimizer | 5.6 GB |
+
+  Measured for `hello` in Wiffer, without KVM, against stage 0: 490 times slower in all, from 300
+  (the passes) to 1,360 times (parsing, with reading the files from the disk). Two things
+  multiply: emulation, and that stage 1 is itself code without optimization. Memory from phase to
+  phase grows 1.2 times as much as on the host (`heap.swift` rounds sizes up).
+
+  Estimates, not measured, for one stage of the compiler itself at `-Onone`: 31 to 36 hours in
+  QEMU without KVM, from the factor above; an earlier estimate of 45 to 60 minutes left out that
+  stage 1 isn't optimized. About 6.6 GB of memory (5.5 GB, 1.2 times), so it should fit in the
+  8 GiB machine, with little to spare. How much a stage 1 built at `-Osize`, or KVM on an x86-64
+  host, gains isn't known: `hello` would show it.
 
 ---
 

@@ -97,6 +97,7 @@ struct CmpArguments {
 }
 
 func cmpRun(_ a: CmpArguments) -> Bool {
+    _ = hostPeakMemory() // In Wiffer it counts from here.
     cmpStart = hostMicros()
     var configuration = SwlBuildConfiguration()
     configuration.conditions.formUnion(a.conditions)
