@@ -81,7 +81,7 @@ extension SgnEmitter {
         if let s = last { for d in s.declared { if let k = try s.localFunction(d) { _ = function(k) } } }
         // finalizeEmission: swiftc does it for these only.
         switch c.kind {
-        case .function, .defaultArgument, .initialValue: if !c.isForeign { last?.mergeCleanupBlocks() }
+        case .function, .defaultArgument, .initialValue: if !isConventionThunk(c) { last?.mergeCleanupBlocks() }
         case .closure where closures[Int(c.decl)].isDefer: last?.mergeCleanupBlocks()
         default: break
         }
@@ -103,7 +103,7 @@ extension SgnEmitter {
             return s
         }
         func named(_ body: SwlBody, _ context: SgnContext) throws(SgnError) -> SgnFunction { try make(body, names.number(body, context)) }
-        if c.isForeign { return try make(none, SgnBodyNames()).emitForeignThunk() }
+        if isConventionThunk(c) { return try make(none, SgnBodyNames()).emitConventionThunk() }
         switch c.kind {
         case .closure:
             let e = closures[Int(c.decl)]
@@ -1011,11 +1011,12 @@ extension SgnFunction {
         try emitReturn(value: r)
     }
 
-    /// emitNativeToForeignThunk, for types that C and Swift pass alike.
-    func emitForeignThunk() throws(SgnError) {
+    /// emitNativeToForeignThunk and emitForeignToNativeThunk, for types that C and Swift pass alike.
+    func emitConventionThunk() throws(SgnError) {
         try makeEntry()
         var k = info.constant
-        k.isForeign = false
+        k.isForeign = k.isNative
+        k.isNative = false
         var args: [Value] = []
         while parameterNext < parameterTypes.count { args.append(try nextParameter()) }
         let own = e.info(k).type.node.function!

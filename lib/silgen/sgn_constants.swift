@@ -33,6 +33,8 @@ struct SgnConstant: Hashable {
     var index: Int32 = -1
     /// The function that C calls or that C defines.
     var isForeign = false
+    /// Where there is only that one: the Swift function that calls it, for a value.
+    var isNative = false
 }
 
 /// How a local variable gets into a closure (CaptureKind).
@@ -134,12 +136,21 @@ extension SgnEmitter {
                 let text = argument(a)
                 guard text.hasPrefix("c") else { continue }
                 return (quoted(a) ?? types.text(d.name), false)
-            case "_cdecl", "c": return (quoted(a) ?? types.text(d.name), true)
+            case "_cdecl": return (quoted(a) ?? types.text(d.name), true)
+            case "c":
+                let given = argument(a)
+                return (given.isEmpty ? types.text(d.name) : given, true)
             default: break
             }
         }
         return nil
     }
+
+    /// `@c`: Swift calls the function that C calls, too. `@_cdecl` makes one for each
+    /// (hasOnlyCEntryPoint).
+    func isOnlyC(_ d: SwlDecl) -> Bool { d.kind == .function && has(d, "c") && !has(d, "_cdecl") }
+    /// A function that only calls the one with the other convention.
+    func isConventionThunk(_ c: SgnConstant) -> Bool { c.isNative || c.isForeign && !(c.kind == .function && isOnlyC(decl(c))) }
 
     /// The symbol of a variable that is defined elsewhere, `@_extern(c) var x: Int`.
     func externName(_ d: SwlDecl) -> String? {
@@ -249,7 +260,7 @@ extension SgnEmitter {
         default: break
         }
         // What C calls is called from what others inline.
-        if c.isForeign, d.parent?.kind == .module { return effectiveAccess(d) >= .public }
+        if isConventionThunk(c), d.parent?.kind == .module { return effectiveAccess(d) >= .public }
         if d.isLocal { return isInlinable(d) }
         if effectiveAccess(d) < .public { return false }
         if isOnlyForProtocol(d) { return true }
@@ -271,6 +282,7 @@ extension SgnEmitter {
         }
     }
     private func linkage(_ c: SgnConstant) -> BridgedLinkage {
+        if c.isNative { return .Shared }
         let isShared = isSerialized(c), hidden: BridgedLinkage = isShared ? .Shared : .Private
         switch c.kind {
         case .closure: return hidden
@@ -320,16 +332,16 @@ extension SgnEmitter {
         if c.kind == .closure { return closures[Int(c.decl)].name + (c.isForeign ? "To" : "") }
         if c.kind == .entryPoint { return "main" }
         let d = decl(c)
-        let suffix: StaticString = c.isForeign ? "To" : ""
+        let suffix: StaticString = c.isNative ? "TO" : c.isForeign ? "To" : ""
         func mangled(_ of: SwlDecl?, _ body: (inout SgnMangler) -> Void) -> String {
             names.mangle(of) { m in
                 body(&m)
-                if c.isForeign { m.op(suffix) }
+                if c.isForeign || c.isNative { m.op(suffix) }
             }
         }
         switch c.kind {
         case .function:
-            if !c.isForeign, let a = attribute(d, "_silgen_name"), let n = quoted(a) { return n }
+            if !c.isForeign, !c.isNative, let a = attribute(d, "_silgen_name"), let n = quoted(a) { return n }
             if d.kind == .accessor, let s = d.storage { return mangled(s) { $0.entity(d) } }
             return mangled(d) { $0.entity(d) }
         case .allocator:
@@ -738,10 +750,10 @@ extension SgnEmitter {
     func isDefined(_ c: SgnConstant) -> Bool {
         if c.kind == .closure || c.kind == .entryPoint { return true }
         let d = decl(c)
-        if c.kind == .enumElement { return true }
+        if c.kind == .enumElement || c.isNative { return true }
         guard let m = d.module, m.id == mainModule.id else { return false }
         if c.isForeign, let n = cName(d) { return n.isDefined }
-        if let e = cName(d), !e.isDefined { return false }
+        if let e = cName(d), !e.isDefined || c.kind == .function && isOnlyC(d) { return false }
         if d.kind == .function, let b = d.syntax, !sgnHasBody(b) { return false }
         return true
     }
@@ -808,9 +820,9 @@ extension SgnEmitter {
                 }
             }
         }
-        if c.isForeign, cName(d) == nil { f.nsilThunkKind = .IsThunk }
+        if c.isNative || c.isForeign && cName(d) == nil { f.nsilThunkKind = .IsThunk }
         if c.isForeign, let e = cName(d) {
-            if e.isDefined { f.nsilThunkKind = .IsThunk }
+            if e.isDefined, !isOnlyC(d) { f.nsilThunkKind = .IsThunk }
             f.nsilOtherAttributes.append(ast.string("[asmname \"" + e.name + "\"]"))
             // The C headers' (EmbeddedShims.h, bridge.h): lib/sillower has their bodies.
             if let m = d.module.map({ types.text($0.name) }), m == "SwiftShims" || m == "Bridge" && e.name.hasPrefix("wm_") { f.nsilOtherAttributes.append(ast.string("[clang " + e.name + "]")) }

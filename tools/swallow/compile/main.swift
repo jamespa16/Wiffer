@@ -115,6 +115,9 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     emitter.emitModule(main: main.map { Int32($0.index) } ?? -1)
     cmpLap("SILGen, the program: \(module.functions.count) functions")
     let own = Set(module.functions.filter { $0.isDefinition }.map { SwiftObject($0) })
+    /// The C names of functions that are only declared.
+    func declared() -> Set<String> { Set(module.functions.filter { !$0.isDefinition }.compactMap { SlwModule.attribute("asmname", $0.nsilOtherAttributes) }) }
+    let declaredByProgram = declared()
     var reach = CmpReach(emitter)
     let runtime = cmpRuntime.map { $0.withUTF8Buffer { String(decoding: $0, as: UTF8.self) } }
     for n in runtime { reach.add(n) }
@@ -134,6 +137,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         }
         print("\(place): error: \(x.message)")
     }
+    // What the library wants from a program, such as _swift_allocate.
+    let hooks = declared().subtracting(declaredByProgram)
     // What isn't the program's own is another module's: it goes once nothing uses it.
     for f in module.functions where !own.contains(SwiftObject(f)) { f.bridged.node.nsilLinkage = f.bridged.node.nsilLinkage.withExternal }
     let context = NsilContext(module)
@@ -291,7 +296,12 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     var options = a.isKernel ? SlwOptions.kernel : SlwOptions()
     options.codegen.inline = a.isOptimized
     let m = SlwModule(module, layouts, options)
-    m.lower(roots: module.functions.filter { $0.isDefinition && m.isRoot($0) })
+    // The lowering takes what it needs of the runtime, and that takes what it needs of the program.
+    // As roots, those that nobody uses would count as callers of what they call, until the linker
+    // drops them: too late for the inliner. (If another object did call one, the linker says so.)
+    m.lower(roots: module.functions.filter { f in
+        f.isDefinition && m.isRoot(f) && (f.nsilFlags.contains(.markedAsUsed) || !library.contains(SwiftObject(f)) && !hooks.contains(SlwModule.symbolName(f)))
+    })
     for x in m.problems.prefix(400) { print("not lowered: \(x.message) [\(x.item)]") }
     do throws(SlwError) {
         let bytes = try m.finish()
