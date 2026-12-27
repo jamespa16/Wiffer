@@ -536,3 +536,9 @@ func unseen2(_ x: Int) { if case { struct L { var a = 1; func f() -> Self { self
 func unseen3(_ x: Int) { if case { func f(_ a: Int) -> Int { a }; return 1 }() = x { } }  // ! cannot find 'a' in scope: names that are declared inside a pattern aren't found there
 func unseen4(_ x: Int, _ v: Int) { if case { $0 + v }(1) = x { let y = v; _ = { y }() } }
 func caught10u(_ x: Int) { if case caughtAuto(try throwing()) = x { }; if (try! throwing()) == x { } }
+
+// What the chain gives is an `Int`, however many `?` are wanted.
+class Up1 { func maybe<U>(_ f: () -> U) -> U? { f() } }
+func upw1(_ c: Up1?, _ oi: Int?) { let r: Int?? = c?.maybe { oi }; _ = r }  // ! 'Swift.Int' is not what this optional chain gives, without '?'
+func upw2(_ c: Up1?) { let r: Int?? = c?.maybe { nil }; _ = r }  // ! 'Swift.Int' is not what this optional chain gives, without '?'
+func upw3(_ c: Up1?, _ oi: Int?) -> Int?? { c?.maybe { oi } }  // ! 'Swift.Int' is not what this optional chain gives, without '?'

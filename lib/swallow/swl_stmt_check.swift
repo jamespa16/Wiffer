@@ -1031,13 +1031,18 @@ extension SwlExprChecker {
     private func unwrapEarly(_ node: Int32, _ from: SwlType, _ wanted: SwlType, _ loc: SwlLoc) {
         if isNested || failed { return }
         let kind = body[node].kind
-        guard kind == .optionalEvaluation || kind == .optionalTry, let inner = object(resolved(from)), isVariable(resolved(inner)), object(resolved(wanted)) != nil else { return }
+        guard kind == .optionalEvaluation || kind == .optionalTry, var inner = object(resolved(from)), object(resolved(wanted)) != nil else { return }
         let given = resolved(part(body[node].first))
-        if object(given) != nil || kind == .optionalEvaluation && isVariableOrMember(given) { return }
+        if var next = object(given) {
+            // `oc?.map { 1 }`: what the closure gives.
+            if kind == .optionalTry { return }
+            while true { inner = resolved(next); guard let more = object(inner) else { break }; next = more }
+        } else if kind == .optionalEvaluation, isVariableOrMember(given), body[body[node].first].kind != .unresolvedChain { return }
         var to = resolved(wanted)
         while let next = object(to) { to = resolved(next) }
-        if kind == .optionalEvaluation && isVariable(to) { return }
+        guard isVariable(resolved(inner)), kind == .optionalTry || !isVariable(to) else { return }
         require(.bind, resolved(inner), to, loc)
+        unwrapped = node
     }
     private func open(_ pattern: Int32) -> SwlType {
         if body[pattern].kind == .somePattern { return optional(open(body[pattern].first)) }
@@ -1311,6 +1316,11 @@ extension SwlExprChecker {
                 fail(t.node, "return type of '\(sema.fullName(owner))' requires that '\(sema.shown(type))' conform to '\(sema.shown(owner.opaqueConstraints[index]))'")
                 return
             }
+        }
+        // Right by itself, but `unwrapEarly` says what it has to be made from.
+        if !t.isOptional, body[t.node].kind == .optionalEvaluation, object(t.wanted) != nil, let type = known[t.node], type == t.wanted || types.flags(type).contains(.hasError) {
+            fail(t.node, "'\(sema.shown(withoutOptionals(t.wanted)))' is not what this optional chain gives, without '?'")
+            return
         }
         if !t.wanted.isNone, let type = known[t.node] {
             fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.shown(type))'"

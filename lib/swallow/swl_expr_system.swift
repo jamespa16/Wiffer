@@ -918,7 +918,7 @@ extension SwlExprChecker {
         listNext = [0]; listBefore = [0]; conversionSets.removeAll(keepingCapacity: true); lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); newestAnalysed = -1; chains.removeAll()
-        outermost = -1; levels.removeAll(); sawOpenInout = false
+        outermost = -1; unwrapped = -1; levels.removeAll(); sawOpenInout = false
         serials = 0; undone = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

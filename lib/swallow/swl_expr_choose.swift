@@ -50,7 +50,10 @@ extension SwlExprChecker {
     }
     private func activeCount(_ id: Int32) -> Int {
         let set = constraints[Int(id)].extra
-        return disabledBits(set).reduce(choices[Int(set)].count) { $0 - $1.nonzeroBitCount }
+        // Upstream's repair (`unwrapEarly`) is a choice as well, which only a second attempt takes.
+        let loc = constraints[Int(id)].loc
+        let repairs = loc.part == .contextual && loc.node == unwrapped ? 1 : 0
+        return disabledBits(set).reduce(choices[Int(set)].count + repairs) { $0 - $1.nonzeroBitCount }
     }
     fileprivate func isGeneric(_ d: SwlDecl) -> Bool { !sema.genericParams(of: d).isEmpty || d.isInTypeContext && !sema.contextParams(of: d.parent!).isEmpty }
 

@@ -109,6 +109,8 @@ final class SwlExprChecker {
     /// What is wanted of the value that constraints are being made for is only a variable to
     /// upstream, which looks at it when it makes some of them.
     var isWantedOpen = false
+    /// The expression whose own type `unwrapEarly` bound.
+    var unwrapped: Int32 = -1
     /// The closure being made or checked, or -1.
     var closure: Int32 = -1
     /// What is applied belongs to a default argument, whose function gives it as escaping.
