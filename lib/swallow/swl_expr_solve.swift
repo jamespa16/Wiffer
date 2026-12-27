@@ -308,7 +308,7 @@ extension SwlExprChecker {
     }
 
     @inline(never) private func components() -> [SwlPart] {
-        // The number of a variable's part, or -1.
+        // The number of a variable in `up`, or -1.
         var place = [Int32](repeating: -1, count: vars.count)
         var open: [Int32] = []
         for v in scopeVars {
@@ -317,29 +317,15 @@ extension SwlExprChecker {
             open.append(v)
         }
         work += open.count / 4 + 1
-        // What a variable was given still connects what was said of it, as upstream has it:
-        // after `$E := Int?` both `$a -> $E` and `$b -> $E` are of one part.
-        var known: [Int32] = [], fixedVars: [Int] = []
-        if open.count > 1 {
-            known = place
-            for v in scopeVars where Int(vars[Int(v)].parent) == Int(v) && !vars[Int(v)].fixed.isNone {
-                known[Int(v)] = Int32(open.count + fixedVars.count)
-                fixedVars.append(Int(v))
-            }
-        }
-        /// The variables that a type is written with, each as the one it was joined with.
-        func mentioned(_ t: SwlType, _ f: (Int) -> Void) {
-            var stack = [t]
-            while let next = stack.popLast() {
-                if !hasVariables(next) { continue }
-                work += 1
-                if types.kind(next) == .variable { let i = known[find(self.index(next))]; if i >= 0 { f(Int(i)) } } else { types.forEachOperand(next) { stack.append($0) } }
-            }
-        }
-        var up = Array(0..<open.count + fixedVars.count)
+        var up = Array(open.indices), groups = open.count, isLoose = false
         func root(_ i: Int) -> Int { var i = i; while up[i] != i { up[i] = up[up[i]]; i = up[i] }; return i }
-        func join(_ i: Int, _ j: Int) { let a = root(i), b = root(j); if a != b { up[max(a, b)] = min(a, b) } }
-        for (i, v) in fixedVars.enumerated() { mentioned(vars[v].fixed) { join(open.count + i, $0) } }
+        // The root is the first of its group: one of `open`, if there is any in it.
+        func join(_ i: Int, _ j: Int) {
+            let a = root(i), b = root(j)
+            if a == b { return }
+            up[max(a, b)] = min(a, b)
+            if max(a, b) < open.count { groups -= 1 }
+        }
         var live: [(id: Int32, at: Int)] = []
         for id in scopeConstraints where states[Int(id)] != .retired {
             var first = -1
@@ -348,13 +334,41 @@ extension SwlExprChecker {
                 if i < 0 { return }
                 if first < 0 { first = i } else { join(first, i) }
             }
-            if first >= 0, !fixedVars.isEmpty {
-                mentioned(origins[Int(id)].a) { join(first, $0) }
-                if !origins[Int(id)].b.isNone { mentioned(origins[Int(id)].b) { join(first, $0) } }
-            }
+            if first < 0 { isLoose = true }
             live.append((id, first))
         }
-        if open.count < 2, live.allSatisfy({ $0.at >= 0 }) { return [] }
+        // What follows only joins, and most states are of one part already.
+        if groups < 2, !isLoose { return [] }
+        // What a variable was given still connects what was said of it, as upstream has it:
+        // after `$E := Int?` both `$a -> $E` and `$b -> $E` are of one part.
+        var fixedVars: [Int] = []
+        if open.count > 1 {
+            for v in scopeVars where Int(vars[Int(v)].parent) == Int(v) && !vars[Int(v)].fixed.isNone {
+                place[Int(v)] = Int32(open.count + fixedVars.count)
+                fixedVars.append(Int(v))
+            }
+            up += open.count..<open.count + fixedVars.count
+        }
+        /// Joins with the variables that a type is written with, each as the one it was joined with.
+        func connect(_ i: Int, _ t: SwlType) {
+            func one(_ v: Int) { work += 1; let k = place[find(v)]; if k >= 0 { join(i, Int(k)) } }
+            if t.id < 0 || !hasVariables(t) { return }
+            if let list = types.variables(of: t) { for at in list { one(Int(types.variableLists[at])) }; return }
+            var stack = [t]
+            while let next = stack.popLast() {
+                if !hasVariables(next) { continue }
+                if types.kind(next) == .variable { one(self.index(next)) } else { work += 1; types.forEachOperand(next) { stack.append($0) } }
+            }
+        }
+        for (i, v) in fixedVars.enumerated() { connect(open.count + i, vars[v].fixed) }
+        if !fixedVars.isEmpty {
+            for (id, first) in live where first >= 0 {
+                if groups < 2, !isLoose { return [] }
+                connect(first, origins[Int(id)].a)
+                connect(first, origins[Int(id)].b)
+            }
+        }
+        if groups < 2, !isLoose { return [] }
         var out: [SwlPart] = [], index = [Int](repeating: -1, count: up.count)
         for (i, v) in open.enumerated() {
             let r = root(i)
@@ -363,7 +377,7 @@ extension SwlExprChecker {
         }
         // Those that are one of them by now: ranking looks at each on its own.
         for v in scopeVars where Int(vars[Int(v)].parent) != Int(v) {
-            let i = Int(place[find(Int(v))]); if i >= 0 { out[index[root(i)]].vars.append(v) }
+            let i = Int(place[find(Int(v))]); if i >= 0, i < open.count { out[index[root(i)]].vars.append(v) }
         }
         // And those that have a type, which connect the part when it is looked at again.
         for (i, v) in fixedVars.enumerated() {
