@@ -335,3 +335,31 @@ func rkParts(_ n: RkRaw, _ i: Int, _ s: String) {
     _ = [i, 1].map { Int(s) == $0 }
     _ = r
 }
+
+// Which of a type's protocols is looked through first: a worse solution ends the search for
+// other types after some overloads and not after others.
+class RkA {}
+class RkB: RkA {}
+protocol RkP0 { }
+extension RkP0 { func f(_ x: Int) -> Int { 1 }; func h() -> Int { 1 } }
+protocol RkP1: RkP0 { }
+extension RkP1 { func f(_ x: Double) -> Double { 1 }; func h() -> Double { 1 } }
+protocol RkP2 { }
+extension RkP2 { func f(_ x: Float) -> Float { 1 }; func h() -> Float { 1 } }
+struct RkS1: RkP1, RkP2 { }
+struct RkS2: RkP2 { }
+extension RkS2: RkP1 { }
+class RkC1: RkP1 { }
+class RkC2: RkC1, RkP2 { func h() -> String { "" } }
+func rkOrder(_ c: AnyObject, _ a: RkA, _ b: RkB, _ s: [Int: RkA], _ t: String) {
+    _ = [c, b].lazy.filter { $0 === c }.first
+    _ = [a, b].lazy.filter { $0 === a }.first
+    _ = [a, a].lazy.filter { $0 === a }
+    _ = [a, a].lazy.filter { $0 === a }.isEmpty
+    _ = [a, a].lazy.prefix(1).filter { $0 === a }.first
+    _ = [a].reversed().lazy.filter { $0 === a }.first
+    _ = s.lazy.filter { $0.value === c }.first
+    _ = t.lazy.filter { $0 == "a" }.first
+    let r: Any = RkS2().f(1.0), q: Any = [RkS1()].lazy.map { $0.f(2) }.first, u: Any = RkC2().h() as String
+    _ = (r, q, u, RkS1().f(1), RkC2().f(1))
+}

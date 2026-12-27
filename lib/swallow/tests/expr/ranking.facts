@@ -6181,35 +6181,261 @@
 3188-3188	declref	main.RkP | $0
 31881-31881	declref	[Swift.Bool] | r
 3202-3202	declref	Swift.Int | x
+32129-32129	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+32152-32152	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+32231-32231	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+32257-32257	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+32328-32328	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
+32353-32353	integer_literal	Swift.Float | vendor/swift-stdlib/core/Float.swift:17883
 3242-3242	discard_assignment	Swift.Int
 3242-3325	assign	()
 3246-3246	declref	(main.RkP, (main.RkP) throws -> Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/ranking.swift:336<main.RkP, Swift.Int>
 3246-3325	call	Swift.Int
+32501-32501	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
 3251-3251	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3251-3283	call	main.RkP
 3255-3255	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3255-3282	call	main.RkP
 3259-3259	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3259-3281	call	main.RkP
+32593-32593	discard_assignment	Swift.AnyObject?
+32593-32629	assign	()
+32597-32602	array	[Swift.AnyObject] | vendor/swift-stdlib/core/Array.swift:34249<Swift.AnyObject>
+32597-32604	member_ref	Swift.LazySequence<[Swift.AnyObject]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[Swift.AnyObject]>
+32597-32609	dot_syntax_call	((Swift.AnyObject) -> Swift.Bool) -> [Swift.AnyObject]
+32597-32627	call	[Swift.AnyObject]
+32597-32629	member_ref	Swift.AnyObject? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.AnyObject]>
+32598-32598	declref	Swift.AnyObject | c
+32601-32601	declref	main.RkB | b
+32601-32601	erasure	Swift.AnyObject
+32609-32609	declref	(__owned Swift.LazySequence<[Swift.AnyObject]>) -> ((Swift.AnyObject) -> Swift.Bool) -> [Swift.AnyObject] | vendor/swift-stdlib/core/Sequence.swift:27556<Swift.LazySequence<[Swift.AnyObject]>, Swift.Never>
+32616-32627	closure	(Swift.AnyObject) -> Swift.Bool | captures(c)
+32618-32618	declref	Swift.AnyObject | $0
+32618-32618	inject_into_optional	Swift.AnyObject?
+32618-32625	binary	Swift.Bool
+32621-32621	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+32625-32625	declref	Swift.AnyObject | c
+32625-32625	inject_into_optional	Swift.AnyObject?
 3263-3263	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3263-3280	call	main.RkP
+32639-32639	discard_assignment	Swift.AnyObject?
+32639-32675	assign	()
+32643-32648	array	[Swift.AnyObject] | vendor/swift-stdlib/core/Array.swift:34249<Swift.AnyObject>
+32643-32650	member_ref	Swift.LazySequence<[Swift.AnyObject]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[Swift.AnyObject]>
+32643-32655	dot_syntax_call	((Swift.AnyObject) -> Swift.Bool) -> [Swift.AnyObject]
+32643-32673	call	[Swift.AnyObject]
+32643-32675	member_ref	Swift.AnyObject? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.AnyObject]>
+32644-32644	declref	main.RkA | a
+32644-32644	erasure	Swift.AnyObject
+32647-32647	declref	main.RkB | b
+32647-32647	erasure	Swift.AnyObject
+32655-32655	declref	(__owned Swift.LazySequence<[Swift.AnyObject]>) -> ((Swift.AnyObject) -> Swift.Bool) -> [Swift.AnyObject] | vendor/swift-stdlib/core/Sequence.swift:27556<Swift.LazySequence<[Swift.AnyObject]>, Swift.Never>
+32662-32673	closure	(Swift.AnyObject) -> Swift.Bool | captures(a)
+32664-32664	declref	Swift.AnyObject | $0
+32664-32664	inject_into_optional	Swift.AnyObject?
+32664-32671	binary	Swift.Bool
+32667-32667	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
 3267-3267	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3267-3279	call	main.RkP
+32671-32671	declref	main.RkA | a
+32671-32671	erasure	Swift.AnyObject
+32671-32671	inject_into_optional	Swift.AnyObject?
+32685-32685	discard_assignment	Swift.LazyFilterSequence<[Swift.AnyObject?]>
+32685-32719	assign	()
+32689-32694	array	[Swift.AnyObject?] | vendor/swift-stdlib/core/Array.swift:34249<Swift.AnyObject?>
+32689-32696	member_ref	Swift.LazySequence<[Swift.AnyObject?]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[Swift.AnyObject?]>
+32689-32701	dot_syntax_call	((Swift.AnyObject?) -> Swift.Bool) -> Swift.LazyFilterSequence<[Swift.AnyObject?]>
+32689-32719	call	Swift.LazyFilterSequence<[Swift.AnyObject?]>
+32690-32690	declref	main.RkA | a
+32690-32690	erasure	Swift.AnyObject
+32690-32690	inject_into_optional	Swift.AnyObject?
+32693-32693	declref	main.RkA | a
+32693-32693	erasure	Swift.AnyObject
+32693-32693	inject_into_optional	Swift.AnyObject?
+32701-32701	declref	(__owned Swift.LazySequence<[Swift.AnyObject?]>) -> ((Swift.AnyObject?) -> Swift.Bool) -> Swift.LazyFilterSequence<[Swift.AnyObject?]> | vendor/swift-stdlib/core/Filter.swift:10931<Swift.LazySequence<[Swift.AnyObject?]>>
+32708-32719	closure	(Swift.AnyObject?) -> Swift.Bool | captures(a)
 3271-3271	declref	(main.RkP, k: Swift.Int) -> main.RkP | lib/swallow/tests/expr/ranking.swift:283
 3271-3278	call	main.RkP
+32710-32710	declref	Swift.AnyObject? | $0
+32710-32717	binary	Swift.Bool
+32713-32713	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+32717-32717	declref	main.RkA | a
+32717-32717	erasure	Swift.AnyObject
+32717-32717	inject_into_optional	Swift.AnyObject?
+32725-32725	discard_assignment	Swift.Bool
+32725-32761	assign	()
+32729-32734	array	[Swift.AnyObject?] | vendor/swift-stdlib/core/Array.swift:34249<Swift.AnyObject?>
+32729-32736	member_ref	Swift.LazySequence<[Swift.AnyObject?]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[Swift.AnyObject?]>
+32729-32741	dot_syntax_call	((Swift.AnyObject?) -> Swift.Bool) -> Swift.LazyFilterSequence<[Swift.AnyObject?]>
+32729-32759	call	Swift.LazyFilterSequence<[Swift.AnyObject?]>
+32729-32761	member_ref	Swift.Bool | vendor/swift-stdlib/core/Collection.swift:43312<Swift.LazyFilterSequence<[Swift.AnyObject?]>>
+32730-32730	declref	main.RkA | a
+32730-32730	erasure	Swift.AnyObject
+32730-32730	inject_into_optional	Swift.AnyObject?
+32733-32733	declref	main.RkA | a
+32733-32733	erasure	Swift.AnyObject
+32733-32733	inject_into_optional	Swift.AnyObject?
+32741-32741	declref	(__owned Swift.LazySequence<[Swift.AnyObject?]>) -> ((Swift.AnyObject?) -> Swift.Bool) -> Swift.LazyFilterSequence<[Swift.AnyObject?]> | vendor/swift-stdlib/core/Filter.swift:10931<Swift.LazySequence<[Swift.AnyObject?]>>
+32748-32759	closure	(Swift.AnyObject?) -> Swift.Bool | captures(a)
 3275-3275	default_argument	Swift.Int | lib/swallow/tests/expr/ranking.swift:283 | #1
+32750-32750	declref	Swift.AnyObject? | $0
+32750-32757	binary	Swift.Bool
+32753-32753	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+32757-32757	declref	main.RkA | a
+32757-32757	erasure	Swift.AnyObject
+32757-32757	inject_into_optional	Swift.AnyObject?
 3276-3276	declref	main.RkS | st
 3276-3276	erasure	main.RkP
+32773-32773	discard_assignment	Swift.AnyObject?
+32773-32819	assign	()
+32777-32782	array	[Swift.AnyObject] | vendor/swift-stdlib/core/Array.swift:34249<Swift.AnyObject>
+32777-32784	member_ref	Swift.LazySequence<[Swift.AnyObject]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[Swift.AnyObject]>
+32777-32789	dot_syntax_call	(Swift.Int) -> Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>>
+32777-32797	call	Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>>
+32777-32799	dot_syntax_call	((Swift.AnyObject) -> Swift.Bool) -> Swift.LazyFilterSequence<Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>>>
+32777-32817	call	Swift.LazyFilterSequence<Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>>>
+32777-32819	member_ref	Swift.AnyObject? | vendor/swift-stdlib/core/Collection.swift:43681<Swift.LazyFilterSequence<Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>>>>
+32778-32778	declref	main.RkA | a
+32778-32778	erasure	Swift.AnyObject
+32781-32781	declref	main.RkA | a
+32781-32781	erasure	Swift.AnyObject
+32789-32789	declref	(__owned Swift.LazySequence<[Swift.AnyObject]>) -> (Swift.Int) -> Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>> | vendor/swift-stdlib/core/Collection.swift:52054<Swift.LazySequence<[Swift.AnyObject]>>
+32796-32796	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+32799-32799	declref	(__owned Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>>) -> ((Swift.AnyObject) -> Swift.Bool) -> Swift.LazyFilterSequence<Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>>> | vendor/swift-stdlib/core/Filter.swift:10931<Swift.Slice<Swift.LazySequence<[Swift.AnyObject]>>>
+32806-32817	closure	(Swift.AnyObject) -> Swift.Bool | captures(a)
+32808-32808	declref	Swift.AnyObject | $0
+32808-32808	inject_into_optional	Swift.AnyObject?
+32808-32815	binary	Swift.Bool
+32811-32811	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+32815-32815	declref	main.RkA | a
+32815-32815	erasure	Swift.AnyObject
+32815-32815	inject_into_optional	Swift.AnyObject?
+32829-32829	discard_assignment	Swift.AnyObject??
+32829-32873	assign	()
+32833-32835	array	[Swift.AnyObject?] | vendor/swift-stdlib/core/Array.swift:34249<Swift.AnyObject?>
+32833-32837	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.AnyObject?]>
+32833-32846	call	Swift.ReversedCollection<[Swift.AnyObject?]>
+32833-32848	member_ref	Swift.LazySequence<Swift.ReversedCollection<[Swift.AnyObject?]>> | vendor/swift-stdlib/core/LazySequence.swift:8599<Swift.ReversedCollection<[Swift.AnyObject?]>>
+32833-32853	dot_syntax_call	((Swift.AnyObject?) -> Swift.Bool) -> Swift.LazyFilterSequence<Swift.ReversedCollection<[Swift.AnyObject?]>>
+32833-32871	call	Swift.LazyFilterSequence<Swift.ReversedCollection<[Swift.AnyObject?]>>
+32833-32873	member_ref	Swift.AnyObject?? | vendor/swift-stdlib/core/Collection.swift:43681<Swift.LazyFilterSequence<Swift.ReversedCollection<[Swift.AnyObject?]>>>
+32834-32834	declref	main.RkA | a
+32834-32834	erasure	Swift.AnyObject
+32834-32834	inject_into_optional	Swift.AnyObject?
+32837-32837	declref	(__owned [Swift.AnyObject?]) -> () -> Swift.ReversedCollection<[Swift.AnyObject?]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.AnyObject?]>
+32853-32853	declref	(__owned Swift.LazySequence<Swift.ReversedCollection<[Swift.AnyObject?]>>) -> ((Swift.AnyObject?) -> Swift.Bool) -> Swift.LazyFilterSequence<Swift.ReversedCollection<[Swift.AnyObject?]>> | vendor/swift-stdlib/core/Filter.swift:10931<Swift.LazySequence<Swift.ReversedCollection<[Swift.AnyObject?]>>>
 3286-3325	closure	(main.RkP) -> Swift.Int | captures()
 3286-3325	function_conversion	(main.RkP) throws -> Swift.Int
+32860-32871	closure	(Swift.AnyObject?) -> Swift.Bool | captures(a)
+32862-32862	declref	Swift.AnyObject? | $0
+32862-32869	binary	Swift.Bool
+32865-32865	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+32869-32869	declref	main.RkA | a
+32869-32869	erasure	Swift.AnyObject
+32869-32869	inject_into_optional	Swift.AnyObject?
 3288	pattern_named	Swift.Int | x
+32883-32883	discard_assignment	(key: Swift.Int, value: main.RkA)?
+32883-32920	assign	()
+32887-32887	declref	[Swift.Int : main.RkA] | s
+32887-32889	member_ref	Swift.LazySequence<[Swift.Int : main.RkA]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[Swift.Int : main.RkA]>
+32887-32894	dot_syntax_call	(((key: Swift.Int, value: main.RkA)) -> Swift.Bool) -> Swift.LazyFilterSequence<[Swift.Int : main.RkA]>
+32887-32918	call	Swift.LazyFilterSequence<[Swift.Int : main.RkA]>
+32887-32920	member_ref	(key: Swift.Int, value: main.RkA)? | vendor/swift-stdlib/core/Collection.swift:43681<Swift.LazyFilterSequence<[Swift.Int : main.RkA]>>
+32894-32894	declref	(__owned Swift.LazySequence<[Swift.Int : main.RkA]>) -> (((key: Swift.Int, value: main.RkA)) -> Swift.Bool) -> Swift.LazyFilterSequence<[Swift.Int : main.RkA]> | vendor/swift-stdlib/core/Filter.swift:10931<Swift.LazySequence<[Swift.Int : main.RkA]>>
+32901-32918	closure	((key: Swift.Int, value: main.RkA)) -> Swift.Bool | captures(c)
+32903-32903	declref	(key: Swift.Int, value: main.RkA) | $0
+32903-32906	erasure	Swift.AnyObject
+32903-32906	inject_into_optional	Swift.AnyObject?
+32903-32906	tuple_element	main.RkA | .1
+32903-32916	binary	Swift.Bool
+32912-32912	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+32916-32916	declref	Swift.AnyObject | c
+32916-32916	inject_into_optional	Swift.AnyObject?
+32930-32930	discard_assignment	Swift.Character?
+32930-32962	assign	()
+32934-32934	declref	Swift.String | t
+32934-32936	member_ref	Swift.LazySequence<Swift.String> | vendor/swift-stdlib/core/LazySequence.swift:8599<Swift.String>
+32934-32941	dot_syntax_call	((Swift.Character) -> Swift.Bool) -> Swift.LazyFilterSequence<Swift.String>
+32934-32960	call	Swift.LazyFilterSequence<Swift.String>
+32934-32962	member_ref	Swift.Character? | vendor/swift-stdlib/core/Collection.swift:43681<Swift.LazyFilterSequence<Swift.String>>
+32941-32941	declref	(__owned Swift.LazySequence<Swift.String>) -> ((Swift.Character) -> Swift.Bool) -> Swift.LazyFilterSequence<Swift.String> | vendor/swift-stdlib/core/Filter.swift:10931<Swift.LazySequence<Swift.String>>
+32948-32960	closure	(Swift.Character) -> Swift.Bool | captures()
+32950-32950	declref	Swift.Character | $0
+32950-32956	binary	Swift.Bool
+32953-32953	declref	(Swift.Character.Type) -> (Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Character>
+32953-32953	dot_syntax_call	(Swift.Character, Swift.Character) -> Swift.Bool
+32953-32953	type	Swift.Character.Type
+32956-32956	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
 3296-3296	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3296-3313	call	Swift.Int
+32972	pattern_named	Any | q
+32972	pattern_named	Any | r
+32972	pattern_named	Any | u
+32972	pattern_typed	Any
+32972	pattern_typed	Any
+32972	pattern_typed	Any
+32985-32985	constructor_ref_call	() -> main.RkS2
+32985-32985	declref	(main.RkS2.Type) -> () -> main.RkS2 | implicit RkS2.init()
+32985-32985	type	main.RkS2.Type
+32985-32990	call	main.RkS2
+32985-32992	dot_syntax_call	(Swift.Double) -> Swift.Double
+32985-32997	call	Swift.Double
+32985-32997	erasure	Any
+32992-32992	declref	(main.RkS2) -> (Swift.Double) -> Swift.Double | lib/swallow/tests/expr/ranking.swift:32199<main.RkS2>
+32994-32994	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
 3300-3300	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3300-3312	call	Swift.Int
+33009-33016	array	[main.RkS1] | vendor/swift-stdlib/core/Array.swift:34249<main.RkS1>
+33009-33018	member_ref	Swift.LazySequence<[main.RkS1]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[main.RkS1]>
+33009-33023	dot_syntax_call	((main.RkS1) -> Swift.Int) -> Swift.LazyMapSequence<[main.RkS1], Swift.Int>
+33009-33037	call	Swift.LazyMapSequence<[main.RkS1], Swift.Int>
+33009-33039	erasure	Any
+33009-33039	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<Swift.LazyMapSequence<[main.RkS1], Swift.Int>>
+33010-33010	constructor_ref_call	() -> main.RkS1
+33010-33010	declref	(main.RkS1.Type) -> () -> main.RkS1 | implicit RkS1.init()
+33010-33010	type	main.RkS1.Type
+33010-33015	call	main.RkS1
+33023-33023	declref	(Swift.LazySequence<[main.RkS1]>) -> ((main.RkS1) -> Swift.Int) -> Swift.LazyMapSequence<[main.RkS1], Swift.Int> | vendor/swift-stdlib/core/Map.swift:6500<Swift.LazySequence<[main.RkS1]>, Swift.Int>
+33027-33037	closure	(main.RkS1) -> Swift.Int | captures()
+33029-33029	declref	main.RkS1 | $0
+33029-33032	dot_syntax_call	(Swift.Int) -> Swift.Int
+33029-33035	call	Swift.Int
+33032-33032	declref	(main.RkS1) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:32103<main.RkS1>
+33034-33034	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 3304-3304	declref	(main.RkP) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:468<main.RkP>
 3304-3311	call	Swift.Int
+33055-33055	constructor_ref_call	() -> main.RkC2
+33055-33055	declref	(main.RkC2.Type) -> () -> main.RkC2 | implicit RkC2.init()
+33055-33055	type	main.RkC2.Type
+33055-33060	call	main.RkC2
+33055-33062	dot_syntax_call	() -> Swift.String
+33055-33064	call	Swift.String
+33055-33069	coerce	Swift.String
+33055-33069	erasure	Any
+33062-33062	declref	(main.RkC2) -> () -> Swift.String | lib/swallow/tests/expr/ranking.swift:32480
+33080-33080	discard_assignment	(Any, Any, Any, Swift.Int, Swift.Int)
+33080-33118	assign	()
+33084-33118	tuple	(Any, Any, Any, Swift.Int, Swift.Int)
+33085-33085	declref	Any | r
+33088-33088	declref	Any | q
 3309-3309	declref	main.RkP | $0
+33091-33091	declref	Any | u
+33094-33094	constructor_ref_call	() -> main.RkS1
+33094-33094	declref	(main.RkS1.Type) -> () -> main.RkS1 | implicit RkS1.init()
+33094-33094	type	main.RkS1.Type
+33094-33099	call	main.RkS1
+33094-33101	dot_syntax_call	(Swift.Int) -> Swift.Int
+33094-33104	call	Swift.Int
+33101-33101	declref	(main.RkS1) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:32103<main.RkS1>
+33103-33103	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+33107-33107	constructor_ref_call	() -> main.RkC2
+33107-33107	declref	(main.RkC2.Type) -> () -> main.RkC2 | implicit RkC2.init()
+33107-33107	type	main.RkC2.Type
+33107-33112	call	main.RkC2
+33107-33114	dot_syntax_call	(Swift.Int) -> Swift.Int
+33107-33117	call	Swift.Int
+33114-33114	declref	(main.RkC2) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:32103<main.RkC2>
+33116-33116	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 332-332	declref	main.RkP | x
 3323-3323	declref	Swift.Int | x
 3363-3363	discard_assignment	Swift.Int

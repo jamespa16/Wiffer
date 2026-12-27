@@ -53,6 +53,9 @@ public final class SwlConformanceTable {
     var list: [SwlConformance] = []
     /// In the order they are checked in: a declaration's written ones, then what those imply.
     var order: [SwlConformance] = []
+    /// The protocols in the order that a member is looked for in them: those that were entered
+    /// last come first.
+    var searched: [SwlDecl] = []
 }
 
 /// A type's conformance: one that a declaration states, for these generic arguments,
@@ -148,8 +151,25 @@ extension SwlSema {
             return x == y ? a.at < b.at : x < y
         }
         table.order = found.map { $0.entry }
+        table.searched = entered(nominal, contexts, stated, table).reversed()
         table.list = table.entries.values.sorted { a, b in a.context.id != b.context.id ? a.context.id < b.context.id : compareTypeDecls(a.proto, b.proto) < 0 }
         return table
+    }
+    /// The protocols of a nominal type in the order they come into upstream's table: from
+    /// the source everything explicit first and what that implies at the end, from a module
+    /// that is only imported each context with all that it has.
+    private func entered(_ nominal: SwlDecl, _ contexts: [SwlDecl], _ stated: [[SwlConformance]], _ table: SwlConformanceTable) -> [SwlDecl] {
+        var out: [SwlDecl] = [], seen: Set<Int32> = []
+        func enter(_ proto: SwlDecl) { if seen.insert(proto.id).inserted { out.append(proto) } }
+        let main = modules.last
+        func isSource(_ i: Int) -> Bool { contexts[i].module === main }
+        if isSource(0) { for c in stated[0] where c.source == .synthesized { enter(c.proto) } }
+        for i in contexts.indices {
+            for c in stated[i] where isSource(i) ? c.source == .explicit : c.source != .inherited && table.entries[c.proto.id] === c { enter(c.proto) }
+        }
+        if let base = superclassDecl(of: nominal), base !== nominal { for p in conformances(of: base).searched.reversed() { enter(p) } }
+        for list in stated { for c in list { enter(c.proto) } }
+        return out
     }
     private func reportRedundant(_ c: SwlConformance) {
         report("redundant conformance of '\(types.text(c.nominal.name))' to protocol '\(types.text(c.proto.name))'", c.context)
