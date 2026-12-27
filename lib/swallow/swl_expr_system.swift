@@ -620,7 +620,9 @@ extension SwlExprChecker {
                     }
                     // Whether a pointer's parameter was known by itself makes a difference (convert).
                     let isPointer = c.kind == .argument && pointerKind(withoutOptionals(c.b)) != nil
-                    setTypes(id, simplify(c.a), c.b.isNone || isPointer ? c.b : simplify(c.b))
+                    // And whether an argument's type was known when the call was made (opening).
+                    let isCall = c.kind == .disjunction && choices[Int(c.extra)].first?.kind == .direction
+                    setTypes(id, isCall ? c.a : simplify(c.a), c.b.isNone || isPointer ? c.b : simplify(c.b))
                 }
             }
         }
@@ -657,7 +659,11 @@ extension SwlExprChecker {
             }
             return result
         case .conforms, .literal, .transitivelyConforms: return simplifyConformance(c)
-        case .applicable: return simplifyApplicable(c)
+        case .applicable:
+            // With the arguments' types as they were when the call was made (opening).
+            var call = c
+            call.a = origins[Int(id)].a
+            return simplifyApplicable(call)
         case .disjunction: return simplifyDisjunction(id)
         case .member, .implicitMember: return simplifyMember(c)
         case .optionalObject: return simplifyOptionalObject(c)
