@@ -400,7 +400,8 @@ func rkCovered(_ i: Int, _ b: Bool, _ oi: Int?) {
     _ = (r, s)
 }
 
-// What `T` is counts between two solutions, though other choices were made before it was one.
+// What `T` is counts between two solutions, though other choices were made before it was one:
+// the `T` of `map`, and what a set is of when only the closure is left.
 func rkSame(_ x: Int) -> Int { x }
 func rkSame(_ x: String) -> Int? { nil }
 func rkBefore(_ a: [Int], _ d: [String: Int]) {
@@ -409,4 +410,11 @@ func rkBefore(_ a: [Int], _ d: [String: Int]) {
     r = [].map(rkSame).first ?? Array(d.values).first
     let f = { () -> Int? in [].map(rkSame).first ?? a.first }
     _ = (r, f)
+}
+func rkSet(_ x: Double) {
+    let r: Any = Set([2 * 1.5]).filter { $0 == nil }.first
+    let s = Set([2 * 1.5]).filter { $0 == nil }
+    let t = Set([x * x]).filter { $0 == nil }
+    let u = Array([2 * 1.5]).filter { $0 == nil }
+    _ = (r, s, t, u)
 }

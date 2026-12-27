@@ -6821,97 +6821,199 @@
 3478-3500	call	main.RkP
 3482-3482	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3482-3499	call	main.RkP
-34854-34854	declref	Swift.Int | x
 3486-3486	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3486-3498	call	main.RkP
-34893-34893	nil_literal	Swift.Int?
 3490-3490	declref	(main.RkP, k: Swift.Int) -> main.RkP | lib/swallow/tests/expr/ranking.swift:283
 3490-3497	call	main.RkP
+34927-34927	declref	Swift.Int | x
 3494-3494	default_argument	Swift.Int | lib/swallow/tests/expr/ranking.swift:283 | #1
 3495-3495	declref	main.RkS | st
 3495-3495	erasure	main.RkP
-34951	pattern_named	Swift.Int? | r
-34951	pattern_typed	Swift.Int?
-34965-34966	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
-34965-34968	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
-34965-34978	call	[Swift.Int]
-34965-34980	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
-34965-34991	binary	Swift.Int?
-34968-34968	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
-34972-34972	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34823
-34972-34972	function_conversion	(Swift.Int) -> Swift.Int
-34986-34986	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int?) throws -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.Int>
-34989-34989	declref	[Swift.Int] | a
-34989-34991	autoclosure	() throws -> Swift.Int?
-34989-34991	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
-35001-35001	declref	Swift.Int? | r
-35001-35038	assign	()
-35005-35006	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
-35005-35008	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
-35005-35018	call	[Swift.Int]
-35005-35020	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
-35005-35038	binary	Swift.Int?
-35008-35008	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
-35012-35012	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34823
-35012-35012	function_conversion	(Swift.Int) -> Swift.Int
-35026-35026	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int?) throws -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.Int>
-35029-35029	constructor_ref_call	([Swift.Int]) -> [Swift.Int]
-35029-35029	declref	([Swift.Int].Type) -> ([Swift.Int]) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, [Swift.Int]>
-35029-35029	type	[Swift.Int].Type
-35029-35036	call	[Swift.Int]
-35029-35038	autoclosure	() throws -> Swift.Int?
-35029-35038	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+34966-34966	nil_literal	Swift.Int?
+35024	pattern_named	Swift.Int? | r
+35024	pattern_typed	Swift.Int?
 3503-3542	closure	(main.RkP) -> Swift.Int | captures()
 3503-3542	function_conversion	(main.RkP) throws -> Swift.Int
-35035-35035	declref	[Swift.Int] | a
-35048-35048	declref	Swift.Int? | r
-35048-35092	assign	()
+35038-35039	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+35038-35041	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
+35038-35051	call	[Swift.Int]
+35038-35053	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+35038-35064	binary	Swift.Int?
+35041-35041	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
+35045-35045	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34896
+35045-35045	function_conversion	(Swift.Int) -> Swift.Int
 3505	pattern_named	main.RkP | x
-35052-35053	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
-35052-35055	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
-35052-35065	call	[Swift.Int]
-35052-35067	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
-35052-35092	binary	Swift.Int?
-35055-35055	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
-35059-35059	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34823
-35059-35059	function_conversion	(Swift.Int) -> Swift.Int
-35073-35073	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int?) throws -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.Int>
-35076-35076	constructor_ref_call	(Swift.Dictionary<Swift.String, Swift.Int>.Values) -> [Swift.Int]
-35076-35076	declref	([Swift.Int].Type) -> (Swift.Dictionary<Swift.String, Swift.Int>.Values) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.Dictionary<Swift.String, Swift.Int>.Values>
-35076-35076	type	[Swift.Int].Type
-35076-35090	call	[Swift.Int]
-35076-35092	autoclosure	() throws -> Swift.Int?
-35076-35092	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
-35082-35082	declref	[Swift.String : Swift.Int] | d
-35082-35084	member_ref	Swift.Dictionary<Swift.String, Swift.Int>.Values | vendor/swift-stdlib/core/Dictionary.swift:59128<Swift.String, Swift.Int>
-35102	pattern_named	() -> Swift.Int? | f
-35110-35158	closure	() -> Swift.Int? | captures(a)
-35126-35127	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
-35126-35129	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
-35126-35139	call	[Swift.Int]
-35126-35141	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
-35126-35152	binary	Swift.Int?
-35129-35129	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
+35059-35059	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int?) throws -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.Int>
+35062-35062	declref	[Swift.Int] | a
+35062-35064	autoclosure	() throws -> Swift.Int?
+35062-35064	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+35074-35074	declref	Swift.Int? | r
+35074-35111	assign	()
+35078-35079	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+35078-35081	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
+35078-35091	call	[Swift.Int]
+35078-35093	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+35078-35111	binary	Swift.Int?
+35081-35081	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
+35085-35085	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34896
+35085-35085	function_conversion	(Swift.Int) -> Swift.Int
+35099-35099	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int?) throws -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.Int>
+35102-35102	constructor_ref_call	([Swift.Int]) -> [Swift.Int]
+35102-35102	declref	([Swift.Int].Type) -> ([Swift.Int]) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, [Swift.Int]>
+35102-35102	type	[Swift.Int].Type
+35102-35109	call	[Swift.Int]
+35102-35111	autoclosure	() throws -> Swift.Int?
+35102-35111	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+35108-35108	declref	[Swift.Int] | a
+35121-35121	declref	Swift.Int? | r
+35121-35165	assign	()
+35125-35126	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+35125-35128	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
+35125-35138	call	[Swift.Int]
+35125-35140	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+35125-35165	binary	Swift.Int?
+35128-35128	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
 3513-3513	declref	main.RkP | $0
-35133-35133	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34823
-35133-35133	function_conversion	(Swift.Int) -> Swift.Int
-35147-35147	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int?) throws -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.Int>
-35150-35150	declref	[Swift.Int] | a
-35150-35152	autoclosure	() throws -> Swift.Int?
-35150-35152	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
-35164-35164	discard_assignment	(Swift.Int?, () -> Swift.Int?)
-35164-35173	assign	()
-35168-35173	tuple	(Swift.Int?, () -> Swift.Int?)
-35169-35169	declref	Swift.Int? | r
-35169-35169	load	Swift.Int?
-35172-35172	declref	() -> Swift.Int? | f
+35132-35132	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34896
+35132-35132	function_conversion	(Swift.Int) -> Swift.Int
+35146-35146	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int?) throws -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.Int>
+35149-35149	constructor_ref_call	(Swift.Dictionary<Swift.String, Swift.Int>.Values) -> [Swift.Int]
+35149-35149	declref	([Swift.Int].Type) -> (Swift.Dictionary<Swift.String, Swift.Int>.Values) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.Dictionary<Swift.String, Swift.Int>.Values>
+35149-35149	type	[Swift.Int].Type
+35149-35163	call	[Swift.Int]
+35149-35165	autoclosure	() throws -> Swift.Int?
+35149-35165	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+35155-35155	declref	[Swift.String : Swift.Int] | d
+35155-35157	member_ref	Swift.Dictionary<Swift.String, Swift.Int>.Values | vendor/swift-stdlib/core/Dictionary.swift:59128<Swift.String, Swift.Int>
+35175	pattern_named	() -> Swift.Int? | f
+35183-35231	closure	() -> Swift.Int? | captures(a)
+35199-35200	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+35199-35202	dot_syntax_call	((Swift.Int) -> Swift.Int) -> [Swift.Int]
+35199-35212	call	[Swift.Int]
+35199-35214	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+35199-35225	binary	Swift.Int?
+35202-35202	declref	([Swift.Int]) -> ((Swift.Int) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], Swift.Int, Swift.Never>
+35206-35206	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:34896
+35206-35206	function_conversion	(Swift.Int) -> Swift.Int
+35220-35220	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int?) throws -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:30527<Swift.Int>
+35223-35223	declref	[Swift.Int] | a
+35223-35225	autoclosure	() throws -> Swift.Int?
+35223-35225	member_ref	Swift.Int? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.Int]>
+35237-35237	discard_assignment	(Swift.Int?, () -> Swift.Int?)
+35237-35246	assign	()
 3524-3524	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3524-3540	call	Swift.Int
+35241-35246	tuple	(Swift.Int?, () -> Swift.Int?)
+35242-35242	declref	Swift.Int? | r
+35242-35242	load	Swift.Int?
+35245-35245	declref	() -> Swift.Int? | f
 3528-3528	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3528-3539	call	Swift.Int
+35280	pattern_named	Any | r
+35280	pattern_typed	Any
+35293-35293	constructor_ref_call	(__owned [Swift.Double]) -> Swift.Set<Swift.Double>
+35293-35293	declref	(Swift.Set<Swift.Double>.Type) -> (__owned [Swift.Double]) -> Swift.Set<Swift.Double> | vendor/swift-stdlib/core/Set.swift:24692<Swift.Double, [Swift.Double]>
+35293-35293	type	Swift.Set<Swift.Double>.Type
+35293-35306	call	Swift.Set<Swift.Double>
+35293-35308	dot_syntax_call	((Swift.Double) -> Swift.Bool) -> Swift.Set<Swift.Double>
+35293-35327	call	Swift.Set<Swift.Double>
+35293-35329	erasure	Any
+35293-35329	member_ref	Swift.Double? | vendor/swift-stdlib/core/Collection.swift:43681<Swift.Set<Swift.Double>>
+35297-35305	array	[Swift.Double] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Double>
+35298-35298	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+35298-35302	binary	Swift.Double
+35300-35300	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:30307
+35300-35300	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Double
+35300-35300	type	Swift.Double.Type
+35302-35302	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+35308-35308	declref	(__owned Swift.Set<Swift.Double>) -> ((Swift.Double) -> Swift.Bool) -> Swift.Set<Swift.Double> | vendor/swift-stdlib/core/Set.swift:11501<Swift.Double, Swift.Never>
+35315-35327	closure	(Swift.Double) -> Swift.Bool | captures()
+35317-35317	declref	Swift.Double | $0
+35317-35317	inject_into_optional	Swift.Double?
+35317-35323	binary	Swift.Bool
 3532-3532	declref	(main.RkP) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:468<main.RkP>
 3532-3538	call	Swift.Int
+35320-35320	declref	(Swift.Double?.Type) -> (Swift.Double?, Swift.Double?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Double?>
+35320-35320	dot_syntax_call	(Swift.Double?, Swift.Double?) -> Swift.Bool
+35320-35320	type	Swift.Double?.Type
+35323-35323	nil_literal	Swift.Double?
+35339	pattern_named	Swift.Set<Swift.Double> | s
+35347-35347	constructor_ref_call	(__owned [Swift.Double]) -> Swift.Set<Swift.Double>
+35347-35347	declref	(Swift.Set<Swift.Double>.Type) -> (__owned [Swift.Double]) -> Swift.Set<Swift.Double> | vendor/swift-stdlib/core/Set.swift:24692<Swift.Double, [Swift.Double]>
+35347-35347	type	Swift.Set<Swift.Double>.Type
+35347-35360	call	Swift.Set<Swift.Double>
+35347-35362	dot_syntax_call	((Swift.Double) -> Swift.Bool) -> Swift.Set<Swift.Double>
+35347-35381	call	Swift.Set<Swift.Double>
+35351-35359	array	[Swift.Double] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Double>
+35352-35352	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+35352-35356	binary	Swift.Double
+35354-35354	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:30307
+35354-35354	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Double
+35354-35354	type	Swift.Double.Type
+35356-35356	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+35362-35362	declref	(__owned Swift.Set<Swift.Double>) -> ((Swift.Double) -> Swift.Bool) -> Swift.Set<Swift.Double> | vendor/swift-stdlib/core/Set.swift:11501<Swift.Double, Swift.Never>
+35369-35381	closure	(Swift.Double) -> Swift.Bool | captures()
 3537-3537	declref	main.RkP | x
+35371-35371	declref	Swift.Double | $0
+35371-35371	inject_into_optional	Swift.Double?
+35371-35377	binary	Swift.Bool
+35374-35374	declref	(Swift.Double?.Type) -> (Swift.Double?, Swift.Double?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Double?>
+35374-35374	dot_syntax_call	(Swift.Double?, Swift.Double?) -> Swift.Bool
+35374-35374	type	Swift.Double?.Type
+35377-35377	nil_literal	Swift.Double?
+35387	pattern_named	Swift.Set<Swift.Double> | t
+35395-35395	constructor_ref_call	(__owned [Swift.Double]) -> Swift.Set<Swift.Double>
+35395-35395	declref	(Swift.Set<Swift.Double>.Type) -> (__owned [Swift.Double]) -> Swift.Set<Swift.Double> | vendor/swift-stdlib/core/Set.swift:24692<Swift.Double, [Swift.Double]>
+35395-35395	type	Swift.Set<Swift.Double>.Type
+35395-35406	call	Swift.Set<Swift.Double>
+35395-35408	dot_syntax_call	((Swift.Double) -> Swift.Bool) -> Swift.Set<Swift.Double>
+35395-35427	call	Swift.Set<Swift.Double>
+35399-35405	array	[Swift.Double] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Double>
+35400-35400	declref	Swift.Double | x
+35400-35404	binary	Swift.Double
+35402-35402	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:30307
+35402-35402	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Double
+35402-35402	type	Swift.Double.Type
+35404-35404	declref	Swift.Double | x
+35408-35408	declref	(__owned Swift.Set<Swift.Double>) -> ((Swift.Double) -> Swift.Bool) -> Swift.Set<Swift.Double> | vendor/swift-stdlib/core/Set.swift:11501<Swift.Double, Swift.Never>
+35415-35427	closure	(Swift.Double) -> Swift.Bool | captures()
+35417-35417	declref	Swift.Double | $0
+35417-35417	inject_into_optional	Swift.Double?
+35417-35423	binary	Swift.Bool
+35420-35420	declref	(Swift.Double?.Type) -> (Swift.Double?, Swift.Double?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Double?>
+35420-35420	dot_syntax_call	(Swift.Double?, Swift.Double?) -> Swift.Bool
+35420-35420	type	Swift.Double?.Type
+35423-35423	nil_literal	Swift.Double?
+35433	pattern_named	[Swift.Double] | u
+35441-35441	constructor_ref_call	([Swift.Double]) -> [Swift.Double]
+35441-35441	declref	([Swift.Double].Type) -> ([Swift.Double]) -> [Swift.Double] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Double, [Swift.Double]>
+35441-35441	type	[Swift.Double].Type
+35441-35456	call	[Swift.Double]
+35441-35458	dot_syntax_call	((Swift.Double) -> Swift.Bool) -> [Swift.Double]
+35441-35477	call	[Swift.Double]
+35447-35455	array	[Swift.Double] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Double>
+35448-35448	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+35448-35452	binary	Swift.Double
+35450-35450	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:30307
+35450-35450	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Double
+35450-35450	type	Swift.Double.Type
+35452-35452	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+35458-35458	declref	(__owned [Swift.Double]) -> ((Swift.Double) -> Swift.Bool) -> [Swift.Double] | vendor/swift-stdlib/core/ArrayType.swift:2515<[Swift.Double], Swift.Never>
+35465-35477	closure	(Swift.Double) -> Swift.Bool | captures()
+35467-35467	declref	Swift.Double | $0
+35467-35467	inject_into_optional	Swift.Double?
+35467-35473	binary	Swift.Bool
+35470-35470	declref	(Swift.Double?.Type) -> (Swift.Double?, Swift.Double?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Double?>
+35470-35470	dot_syntax_call	(Swift.Double?, Swift.Double?) -> Swift.Bool
+35470-35470	type	Swift.Double?.Type
+35473-35473	nil_literal	Swift.Double?
+35483-35483	discard_assignment	(Any, Swift.Set<Swift.Double>, Swift.Set<Swift.Double>, [Swift.Double])
+35483-35498	assign	()
+35487-35498	tuple	(Any, Swift.Set<Swift.Double>, Swift.Set<Swift.Double>, [Swift.Double])
+35488-35488	declref	Any | r
+35491-35491	declref	Swift.Set<Swift.Double> | s
+35494-35494	declref	Swift.Set<Swift.Double> | t
+35497-35497	declref	[Swift.Double] | u
 3580-3580	discard_assignment	Swift.Int
 3580-3658	assign	()
 3584-3584	declref	(main.RkP, (main.RkP) throws -> Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/ranking.swift:336<main.RkP, Swift.Int>

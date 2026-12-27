@@ -463,6 +463,21 @@ extension SwlExprChecker {
             prefer(o, &out)
             out.overloads.append(o)
         }
+        // Those from before that are open here: `Set([x]).filter { $0 == nil }`, what is a set of
+        // when only the closure is left.
+        var open: [Int] = []
+        for i in 0..<base.overloads where overloads[i].baseSerial > 0 { open.append(i) }
+        work += base.overloads / 64
+        if !open.isEmpty {
+            var isHere = [Bool](repeating: false, count: vars.count)
+            for v in scopeVars { isHere[Int(v)] = true }
+            for i in open {
+                var o = overloads[i]
+                guard types.contains(o.base, { self.types.kind($0) == .variable && self.index($0) < isHere.count && isHere[self.index($0)] }) else { continue }
+                o.base = settled(o.base)
+                prefer(o, &out)
+            }
+        }
         // A part's variables are the solution's as well, like those it had already.
         out.preferred += preferred[base.preferred...]
         out.preferred.sort { $0.serial < $1.serial }
