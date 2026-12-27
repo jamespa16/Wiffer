@@ -21,7 +21,7 @@ func b1(_ s: S) { let f = s.m; _ = f }
 func b2(_ n: borrowing N) { let f = n.b; f() }
 func b3(_ n: consuming N) { let f = n.a; f() }
 func b4(_ n: consuming N) { let t = type(of: n); _ = t }
-func b5(_ n: consuming N) { print("\(n)") }  // ! this expression is not supported here
+func b5(_ n: consuming N) { print("\(n)") }  // ! this expression has no valid type
 func b6(_ n: consuming N) { let a: AnyObject = K(); _ = a as! N }  // ! noncopyable types cannot be conditionally cast
 func b7(_ n: consuming N) { if n is N { }; _ = n as? N; _ = n as! N; _ = n as N }  // ! noncopyable types cannot be conditionally cast | noncopyable types cannot be conditionally cast | noncopyable types cannot be conditionally cast
 func b8(_ n: consuming N...) { }  // ! 'consuming' must not be used on variadic parameters

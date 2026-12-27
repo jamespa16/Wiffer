@@ -1268,8 +1268,14 @@ extension SwlExprChecker {
         var list: [Int32] = []
         var stack = [t.node]
         while let id = stack.popLast() {
+            // A string's interpolations are solved with the string, but the values in them can
+            // be looked at by themselves.
+            if body[id].kind == .tap {
+                for call in body.children(id).dropFirst() where body[call].kind == .call { stack += body.children(call).dropFirst() }
+                continue
+            }
             list.append(id)
-            if body[id].kind != .closure, body[id].kind != .tap, body[id].kind != .ifExpr, body[id].kind != .switchExpr { stack += body.children(id) }
+            if body[id].kind != .closure, body[id].kind != .ifExpr, body[id].kind != .switchExpr { stack += body.children(id) }
         }
         let kept = body.nodes
         var known: [Int32: SwlType] = [:]

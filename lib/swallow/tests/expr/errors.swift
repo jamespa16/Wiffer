@@ -510,3 +510,7 @@ func open2u(_ s: any OpenP) { _ = OpenK(s.over(1)) }  // ! no way to call this w
 func open3u(_ s: any OpenP) { _ = OpenI(s.over(1)) }  // ! no way to call this with arguments of type (main.OpenP)
 func open4u(_ s: any OpenP) { openH(s.over(1)) { $0 } }  // ! no way to call this with arguments of type (main.OpenP, (_) -> _)
 func open5u(_ s: any BinaryFloatingPoint) { _ = Int(s); _ = Int(s.rounded(.up)) }  // ! no way to call this with arguments of type (Swift.BinaryFloatingPoint)
+func inner1u(_ n: [String]) -> [String] { return n + ["\(n.count)", n.nope(1)] }  // ! value of type '[Swift.String]' has no member 'nope'
+func inner2u(_ n: Int) -> [String] { ["\("\(n.nope)") \(n)"] }  // ! value of type 'Swift.Int' has no member 'nope'
+func inner3u(_ n: Int) -> String { return "\(n) \(n + "a")" }  // ! operator '+' cannot be applied to operands of type 'Swift.Int' and 'Swift.String'
+func inner4u(_ n: Int) -> [String] { ["\(n, nope: 1)"] }  // ! this expression has no valid type
