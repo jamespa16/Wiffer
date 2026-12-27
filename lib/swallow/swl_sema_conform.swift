@@ -22,9 +22,10 @@ public final class SwlConformance {
     /// Associated types by name, in the parameters of `nominal`.
     var typeWitnesses: [SwlName: SwlType] = [:]
     var isSolving = false
-    /// Other conformances of the type are asked first. Whoever needs this one meanwhile
-    /// has it solved without them.
-    var isWaiting = false
+    /// While it is being solved: `A` is `E` where the protocol says `A == E` and has only `E`.
+    var aliases: [SwlName: SwlName] = [:]
+    /// The associated types that the protocol's members name were asked for.
+    var hasAskedNamed = false
     /// In the order of the protocol's members.
     var witnesses: [SwlWitness] = []
     var witnessState = SwlState.none

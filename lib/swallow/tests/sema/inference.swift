@@ -374,3 +374,61 @@ struct AyM2: AyQ { func i() -> some AyR { AyR1() } }
 struct AyM3<T>: AyQ { let t: T; func i() -> some AyR<T> { AyR2(t: t) } }
 struct AyR2<T>: AyR { let t: T; func e() -> T { t } }
 struct AyM4: AyQ { var x: Int; func i() -> some AyR<[Int]> { AyR2(t: [x]) } }
+
+// Associated types that are only inherited: the one that a member names is inferred first.
+protocol NamedPlain { associatedtype N }
+protocol NamedValue { associatedtype N; static func value(_ x: Self) -> N }
+protocol NamedOther { associatedtype N }
+protocol NamedLast: NamedPlain, NamedValue { func use(_ a: [N]) }
+struct NamedLast1: NamedLast { static func value(_ x: NamedLast1) -> String { "" }; func use(_ a: [String]) { } }
+protocol NamedNested: NamedValue { }
+protocol NamedInner: NamedPlain, NamedNested { func use(_ a: N) }
+struct NamedInner1<T>: NamedInner { static func value(_ x: Self) -> T { fatalError() }; func use(_ a: T) { } }
+protocol NamedAlias: NamedPlain, NamedOther, NamedValue { typealias L = [N]; func use(_ a: L) }
+final class NamedAlias1: NamedAlias { static func value(_ x: NamedAlias1) -> Int { 1 }; func use(_ a: [Int]) { } }
+protocol NamedAValue { associatedtype N; static func value(_ x: Self) -> N }
+protocol NamedWhere: NamedPlain, NamedAValue where N: Equatable { }
+struct NamedWhere1: NamedWhere { static func value(_ x: NamedWhere1) -> String { "" } }
+protocol NamedSelf: NamedPlain, NamedAValue { func use(_ a: [Self.N]) }
+struct NamedSelf1 { }
+extension NamedSelf1: NamedSelf { static func value(_ x: NamedSelf1) -> String { "" }; func use(_ a: [String]) { } }
+func namedUse(_ a: NamedLast1.N, _ b: NamedInner1<Int>.N, _ c: NamedAlias1.N, _ d: NamedWhere1.N, _ e: NamedSelf1.N) { }
+protocol OrderC1 { associatedtype A }
+protocol OrderH1: OrderC1 { associatedtype A; func va() -> A }
+protocol OrderZ1: OrderC1, OrderH1 where A: Hashable { }
+struct OrderT1: OrderZ1 { func va() -> String { fatalError() } }
+protocol OrderC2 { associatedtype A }
+protocol OrderH2: OrderC2 { associatedtype A; func va() -> A }
+protocol OrderZ2: OrderC2, OrderH2 { func ua(_ x: [Self.A]) }
+struct OrderT2: OrderZ2 { func va() -> String { fatalError() }; func ua(_ x: [String]) { } }
+protocol OrderC3 { associatedtype A; func va() -> A }
+protocol OrderH3: OrderC3 { associatedtype A }
+protocol OrderZ3: OrderC3, OrderH3 { }
+struct OrderT3: OrderZ3 { func va() -> String { fatalError() } }
+protocol OrderC5 { associatedtype A; func va() -> A }
+protocol OrderH5: OrderC5 { associatedtype A }
+protocol OrderZ5: OrderH5 { }
+struct OrderT5: OrderC5, OrderZ5 { func va() -> String { fatalError() } }
+protocol OrderG6 { associatedtype A }
+protocol OrderF6: OrderG6 { associatedtype A; func va() -> A }
+protocol OrderB6: OrderG6 { associatedtype A; associatedtype B; func vb() -> B }
+protocol OrderZ6: OrderF6, OrderB6 { func ua(_ x: A?) }
+struct OrderT6: OrderZ6 { func ua(_ x: String?) { }; func va() -> String { fatalError() }; func vb() -> Bool { fatalError() } }
+protocol OrderC7 { associatedtype A }
+protocol OrderE7 { associatedtype A; func va() -> A; associatedtype B; func vb() -> B }
+protocol OrderZ7: OrderC7, OrderE7 { func ub(_ x: B?) }
+struct OrderT7: OrderZ7 { func vb() -> Int { fatalError() }; func ub(_ x: Int?) { }; func va() -> String { fatalError() } }
+protocol OrderP11 where A == String { associatedtype A }
+protocol OrderZ11: OrderP11 { associatedtype A; func ua(_ x: A) }
+struct OrderT11: OrderZ11 { func ua(_ x: String) { } }
+protocol OrderF13 where A == B { associatedtype A; func va() -> A; associatedtype B }
+protocol OrderZ13: OrderF13 { associatedtype B }
+struct OrderT13: OrderZ13 { func va() -> String { fatalError() } }
+protocol OrderA20 { associatedtype B = String }
+protocol OrderF20 { associatedtype A; associatedtype B; func vb() -> B }
+protocol OrderZ20: OrderF20, OrderA20 { func ua(_ x: A); associatedtype A }
+struct OrderT20: OrderZ20 { func vb() -> String { "" }; func ua(_ x: Bool) { } }
+protocol OrderC21 { associatedtype A }
+protocol OrderD21 where A == B { associatedtype A; associatedtype B }
+protocol OrderZ21: OrderD21, OrderC21 { associatedtype B; func ub(_ x: B) }
+struct OrderT21: OrderZ21 { func ub(_ x: Bool) { } }

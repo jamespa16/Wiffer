@@ -232,6 +232,8 @@ public final class SwlDecl {
     var opaqueConstraints: [SwlType] = []
     /// Associated types while they are being inferred (swl_sema_infer.swift).
     var tentativeWitnesses: [SwlName: SwlType] = [:]
+    /// Its conformances are being asked for their associated types, in order.
+    var isAskingWitnesses = false
     /// An initialiser of the superclass that this class doesn't have: its entry in the
     /// vtable stops the program.
     var isStub = false

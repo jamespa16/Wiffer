@@ -7,6 +7,7 @@ witnesses and overrides of the rest the same?
   declare.py cSEED...          the same with classes
   declare.py gSEED...          the same with generic parameters and requirements
   declare.py hSEED...          the same with the library's protocols and types, and typealiases
+  declare.py dSEED...          the same with a type for a protocol that inherits several, each with an A or B
   declare.py --write SEED OUT  writes the program
 
 A program is made of units that know nothing of each other, one to four protocols and a few
@@ -378,7 +379,65 @@ class Library(Generics):
         self.lines.append(f'func f{k}{i}{text}(' + ', '.join(f'_: {n}' for n in roots) + f', _: {self.concrete(roots)}) -> {self.concrete(roots)}{self.where(roots, 2)} {{ fatalError() }}')
 
 
+class Diamond:
+    """Which protocol's `A` is inferred first makes a difference, and what is known of it then."""
+    def __init__(self, r, k):
+        self.lines, protocols, members = [], [], {}
+        concrete = ['Int', 'String', 'Bool']
+        maybe = lambda p: r.random() < p
+        witness = {a: r.choice(concrete) for a in 'AB'}
+        if maybe(.3):
+            witness['B'] = witness['A']
+        same = maybe(.5)
+        for i, letter in enumerate(r.sample('abcdefgh', r.choice((2, 2, 3, 4)))):
+            name, own, text, defaults = f'P{k}{letter}', [], [], []
+            for a, often in ('A', .75), ('B', .3):
+                if maybe(often):
+                    own.append(a)
+                    text.append('associatedtype ' + a + r.choice(('', '', '', ': Equatable')) + (' = ' + r.choice(concrete) if maybe(.15) else ''))
+                    if maybe(.45):
+                        text.append(f'func v{k}{a.lower()}{i}() -> {a}')
+                        members.setdefault(name, []).append(f'func v{k}{a.lower()}{i}() -> {witness[a]} {{ fatalError() }}')
+                        if same and maybe(.3):
+                            defaults.append((a, text[-1]))
+            above = [p for p in protocols if maybe(.25)]
+            where = ''
+            if same and own and maybe(.4):
+                where = ' where A == B' if len(own) == 2 and maybe(.7) else f' where {own[0]} == {r.choice(concrete + ["[Int]"])}'
+            self.lines.append(f'protocol {name}{": " * bool(above)}{", ".join(p[0] for p in above)}{where} {{ {"; ".join(text)} }}')
+            for a, f in defaults:
+                self.lines.append(f'extension {name}{r.choice(("", "", f" where {a} == {r.choice(concrete)}"))} {{ {f} {{ fatalError() }} }}')
+            protocols.append((name, set(own).union(*(p[1] for p in above)), {name}.union(*(p[2] for p in above))))
+        some = r.sample(protocols, r.randint(2, len(protocols)))
+        names, all_ = set().union(*(p[1] for p in some)), set().union(*(p[2] for p in some))
+        text, own = [], []
+        for a in sorted(names):
+            if maybe(.12):
+                text.append('associatedtype ' + a)
+            if maybe(.67):
+                t = r.choice(('{}', '[{}]', 'Self.{}', '[Self.{}]', '{}?'))
+                text.append(f'func u{k}{a.lower()}(_ x: {t.format(a)})')
+                own.append(f'func u{k}{a.lower()}(_ x: {t.replace("Self.", "").format(witness[a])}) {{ }}')
+        r.shuffle(text)
+        where = f' where A: {r.choice(("Equatable", "Hashable"))}' if 'A' in names and maybe(.2) else ''
+        self.lines.append(f'protocol Z{k}: {", ".join(p[0] for p in some)}{where} {{ {"; ".join(text)} }}')
+        stated = [f'Z{k}'] + (r.sample(sorted(all_), 1) if maybe(.3) else [])
+        r.shuffle(stated)
+        body = own + [m for p in sorted(all_) for m in members.get(p, [])]
+        r.shuffle(body)
+        if maybe(.1):
+            body.insert(0, 'typealias A = ' + witness['A'])
+        inherited, body = ', '.join(stated), '; '.join(body)
+        if maybe(.25):
+            self.lines += [f'struct T{k} {{ }}', f'extension T{k}: {inherited} {{ {body} }}']
+        else:
+            self.lines.append(f'{r.choice(("struct", "struct", "final class"))} T{k}: {inherited} {{ {body} }}')
+
+
 def program(seed, count=120):
+    if str(seed).startswith('d'):
+        r = random.Random(int(str(seed)[1:]))
+        return [''] + [' ¶ '.join(Diamond(r, k).lines) for k in range(count)]
     if str(seed).startswith('h'):
         r = random.Random(int(str(seed)[1:]))
         return ['infix operator +++'] + [' ¶ '.join(Library(r, k).lines) for k in range(count)]

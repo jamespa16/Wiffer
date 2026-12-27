@@ -198,7 +198,8 @@ wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bo
 a closure (`o1`, ...), calls of generic functions whose parameters depend on each other
 (`a0` to `a35`), with `swiftc`'s answer for each. `declare.py` does the same for
 declarations: random protocols and conforming types (`1`, `2`, ...), classes (`c1`) and
-generic signatures (`g1`), also with the library's types and typealiases (`h1`).
+generic signatures (`g1`), also with the library's types and typealiases (`h1`), and
+protocols that inherit the same associated type in several ways (`d1`).
 `mutate.py` takes a valid file and changes a token in copies of its functions and types.
 `growth.py` repeats a part of an expression three and six times and compares how the work
 grows with how `swiftc`'s does.
