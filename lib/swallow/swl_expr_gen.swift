@@ -199,9 +199,12 @@ extension SwlExprChecker {
             return inout_(v)
         case .call, .binary, .prefixUnary, .postfixUnary: return call(id)
         case .dynamicType:
+            // A call whose parameter has the type that the argument is converted to:
+            // `[A.self, type(of: c)]` can be the type of `c` as an `A`.
             let t = part(id, 0)
-            let v = fresh(loc)
-            add(SwlConstraint(kind: .dynamicType, a: v, b: t, loc: loc), active: true)
+            let input = fresh(loc.with(.argument, 0), .noescape), v = fresh(loc)
+            add(SwlConstraint(kind: .dynamicType, a: v, b: input, loc: loc), active: true)
+            require(.argument, t, input, loc.with(.argument, 0))
             simplifyAll()
             return v
         case .ternary:

@@ -1335,4 +1335,16 @@ enum Open {
         let x = s3({ b }, { d }), y: [A] = s3({ b }, { d })
         _ = (x, y)
     }
+    // `type(of:)` is a call: its argument can be converted.
+    static func u<T>(_ a: T, _ b: T) -> T { a }
+    static func u2<T: AnyObject>(_ a: T.Type, _ b: T.Type) -> T? { nil }
+    static func u3<T>(_ a: T.Type, _ b: T) -> T { b }
+    static func types(_ a: A, _ c: C, _ i: Int, _ p: any P, _ w: Bool, _ l: [C]) {
+        let x = [A.self, C.self].map { x in u(x, type(of: c)) }, y = [A.self, A.self].compactMap { x in u(type(of: c), x) }
+        for r in l.map({ u(type(of: $0), type(of: a)) }) { _ = r }
+        let z = [type(of: c), type(of: a)], v = u2(type(of: c), type(of: a)), s = u3(type(of: a), c)
+        let up: A.Type = type(of: c), any: Any = type(of: c), m: (any P.Type)? = type(of: p), e = u(type(of: i), type(of: c))
+        let f = { (w: Bool) in if w { return type(of: a) }; return type(of: c) }, t = w ? type(of: c) : type(of: a)
+        _ = (x, y, z, v, s, up, any, m, e, f, t, type(of: c) == type(of: a), type(of: type(of: i)))
+    }
 }

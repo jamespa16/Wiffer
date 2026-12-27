@@ -672,7 +672,15 @@ extension SwlExprChecker {
         case .chainBase: return simplifyChainBase(c)
         case .dynamicType:
             let b = resolvedValue(c.b)
-            if isVariableOrMember(b) { return .unsolved }
+            if isVariableOrMember(b) {
+                // The other way, once the metatype is known.
+                let a = resolvedValue(c.a)
+                if isVariableOrMember(a) { return .unsolved }
+                guard types.kind(a) == .metatype || types.kind(a) == .existentialMetatype else { return .failed }
+                let instance = types.typeOperand(a, 0)
+                if types.kind(a) == .metatype, isVariableOrMember(resolved(instance)) { return .unsolved }
+                return later(.bind, instance, b, c.loc)
+            }
             let type = types.kind(b) == .existential ? types.make(.existentialMetatype, 0, [b.id]) : types.metatype(b)
             require(.bind, c.a, type, c.loc)
             return failed ? .failed : .solved
