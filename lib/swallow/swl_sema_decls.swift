@@ -193,6 +193,8 @@ public final class SwlDecl {
     var inheritsTooMany = false
     var superclass = SwlType.none
     var superclassState = SwlState.none
+    /// How many classes there are above; -1 as long as that isn't known.
+    var superclassCount: Int32 = -1
     var rawType = SwlType.none
 
     /// Protocols: everything inherited, itself not included.

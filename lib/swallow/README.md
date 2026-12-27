@@ -253,11 +253,13 @@ Hostile source gives an error, never a trap or a long wait: nesting and size of 
 (`SwlLimits`), steps of the solver (`maxWork`) and nodes of a body, depth and size of a
 type, written or put together by the solver (`SwlTypes.maxDepth`, `maxSize`), elements of
 tuples that a body converts (`maxTupleParts`), rules looked at for a generic signature
-(`maxRuleWork`, `maxMinimizing`), protocols inherited (`maxInherited`). What names a protocol whose requirements were given up isn't worked
+(`maxRuleWork`, `maxMinimizing`), protocols inherited (`maxInherited`, 64), classes above each
+other (`maxClasses`, 900). What names a protocol whose requirements were given up isn't worked
 out again. On arm64 at -O the checker needs at most 284 KB of
 stack for nested and chained bodies, whatever the front end lets through (which itself needs up to 544), and 341 KB for 96 nested generic
 arguments; the tests fail at 384. Variables without a type whose initial values name each other are
-typed innermost first, from a list (`settleChain`), so a chain of them can be of any length. What still
+typed innermost first, from a list (`settleChain`), so a chain of them can be of any length. What a class
+has from those above it is worked out from the uppermost down (`classes(above:until:)`). What still
 recurses is counted: requests (`maxRequestDepth`, 64; the programs here need 9), closures and
 initial values in each other (`maxOpenBodies`), also string interpolations in
 interpolations (20; `swiftc` gives up at 12). An error that

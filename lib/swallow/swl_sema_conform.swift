@@ -72,9 +72,17 @@ extension SwlSema {
 
     public func conformances(of nominal: SwlDecl) -> SwlConformanceTable {
         if let table = nominal.conformances { return table }
+        if nominal.kind == .protocol {
+            let table = SwlConformanceTable()
+            nominal.conformances = table
+            return table
+        }
+        for c in classes(above: nominal, until: { $0.conformances != nil }) where c.conformances == nil { findConformances(of: c) }
+        return nominal.conformances!
+    }
+    private func findConformances(of nominal: SwlDecl) {
         let table = SwlConformanceTable()
         nominal.conformances = table
-        if nominal.kind == .protocol { return table }
         // The steps are ConformanceLookupTable.cpp's, because which statements are seen
         // when decides which one counts: everything explicit, then what a superclass
         // has, then what each context's protocols imply, in order.
@@ -153,7 +161,6 @@ extension SwlSema {
         table.order = found.map { $0.entry }
         table.searched = entered(nominal, contexts, stated, table).reversed()
         table.list = table.entries.values.sorted { a, b in a.context.id != b.context.id ? a.context.id < b.context.id : compareTypeDecls(a.proto, b.proto) < 0 }
-        return table
     }
     /// The protocols of a nominal type in the order they come into upstream's table: from
     /// the source everything explicit first and what that implies at the end, from a module
@@ -228,12 +235,16 @@ extension SwlSema {
                 }
                 return SwlConformanceRef(type: type, proto: proto, normal: entry)
             }
-            if let entry = conformances(of: nominal).entries[proto.id] {
-                if entry.source == .inherited {
-                    let up = superclassType(of: type)
-                    return up.isNone ? nil : conformance(of: up, to: proto)
+            if var entry = conformances(of: nominal).entries[proto.id] {
+                // From the class above that says it.
+                var at = type
+                while entry.source == .inherited {
+                    at = superclassType(of: at)
+                    if at.isNone { return nil }
+                    guard let next = conformances(of: decls[Int(types.payload(at))]).entries[proto.id] else { return conformance(of: at, to: proto) }
+                    entry = next
                 }
-                return SwlConformanceRef(type: type, proto: proto, normal: entry)
+                return SwlConformanceRef(type: at, proto: proto, normal: entry)
             }
             if isSendable(proto) { return builtin }
             if proto === known(names.BitwiseCopyable), isBitwiseCopyable(nominal) { return builtin }

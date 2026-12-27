@@ -173,7 +173,12 @@ private func swlTestHostile(_ t: Tests) {
         ("nothing", "", false),
         ("a long chain of aliases", lines(3000) { "typealias A\($0) = A\($0 + 1)" } + "\ntypealias A3000 = Int", true),
         ("a long ring of aliases", lines(3000) { "typealias A\($0) = A\(($0 + 1) % 3000)" }, true),
-        ("a long chain of classes", "class C0 {}\n" + lines(2000) { "class C\($0 + 1): C\($0) {}" }, false),
+        // With the last one first each class is asked for before those above it are known.
+        ("a long chain of classes", "class C0 {}\n" + lines(899) { "class C\($0 + 1): C\($0) {}" }, false),
+        ("a long chain of classes, the last one first", lines(899) { "class C\(899 - $0): C\(898 - $0) {}" } + "\nclass C0: P { init(_: Int) {} }\nprotocol P {}\nextension C0 { typealias A = Int }\nvar a: C899.A", false),
+        ("the same, too long", lines(20_000) { "class C\(20_000 - $0): C\(19_999 - $0) {}" } + "\nclass C0 {}", true),
+        ("generic classes, too many", lines(3000) { "class C\(3000 - $0)<T>: C\(2999 - $0)<T> { override init(_: T) {} }" } + "\nclass C0<T> { init(_: T) {} }", true),
+        ("a long ring of classes", lines(20_000) { "class C\($0): C\(($0 + 1) % 20_000) {}" }, true),
         ("a long chain of protocols", "protocol P0 {}\n" + lines(200) { "protocol P\($0 + 1): P\($0) {}" }, true),
         ("300 protocols", "protocol P0 { func f() }\n" + lines(300) { "protocol P\($0 + 1): P\($0) {}" } + "\nstruct S: P300 { func f() {} }\nfunc g<T: P300>(_ t: T) {}", true),
         ("300 protocols, the last one first", "func g<T: P300>(_ t: T) {}\n" + lines(300) { "protocol P\(300 - $0): P\(299 - $0) {}" } + "\nprotocol P0 { func f() }", true),

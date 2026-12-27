@@ -983,6 +983,9 @@ extension SwlSema {
     /// a class's inherited initialisers.
     func synthesizeInitializers(of nominal: SwlDecl) {
         guard !nominal.hasSynthesized, nominal.kind == .struct || nominal.kind == .class else { return }
+        for c in classes(above: nominal, until: { $0.hasSynthesized }) where !c.hasSynthesized { addInitializers(to: c) }
+    }
+    private func addInitializers(to nominal: SwlDecl) {
         nominal.hasSynthesized = true
         let written = nominal.members.contains { $0.kind == .initializer }
         let me = selfType(of: nominal)
