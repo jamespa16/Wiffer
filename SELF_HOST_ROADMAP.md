@@ -1155,6 +1155,14 @@ trap and error paths stay. js, over ten random layouts: -1.1% (json), -0.5% (reg
 -0.1% (strings) of the instructions. The browser with three pages: -4.0% of the instructions, -3.3% of
 the blocks. The programs are 0.1% smaller.
 
+**As built, comparisons without a mask (2026-12-26):** comparing the low 8 or 32 bits of something with a
+constant takes no mask, and an atomic load that is only for this is part of the comparison (`compareLow`
+in `lib/codegen/select.swift`): that is how `swift_retain` and `swift_release` start. js: -1.4% (json),
+-0.8% (regex), -0.3% (richards) and -0.2% (strings) of the instructions; the browser: -1.6%. Measured there
+and left alone: copies of a register that is given up, 1.4%, nearly all of them arguments on their way
+to a call; a comparison whose flags are still there from the block before, 0.25%, almost all of it in
+`Heap.allocate`; the cleared carry flag, 1.1%.
+
 ---
 
 ## Phase SH7: declarations, types, generics
