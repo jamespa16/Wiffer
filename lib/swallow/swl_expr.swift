@@ -274,6 +274,8 @@ final class SwlExprChecker {
     /// for a better message.
     var solvesPattern = true, hasPatternBody = false
     var openings: [SwlOpening] = []
+    /// What the variables of solutions that were taken over were, for `SwlSolution.preferred`.
+    var preferred: [(serial: Int32, isConstructor: Bool, type: SwlType)] = []
     /// While an expression is rewritten: the existentials that are open for a call or a
     /// member, with the type of what is in them, by the node of the function.
     var opened: [Int32: [(existential: Int32, type: SwlType)]] = [:]

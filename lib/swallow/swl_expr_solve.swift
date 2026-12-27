@@ -421,6 +421,12 @@ extension SwlExprChecker {
 
     // MARK: Solutions
 
+    /// What the type that a member was found in was open with.
+    private func prefer(_ o: SwlOverload, _ out: inout SwlSolution) {
+        guard o.baseSerial > 0, let parent = sema.decls[Int(o.choice.decl)].parent else { return }
+        for (i, type) in sema.contextSubstitution(of: parent, for: o.base).args.enumerated() { out.preferred.append((o.baseSerial + Int32(i), false, type)) }
+    }
+
     /// The state as an answer: everything since `base`, without variables. Each type in it
     /// goes through `settled`, also one in a goal: after `undo` the number of a variable
     /// made since `base` means nothing, or another one.
@@ -454,12 +460,18 @@ extension SwlExprChecker {
             if !o.base.isNone { o.base = settled(o.base) }
             if !o.opened.isNone { o.opened = settled(o.opened) }
             o.args = o.args.map { settled($0) }
-            if o.baseSerial > 0, let parent = sema.decls[Int(o.choice.decl)].parent {
-                for (i, type) in sema.contextSubstitution(of: parent, for: o.base).args.enumerated() { out.preferred.append((o.baseSerial + Int32(i), false, type)) }
-            }
+            prefer(o, &out)
             out.overloads.append(o)
         }
+        // A part's variables are the solution's as well, like those it had already.
+        out.preferred += preferred[base.preferred...]
         out.preferred.sort { $0.serial < $1.serial }
+        var count = 0
+        for i in out.preferred.indices where count == 0 || out.preferred[count - 1].serial != out.preferred[i].serial {
+            out.preferred[count] = out.preferred[i]
+            count += 1
+        }
+        out.preferred.removeLast(out.preferred.count - count)
         for t in typed[base.typed...] { out.typed.append((t.node, settled(t.type))) }
         for var m in matches[base.matches...] { m.function = settled(m.function); out.matches.append(m) }
         for var o in openings[base.openings...] { o.existential = settled(o.existential); out.openings.append(o) }
@@ -495,6 +507,7 @@ extension SwlExprChecker {
         typed += s.typed
         matches += s.matches
         openings += s.openings
+        preferred += s.preferred
         targets += s.targets
         forcedNodes += s.forced
         defaulted += s.defaulted

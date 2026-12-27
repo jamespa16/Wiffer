@@ -487,7 +487,7 @@ extension SwlExprChecker {
         let list = choices[Int(c.extra)]
         for i in list.indices where !isDisabled(c.extra, i) { left = i; count += 1; if count > 1 { return .unsolved } }
         guard count == 1 else { return .failed }
-        if list[left].kind == .decl { resolve(list[left], c.a, c.loc) } else { attempt(list[left], left, c) }
+        if list[left].kind == .decl { resolve(list[left], c.a, c.loc, set: c.extra, left) } else { attempt(list[left], left, c) }
         return failed ? .failed : .solved
     }
     private func filter(_ id: Int32, _ call: SwlConstraint) {

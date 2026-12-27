@@ -358,8 +358,9 @@ extension SwlExprChecker {
         return types.function([SwlParam(type: given), SwlParam(type: closure, label: types.name("do"))], result, throwing: thrown, [.throwing, .escaping])
     }
 
-    /// Chooses an overload: the variable `type` is a reference to it.
-    func resolve(_ choice: SwlChoice, _ type: SwlType, _ loc: SwlLoc) {
+    /// Chooses an overload: the variable `type` is a reference to it. It is the one at `at` of
+    /// a disjunction's, if there are more.
+    func resolve(_ choice: SwlChoice, _ type: SwlType, _ loc: SwlLoc, set: Int32 = -1, _ at: Int = 0) {
         var overload = SwlOverload(loc: loc, choice: choice, type: .error)
         switch choice.kind {
         case .tupleElement:
@@ -393,6 +394,9 @@ extension SwlExprChecker {
             require(.bind, type, overload.type, loc)
             return
         }
+        let serial = serials, first = set >= 0 ? choices[Int(set)][at].firstSerial : 0
+        if first > 0 { serials = first - 1 }
+        defer { serials = max(serials, serial) }
         // The base's instance type with what the declaration's context calls its parameters.
         var params: [SwlDecl] = [], args: [SwlType] = []
         var instance = SwlType.none
@@ -415,7 +419,8 @@ extension SwlExprChecker {
                 (params, args) = sema.contextSubstitution(of: d.parent!, for: base)
                 instance = base
                 // Each reference to a member counts these on its own when solutions are ranked.
-                if args.contains(where: { hasVariables($0) }) { overload.baseSerial = serials + 1; serials += Int32(args.count) }
+                if args.contains(where: { hasVariables($0) }) { overload.baseSerial = serials + 1 }
+                serials += Int32(args.count)
                 // A type can conform only with some arguments: `[T]: P where T: P`.
                 if types.kind(base) == .nominal, let proto = d.nominalParent, proto.kind == .protocol, nominal(base)?.kind != .protocol {
                     requireConformance(base, proto, loc)
@@ -453,6 +458,7 @@ extension SwlExprChecker {
             params += own
             args += overload.args
         }
+        if first > 0 { serials = max(serials, serial) } else if set >= 0 { choices[Int(set)][at].firstSerial = serial + 1 }
         var t: SwlType
         var isUnwrapped = false
         switch d.kind {

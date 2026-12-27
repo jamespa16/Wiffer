@@ -612,7 +612,7 @@ extension SwlExprChecker {
     /// Takes one of a disjunction's choices.
     func attempt(_ choice: SwlChoice, _ i: Int, _ c: SwlConstraint) {
         switch choice.kind {
-        case .decl, .tupleElement, .typeValue, .function, .keyPath: resolve(choice, c.a, c.loc)
+        case .decl, .tupleElement, .typeValue, .function, .keyPath: resolve(choice, c.a, c.loc, set: c.extra, i)
         case .type:
             if i == 1 { score.add(.forceUnchecked); forcedNodes.append(c.loc.node) }
             require(.bind, c.a, choice.base, c.loc)

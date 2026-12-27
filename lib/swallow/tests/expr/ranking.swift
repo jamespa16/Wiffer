@@ -399,3 +399,14 @@ func rkCovered(_ i: Int, _ b: Bool, _ oi: Int?) {
     let s: [Any]?? = rkOne([i], b ? rkMade([]) { [i] } : nil)
     _ = (r, s)
 }
+
+// What `T` is counts between two solutions, though other choices were made before it was one.
+func rkSame(_ x: Int) -> Int { x }
+func rkSame(_ x: String) -> Int? { nil }
+func rkBefore(_ a: [Int], _ d: [String: Int]) {
+    var r: Int? = [].map(rkSame).first ?? a.first
+    r = [].map(rkSame).first ?? Array(a).first
+    r = [].map(rkSame).first ?? Array(d.values).first
+    let f = { () -> Int? in [].map(rkSame).first ?? a.first }
+    _ = (r, f)
+}

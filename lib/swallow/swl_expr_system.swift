@@ -155,6 +155,9 @@ struct SwlChoice {
     var isFallback = false
     var isDisfavored = false
     var isUnavailable = false
+    /// The serial number of its first variable, once it was tried. Upstream opens it only once
+    /// (PreparedOverload): what `T` is can be compared, whatever else was chosen before.
+    var firstSerial: Int32 = 0
 }
 
 struct SwlTrail {
@@ -243,7 +246,7 @@ struct SwlMemberKey: Hashable {
 
 struct SwlMark {
     var trail: Int, vars: Int, constraints: Int, choices: Int, overloads: Int, typed: Int, matches: Int
-    var openings: Int, forcedNodes: Int, defaulted: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
+    var openings: Int, preferred: Int, forcedNodes: Int, defaulted: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
     var score: SwlScore
 }
 
@@ -762,7 +765,7 @@ extension SwlExprChecker {
 
     func mark() -> SwlMark {
         SwlMark(trail: trail.count, vars: vars.count, constraints: constraints.count, choices: choices.count, overloads: overloads.count, typed: typed.count,
-                matches: matches.count, openings: openings.count, forcedNodes: forcedNodes.count, defaulted: defaulted.count, targets: targets.count, restrictions: restrictions.count,
+                matches: matches.count, openings: openings.count, preferred: preferred.count, forcedNodes: forcedNodes.count, defaulted: defaulted.count, targets: targets.count, restrictions: restrictions.count,
                 scopeVars: scopeVars.count, scopeConstraints: scopeConstraints.count, score: score)
     }
     /// The time, for what comes after what: it doesn't go back when something is undone.
@@ -869,6 +872,7 @@ extension SwlExprChecker {
         typed.removeLast(typed.count - m.typed)
         matches.removeLast(matches.count - m.matches)
         openings.removeLast(openings.count - m.openings)
+        preferred.removeLast(preferred.count - m.preferred)
         forcedNodes.removeLast(forcedNodes.count - m.forcedNodes)
         defaulted.removeLast(defaulted.count - m.defaulted)
         targets.removeLast(targets.count - m.targets)
@@ -913,7 +917,7 @@ extension SwlExprChecker {
         nodes.removeAll(keepingCapacity: true); classes.removeAll(keepingCapacity: true); mentions.removeAll(keepingCapacity: true); mentionsFrom.removeAll(keepingCapacity: true)
         constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
-        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
+        matches.removeAll(keepingCapacity: true); openings.removeAll(); preferred.removeAll(keepingCapacity: true); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); dropWork()
         listNext = [0]; listBefore = [0]; conversionSets.removeAll(keepingCapacity: true); lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
