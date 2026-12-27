@@ -109,8 +109,8 @@ class Loud: Scale {
     class func best<T: Heavy>(_ t: T) -> Int { t.twice() }
 }
 final class Louder: Loud {
-    override func put<T: Node, U: Weighted>(_ t: T, _ n: Int, _ u: U) -> Int { super.put(t, n, u) * 3 }
-    override class func best<T: Heavy>(_ t: T) -> Int { super.best(t) + t.sum() }
+    // (Embedded Swift doesn't allow it to override put or best.)
+    var more = 5
 }
 @inline(never) func scale(_ n: Int) -> any Scale { n == 0 ? Plain() : n == 1 ? Loud() : Louder() }
 for k in 0 ..< 3 {

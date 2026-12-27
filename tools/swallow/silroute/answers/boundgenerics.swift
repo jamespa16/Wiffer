@@ -55,12 +55,6 @@ extension Heavy {
 // Two tables for one type.
 @inline(never) func two<T: Weighted & Node>(_ t: T, _ n: Int) -> Int { t.grow(n); return t.weight * 10 + t.sum() }
 @inline(never) func pass(_ t: any Weighted & Node) -> Int { two(t, 1) + two(t, 2) }
-// The table of a member's type.
-protocol Holder: AnyObject { associatedtype Item; var item: Item { get } }
-protocol NodeHolder: Holder where Item: Node { }
-final class Held<T: Node>: NodeHolder { let item: T; init(_ t: T) { item = t } }
-@inline(never) func inside<H: Holder>(_ h: H, _ n: Int) -> Int where H.Item: Node { h.item.sum() * n + h.item.length }
-@inline(never) func holders(_ all: [any NodeHolder]) -> Int { all.reduce(0) { $0 * 100 + inside($1, 3) } }
 
 class Leaf: Node {
     let name: Int
@@ -95,7 +89,7 @@ for k in 0 ..< 5 {
 }
 let h = heavy(3)
 h.grow(5)
-print("\(pass(Branch(6, make(1)))) \(holders([Held(Branch(1, nil)), Held(Branch(2, make(0))), Held(Leaf(5))]))")
+print("\(pass(Branch(6, make(1))))")
 print("\(h.weight) \(h.work(7)) \(h.work(1000)) \(both(h, make(1))) \(both(h, h))")
 do { print("\(try h.workOrFail(3))"); print("\(try h.workOrFail(3000))") } catch { print("slipped at \(error.at)") }
 

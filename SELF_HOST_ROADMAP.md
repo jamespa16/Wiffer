@@ -1184,6 +1184,13 @@ witnesses of a generic class that isn't specialized.
   that differ only in these are a message in the sil-route, which took the first one before.
 - A payload that is copied by code of its own type (an existential) and shares its bits with the enum's
   tag is copied from a temporary without the tag.
+- A metatype in an existential has the type's full metadata, with value witnesses: whoever opens it can
+  make values. Marker protocols (`Sendable`) of an existential have no witness table, and a type that
+  doesn't conform to one is no error here.
+
+With this our compiler compiles its own source (686 files, 361,000 lines) to an object: no function is
+refused, 178 were at -Onone and 179 at -Osize. It takes 233 s and 5.6 GB at -Onone, 770 s and 5.9 GB
+at -Osize (host, the tool built with -O), for 22.0 and 17.5 MB of code. The object hasn't been linked or run.
 
 ---
 
