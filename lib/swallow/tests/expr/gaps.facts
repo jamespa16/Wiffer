@@ -13460,6 +13460,7 @@
 8772-8772	declref	Swift.Int? | r
 8777	pattern_named	Swift.Int | r
 8777	pattern_optional_some	Swift.Int?
+87789-87789	declref	A | a
 8788-8788	declref	main.Link? | c
 8788-8789	bind_optional	main.Link
 8788-8791	inject_into_optional	Swift.Int?
@@ -13468,10 +13469,163 @@
 8788-8791	optional_evaluation	Swift.Int?
 8795-8795	discard_assignment	Swift.Int
 8795-8799	assign	()
+87951-87951	declref	() -> A | g
+87951-87953	call	A
 8799-8799	declref	Swift.Int | r
+88109-88109	declref	(main.Open.Type) -> ([Any], ([Any], Swift.Int)) -> () | lib/swallow/tests/expr/gaps.swift:87703<[Any]>
+88109-88109	declref	main.Open.Type | self
+88109-88109	dot_syntax_call	([Any], ([Any], Swift.Int)) -> ()
+88109-88126	call	()
+88111-88113	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+88112-88112	erasure	Any
+88112-88112	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+88116-88125	tuple	([Any], Swift.Int)
+88117-88121	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+88118-88118	erasure	Any
+88118-88118	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+88124-88124	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+88129-88129	declref	(main.Open.Type) -> ([main.Open.A], ([main.Open.A], Swift.Int)) -> () | lib/swallow/tests/expr/gaps.swift:87703<[main.Open.A]>
+88129-88129	declref	main.Open.Type | self
+88129-88129	dot_syntax_call	([main.Open.A], ([main.Open.A], Swift.Int)) -> ()
+88129-88140	call	()
+88131-88131	collection_upcast	[main.Open.A]
+88131-88131	declref	[main.Open.B] | b
+88131-88131	derived_to_base	main.Open.A
+88134-88139	tuple	([main.Open.A], Swift.Int)
+88135-88135	collection_upcast	[main.Open.A]
+88135-88135	declref	[main.Open.D] | d
+88135-88135	derived_to_base	main.Open.A
+88138-88138	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+88143-88143	discard_assignment	[main.Open.A]
+88143-88159	assign	()
+88147-88147	declref	(main.Open.Type) -> ([main.Open.A], ([main.Open.A], [main.Open.A])) -> [main.Open.A] | lib/swallow/tests/expr/gaps.swift:87750<[main.Open.A]>
+88147-88147	declref	main.Open.Type | self
+88147-88147	dot_syntax_call	([main.Open.A], ([main.Open.A], [main.Open.A])) -> [main.Open.A]
+88147-88159	call	[main.Open.A]
+88150-88150	collection_upcast	[main.Open.A]
+88150-88150	declref	[main.Open.B] | b
+88150-88150	derived_to_base	main.Open.A
+88153-88158	tuple	([main.Open.A], [main.Open.A])
+88154-88154	collection_upcast	[main.Open.A]
+88154-88154	declref	[main.Open.D] | d
+88154-88154	derived_to_base	main.Open.A
+88157-88157	collection_upcast	[main.Open.A]
+88157-88157	declref	[main.Open.D] | d
+88157-88157	derived_to_base	main.Open.A
+88162-88162	declref	(main.Open.Type) -> ([Swift.String : main.Open.A], ([Swift.String : main.Open.A], Swift.Int)) -> () | lib/swallow/tests/expr/gaps.swift:87703<[Swift.String : main.Open.A]>
+88162-88162	declref	main.Open.Type | self
+88162-88162	dot_syntax_call	([Swift.String : main.Open.A], ([Swift.String : main.Open.A], Swift.Int)) -> ()
+88162-88173	call	()
+88164-88164	collection_upcast	[Swift.String : main.Open.A]
+88164-88164	declref	[Swift.String : main.Open.B] | m
+88164-88164	derived_to_base	main.Open.A
+88167-88172	tuple	([Swift.String : main.Open.A], Swift.Int)
+88168-88168	collection_upcast	[Swift.String : main.Open.A]
+88168-88168	declref	[Swift.String : main.Open.D] | n
+88168-88168	derived_to_base	main.Open.A
+88171-88171	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+88183-88183	declref	(main.Open.Type) -> ([main.Open.A], [main.Open.A], () -> [main.Open.A]) -> () | lib/swallow/tests/expr/gaps.swift:87850<[main.Open.A]>
+88183-88183	declref	main.Open.Type | self
+88183-88183	dot_syntax_call	([main.Open.A], [main.Open.A], () -> [main.Open.A]) -> ()
+88183-88196	call	()
+88186-88186	collection_upcast	[main.Open.A]
+88186-88186	declref	[main.Open.B] | b
+88186-88186	derived_to_base	main.Open.A
+88189-88189	collection_upcast	[main.Open.A]
+88189-88189	declref	[main.Open.D] | d
+88189-88189	derived_to_base	main.Open.A
+88192-88196	closure	() -> [main.Open.A] | captures(b)
+88194-88194	collection_upcast	[main.Open.A]
+88194-88194	declref	[main.Open.B] | b
+88194-88194	derived_to_base	main.Open.A
+88199-88199	declref	(main.Open.Type) -> ([main.Open.A], [main.Open.A], () -> [main.Open.A]) -> () | lib/swallow/tests/expr/gaps.swift:87850<[main.Open.A]>
+88199-88199	declref	main.Open.Type | self
+88199-88199	dot_syntax_call	([main.Open.A], [main.Open.A], () -> [main.Open.A]) -> ()
+88199-88216	call	()
+88202-88202	collection_upcast	[main.Open.A]
+88202-88202	declref	[main.Open.B] | b
+88202-88202	derived_to_base	main.Open.A
+88205-88209	array	[main.Open.A] | vendor/swift-stdlib/core/Array.swift:34249<main.Open.A>
+88206-88206	constructor_ref_call	() -> main.Open.D
+88206-88206	declref	(main.Open.D.Type) -> () -> main.Open.D | implicit Open.D.init()
+88206-88206	type	main.Open.D.Type
+88206-88208	call	main.Open.D
+88206-88208	derived_to_base	main.Open.A
+88212-88216	closure	() -> [main.Open.D] | captures(d)
+88212-88216	function_conversion	() -> [main.Open.A]
+88214-88214	declref	[main.Open.D] | d
+88219-88219	declref	(main.Open.Type) -> ([main.Open.A], () -> [main.Open.A]) -> () | lib/swallow/tests/expr/gaps.swift:87804<[main.Open.A]>
+88219-88219	declref	main.Open.Type | self
+88219-88219	dot_syntax_call	([main.Open.A], () -> [main.Open.A]) -> ()
+88219-88228	call	()
+88221-88221	collection_upcast	[main.Open.A]
+88221-88221	declref	[main.Open.B] | b
+88221-88221	derived_to_base	main.Open.A
+88224-88228	closure	() -> [main.Open.D] | captures(d)
+88224-88228	function_conversion	() -> [main.Open.A]
+88226-88226	declref	[main.Open.D] | d
+88231-88231	declref	(main.Open.Type) -> ([Swift.String : main.Open.A], () -> [Swift.String : main.Open.A]) -> () | lib/swallow/tests/expr/gaps.swift:87804<[Swift.String : main.Open.A]>
+88231-88231	declref	main.Open.Type | self
+88231-88231	dot_syntax_call	([Swift.String : main.Open.A], () -> [Swift.String : main.Open.A]) -> ()
+88231-88240	call	()
+88233-88233	collection_upcast	[Swift.String : main.Open.A]
+88233-88233	declref	[Swift.String : main.Open.B] | m
+88233-88233	derived_to_base	main.Open.A
+88236-88240	closure	() -> [Swift.String : main.Open.D] | captures(n)
+88236-88240	function_conversion	() -> [Swift.String : main.Open.A]
+88238-88238	declref	[Swift.String : main.Open.D] | n
+88243-88243	declref	(main.Open.Type) -> ([[main.Open.A]], [main.Open.A]) -> () | lib/swallow/tests/expr/gaps.swift:87968<[main.Open.A]>
+88243-88243	declref	main.Open.Type | self
+88243-88243	dot_syntax_call	([[main.Open.A]], [main.Open.A]) -> ()
+88243-88252	call	()
+88246-88248	array	[[main.Open.A]] | vendor/swift-stdlib/core/Array.swift:34249<[main.Open.A]>
+88247-88247	collection_upcast	[main.Open.A]
+88247-88247	declref	[main.Open.B] | b
+88247-88247	derived_to_base	main.Open.A
+88251-88251	collection_upcast	[main.Open.A]
+88251-88251	declref	[main.Open.D] | d
+88251-88251	derived_to_base	main.Open.A
+88255-88255	declref	(main.Open.Type) -> ([[Any]], [Any]) -> () | lib/swallow/tests/expr/gaps.swift:87968<[Any]>
+88255-88255	declref	main.Open.Type | self
+88255-88255	dot_syntax_call	([[Any]], [Any]) -> ()
+88255-88270	call	()
+88258-88262	array	[[Any]] | vendor/swift-stdlib/core/Array.swift:34249<[Any]>
+88259-88261	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+88260-88260	erasure	Any
+88260-88260	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+88265-88269	array	[Any] | vendor/swift-stdlib/core/Array.swift:34249<Any>
+88266-88266	erasure	Any
+88266-88266	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+88280	pattern_named	() | x
+88280	pattern_named	[main.Open.A] | y
+88280	pattern_typed	[main.Open.A]
+88288-88288	declref	(main.Open.Type) -> (() -> (), () -> ()) -> () | lib/swallow/tests/expr/gaps.swift:87905<()>
+88288-88288	declref	main.Open.Type | self
+88288-88288	dot_syntax_call	(() -> (), () -> ()) -> ()
+88288-88303	call	()
+88291-88295	closure	() -> () | captures(b)
+88293-88293	declref	[main.Open.B] | b
+88298-88302	closure	() -> () | captures(d)
+88300-88300	declref	[main.Open.D] | d
 8831	pattern_named	Swift.Int? | r
 8831	pattern_optional_some	Swift.Int??
 8831	pattern_typed	Swift.Int?
+88315-88315	declref	(main.Open.Type) -> (() -> [main.Open.A], () -> [main.Open.A]) -> [main.Open.A] | lib/swallow/tests/expr/gaps.swift:87905<[main.Open.A]>
+88315-88315	declref	main.Open.Type | self
+88315-88315	dot_syntax_call	(() -> [main.Open.A], () -> [main.Open.A]) -> [main.Open.A]
+88315-88330	call	[main.Open.A]
+88318-88322	closure	() -> [main.Open.B] | captures(b)
+88318-88322	function_conversion	() -> [main.Open.A]
+88320-88320	declref	[main.Open.B] | b
+88325-88329	closure	() -> [main.Open.A] | captures(d)
+88327-88327	collection_upcast	[main.Open.A]
+88327-88327	declref	[main.Open.D] | d
+88327-88327	derived_to_base	main.Open.A
+88340-88340	discard_assignment	((), [main.Open.A])
+88340-88349	assign	()
+88344-88349	tuple	((), [main.Open.A])
+88345-88345	declref	() | x
+88348-88348	declref	[main.Open.A] | y
 885-885	declref	(Swift.UnsafeMutablePointer<Swift.Int>, Swift.Int) -> () | lib/swallow/tests/expr/gaps.swift:369
 885-901	call	()
 8851-8851	declref	main.Link? | c

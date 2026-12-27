@@ -59,9 +59,11 @@ public struct SwlLoc: Hashable {
     var inFunction = false
     /// What an autoclosure gives: nothing that is only a pointer during the call.
     var inAutoclosure = false
-    /// What is in the optional that a parameter takes.
-    var inOptional = false
+    /// Only a part of the argument: in an optional, a tuple or a type's arguments
+    /// (upstream's locator doesn't end with the argument then).
+    var isInner = false
     func with(_ part: Part, _ index: Int = 0) -> SwlLoc { SwlLoc(node: node, part: part, index: Int32(index), inFunction: inFunction, inAutoclosure: inAutoclosure) }
+    func inner() -> SwlLoc { var loc = self; if part == .argument { loc.isInner = true }; return loc }
     func function() -> SwlLoc { SwlLoc(node: node, part: part, index: index, inFunction: true, inAutoclosure: inAutoclosure) }
 }
 
