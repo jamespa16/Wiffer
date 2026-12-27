@@ -10,5 +10,6 @@ protocol NodeHolder: Holder where Item: Node { }
 final class Held<T: Node>: NodeHolder { let item: T; init(_ t: T) { item = t } }
 @inline(never) func inside<H: Holder>(_ h: H, _ n: Int) -> Int where H.Item: Node { h.item.sum(n) + h.item.twice() }
 @inline(never) func holders(_ all: [any NodeHolder]) -> [Int] { all.map { inside($0, 3) } }
-let all = holders([Held(Leaf(5)), Held(Bud(5)), Held(Branch(Bud(6))), Held(Branch(Leaf(8)))])
+// (A Held<Bud> doesn't link with swiftc: it leaves out the witness table that Bud inherits.)
+let all = holders([Held(Leaf(5)), Held(Bud(5) as Leaf), Held(Branch(Bud(6))), Held(Branch(Leaf(8)))])
 print("\(all[0]) \(all[1]) \(all[2]) \(all[3])")
