@@ -20,8 +20,9 @@ final class SlwFunctionLowering {
     var signature: SlwSignature { ownSignature! }
     /// Coroutines that were begun: their two tokens and their signature.
     var coroutines: [SwiftObject: (Int32, Int32, Int32)] = [:]
-    /// By the number of the opened archetype.
-    var opened: [Int: SlwOpened] = [:]
+    var opened: [SlwArchetype: SlwOpened] = [:]
+    /// The witness tables that a generic function gets for members of its type parameters.
+    var memberTables: [UInt: [SlwTablePath]] = [:]
     var stackAllocs: [(address: Int32, old: Int32)] = []
     /// Where alloc_stacks are in `stackSlot` (shareStack).
     var stackOffsets: [SwiftObject: Int] = [:], stackSlot: Int32 = -1
@@ -248,6 +249,7 @@ final class SlwFunctionLowering {
             guard a.type.isAddress == (signature.arguments[k].layout == nil) else { throw SlwError("the entry block has other arguments than the type") }
             try bind(a, all[k])
         }
+        try typeParameters(entry, next)
     }
     private func receive(_ a: SlwArgument, _ next: () -> Int32) throws(SlwError) -> SlwValue {
         guard let l = a.layout else { return value([next()]) }
@@ -296,6 +298,7 @@ final class SlwFunctionLowering {
             guard v.type.isAddress == (s.arguments[k].layout == nil) else { throw SlwError("an argument of another type") }
             try pass(try value(of: v), s.arguments[k], &args)
         }
+        if !s.hidden.isEmpty { let map = i.substitutionMap.bridged; for h in s.hidden { args.append(try hiddenArgument(h, map)) } }
         for _ in 0 ..< s.extraWords { args.append(f.iconst(.i64, 0)) }
         let first: Int32
         if let r = callee as? FunctionRefInst {
@@ -320,8 +323,21 @@ final class SlwFunctionLowering {
         return (first, result)
     }
 
+    /// The callee's type: the one it was declared with, if it wants to know its type parameters.
+    func calleeType<A: ApplySite>(_ i: A) throws(SlwError) -> BridgedASTType {
+        let t = i.callee.type.bridged.ast
+        if let h = try m.hiddenArguments(t), !h.isEmpty { return t }
+        if let f = t.node.function, let own = m.witnessSelf(f), !f.invocationSignature.requiresClass(own) {
+            // The witness may want to know its other parameters, and nothing here says that it does.
+            // (swiftc rejects such a protocol's existentials.)
+            let g = f.invocationSignature
+            for p in g.node.params where p.type != own.type && g.concreteType(of: p) == nil && g.requiresClass(p) { throw SlwError("a requirement that is generic itself, of a protocol that isn't for classes") }
+        }
+        return i.substitutedCalleeType.rawType.bridged
+    }
+
     func call<A: ApplySite>(_ i: A) throws(SlwError) -> Call {
-        let s = try m.signature(i.substitutedCalleeType.rawType.bridged)
+        let s = try m.signature(try calleeType(i))
         if s.isCoroutine { throw SlwError("a coroutine isn't called like a function") }
         let (first, result) = try callCode(i, s)
         return Call(signature: s, first: first, memory: result)

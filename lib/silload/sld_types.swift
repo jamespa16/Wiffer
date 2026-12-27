@@ -306,16 +306,19 @@ extension SldLoader {
     }
 
     /// `<Self where Self : P>` for the type that opening `any P` gives.
-    private func existentialScope(_ t: StxType) throws(SldError) -> SldScope {
-        if let s = existentialScopes[t] { return s }
+    /// `s`: the scope around it, whose parameters can be in P's arguments.
+    private func existentialScope(_ t: StxType, _ s: SldScope) throws(SldError) -> SldScope {
+        if s.params.isEmpty, let known = existentialScopes[t] { return known }
         var c = t
         while ctx[c].kind == .prefixed || ctx[c].kind == .metatype || (ctx[c].kind == .tuple && ctx[c].count == 1) || ctx[c].kind == .attributed { c = ctx.elem(c, 0).type }
         let me = StxTypeElem(ctx.internType(.name, name: words.selfWord))
         var sig = [me]
         if !(ctx[c].kind == .name && ctx[c].name == words.any) { sig.append(StxTypeElem(ctx.internType(.conforms, [me, StxTypeElem(c)]))) }
-        let s = try scope(ctx.internType(.genericSignature, sig[...]))
-        existentialScopes[t] = s
-        return s
+        // (What can't be resolved is reported below.)
+        let isGeneric = !s.params.isEmpty && (try? type(c, s, lowered: false))?.hasTypeParameter() ?? false
+        let own = try scope(ctx.internType(.genericSignature, sig[...]), outside: isGeneric ? s : nil)
+        if s.params.isEmpty { existentialScopes[t] = own }
+        return own
     }
 
     /// An `@opened` type belongs to the function that opens it: hand-written SIL uses the
@@ -362,7 +365,7 @@ extension SldLoader {
         case ctx.words.opened:
             // `@opened("id", any P) Self`; once `@opened("id") P`.
             let constraint = n.count > 2 ? ctx.elem(t, 2).type : base
-            let own = try existentialScope(constraint)
+            let own = try existentialScope(constraint, s)
             let i = n.count > 2 ? try type(base, own, lowered: false) : own.params[0]
             return ast.archetype(.opened, i, own.signature, id: openedID(ctx.elem(t, 1).label))
         case words.packElement:

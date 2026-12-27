@@ -183,7 +183,7 @@ final class SlwModule {
             // A caller with a declaration of its own must agree on how to call it.
             if body !== f {
                 let a = try signature(f.loweredFunctionType.rawType.bridged), b = try signature(body.loweredFunctionType.rawType.bridged)
-                if a.isC != b.isC || a.arguments.count != b.arguments.count { throw SlwError("two different declarations of " + name) }
+                if a.isC != b.isC || a.arguments.count != b.arguments.count || a.hidden.count != b.hidden.count { throw SlwError("two different declarations of " + name) }
             }
             if wanted.insert(s).inserted { functionQueue.append(body) }
         } else if let shim = SlwModule.attribute("clang", f.nsilOtherAttributes) {

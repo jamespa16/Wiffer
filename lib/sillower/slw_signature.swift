@@ -19,6 +19,16 @@ struct SlwArgument {
     var pass: Pass
 }
 
+/// What a function that stays generic gets besides the arguments that SIL has: one word each,
+/// behind them.
+enum SlwHidden {
+    /// The metadata of the replacement of a type parameter, by its number in the signature.
+    case type(Int)
+    /// The witness table of a conformance that the signature requires: its number among those,
+    /// whose it is, and of which protocol.
+    case table(Int, BridgedASTType, ProtocolDecl)
+}
+
 final class SlwSignature {
     let sig: Int32
     /// Indirect results, the indirect error, then the parameters: as a SIL function's
@@ -43,6 +53,8 @@ final class SlwSignature {
     var yields: [SlwLayout?] = []
     /// Words behind the arguments that SIL doesn't have: a key path accessor's.
     var extraWords = 0
+    /// Those of a function that is generic over classes.
+    var hidden: [SlwHidden] = []
 
     init(sig: Int32, arguments: [SlwArgument], result: SlwLayout, resultInMemory: Bool, resultPieces: [CgCPiece]?, returned: [CgType],
          canThrow: Bool, error: SlwLayout?, hasContext: Bool, isC: Bool) {
@@ -70,6 +82,42 @@ extension SlwModule {
         return s
     }
 
+    /// Functions that are generic over classes needn't be specialized: every such value is a
+    /// reference. As in upstream's Embedded Swift, the caller says what the types are, by their
+    /// metadata, and how they conform, by witness tables. (A pass that specializes for the type in
+    /// an existential is no way out: it is only known at run time.) Nil: the function isn't one.
+    ///
+    /// A witness gets nothing for `Self`: a witness table can have the function of a class for all
+    /// its subclasses next to those of types that are known, and they are called alike. It finds
+    /// the type in the object, and its conformances are those of the class.
+    func hiddenArguments(_ t: BridgedASTType) throws(SlwError) -> [SlwHidden]? {
+        guard let f = t.node.function, !f.invocationSignature.isNull, f.invocationSubstitutions.isEmpty(), f.representation != .CFunctionPointer,
+              !f.invocationSignature.areAllParamsConcrete(), f.invocationSignature.canBeEmittedInEmbeddedSwift() else { return nil }
+        let g = f.invocationSignature, own = witnessSelf(f)
+        if own == nil, f.representation == .WitnessMethod, f.hasSelf, let me = f.parameters.last, me.type.getRawType().hasTypeParameter() {
+            // Whoever calls it through the table doesn't know that type's parameters.
+            throw SlwError("a witness of a generic type: " + slwName(t))
+        }
+        var out: [SlwHidden] = []
+        for (k, p) in g.node.params.enumerated() where p.type != own?.type && g.concreteType(of: p) == nil { out.append(.type(k)) }
+        var n = 0
+        for r in g.requirements {
+            guard case .conformance(let u, let p) = r else { continue }
+            n += 1
+            var root = u
+            while root.node.kind == .dependentMember { root = root.node.children[0] }
+            if slwIsMarker(p) || root.type == own?.type || g.concreteType(of: u) != nil { continue }
+            out.append(.table(n - 1, u, p))
+        }
+        return out
+    }
+    /// The type parameter that is `Self` in a witness, or in what a protocol requires.
+    func witnessSelf(_ f: NsilFunctionInfo) -> BridgedASTType? {
+        guard f.representation == .WitnessMethod, f.hasSelf, var t = f.parameters.last?.type.getRawType() else { return nil }
+        while t.node.kind == .metatype { t = t.node.children[0] }
+        return t.node.kind == .genericParam ? t : nil
+    }
+
     private func makeSignature(_ t: BridgedASTType, _ f: NsilFunctionInfo) throws(SlwError) -> SlwSignature {
         if f.isAsync { throw SlwError("async functions") }
         if f.coroutineKind > 1 { throw SlwError("coroutines that aren't yield_once") }
@@ -86,10 +134,12 @@ extension SlwModule {
         case .KeyPathAccessorHash: words = 1
         default: throw SlwError("the calling convention of " + slwName(t))
         }
+        let hidden = try hiddenArguments(t)
         func layout(_ c: BridgedCanType) throws(SlwError) -> SlwLayout {
             var u = c.getRawType()
             if !f.patternSubstitutions.isEmpty() { u = u.subst(f.patternSubstitutions) }
             if !f.invocationSubstitutions.isEmpty() { u = u.subst(f.invocationSubstitutions) }
+            if hidden != nil { u = f.invocationSignature.mapTypeIntoEnvironment(u) }
             let l = try layouts.layout(u)
             if l.isDynamic { throw SlwError("a generic function type: " + slwName(t)) }
             return l
@@ -163,6 +213,7 @@ extension SlwModule {
             case .byval: params.append(.byval(size: a.layout!.size, align: a.layout!.align))
             }
         }
+        for _ in hidden ?? [] { params.append(CgParam(.i64)) }
         var extra = 0
         if words >= 0 {
             guard arguments.count <= words, params.count == arguments.count, params.allSatisfy({ $0.type == .i64 }), f.errorResult == nil else { throw SlwError("another key path accessor than KeyPath.swift calls: " + slwName(t)) }
@@ -177,7 +228,7 @@ extension SlwModule {
         let sig = try cg { () throws(CgError) in try self.module.signature(CgSignature(isC ? .c : .swallow, params, returned, canThrow: throwing, isCoroutine: isCoroutine)) }
         let s = SlwSignature(sig: sig, arguments: arguments, result: result, resultInMemory: inMemory, resultPieces: resultPieces, returned: returned,
                             canThrow: throwing, error: error, hasContext: hasContext, isC: isC)
-        s.isCoroutine = isCoroutine; s.yields = yields; s.extraWords = extra
+        s.isCoroutine = isCoroutine; s.yields = yields; s.extraWords = extra; s.hidden = hidden ?? []
         return s
     }
 

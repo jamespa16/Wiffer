@@ -60,8 +60,9 @@ extension SlwModule {
     }
 
     /// Where the method is in the metadata of `t` and all classes derived from it.
-    func methodOffset(_ method: BridgedDeclRef, in t: BridgedASTType) throws(SlwError) -> Int64 {
-        let m = try tableEntry(method, in: t)
+    /// `type`: the method's, as `class_method` has it.
+    func methodOffset(_ method: BridgedDeclRef, _ type: BridgedASTType, in t: BridgedASTType) throws(SlwError) -> Int64 {
+        let m = try tableEntry(method, type, in: t)
         if separate {
             // The order of the sil_vtable, which all objects have: what a class inherits is first.
             guard let k = SlwModule.methods(try vtable(t)).firstIndex(where: { $0.method.isEqualTo(m) }) else { throw SlwError("a method that isn't in the sil_vtable of " + slwName(t)) }
@@ -72,16 +73,36 @@ extension SlwModule {
 
     /// What the sil_vtable of `t` calls the method. An override that needs no entry of its own
     /// is listed as the method that it overrides, but `class_method` can name the override.
-    /// SIL text doesn't say what overrides what, so the name must leave no choice.
-    private func tableEntry(_ m: BridgedDeclRef, in t: BridgedASTType) throws(SlwError) -> BridgedDeclRef {
+    /// SIL doesn't say what overrides what, so the name must leave no choice; or, among overloads,
+    /// the names of the arguments and the type of the function that the override's class has there.
+    private func tableEntry(_ m: BridgedDeclRef, _ type: BridgedASTType, in t: BridgedASTType) throws(SlwError) -> BridgedDeclRef {
         let list = SlwModule.methods(try vtable(t))
-        if let e = list.first(where: { $0.method.isEqualTo(m) }) { return e.method }
-        let d = m.decl, same = list.filter { e in
+        var equal = list.filter { $0.method.isEqualTo(m) }
+        // SIL text doesn't have the labels that tell overloads apart.
+        if equal.count > 1 {
+            equal = equal.filter { $0.method.isExactly(m) }
+            if equal.count != 1 { throw SlwError("a method that could be several in the sil_vtable of " + slwName(t)) }
+        }
+        if let e = equal.first { return e.method }
+        let d = m.decl
+        var same = list.filter { e in
             let o = e.method.decl
             return e.kind != .Normal && e.method.kind == m.kind && o.nsilNameIdentifier == d.nsilNameIdentifier
                 && o.nsilAccessorKind.isSame(d.nsilAccessorKind)
         }
-        guard same.count == 1 else { throw SlwError("a method that isn't in the sil_vtable of " + slwName(t)) }
+        if same.count > 1 {
+            // A class below can have overridden it again.
+            var owner = t, steps = 0
+            while steps < 1000, owner.type != nil, let c = owner.node.decl.decl, d.nsilParent != SwiftObject(c) { owner = owner.getSuperClassType(); steps += 1 }
+            guard owner.type != nil, owner.node.decl.decl is ClassDecl else { throw SlwError("a method of no class above " + slwName(t)) }
+            let own = SlwModule.methods(try vtable(owner)).filter { e in
+                let o = e.method.decl
+                return e.kind == .Override && (o.nsilFullName.isEmpty || d.nsilFullName.isEmpty || o.nsilFullName == d.nsilFullName)
+                    && e.implementation.function.loweredFunctionType.rawType.bridged.type == type.type
+            }
+            same = same.filter { e in own.contains { $0.method.isEqualTo(e.method) } }
+        }
+        guard same.count == 1 else { throw SlwError((same.isEmpty ? "a method that isn't in the sil_vtable of " : "a method that could be several in the sil_vtable of ") + slwName(t)) }
         return same[0].method
     }
 
@@ -142,7 +163,7 @@ extension SlwModule {
             while methodsDone.count <= k { methodsDone.append([]) }
             if separate {
                 let all = SlwModule.methods(x.table)
-                if methodsDone[k].count < all.count { isNew = true; for e in all { methodsDone[k].append(try symbol(e.implementation.function)) } }
+                if methodsDone[k].count < all.count { isNew = true; for e in all { methodsDone[k].append(try methodSymbol(e.implementation.function)) } }
                 continue
             }
             guard let slots = methodSlots[x.root] else { continue }
@@ -150,11 +171,21 @@ extension SlwModule {
                 let m = slots.members[methodsDone[k].count]
                 isNew = true
                 var s: Int32 = -1
-                for e in x.table.entries where e.method.isEqualTo(m) { s = try symbol(e.implementation.function); break }
+                for e in x.table.entries where e.method.isEqualTo(m) { s = try methodSymbol(e.implementation.function); break }
                 methodsDone[k].append(s)
             }
         }
         return isNew
+    }
+
+    /// Of a function in a sil_vtable. One of a generic class that isn't specialized wants to be told
+    /// what the class's parameters are; who calls it for a subclass doesn't know.
+    private func methodSymbol(_ f: Function) throws(SlwError) -> Int32 {
+        let t = f.loweredFunctionType.rawType.bridged
+        if let i = t.node.function, i.hasSelf, let me = i.parameters.last, me.type.getRawType().hasTypeParameter(), let h = try hiddenArguments(t), !h.isEmpty {
+            throw SlwError("a method of a generic class: " + SlwModule.symbolName(f))
+        }
+        return try symbol(f)
     }
 
     func writeMetadata() throws(SlwError) {
@@ -186,6 +217,7 @@ extension SlwFunctionLowering {
     func classType(_ t: Type) throws(SlwError) -> BridgedASTType {
         var u = t.bridged.ast
         if u.node.kind == .dynamicSelf { u = u.node.children[0] }
+        if u.node.kind == .archetype, u.getSuperClassType().type != nil { u = u.getSuperClassType() }
         guard u.node.decl.decl is ClassDecl else { throw SlwError(slwName(u) + " is not a class") }
         return u
     }
@@ -282,7 +314,7 @@ extension SlwFunctionLowering {
         guard c.getClassOrBoundClass() != nil else { throw SlwError("not a class") }
         let x = try value(of: v)
         let metadata = !isMeta ? f.load(.i64, try scalar(x)) : x.count == 1 ? try scalar(x) : try metadataAddress(c)
-        try define(i, f.load(.i64, metadata, try m.methodOffset(i.member.bridged, in: c.node.kind == .dynamicSelf ? c.node.children[0] : c)))
+        try define(i, f.load(.i64, metadata, try m.methodOffset(i.member.bridged, i.type.bridged.ast, in: c.node.kind == .dynamicSelf ? c.node.children[0] : c.node.kind == .archetype ? c.getSuperClassType() : c)))
     }
 
     /// Whether the reference is the only one: `begin_cow_mutation` and `is_unique`. This is

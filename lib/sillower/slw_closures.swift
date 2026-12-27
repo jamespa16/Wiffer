@@ -19,13 +19,15 @@ final class SlwForwarder {
     let calleeAt: Int
     let calleeSignature: SlwSignature, signature: SlwSignature
     let captures: [Capture]
+    /// Where the context has what a generic callee is told.
+    let hidden: [Int]
     /// A call uses the context up.
     let consumesContext: Bool
 
-    init(callee: Int32, calleeAt: Int, calleeSignature: SlwSignature, signature: SlwSignature, captures: [Capture], consumesContext: Bool) {
+    init(callee: Int32, calleeAt: Int, calleeSignature: SlwSignature, signature: SlwSignature, captures: [Capture], hidden: [Int], consumesContext: Bool) {
         self.callee = callee; self.calleeAt = calleeAt
         self.calleeSignature = calleeSignature; self.signature = signature
-        self.captures = captures; self.consumesContext = consumesContext
+        self.captures = captures; self.hidden = hidden; self.consumesContext = consumesContext
     }
 }
 
@@ -114,7 +116,7 @@ extension SlwFunctionLowering {
     // MARK: Closures
 
     func partialApply(_ i: PartialApplyInst) throws(SlwError) {
-        let type = i.substitutedCalleeType.rawType.bridged, s = try m.signature(type)
+        let type = try calleeType(i), s = try m.signature(type)
         let result = i.type.bridged.ast, own = try m.signature(result), n = i.numArguments
         guard let info = type.node.function, let resultInfo = result.node.function else { throw SlwError("not a function") }
         guard own.hasContext, own.arguments.count + n == s.arguments.count, i.operands.count > n else { throw SlwError("another number of arguments than the callee has") }
@@ -141,6 +143,11 @@ extension SlwFunctionLowering {
             fields.append(x.layout)
             captures.append(x)
         }
+        let hidden = fields.count
+        if !s.hidden.isEmpty {
+            let map = i.substitutionMap.bridged
+            for h in s.hidden { fields.append(layouts.word); values.append(value([try hiddenArgument(h, map)])) }
+        }
         var callee: Int32 = -1
         if let r = i.callee as? FunctionRefInst { callee = try m.symbol(r.referencedFunction) } else {
             let v = i.callee
@@ -150,11 +157,11 @@ extension SlwFunctionLowering {
         for k in captures.indices { captures[k].offset = fieldOffset(l, k) }
 
         let context: Int32
-        if onStack { context = f.slotaddr(f.slot(size: l.size, align: max(l.align, 16))) } else if n == 0 && callee >= 0 { context = f.iconst(.i64, 0) } else { context = try allocate(l) }
+        if onStack { context = f.slotaddr(f.slot(size: l.size, align: max(l.align, 16))) } else if fields.isEmpty { context = f.iconst(.i64, 0) } else { context = try allocate(l) }
         for (k, v) in values.enumerated() { try store(v, fields[k], context, fieldOffset(l, k)) }
 
         let consumes = resultInfo.calleeConvention == .Direct_Owned
-        let x = SlwForwarder(callee: callee, calleeAt: fieldOffset(l, captures.count), calleeSignature: s, signature: own, captures: captures, consumesContext: consumes)
+        let x = SlwForwarder(callee: callee, calleeAt: fieldOffset(l, hidden + s.hidden.count), calleeSignature: s, signature: own, captures: captures, hidden: s.hidden.indices.map { fieldOffset(l, hidden + $0) }, consumesContext: consumes)
         let key = SlwForwarderKey(callee: callee, calleeType: UInt(bitPattern: type.type), type: UInt(bitPattern: result.type), onStack: onStack)
         try define(i, value([f.symaddr(m.forwarder(x, key)), context]))
     }
@@ -177,6 +184,7 @@ extension SlwFunctionLowering {
                 args += scalars(try load(c.layout, context, c.offset))
             }
         }
+        for at in x.hidden { args.append(f.load(.i64, context, Int64(at))) }
         var target: Int32 = -1
         if x.callee < 0 {
             target = f.load(.i64, context, Int64(x.calleeAt))
@@ -197,7 +205,7 @@ extension SlwFunctionLowering {
 
     func beginApply(_ i: BeginApplyInst) throws(SlwError) {
         if i.isCalleeAllocated { throw SlwError("a coroutine with a frame of its own") }
-        let s = try m.signature(i.substitutedCalleeType.rawType.bridged)
+        let s = try m.signature(try calleeType(i))
         guard s.isCoroutine else { throw SlwError("not a coroutine") }
         let first = try callCode(i, s).first
         var at = 0

@@ -7,6 +7,7 @@ func libTests(_ t: Tests) {
     ntRun(t, ntTestKinds)
     ntRun(t, ntTestTypes)
     ntRun(t, ntTestRequirements)
+    ntRun(t, ntTestOpenedMembers)
     ntRun(t, ntTestBoxes)
     ntRun(t, ntTestStructures)
     ntRun(t, ntTestWalkers)
