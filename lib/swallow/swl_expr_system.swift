@@ -104,10 +104,12 @@ enum SwlConstraintKind: UInt8 {
 /// is its first side, the one that is its second, and to any other in it.
 struct SwlOrigin {
     var a: SwlType, b: SwlType
+    /// The first doesn't change when something is undone, unlike the others (`sayAgain`).
+    let made: Int32
     var at: Int32, atA: Int32, atB: Int32
     init(a: SwlType, b: SwlType, at: Int32) {
         (self.a, self.b) = (a, b)
-        (self.at, atA, atB) = (at, at, at)
+        (made, self.at, atA, atB) = (at, at, at, at)
     }
 }
 

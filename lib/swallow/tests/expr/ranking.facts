@@ -6531,56 +6531,162 @@
 3367-3431	call	Swift.Int
 3372-3372	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3372-3389	call	Swift.Int
-33730	pattern_named	[Swift.Int?] | r
-33730	pattern_typed	[Swift.Int?]
-33746-33746	constructor_ref_call	([Swift.Int?]) -> [Swift.Int?]
-33746-33746	declref	([Swift.Int?].Type) -> ([Swift.Int?]) -> [Swift.Int?] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int?, [Swift.Int?]>
-33746-33746	type	[Swift.Int?].Type
-33746-33771	call	[Swift.Int?]
-33752-33752	constructor_ref_call	(Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int]
-33752-33752	declref	([Swift.Int].Type) -> (Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ReversedCollection<[Swift.Int]>>
-33752-33752	inject_into_optional	Swift.Int?
-33752-33752	type	[Swift.Int].Type
-33752-33770	call	[Swift.Int]
-33752-33770	collection_upcast	[Swift.Int?]
-33758-33758	declref	[Swift.Int] | a
-33758-33760	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.Int]>
-33758-33769	call	Swift.ReversedCollection<[Swift.Int]>
 3376-3376	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3376-3388	call	Swift.Int
-33760-33760	declref	(__owned [Swift.Int]) -> () -> Swift.ReversedCollection<[Swift.Int]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.Int]>
-33777-33777	declref	[Swift.Int?] | r
-33777-33817	assign	()
-33781-33781	constructor_ref_call	([Swift.Int?]) -> [Swift.Int?]
-33781-33781	declref	([Swift.Int?].Type) -> ([Swift.Int?]) -> [Swift.Int?] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int?, [Swift.Int?]>
-33781-33781	type	[Swift.Int?].Type
-33781-33817	call	[Swift.Int?]
-33787-33787	constructor_ref_call	(Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int]
-33787-33787	declref	([Swift.Int].Type) -> (Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ReversedCollection<[Swift.Int]>>
-33787-33787	type	[Swift.Int].Type
-33787-33805	call	[Swift.Int]
-33787-33807	dot_syntax_call	() -> [Swift.Int]
-33787-33816	call	[Swift.Int]
-33787-33816	collection_upcast	[Swift.Int?]
-33793-33793	declref	[Swift.Int] | a
-33793-33795	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.Int]>
-33793-33804	call	Swift.ReversedCollection<[Swift.Int]>
-33795-33795	declref	(__owned [Swift.Int]) -> () -> Swift.ReversedCollection<[Swift.Int]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.Int]>
 3380-3380	declref	(main.RkS) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:243<main.RkS>
 3380-3387	call	Swift.Int
-33807-33807	declref	(__owned [Swift.Int]) -> () -> [Swift.Int] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:29426<[Swift.Int]>
-33807-33807	inject_into_optional	Swift.Int?
-33823-33823	discard_assignment	[Swift.Int?]
-33823-33827	assign	()
-33827-33827	declref	[Swift.Int?] | r
-33827-33827	load	[Swift.Int?]
+33830	pattern_named	[Swift.Int?] | r
+33830	pattern_typed	[Swift.Int?]
+33846-33846	constructor_ref_call	([Swift.Int?]) -> [Swift.Int?]
+33846-33846	declref	([Swift.Int?].Type) -> ([Swift.Int?]) -> [Swift.Int?] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int?, [Swift.Int?]>
+33846-33846	type	[Swift.Int?].Type
+33846-33871	call	[Swift.Int?]
 3385-3385	declref	main.RkS | st
+33852-33852	constructor_ref_call	(Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int]
+33852-33852	declref	([Swift.Int].Type) -> (Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ReversedCollection<[Swift.Int]>>
+33852-33852	inject_into_optional	Swift.Int?
+33852-33852	type	[Swift.Int].Type
+33852-33870	call	[Swift.Int]
+33852-33870	collection_upcast	[Swift.Int?]
+33858-33858	declref	[Swift.Int] | a
+33858-33860	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.Int]>
+33858-33869	call	Swift.ReversedCollection<[Swift.Int]>
+33860-33860	declref	(__owned [Swift.Int]) -> () -> Swift.ReversedCollection<[Swift.Int]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.Int]>
+33877-33877	declref	[Swift.Int?] | r
+33877-33917	assign	()
+33881-33881	constructor_ref_call	([Swift.Int?]) -> [Swift.Int?]
+33881-33881	declref	([Swift.Int?].Type) -> ([Swift.Int?]) -> [Swift.Int?] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int?, [Swift.Int?]>
+33881-33881	type	[Swift.Int?].Type
+33881-33917	call	[Swift.Int?]
+33887-33887	constructor_ref_call	(Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int]
+33887-33887	declref	([Swift.Int].Type) -> (Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ReversedCollection<[Swift.Int]>>
+33887-33887	type	[Swift.Int].Type
+33887-33905	call	[Swift.Int]
+33887-33907	dot_syntax_call	() -> [Swift.Int]
+33887-33916	call	[Swift.Int]
+33887-33916	collection_upcast	[Swift.Int?]
+33893-33893	declref	[Swift.Int] | a
+33893-33895	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.Int]>
+33893-33904	call	Swift.ReversedCollection<[Swift.Int]>
+33895-33895	declref	(__owned [Swift.Int]) -> () -> Swift.ReversedCollection<[Swift.Int]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.Int]>
+33907-33907	declref	(__owned [Swift.Int]) -> () -> [Swift.Int] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:29426<[Swift.Int]>
+33907-33907	inject_into_optional	Swift.Int?
 3392-3431	closure	(Swift.Int) -> Swift.Int | captures()
 3392-3431	function_conversion	(Swift.Int) throws -> Swift.Int
+33923-33923	declref	[Swift.Int?] | r
+33923-33981	assign	()
+33927-33927	constructor_ref_call	([Swift.Int?]) -> [Swift.Int?]
+33927-33927	declref	([Swift.Int?].Type) -> ([Swift.Int?]) -> [Swift.Int?] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int?, [Swift.Int?]>
+33927-33927	type	[Swift.Int?].Type
+33927-33981	call	[Swift.Int?]
+33933-33933	constructor_ref_call	(Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int]
+33933-33933	declref	([Swift.Int].Type) -> (Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ReversedCollection<[Swift.Int]>>
+33933-33933	type	[Swift.Int].Type
+33933-33969	call	[Swift.Int]
+33933-33971	dot_syntax_call	() -> [Swift.Int]
+33933-33980	call	[Swift.Int]
+33933-33980	collection_upcast	[Swift.Int?]
+33939-33939	declref	[Swift.Int] | a
+33939-33941	dot_syntax_call	((Swift.Int) -> Swift.Bool) -> [Swift.Int]
+33939-33957	call	[Swift.Int]
+33939-33959	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.Int]>
+33939-33968	call	Swift.ReversedCollection<[Swift.Int]>
 3394	pattern_named	Swift.Int | x
+33941-33941	declref	(__owned [Swift.Int]) -> ((Swift.Int) -> Swift.Bool) -> [Swift.Int] | vendor/swift-stdlib/core/ArrayType.swift:2515<[Swift.Int], Swift.Never>
+33948-33957	closure	(Swift.Int) -> Swift.Bool | captures(i)
+33950-33950	declref	Swift.Int | $0
+33950-33955	binary	Swift.Bool
+33953-33953	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+33953-33953	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+33953-33953	type	Swift.Int.Type
+33955-33955	declref	Swift.Int | i
+33959-33959	declref	(__owned [Swift.Int]) -> () -> Swift.ReversedCollection<[Swift.Int]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.Int]>
+33971-33971	declref	(__owned [Swift.Int]) -> () -> [Swift.Int] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:29426<[Swift.Int]>
+33971-33971	inject_into_optional	Swift.Int?
+33987-33987	declref	[Swift.Int?] | r
+33987-34034	assign	()
+33991-33991	constructor_ref_call	([Swift.Int?]) -> [Swift.Int?]
+33991-33991	declref	([Swift.Int?].Type) -> ([Swift.Int?]) -> [Swift.Int?] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int?, [Swift.Int?]>
+33991-33991	type	[Swift.Int?].Type
+33991-34034	call	[Swift.Int?]
+33997-33997	constructor_ref_call	(Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int]
+33997-33997	declref	([Swift.Int].Type) -> (Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ReversedCollection<[Swift.Int]>>
+33997-33997	inject_into_optional	Swift.Int?
+33997-33997	type	[Swift.Int].Type
+33997-34033	call	[Swift.Int]
+33997-34033	collection_upcast	[Swift.Int?]
+34003-34003	declref	[Swift.Int] | a
+34003-34005	dot_syntax_call	((Swift.Int) -> Swift.Bool) -> [Swift.Int]
+34003-34021	call	[Swift.Int]
+34003-34023	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.Int]>
+34003-34032	call	Swift.ReversedCollection<[Swift.Int]>
+34005-34005	declref	(__owned [Swift.Int]) -> ((Swift.Int) -> Swift.Bool) -> [Swift.Int] | vendor/swift-stdlib/core/ArrayType.swift:2515<[Swift.Int], Swift.Never>
+34012-34021	closure	(Swift.Int) -> Swift.Bool | captures(i)
+34014-34014	declref	Swift.Int | $0
+34014-34019	binary	Swift.Bool
+34017-34017	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+34017-34017	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+34017-34017	type	Swift.Int.Type
+34019-34019	declref	Swift.Int | i
 3402-3402	declref	Swift.Int | $0
+34023-34023	declref	(__owned [Swift.Int]) -> () -> Swift.ReversedCollection<[Swift.Int]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.Int]>
+34040-34040	declref	[Swift.Int?] | r
+34040-34080	assign	()
+34044-34044	constructor_ref_call	([Swift.Int?]) -> [Swift.Int?]
+34044-34044	declref	([Swift.Int?].Type) -> ([Swift.Int?]) -> [Swift.Int?] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int?, [Swift.Int?]>
+34044-34044	type	[Swift.Int?].Type
+34044-34080	call	[Swift.Int?]
+34050-34050	declref	[Swift.Int] | a
+34050-34052	dot_syntax_call	((Swift.Int) -> Swift.Bool) -> [Swift.Int]
+34050-34068	call	[Swift.Int]
+34050-34070	dot_syntax_call	() -> [Swift.Int]
+34050-34079	call	[Swift.Int]
+34050-34079	collection_upcast	[Swift.Int?]
+34052-34052	declref	(__owned [Swift.Int]) -> ((Swift.Int) -> Swift.Bool) -> [Swift.Int] | vendor/swift-stdlib/core/ArrayType.swift:2515<[Swift.Int], Swift.Never>
+34059-34068	closure	(Swift.Int) -> Swift.Bool | captures(i)
+34061-34061	declref	Swift.Int | $0
+34061-34066	binary	Swift.Bool
+34064-34064	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+34064-34064	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+34064-34064	type	Swift.Int.Type
+34066-34066	declref	Swift.Int | i
+34070-34070	declref	(__owned [Swift.Int]) -> () -> [Swift.Int] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:29426<[Swift.Int]>
+34070-34070	inject_into_optional	Swift.Int?
+34086	pattern_named	[Swift.Int] | s
+34086	pattern_typed	[Swift.Int]
+34101-34101	constructor_ref_call	(Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int]
+34101-34101	declref	([Swift.Int].Type) -> (Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ReversedCollection<[Swift.Int]>>
+34101-34101	type	[Swift.Int].Type
+34101-34155	call	[Swift.Int]
+34107-34107	constructor_ref_call	(Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int]
+34107-34107	declref	([Swift.Int].Type) -> (Swift.ReversedCollection<[Swift.Int]>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ReversedCollection<[Swift.Int]>>
+34107-34107	type	[Swift.Int].Type
+34107-34143	call	[Swift.Int]
+34107-34145	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.Int]>
+34107-34154	call	Swift.ReversedCollection<[Swift.Int]>
+34113-34113	declref	[Swift.Int] | a
+34113-34115	dot_syntax_call	((Swift.Int) -> Swift.Bool) -> [Swift.Int]
+34113-34131	call	[Swift.Int]
+34113-34133	dot_syntax_call	() -> Swift.ReversedCollection<[Swift.Int]>
+34113-34142	call	Swift.ReversedCollection<[Swift.Int]>
+34115-34115	declref	(__owned [Swift.Int]) -> ((Swift.Int) -> Swift.Bool) -> [Swift.Int] | vendor/swift-stdlib/core/ArrayType.swift:2515<[Swift.Int], Swift.Never>
+34122-34131	closure	(Swift.Int) -> Swift.Bool | captures(i)
+34124-34124	declref	Swift.Int | $0
+34124-34129	binary	Swift.Bool
+34127-34127	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+34127-34127	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+34127-34127	type	Swift.Int.Type
+34129-34129	declref	Swift.Int | i
 3413-3413	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3413-3429	call	Swift.Int
+34133-34133	declref	(__owned [Swift.Int]) -> () -> Swift.ReversedCollection<[Swift.Int]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.Int]>
+34145-34145	declref	(__owned [Swift.Int]) -> () -> Swift.ReversedCollection<[Swift.Int]> | vendor/swift-stdlib/core/Reverse.swift:9799<[Swift.Int]>
+34161-34161	discard_assignment	([Swift.Int?], [Swift.Int])
+34161-34170	assign	()
+34165-34170	tuple	([Swift.Int?], [Swift.Int])
+34166-34166	declref	[Swift.Int?] | r
+34166-34166	load	[Swift.Int?]
+34169-34169	declref	[Swift.Int] | s
 3417-3417	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:502<Swift.Int>
 3417-3428	call	Swift.Int
 3421-3421	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/ranking.swift:409<Swift.Int>

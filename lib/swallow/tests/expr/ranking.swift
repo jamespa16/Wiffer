@@ -375,9 +375,14 @@ func rkLiterals(_ ia: [Int], _ i: Int, _ o: Int?) {
 }
 
 // Where an array becomes one of optionals: a set of overloads that a choice is undone for goes
-// before what stood behind it, wherever that is by then.
+// before what stood behind it, wherever that is by then, and what an element's type is counts
+// only if it was known when the constraint about it was made.
 func rkOrder(_ a: [Int], _ i: Int) {
     var r: [Int?] = Array(Array(a.reversed()))
     r = Array(Array(a.reversed()).reversed())
-    _ = r
+    r = Array(Array(a.filter { $0 > i }.reversed()).reversed())
+    r = Array(Array(a.filter { $0 > i }.reversed()))
+    r = Array(a.filter { $0 > i }.reversed())
+    let s: [Int] = Array(Array(a.filter { $0 > i }.reversed()).reversed())
+    _ = (r, s)
 }
