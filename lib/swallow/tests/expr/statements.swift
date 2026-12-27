@@ -82,3 +82,54 @@ struct Stack<Element> {
 extension Stack: Sequence { func makeIterator() -> IndexingIterator<[Element]> { items.makeIterator() } }
 extension Stack where Element: Comparable { func largest() -> Element? { var best = items.first; for x in items { if let b = best, x > b { best = x } }; return best } }
 func stacks() -> Int { var s = Stack(1); s.push(2); var n = 0; for x in s { n += x }; for y in s.map({ Double($0) }) { n += Int(y) }; return n + (s.largest() ?? 0) + (Stack(all: [1])?.map { $0 + 1 }.largest() ?? 0) }
+// Where the `~=` of a pattern is, what an `unsafe` goes around, and `true` behind a `try`.
+struct PatM: Equatable { var a = 1; init(_ a: Int = 1) {}; func f() -> PatM { self }; subscript(i: Int) -> PatM { self }; static let s = PatM() }
+struct PatG<T> { init(_ a: Int) {} }
+struct PatE: Error {}
+func ~= <T>(a: PatG<T>, b: Int) -> Bool { true }
+func ~= (a: Any.Type, b: Int) -> Bool { true }
+func patTry(_ x: Int) throws -> Int { x }
+func patOwn(_ x: Int) throws(PatE) -> Int { x }
+func patAuto(_ x: @autoclosure () throws -> Int) -> Int { 1 }
+func patPlace(_ x: Int, _ b: Int, _ m: PatM, _ l: [Int], _ o: Int?) throws -> Int {
+    if case try patTry(1) = x { return 1 }
+    if case try (patTry(1)) = x { return 2 }
+    if case try patTry(1) + 1 = x { return 3 }
+    if case try (patTry(b) + 1) = x { return 4 }
+    if case try m.f().a = x { return 5 }
+    if case try m[1].f() = m { return 6 }
+    if case try l[0] = x { return 7 }
+    if case try o! = x { return 8 }
+    if case try -b = x { return 9 }
+    if case (try patTry(b)).self = x { return 10 }
+    if case b.self = x { return 11 }
+    if case l[0].self = x { return 12 }
+    if case PatM.s.self = m { return 13 }
+    if case Int?.self = x { return 14 }
+    if case Swift.Int.self = x { return 15 }
+    if case PatG<Int>.self = x { return 16 }
+    if case PatG<Int>(1) = x { return 17 }
+    if case (patAuto)(1) = x { return 18 }
+    if case ({ b })() = x { return 19 }
+    if case try! patTry(1) = x { return 20 }
+    if case (try? patOwn(1)) = o { return 21 }
+    return 0
+}
+func patUnsafe(_ x: Int, _ b: Int, _ o: Int?) throws -> Int {
+    if case unsafe b = x { return 1 }
+    if case unsafe b + 1 = x { return 2 }
+    if case try unsafe b = x { return 3 }
+    if case unsafe try patTry(b) = x { return 4 }
+    if case (unsafe b, 1) = (x, b) { return 5 }
+    if case unsafe nil = o { return 6 }
+    for case unsafe -b in [x] { return 7 }
+    switch x { case unsafe b: return 8; default: return 0 }
+}
+func patBool(_ x: Bool, _ o: Bool?) throws -> Int {
+    if case try (true) = x { return 1 }
+    if case unsafe false = o { return 2 }
+    if case true.self = x { return 3 }
+    if case try! false = x { return 4 }
+    switch x { case try true: return 5; case unsafe try false: return 6 }
+}
+func patCaught(_ x: Int) -> Int { do { if case try! patTry(1) = x { return 1 } } catch { }; if case patAuto(try patTry(1)) = x { return 2 }; return 3 }

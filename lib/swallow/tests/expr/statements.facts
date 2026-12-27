@@ -927,38 +927,206 @@
 5045-5045	autoclosure	() throws -> Swift.Int
 5045-5045	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 512-512	declref	Swift.Int | n
+5167	pattern_named	Swift.Int | a
+5175-5175	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 518	pattern_enum_element	main.Token | number
 518	pattern_enum_element	main.Token | number
 518	pattern_expr	Swift.Int
 518	pattern_expr	Swift.Int
+5194-5194	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5220-5220	declref	main.PatM | self
+5256-5256	declref	main.PatM | self
+5264	pattern_named	main.PatM | s
+5279-5279	constructor_ref_call	(Swift.Int) -> main.PatM
+5279-5279	declref	(main.PatM.Type) -> (Swift.Int) -> main.PatM | lib/swallow/tests/expr/statements.swift:5178
+5279-5279	type	main.PatM.Type
+5279-5284	call	main.PatM
+5283-5283	default_argument	Swift.Int | lib/swallow/tests/expr/statements.swift:5178 | #0
 531-531	binary	Swift.Bool
 531-531	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
 531-531	declref	Swift.Int | $match
 531-531	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5389-5389	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
 543-543	declref	(Swift.ClosedRange<Swift.Int>.Type) -> (Swift.ClosedRange<Swift.Int>, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Range.swift:4074<Swift.ClosedRange<Swift.Int>>
 543-543	dot_syntax_call	(Swift.ClosedRange<Swift.Int>, Swift.Int) -> Swift.Bool
 543-543	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 543-543	type	Swift.ClosedRange<Swift.Int>.Type
 543-547	binary	Swift.Bool
 543-547	binary	Swift.ClosedRange<Swift.Int>
+5436-5436	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
 544-544	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.ClosedRange<Swift.Int> | vendor/swift-stdlib/core/ClosedRange.swift:13334<Swift.Int>
 544-544	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.ClosedRange<Swift.Int>
 544-544	type	Swift.Int.Type
 547-547	declref	Swift.Int | $match
 547-547	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5481-5481	declref	Swift.Int | x
+5529-5529	declref	Swift.Int | x
 558-558	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5591-5591	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 564	pattern_enum_element	main.Token | name
 564	pattern_named	Swift.Int | l
 564	pattern_named	Swift.String | text
 564	pattern_tuple	(Swift.String, line: Swift.Int)
+5683	pattern_expr	Swift.Int
+5691-5703	binary	Swift.Bool
+5691-5703	try	Swift.Int
+5695-5695	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+5695-5695	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+5695-5703	call	Swift.Int | throws Swift.Error
+5702-5702	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5703-5703	declref	Swift.Int | $match
+5707-5707	declref	Swift.Int | x
+5718-5718	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5726	pattern_expr	Swift.Int
+5734-5748	binary	Swift.Bool
+5734-5748	try	Swift.Int
+5739-5739	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+5739-5739	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+5739-5747	call	Swift.Int | throws Swift.Error
+5746-5746	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5748-5748	declref	Swift.Int | $match
+5752-5752	declref	Swift.Int | x
+5763-5763	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5771	pattern_expr	Swift.Int
+5779-5779	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+5779-5795	binary	Swift.Bool
+5779-5795	try	Swift.Int
+5783-5783	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+5783-5791	call	Swift.Int | throws Swift.Error
+5783-5795	binary	Swift.Int
+5790-5790	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5793-5793	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5793-5793	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5793-5793	type	Swift.Int.Type
+5795-5795	declref	Swift.Int | $match
+5795-5795	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5799-5799	declref	Swift.Int | x
+5810-5810	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5818	pattern_expr	Swift.Int
+5826-5844	binary	Swift.Bool
+5826-5844	try	Swift.Int
+5831-5831	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+5831-5831	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+5831-5839	call	Swift.Int | throws Swift.Error
+5831-5843	binary	Swift.Int
+5838-5838	declref	Swift.Int | b
+5841-5841	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5841-5841	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5841-5841	type	Swift.Int.Type
+5843-5843	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5844-5844	declref	Swift.Int | $match
+5848-5848	declref	Swift.Int | x
+5859-5859	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5867	pattern_expr	Swift.Int
+5875-5885	binary	Swift.Bool
+5875-5885	try	Swift.Int
+5879-5879	declref	main.PatM | m
+5879-5881	dot_syntax_call	() -> main.PatM
+5879-5883	call	main.PatM
+5879-5885	member_ref	Swift.Int | lib/swallow/tests/expr/statements.swift:5171
+5881-5881	declref	(main.PatM) -> () -> main.PatM | lib/swallow/tests/expr/statements.swift:5201
+5885-5885	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+5885-5885	declref	Swift.Int | $match
+5889-5889	declref	Swift.Int | x
+5900-5900	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5908	pattern_expr	main.PatM
+5916-5927	binary	Swift.Bool
+5916-5927	try	main.PatM
+5920-5920	declref	main.PatM | m
+5920-5923	subscript	main.PatM | lib/swallow/tests/expr/statements.swift:5228
+5920-5925	dot_syntax_call	() -> main.PatM
+5920-5927	call	main.PatM
+5922-5922	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5925-5925	declref	(main.PatM) -> () -> main.PatM | lib/swallow/tests/expr/statements.swift:5201
+5925-5925	declref	(main.PatM, main.PatM) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<main.PatM>
+5927-5927	declref	main.PatM | $match
+5931-5931	declref	main.PatM | m
+5942-5942	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5950	pattern_expr	Swift.Int
+5958-5965	binary	Swift.Bool
+5958-5965	try	Swift.Int
+5962-5962	declref	[Swift.Int] | l
+5962-5965	subscript	Swift.Int | vendor/swift-stdlib/core/Array.swift:29911<Swift.Int>
+5963-5963	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+5964-5964	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5965-5965	declref	Swift.Int | $match
+5969-5969	declref	Swift.Int | x
+5980-5980	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5988	pattern_expr	Swift.Int
+5996-6001	binary	Swift.Bool
+5996-6001	try	Swift.Int
+6000-6000	declref	Swift.Int? | o
+6000-6001	force_value	Swift.Int
+6001-6001	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6001-6001	declref	Swift.Int | $match
+6005-6005	declref	Swift.Int | x
+6016-6016	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 602-602	declref	Swift.String | text
 602-607	member_ref	Swift.String.UTF8View | vendor/swift-stdlib/core/StringUTF8View.swift:8641
 602-612	member_ref	Swift.Int | vendor/swift-stdlib/core/StringUTF8View.swift:10255
 602-620	binary	Swift.Int
+6024	pattern_expr	Swift.Int
+6032-6037	binary	Swift.Bool
+6032-6037	try	Swift.Int
+6036-6036	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6036-6036	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:11184<Swift.Int>
+6036-6036	dot_syntax_call	(Swift.Int) -> Swift.Int
+6036-6036	type	Swift.Int.Type
+6036-6037	prefix_unary	Swift.Int
+6037-6037	declref	Swift.Int | $match
+6037-6037	declref	Swift.Int | b
+6041-6041	declref	Swift.Int | x
+6052-6052	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6060	pattern_expr	Swift.Int
+6068-6084	binary	Swift.Bool
+6068-6084	dot_self	Swift.Int
+6069-6081	try	Swift.Int
+6073-6073	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+6073-6073	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6073-6081	call	Swift.Int | throws Swift.Error
+6080-6080	declref	Swift.Int | b
+6084-6084	declref	Swift.Int | $match
+6091-6091	declref	Swift.Int | x
+6102-6102	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6111	pattern_expr	Swift.Int
+6119-6119	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6119-6119	declref	Swift.Int | b
+6119-6121	binary	Swift.Bool
+6119-6121	dot_self	Swift.Int
+6121-6121	declref	Swift.Int | $match
+6128-6128	declref	Swift.Int | x
+6139-6139	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6148	pattern_expr	Swift.Int
+6156-6156	declref	[Swift.Int] | l
+6156-6159	subscript	Swift.Int | vendor/swift-stdlib/core/Array.swift:29911<Swift.Int>
+6156-6161	binary	Swift.Bool
+6156-6161	dot_self	Swift.Int
+6157-6157	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6158-6158	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6161-6161	declref	Swift.Int | $match
+6168-6168	declref	Swift.Int | x
+6179-6179	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 618-618	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
 618-618	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
 618-618	type	Swift.Int.Type
+6188	pattern_expr	main.PatM
+6196-6196	type	main.PatM.Type
+6196-6201	member_ref	main.PatM | lib/swallow/tests/expr/statements.swift:5275
+6196-6203	binary	Swift.Bool
+6196-6203	dot_self	main.PatM
 620-620	declref	Swift.Int | l
+6201-6201	declref	(main.PatM, main.PatM) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<main.PatM>
+6203-6203	declref	main.PatM | $match
+6210-6210	declref	main.PatM | m
+6221-6221	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6230	pattern_expr	Swift.Int
+6238-6241	type	Swift.Int?.Type
+6238-6243	binary	Swift.Bool
+6238-6243	dot_self	Swift.Int?.Type
+6238-6243	erasure	Any.Type
+6241-6241	declref	(Any.Type, Swift.Int) -> Swift.Bool | lib/swallow/tests/expr/statements.swift:5396
+6243-6243	declref	Swift.Int | $match
+6250-6250	declref	Swift.Int | x
 626	pattern_any	Swift.Int
 626	pattern_enum_element	main.Token | pair
 626	pattern_enum_element	main.Token | pair
@@ -967,17 +1135,227 @@
 626	pattern_named	Swift.Int | a
 626	pattern_tuple	(left: Swift.Int, right: Swift.Int)
 626	pattern_tuple	(left: Swift.Int, right: Swift.Int)
+6261-6261	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6270	pattern_expr	Swift.Int
+6278-6284	type	Swift.Int.Type
+6278-6288	binary	Swift.Bool
+6278-6288	dot_self	Swift.Int.Type
+6278-6288	erasure	Any.Type
+6284-6284	declref	(Any.Type, Swift.Int) -> Swift.Bool | lib/swallow/tests/expr/statements.swift:5396
+6288-6288	declref	Swift.Int | $match
+6295-6295	declref	Swift.Int | x
+6306-6306	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6315	pattern_expr	Swift.Int
+6323-6331	type	main.PatG<Swift.Int>.Type
+6323-6333	binary	Swift.Bool
+6323-6333	dot_self	main.PatG<Swift.Int>.Type
+6323-6333	erasure	Any.Type
+6327-6327	declref	(Any.Type, Swift.Int) -> Swift.Bool | lib/swallow/tests/expr/statements.swift:5396
+6333-6333	declref	Swift.Int | $match
+6340-6340	declref	Swift.Int | x
+6351-6351	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6360	pattern_expr	Swift.Int
+6368-6376	constructor_ref_call	(Swift.Int) -> main.PatG<Swift.Int>
+6368-6376	type	main.PatG<Swift.Int>.Type
+6368-6379	binary	Swift.Bool
+6368-6379	call	main.PatG<Swift.Int>
+6372-6372	declref	(main.PatG<Swift.Int>, Swift.Int) -> Swift.Bool | lib/swallow/tests/expr/statements.swift:5347<Swift.Int>
+6376-6376	declref	(main.PatG<Swift.Int>.Type) -> (Swift.Int) -> main.PatG<Swift.Int> | lib/swallow/tests/expr/statements.swift:5305<Swift.Int>
+6378-6378	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6379-6379	declref	Swift.Int | $match
+6383-6383	declref	Swift.Int | x
+6394-6394	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6403	pattern_expr	Swift.Int
+6411-6422	binary	Swift.Bool
+6411-6422	call	Swift.Int
+6412-6412	declref	(@autoclosure () throws -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/statements.swift:5533
+6412-6412	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6421-6421	autoclosure	() throws -> Swift.Int
+6421-6421	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6422-6422	declref	Swift.Int | $match
+6426-6426	declref	Swift.Int | x
+6437-6437	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6446	pattern_expr	Swift.Int
+6454-6462	binary	Swift.Bool
+6454-6462	call	Swift.Int
+6455-6455	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6455-6459	closure	() -> Swift.Int | captures(b)
+6457-6457	declref	Swift.Int | b
+6462-6462	declref	Swift.Int | $match
+6466-6466	declref	Swift.Int | x
+6477-6477	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6486	pattern_expr	Swift.Int
+6494-6507	binary	Swift.Bool
+6494-6507	force_try	Swift.Int
+6499-6499	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+6499-6499	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6499-6507	call	Swift.Int | throws Swift.Error
+6506-6506	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6507-6507	declref	Swift.Int | $match
+6511-6511	declref	Swift.Int | x
+6522-6522	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6531	pattern_expr	Swift.Int?
+6540-6553	binary	Swift.Bool
+6540-6553	optional_try	Swift.Int?
+6545-6545	declref	(Swift.Int) throws(main.PatE) -> Swift.Int | lib/swallow/tests/expr/statements.swift:5485
+6545-6545	declref	(Swift.Int?, Swift.Int?) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int?>
+6545-6553	call	Swift.Int | throws main.PatE
+6545-6553	inject_into_optional	Swift.Int?
+6552-6552	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6553-6553	declref	Swift.Int? | $match
+6558-6558	declref	Swift.Int? | o
+6569-6569	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 657-657	binary	Swift.Bool
 657-657	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
 657-657	declref	Swift.Int | $match
 657-657	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6585-6585	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6655	pattern_expr	Swift.Int
+6663-6663	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6663-6670	unsafe	Swift.Bool
+6670-6670	binary	Swift.Bool
+6670-6670	declref	Swift.Int | $match
+6670-6670	declref	Swift.Int | b
+6674-6674	declref	Swift.Int | x
+6685-6685	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6693	pattern_expr	Swift.Int
+6701-6701	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6701-6712	binary	Swift.Bool
+6701-6712	unsafe	Swift.Int
+6708-6708	declref	Swift.Int | b
+6708-6712	binary	Swift.Int
+6710-6710	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+6710-6710	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6710-6710	type	Swift.Int.Type
+6712-6712	declref	Swift.Int | $match
+6712-6712	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6716-6716	declref	Swift.Int | x
+6727-6727	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6735	pattern_expr	Swift.Int
+6743-6754	binary	Swift.Bool
+6743-6754	try	Swift.Int
+6747-6747	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6747-6754	unsafe	Swift.Int
+6754-6754	declref	Swift.Int | $match
+6754-6754	declref	Swift.Int | b
+6758-6758	declref	Swift.Int | x
+6769-6769	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6777	pattern_expr	Swift.Int
+6785-6785	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6785-6804	unsafe	Swift.Bool
+6792-6804	binary	Swift.Bool
+6792-6804	try	Swift.Int
+6796-6796	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+6796-6804	call	Swift.Int | throws Swift.Error
+6803-6803	declref	Swift.Int | b
+6804-6804	declref	Swift.Int | $match
+6808-6808	declref	Swift.Int | x
+6819-6819	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6827	pattern_expr	Swift.Int
+6827	pattern_expr	Swift.Int
+6827	pattern_tuple	(Swift.Int, Swift.Int)
+6836-6836	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6836-6843	unsafe	Swift.Bool
+6843-6843	binary	Swift.Bool
+6843-6843	declref	Swift.Int | $match
+6843-6843	declref	Swift.Int | b
+6846-6846	binary	Swift.Bool
+6846-6846	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6846-6846	declref	Swift.Int | $match
+6846-6846	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 685-685	declref	Swift.Int | a
+6851-6856	tuple	(Swift.Int, Swift.Int)
+6852-6852	declref	Swift.Int | x
+6855-6855	declref	Swift.Int | b
+6867-6867	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6875	pattern_expr	Swift.Int?
+6883-6883	declref	(Swift.Int?.Type) -> (Swift._OptionalNilComparisonType, Swift.Int?) -> Swift.Bool | vendor/swift-stdlib/core/Optional.swift:21503<Swift.Int>
+6883-6883	dot_syntax_call	(Swift._OptionalNilComparisonType, Swift.Int?) -> Swift.Bool
+6883-6883	type	Swift.Int?.Type
+6883-6890	unsafe	Swift.Bool
+6890-6890	binary	Swift.Bool
+6890-6890	declref	Swift.Int? | $match
+6890-6890	nil_literal	Swift._OptionalNilComparisonType | vendor/swift-stdlib/core/Optional.swift:19939
+6896-6896	declref	Swift.Int? | o
+6907-6907	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 691	pattern_enum_element	main.Token | list
 691	pattern_named	[main.Token] | all
+6915	pattern_expr	Swift.Int
+6915-6952	for	vendor/swift-stdlib/core/Collection.swift:39951<[Swift.Int]> vendor/swift-stdlib/core/Collection.swift:4676<[Swift.Int]>
+6924-6924	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6924-6932	unsafe	Swift.Bool
+6931-6931	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:11184<Swift.Int>
+6931-6931	dot_syntax_call	(Swift.Int) -> Swift.Int
+6931-6931	type	Swift.Int.Type
+6931-6932	binary	Swift.Bool
+6931-6932	prefix_unary	Swift.Int
+6932-6932	declref	Swift.Int | $match
+6932-6932	declref	Swift.Int | b
+6937-6939	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+6938-6938	declref	Swift.Int | x
+6950-6950	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6965-6965	declref	Swift.Int | x
+6969	pattern_expr	Swift.Int
+6974-6974	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+6974-6981	unsafe	Swift.Bool
+6981-6981	binary	Swift.Bool
+6981-6981	declref	Swift.Int | $match
+6981-6981	declref	Swift.Int | b
+6991-6991	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6994	pattern_any	Swift.Int
+7010-7010	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7072	pattern_bool	Swift.Bool
+7093-7093	declref	Swift.Bool | x
+7104-7104	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7112	pattern_bool	Swift.Bool
+7112	pattern_optional_some	Swift.Bool?
 712	pattern_enum_element	main.Token | number
 712	pattern_named	Swift.Int | n
 712-754	for	vendor/swift-stdlib/core/Collection.swift:39951<[main.Token]> vendor/swift-stdlib/core/Collection.swift:4676<[main.Token]>
+7135-7135	declref	Swift.Bool? | o
+7146-7146	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7154	pattern_bool	Swift.Bool
+7174-7174	declref	Swift.Bool | x
+7185-7185	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7193	pattern_expr	Swift.Bool
+7201-7206	binary	Swift.Bool
+7201-7206	force_try	Swift.Bool
+7206-7206	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+7206-7206	declref	(Swift.Bool, Swift.Bool) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Bool>
+7206-7206	declref	Swift.Bool | $match
+7214-7214	declref	Swift.Bool | x
+7225-7225	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7240-7240	declref	Swift.Bool | x
+7244	pattern_bool	Swift.Bool
+7266-7266	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7269	pattern_bool	Swift.Bool
+7299-7299	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7344	pattern_expr	Swift.Int
+7352-7365	binary	Swift.Bool
+7352-7365	force_try	Swift.Int
+7357-7357	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+7357-7357	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+7357-7365	call	Swift.Int | throws Swift.Error
+7364-7364	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7365-7365	declref	Swift.Int | $match
+7369-7369	declref	Swift.Int | x
+7380-7380	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7386	pattern_named	Swift.Error | error
 739-739	declref	[main.Token] | all
+7397	pattern_expr	Swift.Int
+7405-7405	declref	(@autoclosure () throws -> Swift.Int) -> Swift.Int | lib/swallow/tests/expr/statements.swift:5533
+7405-7405	declref	(Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Int>
+7405-7426	binary	Swift.Bool
+7405-7426	call	Swift.Int
+7413-7425	autoclosure	() throws -> Swift.Int
+7413-7425	try	Swift.Int
+7417-7417	declref	(Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/statements.swift:5443
+7417-7425	call	Swift.Int | throws Swift.Error
+7424-7424	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7426-7426	declref	Swift.Int | $match
+7430-7430	declref	Swift.Int | x
+7441-7441	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7453-7453	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 752-752	declref	Swift.Int | n
 760	pattern_any	main.Token
 776-777	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
