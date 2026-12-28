@@ -1466,7 +1466,7 @@ them.
 **State (2026-12-27), in progress:**
 
 - **Where stage 1 runs: inside Wiffer,** as `/bin/swallow` on the `--selfhost` machine
-  (8 GiB), at `-Onone` first. Our back end only makes x86-64 ELF programs for Wiffer, so stage 1
+  (8 GiB), built with optimization. Our back end only makes x86-64 ELF programs for Wiffer, so stage 1
   can't run on the arm64 Mac itself: it would need another back end, or a second set of system
   calls and an x86-64 host. In Wiffer nothing has to be installed, and it is the path that SH13
   takes anyway. The price is speed on a host without KVM for x86-64, and it is high (below).
@@ -1480,17 +1480,18 @@ them.
 - **The build:** `WIFFER_STAGE1=1 WIFFER_COMPILER=swallow ./build.sh` (`wbuild --compiler swallow
   --stage1`) also makes `build/user/swallow`: 684 files, by our compiler, linked with wld.
   `tools/selfhost/mkimage.py` adds it to the image's rootfs as `/bin/swallow`. No other build and
-  no other image has it. The program has 39.4 MB, 21.0 of them loaded (19.5 of code); the object
-  has 93.2 MB. `silroute check` finds nothing missing in it.
+  no other image has it. The program has 21.8 MB, the object 43.0; the compile takes about 13
+  minutes and 6.0 GB. At `-Onone` it was made in a third of the time, with 39.4 MB, and ran 32
+  times slower: about half of the samples were in the runtime's retain and release and the small
+  functions they are made of, which nobody had inlined.
 - **What stops stage 1 now: nothing in the compile.** Our own source has no message left at
   either level since 37e1a695. Linking showed two things, both fixed: the driver used the
-  library's `String(cString:)`, which wants a `strlen`; and the object has 234,668 sections, and
+  library's `String(cString:)`, which wants a `strlen`; and the object (at `-Onone`) has 234,668 sections, and
   `wld` took number 65,521 for `SHN_ABS`, so that function had the address 0.
-- **First run (2026-12-27):** `/bin/swallow` compiles `user/hello` inside Wiffer, and the object
-  is byte for byte stage 0's (`compile/swallow/test/stage1.py hello`, QEMU without KVM, 6 GB).
-  Not run yet: a larger program, the compiler itself (so stage 1 = stage 2 is open), and stage 1
-  built at `-Osize`. **What stands in the way is time:** 2,173 s for `hello`, 4.5 s for stage 0
-  on the same machine.
+- **It works (2026-12-27):** inside Wiffer, `/bin/swallow` compiles `hello`, `wc` and `js` to
+  objects that are byte for byte stage 0's (11,936, 53,768 and 5,586,904 bytes):
+  `compile/swallow/test/stage1.py --mem 3G hello wc js`, QEMU without KVM. Not run yet: the
+  compiler itself, so stage 1 = stage 2 is open.
 - **Stack: 64 MB** (`cmpStackBytes`, and `-z stack-size` for the linker), a quarter of Wiffer's
   limit. It was 512. Measured on the host by looking for the lowest page written to: our own source
   uses 390 KB, at `-Onone` and at `-Osize`. The deepest inputs of the tests of `lib/silgen` and
@@ -1508,16 +1509,24 @@ them.
   | the same with every check on | | up to 5.4 GB |
   | `-Osize`, up to the code generator | 12.5 min, 10 of them in the optimizer | 5.6 GB |
 
-  Measured for `hello` in Wiffer, without KVM, against stage 0: 490 times slower in all, from 300
-  (the passes) to 1,360 times (parsing, with reading the files from the disk). Two things
-  multiply: emulation, and that stage 1 is itself code without optimization. Memory from phase to
-  phase grows 1.2 times as much as on the host (`heap.swift` rounds sizes up).
+  Measured in Wiffer, without KVM, against stage 0 (without the harness's own start):
 
-  Estimates, not measured, for one stage of the compiler itself at `-Onone`: 31 to 36 hours in
-  QEMU without KVM, from the factor above; an earlier estimate of 45 to 60 minutes left out that
-  stage 1 isn't optimized. About 6.6 GB of memory (5.5 GB, 1.2 times), so it should fit in the
-  8 GiB machine, with little to spare. How much a stage 1 built at `-Osize`, or KVM on an x86-64
-  host, gains isn't known: `hello` would show it.
+  | | stage 0 | in Wiffer | factor | memory, stage 0 | in Wiffer |
+  |---|---|---|---|---|---|
+  | `hello`, stage 1 at `-Onone` | 4.5 s | 2,173 s | 490 | 284 MB | |
+  | `hello` | 4.5 s | 65 s | 14 | 284 MB | 334 MB |
+  | `js` | 82 s | 1,006 s | 12 | 1,163 MB | 1,292 MB |
+
+  In `js` parsing is 27 times slower, the passes 12 to 14, the code generator 7. Parsing `hello`
+  with the library: 5.6 s, 0.8 of it reading 257 files, and 120 MB. `stage1.py --sample` shows no
+  hot spot: after the change to `-Osize` the lexer, the allocator, casts and reference counts lead
+  with a few percent each. In the kernel, a process's memory regions are now in order and joined:
+  a page fault among 1,500 of them takes 3.5 µs, before 10.5.
+
+  Estimates, not measured, for one stage of the compiler itself, with the factor of `js`: 2.6
+  hours at `-Osize` (770 s on the host), 50 to 55 minutes at `-Onone`. Memory 6.0 to 6.6 GB.
+  **That doesn't fit in the 8 GiB machine:** a process may own three quarters of the frames
+  (`processFrameLimit`), 6.0 GiB. It needs a machine of 10 GiB, or less memory in the compiler.
 
 ---
 

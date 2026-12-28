@@ -56,8 +56,8 @@ only made again when the parser changes, then 8 minutes and 3.7 GB. The kernel t
 `js` 1.1 GB, `bigtest` 1.9 GB, and `browse` 2.5 GB and 3.5 minutes. A program is listed only if a check starts it: of `./run.sh --test`, or for `bigtest` of `--selfhost` and for the `vk` programs of `--gpu` or `--venus`. SELF_HOST_ROADMAP.md SH9.
 
 `WIFFER_STAGE1=1 WIFFER_COMPILER=swallow ./build.sh` (`wbuild --compiler swallow --stage1`) also
-makes our compiler as a program for Wiffer, `build/user/swallow`, for the `--selfhost` image: 4 to 5
-more minutes and 5.6 GB. SELF_HOST_ROADMAP.md SH10.
+makes our compiler as a program for Wiffer, `build/user/swallow`, for the `--selfhost` image: about 13
+more minutes and 6 GB. SELF_HOST_ROADMAP.md SH10.
 
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two

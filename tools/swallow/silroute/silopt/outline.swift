@@ -7,9 +7,9 @@
 
 /// Is the function called, or does its address get anywhere? Not where a closure of it is only
 /// passed on inside of the function, retained and released: that is left where each call of the
-/// closure became one of the function, or its code. The closure may be on the stack (at -Onone),
-/// captured by another such closure, which changed how it is called, or go round in a loop's
-/// block arguments.
+/// closure became one of the function, or its code. The closure may be on the stack (at -Onone)
+/// or an object that is only made and released, be captured by another such closure, which
+/// changed how it is called, or go round in a loop's block arguments.
 private func slrIsUsed(_ f: FunctionRefInst) -> Bool {
     var closures: [Value] = [f], next = 0
     func follow(_ v: Value) { if !closures.contains(where: { $0 === v }) { closures.append(v) } }
@@ -23,7 +23,7 @@ private func slrIsUsed(_ f: FunctionRefInst) -> Bool {
             case let i as ConvertFunctionInst: follow(i)
             case let i as ConvertEscapeToNoEscapeInst: follow(i)
             case let i as MarkDependenceInst: if u.index == 0 { follow(i) }
-            case let i as PartialApplyInst where i.isOnStack: follow(i)
+            case let i as PartialApplyInst: follow(i)
             case let i as BranchInst: follow(i.getArgument(for: u))
             default: return true
             }

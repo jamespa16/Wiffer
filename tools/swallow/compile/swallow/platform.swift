@@ -58,11 +58,15 @@ func hostSetting(_ name: String) -> String? { nil }
 /// In steps of 10 ms, and not only this process's time.
 func hostMicros() -> Int { Time.now * 1000 }
 
-private var hostFramesAtStart = -1, hostMostFrames = 0
+private var hostFramesAtStart = -1, hostMostFrames = 0, hostAskedAt = -1
 
 /// How much more memory the whole machine uses than at the first call, at most, of all the times it
-/// was asked: the kernel doesn't count for a process.
+/// was asked: the kernel doesn't count for a process. Once for each tick of the clock: the driver
+/// asks after every pass on every function.
 func hostPeakMemory() -> Int {
+    let now = Time.now
+    if now == hostAskedAt { return hostMostFrames * Memory.pageSize }
+    hostAskedAt = now
     var info = SysInfo()
     guard withUnsafeMutablePointer(to: &info, { syscall(SyscallNumber.sysinfo, UInt64(UInt(bitPattern: $0))) }) >= 0 else { return 0 }
     let used = Int(clamping: info.usedFrames)

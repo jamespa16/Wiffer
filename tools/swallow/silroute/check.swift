@@ -3,19 +3,20 @@
 // has to be in the program too, starting from its entry. A call that was lost on the way,
 // or a body that was replaced by a trap, is found here even if everything links.
 
-/// What went wrong, each cause once, with a count and one example.
+/// What went wrong, each cause once, with a count and the first examples.
 struct SlrTally {
-    var causes: [String: (count: Int, example: String)] = [:]
+    var causes: [String: (count: Int, examples: [String])] = [:]
     var total = 0
     mutating func add(_ cause: String, _ example: String) {
         total += 1
-        causes[cause, default: (0, example)].count += 1
+        causes[cause, default: (0, [])].count += 1
+        if causes[cause]!.examples.count < 5 { causes[cause]!.examples.append(example) }
     }
     func report(_ title: String, limit: Int = 60) {
         if total == 0 { return }
         print("\(title): \(total) of \(causes.count) kinds")
         let all = causes.sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
-        for (k, v) in all.prefix(limit) { print("  \(v.count)  \(k)   e.g. \(v.example)") }
+        for (k, v) in all.prefix(limit) { print("  \(v.count)  \(k)   e.g. \(v.examples.joined(separator: "\n      "))") }
     }
 }
 
