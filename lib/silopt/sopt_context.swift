@@ -13,13 +13,39 @@ final class SoptFunctionInfo {
   /// The alias cache was made before this many changes of effects anywhere.
   var effectsGeneration = 0
   /// Passes, by number, that changed nothing since the function last changed.
-  var completedPasses: Set<Int> = []
+  var completedPasses = SoptPassSet()
   // For the inliner: what is new after any change.
   var coldBlocks: SoptColdBlocks? = nil
   var shortestPaths: SoptShortestPaths? = nil
   var isSelfRecursive: Bool? = nil
   /// How often the function was derived from another one in this run of passes.
   var derivationLevel = 0
+}
+
+/// Passes by number, in the function's own object: there is one of these for every function. The
+/// pipelines have about 160; one behind the 256th is never in it, and runs again.
+struct SoptPassSet {
+  private var a: UInt64 = 0, b: UInt64 = 0, c: UInt64 = 0, d: UInt64 = 0
+  func contains(_ n: Int) -> Bool {
+    let bit: UInt64 = 1 << UInt64(n & 63)
+    switch n >> 6 {
+    case 0: return a & bit != 0
+    case 1: return b & bit != 0
+    case 2: return c & bit != 0
+    case 3: return d & bit != 0
+    default: return false
+    }
+  }
+  mutating func insert(_ n: Int) {
+    let bit: UInt64 = 1 << UInt64(n & 63)
+    switch n >> 6 {
+    case 0: a |= bit
+    case 1: b |= bit
+    case 2: c |= bit
+    case 3: d |= bit
+    default: break
+    }
+  }
 }
 
 /// The memory in which AliasAnalysis.swift keeps its cache. The cache has counted references to

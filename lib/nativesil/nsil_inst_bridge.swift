@@ -222,17 +222,23 @@ public struct BridgedGenericSpecializationInformation {
 }
 
 /// Name, type and scope of a source variable (include/swift/SIL/SILDebugVariable.h).
+/// There are as many as debug_value and alloc_stack instructions. In this order a
+/// NsilDebugExtra has 128 bytes, and one more would take twice that from heap.swift.
 public struct BridgedSILDebugVariable {
   public var name = BridgedStringRef()
-  public var constant = false
-  public var argumentNumber = 0
-  public var type: BridgedType? = nil
-  public var location: BridgedLocation? = nil
-  public var debugScope: OptionalBridgedDebugScope = OptionalBridgedDebugScope(scope: nil)
   /// `op_tuple_fragment` and `op_fragment`, as the text form writes them.
   public var fragments: [BridgedStringRef] = []
+  public var debugScope: OptionalBridgedDebugScope = OptionalBridgedDebugScope(scope: nil)
+  public var type: BridgedType? = nil
+  public var location: BridgedLocation? = nil
+  public var constant = false
   /// `op_deref` in front: the operand is the variable's address.
   public var isDeref = false
+  private var shortArgumentNumber: Int32 = 0
+  public var argumentNumber: Int {
+    get { Int(shortArgumentNumber) }
+    set { shortArgumentNumber = Int32(clamping: newValue) }
+  }
   public init() {}
   public func getScope() -> OptionalBridgedDebugScope { debugScope }
   public func isLet() -> Bool { !name.isEmpty && constant }

@@ -54,6 +54,10 @@ func nsilFree(_ object: UnsafeMutablePointer<BridgedSwiftObject>) {
   Unmanaged<NsilObject>.fromOpaque(UnsafeRawPointer(object)).release()
 }
 
+/// What a chunk leaves of its power of two for the allocator: Wiffer's heap.swift puts 16 bytes in
+/// front of a block and gives a large one whole pages, five instead of four for 16 KiB.
+let nsilChunkRoom = 16
+
 /// A bump allocator that frees everything at once. For names and other small data
 /// that lives as long as its context.
 struct NsilArena {
@@ -65,7 +69,7 @@ struct NsilArena {
   mutating func allocate(_ size: Int) -> UnsafeMutableRawPointer {
     let need = (max(size, 1) + 15) & ~15
     if need > left {
-      let chunk = max(need, 16384)
+      let chunk = max(need, 16384 - nsilChunkRoom)
       let p = UnsafeMutableRawPointer.allocate(byteCount: chunk, alignment: 16)
       chunks.append(p)
       allocated += chunk
@@ -109,7 +113,7 @@ struct NsilArrayPool<Element> {
       return cell.assumingMemoryBound(to: Element.self)
     }
     if left < count {
-      let chunk = 512
+      let chunk = 512 - (nsilChunkRoom + MemoryLayout<Element>.stride - 1) / MemoryLayout<Element>.stride
       next = .allocate(capacity: chunk)
       chunks.append(next!)
       allocated += chunk * MemoryLayout<Element>.stride

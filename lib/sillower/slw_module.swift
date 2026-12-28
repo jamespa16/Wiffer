@@ -110,6 +110,10 @@ final class SlwModule {
     /// lowered (false: it can't be loaded) and `dropBody` after.
     var loadBody: ((Function) -> Bool)? = nil
     var dropBody: ((Function) -> Void)? = nil
+    /// Those that `dropBody` had after they were there from the start: they still count as
+    /// functions with a body, or what refers to them would depend on which came first.
+    private var dropped: Set<SwiftObject> = []
+    func hasBody(_ f: Function) -> Bool { slwHasBody(f) || dropped.contains(SwiftObject(f)) }
 
     /// `defined`: the functions that have a body, or get one by `loadBody`; nil: those that
     /// have one now.
@@ -259,7 +263,7 @@ final class SlwModule {
                 let name = SlwModule.symbolName(f)
                 attempt(name) { () throws(SlwError) in
                     if let loadBody, !loadBody(f) { throw SlwError("the body can't be loaded") }
-                    defer { dropBody?(f) }
+                    defer { if let dropBody { if loadBody == nil { dropped.insert(SwiftObject(f)) }; dropBody(f) } }
                     let l = try SlwFunctionLowering(self, f)
                     try l.run()
                     try compile()
