@@ -418,3 +418,12 @@ func rkSet(_ x: Double) {
     let u = Array([2 * 1.5]).filter { $0 == nil }
     _ = (r, s, t, u)
 }
+// What is left of `==`'s argument is of the part that its closure is of, so nothing is solved
+// by itself, and the second `==` finds the literals as the first one did.
+class RkEqual: Equatable { static func == (a: RkEqual, b: RkEqual) -> Bool { true } }
+class RkBelow: RkEqual { }
+func rkParts(_ a: [RkBelow], _ b: RkEqual) {
+    _ = [[RkBelow()], [b]].flatMap { $0 == a ? 1 : 2.5 }
+    _ = [[RkBelow()], [b], [], []].flatMap { $0 == a ? 1 : 2.5 }
+    _ = [[RkBelow()], [b]].map { $0 == a ? 1 : 2.5 }
+}

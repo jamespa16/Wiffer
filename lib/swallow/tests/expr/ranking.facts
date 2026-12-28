@@ -7014,16 +7014,101 @@
 35491-35491	declref	Swift.Set<Swift.Double> | s
 35494-35494	declref	Swift.Set<Swift.Double> | t
 35497-35497	declref	[Swift.Double] | u
+35749-35749	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
 3580-3580	discard_assignment	Swift.Int
 3580-3658	assign	()
+35834-35834	discard_assignment	[Swift.Double]
+35834-35885	assign	()
+35838-35855	array	[[main.RkEqual]] | vendor/swift-stdlib/core/Array.swift:34249<[main.RkEqual]>
+35838-35857	dot_syntax_call	(([main.RkEqual]) throws -> Swift.Double?) throws -> [Swift.Double]
+35838-35885	call	[Swift.Double]
+35839-35849	array	[main.RkEqual] | vendor/swift-stdlib/core/Array.swift:34249<main.RkEqual>
 3584-3584	declref	(main.RkP, (main.RkP) throws -> Swift.Int) throws -> Swift.Int | lib/swallow/tests/expr/ranking.swift:336<main.RkP, Swift.Int>
 3584-3658	call	Swift.Int
+35840-35840	constructor_ref_call	() -> main.RkBelow
+35840-35840	declref	(main.RkBelow.Type) -> () -> main.RkBelow | implicit RkBelow.init()
+35840-35840	type	main.RkBelow.Type
+35840-35848	call	main.RkBelow
+35840-35848	derived_to_base	main.RkEqual
+35852-35854	array	[main.RkEqual] | vendor/swift-stdlib/core/Array.swift:34249<main.RkEqual>
+35853-35853	declref	main.RkEqual | b
+35857-35857	declref	([[main.RkEqual]]) -> (([main.RkEqual]) throws -> Swift.Double?) throws -> [Swift.Double] | vendor/swift-stdlib/core/MigrationSupport.swift:29112<[[main.RkEqual]], Swift.Double>
+35865-35885	closure	([main.RkEqual]) -> Swift.Double? | captures(a)
+35865-35885	function_conversion	([main.RkEqual]) throws -> Swift.Double?
+35867-35867	declref	[main.RkEqual] | $0
+35867-35873	binary	Swift.Bool
+35867-35881	inject_into_optional	Swift.Double?
+35867-35881	ternary	Swift.Double
+35870-35870	declref	([main.RkEqual].Type) -> ([main.RkEqual], [main.RkEqual]) -> Swift.Bool | vendor/swift-stdlib/core/Array.swift:78417<main.RkEqual>
+35870-35870	dot_syntax_call	([main.RkEqual], [main.RkEqual]) -> Swift.Bool
+35870-35870	type	[main.RkEqual].Type
+35873-35873	collection_upcast	[main.RkEqual]
+35873-35873	declref	[main.RkBelow] | a
+35873-35873	derived_to_base	main.RkEqual
+35877-35877	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+35881-35881	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
 3589-3589	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3589-3616	call	main.RkP
+35891-35891	discard_assignment	[Swift.Double]
+35891-35950	assign	()
+35895-35920	array	[[main.RkEqual]] | vendor/swift-stdlib/core/Array.swift:34249<[main.RkEqual]>
+35895-35922	dot_syntax_call	(([main.RkEqual]) throws -> Swift.Double?) throws -> [Swift.Double]
+35895-35950	call	[Swift.Double]
+35896-35906	array	[main.RkEqual] | vendor/swift-stdlib/core/Array.swift:34249<main.RkEqual>
+35897-35897	constructor_ref_call	() -> main.RkBelow
+35897-35897	declref	(main.RkBelow.Type) -> () -> main.RkBelow | implicit RkBelow.init()
+35897-35897	type	main.RkBelow.Type
+35897-35905	call	main.RkBelow
+35897-35905	derived_to_base	main.RkEqual
+35909-35911	array	[main.RkEqual] | vendor/swift-stdlib/core/Array.swift:34249<main.RkEqual>
+35910-35910	declref	main.RkEqual | b
+35914-35915	array	[main.RkEqual] | vendor/swift-stdlib/core/Array.swift:34249<main.RkEqual>
+35918-35919	array	[main.RkEqual] | vendor/swift-stdlib/core/Array.swift:34249<main.RkEqual>
+35922-35922	declref	([[main.RkEqual]]) -> (([main.RkEqual]) throws -> Swift.Double?) throws -> [Swift.Double] | vendor/swift-stdlib/core/MigrationSupport.swift:29112<[[main.RkEqual]], Swift.Double>
 3593-3593	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3593-3615	call	main.RkP
+35930-35950	closure	([main.RkEqual]) -> Swift.Double? | captures(a)
+35930-35950	function_conversion	([main.RkEqual]) throws -> Swift.Double?
+35932-35932	declref	[main.RkEqual] | $0
+35932-35938	binary	Swift.Bool
+35932-35946	inject_into_optional	Swift.Double?
+35932-35946	ternary	Swift.Double
+35935-35935	declref	([main.RkEqual].Type) -> ([main.RkEqual], [main.RkEqual]) -> Swift.Bool | vendor/swift-stdlib/core/Array.swift:78417<main.RkEqual>
+35935-35935	dot_syntax_call	([main.RkEqual], [main.RkEqual]) -> Swift.Bool
+35935-35935	type	[main.RkEqual].Type
+35938-35938	collection_upcast	[main.RkEqual]
+35938-35938	declref	[main.RkBelow] | a
+35938-35938	derived_to_base	main.RkEqual
+35942-35942	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+35946-35946	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+35956-35956	discard_assignment	[Swift.Double]
+35956-36003	assign	()
+35960-35977	array	[[main.RkEqual]] | vendor/swift-stdlib/core/Array.swift:34249<[main.RkEqual]>
+35960-35979	dot_syntax_call	(([main.RkEqual]) -> Swift.Double) -> [Swift.Double]
+35960-36003	call	[Swift.Double]
+35961-35971	array	[main.RkEqual] | vendor/swift-stdlib/core/Array.swift:34249<main.RkEqual>
+35962-35962	constructor_ref_call	() -> main.RkBelow
+35962-35962	declref	(main.RkBelow.Type) -> () -> main.RkBelow | implicit RkBelow.init()
+35962-35962	type	main.RkBelow.Type
+35962-35970	call	main.RkBelow
+35962-35970	derived_to_base	main.RkEqual
 3597-3597	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3597-3614	call	main.RkP
+35974-35976	array	[main.RkEqual] | vendor/swift-stdlib/core/Array.swift:34249<main.RkEqual>
+35975-35975	declref	main.RkEqual | b
+35979-35979	declref	([[main.RkEqual]]) -> (([main.RkEqual]) -> Swift.Double) -> [Swift.Double] | vendor/swift-stdlib/core/Collection.swift:47123<[[main.RkEqual]], Swift.Double, Swift.Never>
+35983-36003	closure	([main.RkEqual]) -> Swift.Double | captures(a)
+35985-35985	declref	[main.RkEqual] | $0
+35985-35991	binary	Swift.Bool
+35985-35999	ternary	Swift.Double
+35988-35988	declref	([main.RkEqual].Type) -> ([main.RkEqual], [main.RkEqual]) -> Swift.Bool | vendor/swift-stdlib/core/Array.swift:78417<main.RkEqual>
+35988-35988	dot_syntax_call	([main.RkEqual], [main.RkEqual]) -> Swift.Bool
+35988-35988	type	[main.RkEqual].Type
+35991-35991	collection_upcast	[main.RkEqual]
+35991-35991	declref	[main.RkBelow] | a
+35991-35991	derived_to_base	main.RkEqual
+35995-35995	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+35999-35999	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
 3601-3601	declref	(main.RkP) -> main.RkP | lib/swallow/tests/expr/ranking.swift:502<main.RkP>
 3601-3613	call	main.RkP
 3605-3605	declref	(main.RkP, k: Swift.Int) -> main.RkP | lib/swallow/tests/expr/ranking.swift:283

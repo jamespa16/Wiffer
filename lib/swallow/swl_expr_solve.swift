@@ -350,7 +350,7 @@ extension SwlExprChecker {
         // What a variable was given still connects what was said of it, as upstream has it:
         // after `$E := Int?` both `$a -> $E` and `$b -> $E` are of one part.
         var fixedVars: [Int] = []
-        if open.count > 1 {
+        if open.count > 1 || isLoose {
             for v in scopeVars where Int(vars[Int(v)].parent) == Int(v) && !vars[Int(v)].fixed.isNone {
                 place[Int(v)] = Int32(open.count + fixedVars.count)
                 fixedVars.append(Int(v))
@@ -360,13 +360,7 @@ extension SwlExprChecker {
         /// Joins with the variables that a type is written with, each as the one it was joined with.
         func connect(_ i: Int, _ t: SwlType) {
             func one(_ v: Int) { work += 1; let k = place[find(v)]; if k >= 0 { join(i, Int(k)) } }
-            if t.id < 0 || !hasVariables(t) { return }
-            if let list = types.variables(of: t) { for at in list { one(Int(types.variableLists[at])) }; return }
-            var stack = [t]
-            while let next = stack.popLast() {
-                if !hasVariables(next) { continue }
-                if types.kind(next) == .variable { one(self.index(next)) } else { work += 1; types.forEachOperand(next) { stack.append($0) } }
-            }
+            variables(writtenIn: t, one)
         }
         for (i, v) in fixedVars.enumerated() { connect(open.count + i, vars[v].fixed) }
         if !fixedVars.isEmpty {
@@ -375,26 +369,47 @@ extension SwlExprChecker {
                 connect(first, origins[Int(id)].a)
                 connect(first, origins[Int(id)].b)
             }
+            // `[B] -> [$E]`, with a type for `$E` by now, is of the part that `$E` is of.
+            for i in live.indices where live[i].at < 0 && ![.closureBody, .tapBody, .statementBody, .patternBody].contains(constraints[Int(live[i].id)].kind) {
+                let origin = origins[Int(live[i].id)]
+                var first = -1
+                variables(writtenIn: origin.a) { if first < 0 { first = Int(place[find($0)]) } }
+                variables(writtenIn: origin.b) { if first < 0 { first = Int(place[find($0)]) } }
+                if first < 0 { continue }
+                live[i].at = first
+                connect(first, origin.a)
+                connect(first, origin.b)
+            }
         }
         if groups < 2, !isLoose { return [] }
+        // A part for each group with something open or a constraint, in the order of their
+        // first variables, and for each constraint without any.
+        var isPart = [Bool](repeating: false, count: up.count), count = 0
+        func need(_ i: Int) { if !isPart[root(i)] { isPart[root(i)] = true; count += 1 } }
+        for i in open.indices { need(i) }
+        for (_, at) in live { if at < 0 { count += 1 } else { need(at) } }
+        if count < 2 { return [] }
         var out: [SwlPart] = [], index = [Int](repeating: -1, count: up.count)
-        for (i, v) in open.enumerated() {
+        for v in scopeVars {
+            let i = Int(place[find(Int(v))])
+            if i < 0 || !isPart[root(i)] { continue }
             let r = root(i)
             if index[r] < 0 { index[r] = out.count; out.append(SwlPart()) }
             out[index[r]].vars.append(v)
         }
-        // Those that are one of them by now: ranking looks at each on its own.
-        for v in scopeVars where Int(vars[Int(v)].parent) != Int(v) {
-            let i = Int(place[find(Int(v))]); if i >= 0, i < open.count { out[index[root(i)]].vars.append(v) }
-        }
-        // And those that have a type, which connect the part when it is looked at again.
-        for (i, v) in fixedVars.enumerated() {
-            let at = index[root(open.count + i)]; if at >= 0 { out[at].vars.append(Int32(v)) }
-        }
-        for (id, at) in live {
-            if at < 0 { out.append(SwlPart(constraints: [id])) } else { out[index[root(at)]].constraints.append(id) }
-        }
+        for (id, at) in live { if at >= 0 { out[index[root(at)]].constraints.append(id) } }
+        for (id, at) in live where at < 0 { out.append(SwlPart(constraints: [id])) }
         return out
+    }
+    /// The variables that a type is written with, also those that have a type.
+    private func variables(writtenIn t: SwlType, _ f: (Int) -> Void) {
+        if t.id < 0 || !hasVariables(t) { return }
+        if let list = types.variables(of: t) { for at in list { f(Int(types.variableLists[at])) }; return }
+        var stack = [t]
+        while let next = stack.popLast() {
+            if !hasVariables(next) { continue }
+            if types.kind(next) == .variable { f(self.index(next)) } else { work += 1; types.forEachOperand(next) { stack.append($0) } }
+        }
     }
     /// The variables that a constraint connects; a closure's also with those of what it uses.
     private func forEachVariable(of c: SwlConstraint, _ f: (Int) -> Void) {

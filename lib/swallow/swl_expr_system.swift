@@ -797,7 +797,7 @@ extension SwlExprChecker {
     /// The same for what depended on a variable that has no type any more.
     private func sayAgain(of v: Int, _ time: inout Int32) {
         work += varLists[v].count / 16
-        for id in varLists[v].reversed() where states[Int(id)] != .retired {
+        for id in varLists[v].reversed() where states[Int(id)] != .retired || listNext[Int(id) + 1] >= 0 {
             let c = constraints[Int(id)]
             switch c.kind {
             case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:
@@ -832,7 +832,8 @@ extension SwlExprChecker {
                 vars[i].leftOut = SwlLeftOut()
             case .state:
                 if states[i] == .retired {
-                    if i < m.constraints { sayAgain(i, &time) }
+                    // Not if it only was in a part that was solved: it kept its place then.
+                    if i < m.constraints, listNext[i + 1] < 0 { sayAgain(i, &time) }
                     if e.a != Int32(SwlConstraintState.retired.rawValue) { enterNodes(e.index) }
                 }
                 states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
