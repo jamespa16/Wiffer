@@ -1542,8 +1542,8 @@ them.
 - **The build:** `WIFFER_STAGE1=1 WIFFER_COMPILER=swallow ./build.sh` (`wbuild --compiler swallow
   --stage1`) also makes `build/user/swallow`: 684 files, by our compiler, linked with wld.
   `tools/selfhost/mkimage.py` adds it to the image's rootfs as `/bin/swallow`. No other build and
-  no other image has it. The program has 21.8 MB, the object 43.0; the compile takes about 13
-  minutes and 6.0 GB. At `-Onone` it was made in a third of the time, with 39.4 MB, and ran 32
+  no other image has it. The program has 21.9 MB, the object 43.1; the compile takes about 13
+  minutes and 5.6 GiB. At `-Onone` it was made in a third of the time, with 39.4 MB, and ran 32
   times slower: about half of the samples were in the runtime's retain and release and the small
   functions they are made of, which nobody had inlined.
 - **What stops stage 1 now: nothing in the compile.** Our own source has no message left at
@@ -1576,19 +1576,24 @@ them.
   | | stage 0 | in Wiffer | factor | memory, stage 0 | in Wiffer |
   |---|---|---|---|---|---|
   | `hello`, stage 1 at `-Onone` | 4.5 s | 2,173 s | 490 | 284 MB | |
-  | `hello` | 4.5 s | 65 s | 14 | 284 MB | 334 MB |
-  | `js` | 82 s | 1,006 s | 12 | 1,163 MB | 1,292 MB |
+  | `hello` | 4.5 s | 63 s | 14 | | 302 MB |
+  | `wc` | 4.7 s | 70 s | 15 | 280 MB | 301 MB |
+  | `js` | 80 s | 1,042 s | 13 | 1,119 MB | 1,153 MB |
 
-  In `js` parsing is 27 times slower, the passes 12 to 14, the code generator 7. Parsing `hello`
-  with the library: 5.6 s, 0.8 of it reading 257 files, and 120 MB. `stage1.py --sample` shows no
+  Memory is what the driver says when the object is made; the host's `js` had 1,183 MiB at its
+  end. In `js` parsing is 28 times slower, SILGen and the canonical passes 15, the optimizer 13, the
+  code generator 6. Parsing `hello` with the library: 5.0 s, with 0.4 more for reading 257 files, and
+  114 MB. `stage1.py --sample` shows no
   hot spot: after the change to `-Osize` the lexer, the allocator, casts and reference counts lead
   with a few percent each. In the kernel, a process's memory regions are now in order and joined:
   a page fault among 1,500 of them takes 3.5 µs, before 10.5.
 
-  Estimates, not measured, for one stage of the compiler itself, with the factor of `js`: 2.6
-  hours at `-Osize` (770 s on the host), 50 to 55 minutes at `-Onone`. Memory 6.0 to 6.6 GB.
-  **That doesn't fit in the 8 GiB machine:** a process may own three quarters of the frames
-  (`processFrameLimit`), 6.0 GiB. It needs a machine of 10 GiB, or less memory in the compiler.
+  Estimates, not measured, for one stage of the compiler itself, with the factor of `js`: 2.8
+  hours at `-Osize` (770 s on the host), 50 to 58 minutes at `-Onone`. Memory at `-Osize`: 5,573 MiB
+  on the host, so 5,740 to 6,000 in Wiffer with the 3 to 8 % more of `js` and `wc`.
+  **The 8 GiB machine is just too small for that:** a process may own three quarters of what is
+  left after the kernel's reserve (`processFrameLimit`), 5,760 MiB with its page tables. With
+  10 GiB it is 7,200.
 
 ---
 
