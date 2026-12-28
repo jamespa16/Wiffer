@@ -176,6 +176,9 @@ func windowScenario(_ t: inout SelfTest, _ me: Task, _ font: PSFFont) {
     t.check("6F1: the new buffer is mapped", p.space?.translate(win.userAddress)?.phys == win.bufferPhys)
     t.check("6F3: the resize event and the redraw arrived", debugHas(p, "ev adopted 280 180")
             && waitFor(3000) { win.content.pixel(270, 70) == 0x2040C0 })
+    // Now that the program waits, and doesn't change them.
+    t.check("6F1: the old buffer's addresses are free, also next to the new one", p.region(containing: oldAddress) == nil
+            && p.region(containing: win.userAddress) != nil)
 
     // Closing: the close box asks, the program agrees.
     wm.requestClose(win)

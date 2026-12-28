@@ -486,10 +486,9 @@ final class UserWindow: Window {
 
     private func unmapBuffer(_ p: Process, phys: UInt, pages: Int, address: UInt) {
         guard let space else { return }
-        unmapPages(space, phys: phys, pages: pages, address: address)
-        // Drop the region if the process hasn't reshaped it.
-        if let i = p.regions.firstIndex(where: { $0.start == address && $0.end == address + UInt(pages) * pageSize }) {
-            p.regions.remove(at: i)
+        // The addresses are free again, unless the process has put something of its own there.
+        if unmapPages(space, phys: phys, pages: pages, address: address) {
+            p.dropRegions(address, address + UInt(pages) * pageSize)
         }
     }
 }
@@ -519,11 +518,15 @@ func mapSharedFrames(_ p: Process, _ space: AddressSpace, phys: UInt, pages: Int
 }
 
 /// Unmap the pages at `address` that still map to our frames.
-func unmapPages(_ space: AddressSpace, phys: UInt, pages: Int, address: UInt) {
+/// True: they were all still there.
+@discardableResult
+func unmapPages(_ space: AddressSpace, phys: UInt, pages: Int, address: UInt) -> Bool {
+    var isWhole = true
     for i in 0..<pages {
         let v = address + UInt(i) * pageSize
-        if let t = space.translate(v), t.phys == phys + UInt(i) * pageSize { space.unmap(v) }
+        if let t = space.translate(v), t.phys == phys + UInt(i) * pageSize { space.unmap(v) } else { isWhole = false }
     }
+    return isWhole
 }
 
 // MARK: The file

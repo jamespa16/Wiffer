@@ -250,9 +250,9 @@ final class GPUFile: FileObject {
         guard ub.address != 0 else { return true }
         guard let p, let space, p.pid == pid, p.space === space, currentProcess() === p, space.isActive,
               let offset = ub.blob.regionOffset else { return false }
-        unmapPages(space, phys: g3.hostVisiblePhys + UInt(offset), pages: ub.pages, address: ub.address)
-        let end = ub.address + UInt(ub.pages) * pageSize
-        p.dropRegions(ub.address, end)
+        if unmapPages(space, phys: g3.hostVisiblePhys + UInt(offset), pages: ub.pages, address: ub.address) {
+            p.dropRegions(ub.address, ub.address + UInt(ub.pages) * pageSize)
+        }
         ub.address = 0
         return true
     }
