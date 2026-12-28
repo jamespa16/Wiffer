@@ -315,9 +315,11 @@ private func silgenDoubling(_ t: Tests, _ stdlib: [SwlSource]) {
     for count in [300, SgnEmitter.maxSuperclasses + 5] {
         let text = chain("class C0 { func f() -> Int { 0 }; func g() {} }", count) { "class C\($0 + 1): C\($0) { override func f() -> Int { \($0) }; func f\($0)() {} }" }
         silgenOnStack {
-            let e = silgenEmit(silgenSema(stdlib, [("main", SwlSource(path: "c.swift", bytes: Array(text.utf8)))]), "main")
+            let sema = silgenSema(stdlib, [("main", SwlSource(path: "c.swift", bytes: Array(text.utf8)))])
+            let e = silgenEmit(sema, "main")
             if count > SgnEmitter.maxSuperclasses {
-                t.check(e.errors.first.map { $0.file >= 0 && $0.message.hasPrefix("not supported yet: a class with more than") } ?? false, "too many superclasses")
+                // The checker's limit (SwlSema.maxClasses) comes first, and there is no object after its error.
+                t.check(sema.diagnostics.contains { $0.severity == .error && $0.message.hasSuffix("inherits from too many others") }, "too many superclasses")
                 return
             }
             t.equal(e.errors.first?.message ?? "", "", "\(count) superclasses")
