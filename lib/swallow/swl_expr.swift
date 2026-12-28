@@ -109,6 +109,8 @@ final class SwlExprChecker {
     /// What is wanted of the value that constraints are being made for is only a variable to
     /// upstream, which looks at it when it makes some of them.
     var isWantedOpen = false
+    /// The expression whose own type `unwrapEarly` bound.
+    var unwrapped: Int32 = -1
     /// The closure being made or checked, or -1.
     var closure: Int32 = -1
     /// What is applied belongs to a default argument, whose function gives it as escaping.
@@ -200,6 +202,10 @@ final class SwlExprChecker {
     var isObservedValue = false
     /// What such values throw, by variable.
     var observedThrows: [Int32: SwlType] = [:]
+    /// In an expression pattern, or in the body of what one declares.
+    var isInPattern = false
+    /// The bodies in local declarations, by the declaration's node.
+    var localBodies: [Int32: [SwlExprChecker]] = [:]
     var pendingSwitches: [Int32] = []
     /// Nodes of expressions whose turn hasn't come (`make`), and the types that
     /// expressions name; `none` is a value.
@@ -230,13 +236,13 @@ final class SwlExprChecker {
     var classes: [[Int32]] = []
     /// In which look at a variable's constraints (`look`) each was last seen: once in each.
     var lookedAt: [Int] = [], look = 0
-    /// The sets of ways to convert one type to another, and when each constraint was last
-    /// looked at. Of equal sets the one that waits longest since then is tried first.
+    /// The sets of ways to convert one type to another.
     var conversionSets: [Int32] = []
-    var looked: [Int32] = []
-    /// Counts what was looked at. It only goes up.
-    var looks: Int32 = 0
-    /// Sets that were looked at again while a goal's constraints are made.
+    /// Upstream's list of the constraints that wait (InactiveConstraints): of equal sets the
+    /// first in it is tried first. By a constraint's number + 1, with -1 for one that isn't in
+    /// it; 0 is its end. One that is looked at again goes to the end.
+    var listNext: [Int32] = [0], listBefore: [Int32] = [0]
+    /// What was looked at again while a goal's constraints are made.
     var lookedEarly: [Int32]?
     /// The types that each constraint was made with, and when.
     var origins: [SwlOrigin] = []
@@ -268,6 +274,8 @@ final class SwlExprChecker {
     /// for a better message.
     var solvesPattern = true, hasPatternBody = false
     var openings: [SwlOpening] = []
+    /// What the variables of solutions that were taken over were, for `SwlSolution.preferred`.
+    var preferred: [(serial: Int32, isConstructor: Bool, type: SwlType)] = []
     /// While an expression is rewritten: the existentials that are open for a call or a
     /// member, with the type of what is in them, by the node of the function.
     var opened: [Int32: [(existential: Int32, type: SwlType)]] = [:]

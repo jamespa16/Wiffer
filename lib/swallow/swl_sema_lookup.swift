@@ -288,7 +288,11 @@ extension SwlSema {
         addProtocols(of: nominal)
         var next = 0
         var alias: (SwlDecl, SwlDecl)?
+        // One that needs more steps inherits too many, which is an error where it is.
+        var steps = 0, end = queue.count
         while next < queue.count {
+            if next == end { steps += 1; end = queue.count }
+            if steps > SwlSema.maxInherited { break }
             let proto = queue[next]
             next += 1
             if let found = pick(proto.memberTable[name]) {
@@ -449,6 +453,12 @@ extension SwlSema {
     }
 
     func suppressed(by decl: SwlDecl) -> [SwlDecl] {
+        if let known = decl.suppressed { return known }
+        let out = findSuppressed(by: decl)
+        if decl.inheritedState == .done { decl.suppressed = out }
+        return out
+    }
+    private func findSuppressed(by decl: SwlDecl) -> [SwlDecl] {
         var out: [SwlDecl] = []
         for entry in inherited(by: decl) {
             if let not = entry.suppressed { out.append(not); continue }
@@ -529,38 +539,53 @@ extension SwlSema {
     }
     private func writtenSuperclass(of decl: SwlDecl) -> SwlType {
         guard decl.kind == .class else { return .none }
-        if decl.superclassState == .none {
-            decl.superclassState = .running
-            var found = SwlType.none
-            for entry in inherited(by: decl) {
-                // `: Base & P`, by an alias
-                let type = types.kind(entry.type) == .existential ? SwlType(id: types.operand(entry.type, 0)) : entry.type
-                if !type.isNone, types.kind(type) == .nominal, decls[Int(types.payload(type))].kind == .class { found = type; break }
+        if decl.superclassCount >= 0 || decl.superclassState == .running { return decl.superclass }
+        // Up to the first that is known, then down again.
+        var line: [SwlDecl] = [], places: [Int32: Int] = [:]
+        var at = decl
+        while true {
+            if at.superclassState == .none { findSuperclass(of: at) }
+            places[at.id] = line.count
+            line.append(at)
+            if at.superclassCount >= 0 || at.superclass.isNone { break }
+            let next = decls[Int(types.payload(at.superclass))]
+            // Asked for while that one's is looked for: how many there are is found later.
+            if next.superclassState == .running { return decl.superclass }
+            if let first = places[next.id] {
+                // `class A: B {}`, `class B: A {}`: at the first one that is written.
+                let ring = line[first...].min { $0.id < $1.id }!
+                report("'\(types.text(ring.name))' inherits from itself", ring, id: "circular")
+                at.superclass = .none
+                break
             }
-            decl.superclass = found
-            decl.superclassState = .done
-            // `class A: B {}`, `class B: A {}`.
-            var at = found
-            var steps = 0
-            while !at.isNone, steps < 1000 {
-                let next = decls[Int(types.payload(at))]
-                if next === decl {
-                    // At the first one that is written.
-                    var first = decl, other = decls[Int(types.payload(found))]
-                    for _ in 0..<steps where other !== decl {
-                        if other.id < first.id { first = other }
-                        guard !other.superclass.isNone else { break }
-                        other = decls[Int(types.payload(other.superclass))]
-                    }
-                    report("'\(types.text(first.name))' inherits from itself", first, id: "circular")
-                    decl.superclass = .none
-                    break
-                }
-                at = next.superclassState == .running ? .none : writtenSuperclass(of: next)
-                steps += 1
+            at = next
+        }
+        for d in line.reversed() where d.superclassCount < 0 {
+            d.superclassCount = d.superclass.isNone ? 0 : decls[Int(types.payload(d.superclass))].superclassCount + 1
+            if d.superclassCount == SwlSema.maxClasses {
+                report("class '\(types.text(d.name))' inherits from too many others", d, id: "limit")
+                d.superclass = .none
+                d.superclassCount = 0
             }
         }
         return decl.superclass
+    }
+    /// The first class in the inheritance clause.
+    private func findSuperclass(of decl: SwlDecl) {
+        decl.superclassState = .running
+        for entry in inherited(by: decl) {
+            // `: Base & P`, by an alias
+            let type = types.kind(entry.type) == .existential ? SwlType(id: types.operand(entry.type, 0)) : entry.type
+            if !type.isNone, types.kind(type) == .nominal, decls[Int(types.payload(type))].kind == .class { decl.superclass = type; break }
+        }
+        decl.superclassState = .done
+    }
+    /// A class and those above it that something isn't done for yet, the uppermost first: what
+    /// a class has from its superclass is worked out from there, not by a recursion.
+    func classes(above nominal: SwlDecl, until isDone: (SwlDecl) -> Bool) -> [SwlDecl] {
+        var line = [nominal]
+        while let next = superclassDecl(of: line[line.count - 1]), !isDone(next), line.count <= SwlSema.maxClasses { line.append(next) }
+        return line.reversed()
     }
     func superclassDecl(of decl: SwlDecl) -> SwlDecl? {
         let type = writtenSuperclass(of: decl)

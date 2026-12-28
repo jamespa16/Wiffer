@@ -62,6 +62,9 @@ enum SwlConstraintKind: UInt8 {
     case conforms, literal, transitivelyConforms
     /// The function type `a`, of the arguments as written, is applied to `b`.
     case applicable
+    /// Waits for the type of the initializer `a` (BindTupleOfFunctionParams). Its place in the
+    /// list decides where a set of initializers goes when a choice is undone.
+    case initializerParams
     /// `a` is one of `choices[extra]`.
     case disjunction
     /// `b` is the member `name` of `a`; in an implicit member, of its metatype.
@@ -101,10 +104,12 @@ enum SwlConstraintKind: UInt8 {
 /// is its first side, the one that is its second, and to any other in it.
 struct SwlOrigin {
     var a: SwlType, b: SwlType
+    /// The first doesn't change when something is undone, unlike the others (`sayAgain`).
+    let made: Int32
     var at: Int32, atA: Int32, atB: Int32
     init(a: SwlType, b: SwlType, at: Int32) {
         (self.a, self.b) = (a, b)
-        (self.at, atA, atB) = (at, at, at)
+        (made, self.at, atA, atB) = (at, at, at, at)
     }
 }
 
@@ -150,10 +155,13 @@ struct SwlChoice {
     var isFallback = false
     var isDisfavored = false
     var isUnavailable = false
+    /// The serial number of its first variable, once it was tried. Upstream opens it only once
+    /// (PreparedOverload): what `T` is can be compared, whatever else was chosen before.
+    var firstSerial: Int32 = 0
 }
 
 struct SwlTrail {
-    enum Op: UInt8 { case fixed, parent, options, literal, list, added, state, looked, linked, types, local, disabled, closureType, overload }
+    enum Op: UInt8 { case fixed, parent, options, literal, list, added, state, listed, linked, types, local, disabled, closureType, overload }
     var op: Op
     var index: Int32
     var a: Int32 = 0
@@ -238,7 +246,7 @@ struct SwlMemberKey: Hashable {
 
 struct SwlMark {
     var trail: Int, vars: Int, constraints: Int, choices: Int, overloads: Int, typed: Int, matches: Int
-    var openings: Int, forcedNodes: Int, defaulted: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
+    var openings: Int, preferred: Int, forcedNodes: Int, defaulted: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
     var score: SwlScore
 }
 
@@ -431,6 +439,7 @@ extension SwlExprChecker {
         for c in conversionSets.suffix(64).reversed() where c >= floor && states[Int(c)] == .waiting && mentions(constraints[Int(c)], root) {
             trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
             states[Int(c)] = .active
+            note(c)
             again.append(c)
             // With many of them it is the last ones that matter.
             if again.count == 16 { break }
@@ -481,6 +490,7 @@ extension SwlExprChecker {
             if states[Int(c)] != .waiting || c < floor { return }
             trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
             states[Int(c)] = .active
+            note(c)
             worklist.append(c)
         }
         for c in nodes[id] { one(c) }
@@ -517,6 +527,7 @@ extension SwlExprChecker {
         for c in varLists[index(v)] where states[Int(c)] == .waiting && c >= floor && constraints[Int(c)].kind == .disjunction {
             trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
             states[Int(c)] = .active
+            note(c)
             worklist.append(c)
         }
     }
@@ -527,9 +538,10 @@ extension SwlExprChecker {
         constraints.append(c)
         origins.append(SwlOrigin(a: c.a, b: c.b, at: now))
         states.append(active ? .active : .waiting)
-        looks += 1
-        // Negative until it was looked at for the first time: that doesn't move it.
-        looked.append(active ? -looks : looks)
+        // Looking at it for the first time doesn't move it.
+        listNext.append(-1)
+        listBefore.append(-1)
+        place(id, before: 0)
         if canMove(c) { conversionSets.append(id) }
         mentionsFrom.append(Int32(mentions.count))
         varsOfConstraint(c) { v in
@@ -558,7 +570,12 @@ extension SwlExprChecker {
             for choice in choices[Int(c.extra)] where !choice.base.isNone && choice.base != last { last = choice.base; variables(in: last, one) }
         }
     }
-    func retire(_ id: Int32) {
+    /// With `keepsPlace` only here: upstream has it in its list still.
+    func retire(_ id: Int32, keepsPlace: Bool = false) {
+        if states[Int(id)] != .retired, !keepsPlace {
+            trail.append(SwlTrail(op: .listed, index: id, a: max(0, listNext[Int(id) + 1])))
+            lift(id)
+        }
         trail.append(SwlTrail(op: .state, index: id, a: Int32(states[Int(id)].rawValue)))
         if states[Int(id)] != .retired { leaveNodes(id) }
         states[Int(id)] = .retired
@@ -598,6 +615,7 @@ extension SwlExprChecker {
         while workAt < worklist.count {
             let id = worklist[workAt]
             workAt += 1
+            if listNext[Int(id) + 1] < 0, states[Int(id)] == .active { place(id, before: 0) }
             if failed { dropWork(); return }
             if states[Int(id)] != .active { continue }
             work += 1
@@ -613,11 +631,6 @@ extension SwlExprChecker {
                     trail.append(SwlTrail(op: .state, index: id, a: Int32(SwlConstraintState.active.rawValue)))
                     states[Int(id)] = .waiting
                     let c = constraints[Int(id)]
-                    if looked[Int(id)] < 0 { looked[Int(id)] = -looked[Int(id)] }
-                    else if canMove(c) {
-                        if lookedEarly == nil { noteLook(id) }
-                        else if !lookedEarly!.suffix(256).contains(id) { lookedEarly!.append(id) }
-                    }
                     // Whether a pointer's parameter was known by itself makes a difference (convert).
                     let isPointer = c.kind == .argument && pointerKind(withoutOptionals(c.b)) != nil
                     // And whether an argument's type was known when the call was made (opening).
@@ -630,15 +643,42 @@ extension SwlExprChecker {
         dropWork()
     }
     func dropWork() {
+        for id in worklist.suffix(from: min(workAt, worklist.count)) where Int(id) < constraints.count && states[Int(id)] != .retired && listNext[Int(id) + 1] < 0 { place(id, before: 0) }
         worklist.removeAll(keepingCapacity: true)
         workAt = 0
     }
 
-    func noteLook(_ id: Int32) {
-        guard Int(id) < looked.count else { return }
-        looks += 1
-        trail.append(SwlTrail(op: .looked, index: id, a: looked[Int(id)]))
-        looked[Int(id)] = looks
+    // The list of what waits.
+    func place(_ id: Int32, before at: Int32) {
+        let i = id + 1, last = listBefore[Int(at)]
+        listNext[Int(last)] = i
+        listBefore[Int(i)] = last
+        listNext[Int(i)] = at
+        listBefore[Int(at)] = i
+    }
+    func lift(_ id: Int32) {
+        let i = Int(id) + 1, next = listNext[i], last = listBefore[i]
+        if next < 0 { return }
+        listNext[Int(last)] = next
+        listBefore[Int(next)] = last
+        listNext[i] = -1
+        listBefore[i] = -1
+    }
+    /// It is going to be looked at again.
+    private func note(_ id: Int32) {
+        let c = constraints[Int(id)]
+        if c.kind == .disjunction, !canMove(c) { return }
+        if lookedEarly == nil { lift(id) } else if !lookedEarly!.suffix(256).contains(id) { lookedEarly!.append(id) }
+    }
+    /// The constraints among these in the order of the list.
+    func inOrder(_ some: [Int32]) -> [Int32] {
+        if some.count < 2 { return some }
+        var left = Set(some), out: [Int32] = [], at = listNext[0]
+        while at > 0, !left.isEmpty {
+            if left.remove(at - 1) != nil { out.append(at - 1) }
+            at = listNext[Int(at)]
+        }
+        return out + left.sorted()
     }
 
     private func isReduced(_ t: SwlType) -> Bool { !t.isNone && types.kind(t) == .member && hasVariables(t) && simplify(t) != t }
@@ -664,6 +704,7 @@ extension SwlExprChecker {
             var call = c
             call.a = origins[Int(id)].a
             return simplifyApplicable(call)
+        case .initializerParams: return isVariableOrMember(resolvedValue(c.a)) ? .unsolved : .solved
         case .disjunction: return simplifyDisjunction(id)
         case .member, .implicitMember: return simplifyMember(c)
         case .optionalObject: return simplifyOptionalObject(c)
@@ -724,7 +765,7 @@ extension SwlExprChecker {
 
     func mark() -> SwlMark {
         SwlMark(trail: trail.count, vars: vars.count, constraints: constraints.count, choices: choices.count, overloads: overloads.count, typed: typed.count,
-                matches: matches.count, openings: openings.count, forcedNodes: forcedNodes.count, defaulted: defaulted.count, targets: targets.count, restrictions: restrictions.count,
+                matches: matches.count, openings: openings.count, preferred: preferred.count, forcedNodes: forcedNodes.count, defaulted: defaulted.count, targets: targets.count, restrictions: restrictions.count,
                 scopeVars: scopeVars.count, scopeConstraints: scopeConstraints.count, score: score)
     }
     /// The time, for what comes after what: it doesn't go back when something is undone.
@@ -756,7 +797,7 @@ extension SwlExprChecker {
     /// The same for what depended on a variable that has no type any more.
     private func sayAgain(of v: Int, _ time: inout Int32) {
         work += varLists[v].count / 16
-        for id in varLists[v].reversed() where states[Int(id)] != .retired {
+        for id in varLists[v].reversed() where states[Int(id)] != .retired || listNext[Int(id) + 1] >= 0 {
             let c = constraints[Int(id)]
             switch c.kind {
             case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:
@@ -767,6 +808,7 @@ extension SwlExprChecker {
         }
     }
     func undo(to m: SwlMark) {
+        dropWork()
         var time = now
         defer { undone = time + 1 - Int32(trail.count) }
         while trail.count > m.trail {
@@ -790,11 +832,13 @@ extension SwlExprChecker {
                 vars[i].leftOut = SwlLeftOut()
             case .state:
                 if states[i] == .retired {
-                    if i < m.constraints { sayAgain(i, &time) }
+                    // Not if it only was in a part that was solved: it kept its place then.
+                    if i < m.constraints, listNext[i + 1] < 0 { sayAgain(i, &time) }
                     if e.a != Int32(SwlConstraintState.retired.rawValue) { enterNodes(e.index) }
                 }
                 states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
-            case .looked: looked[i] = e.a
+            // In front of what it was in front of, wherever that is now (SolverTrail::Change::undo).
+            case .listed: lift(e.index); place(e.index, before: listNext[Int(e.a)] >= 0 ? e.a : 0)
             case .linked: vars[i].link = -1; vars[Int(e.a)].linked -= vars[i].linked
             case .types: constraints[i].a = SwlType(id: e.a); constraints[i].b = SwlType(id: e.b)
             case .local: localTypes[e.index] = e.a < 0 ? nil : SwlType(id: e.a)
@@ -813,7 +857,9 @@ extension SwlExprChecker {
             mentionsFrom.removeLast(mentionsFrom.count - m.constraints)
         }
         states.removeLast(states.count - m.constraints)
-        looked.removeLast(looked.count - m.constraints)
+        for id in m.constraints..<max(m.constraints, listNext.count - 1) { lift(Int32(id)) }
+        listNext.removeLast(listNext.count - 1 - m.constraints)
+        listBefore.removeLast(listBefore.count - 1 - m.constraints)
         while let last = conversionSets.last, last >= m.constraints { conversionSets.removeLast() }
         choices.removeLast(choices.count - m.choices)
         // The next set with such a number is another one.
@@ -827,6 +873,7 @@ extension SwlExprChecker {
         typed.removeLast(typed.count - m.typed)
         matches.removeLast(matches.count - m.matches)
         openings.removeLast(openings.count - m.openings)
+        preferred.removeLast(preferred.count - m.preferred)
         forcedNodes.removeLast(forcedNodes.count - m.forcedNodes)
         defaulted.removeLast(defaulted.count - m.defaulted)
         targets.removeLast(targets.count - m.targets)
@@ -871,12 +918,12 @@ extension SwlExprChecker {
         nodes.removeAll(keepingCapacity: true); classes.removeAll(keepingCapacity: true); mentions.removeAll(keepingCapacity: true); mentionsFrom.removeAll(keepingCapacity: true)
         constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
-        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
+        matches.removeAll(keepingCapacity: true); openings.removeAll(); preferred.removeAll(keepingCapacity: true); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); callees.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); dropWork()
-        looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
+        listNext = [0]; listBefore = [0]; conversionSets.removeAll(keepingCapacity: true); lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); newestAnalysed = -1; chains.removeAll()
-        outermost = -1; levels.removeAll(); sawOpenInout = false
+        outermost = -1; unwrapped = -1; levels.removeAll(); sawOpenInout = false
         serials = 0; undone = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

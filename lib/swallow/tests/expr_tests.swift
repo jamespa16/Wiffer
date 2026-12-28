@@ -438,6 +438,21 @@ private func swlTestBodyStack(_ t: Tests, _ stdlib: [SwlSource]) {
         ("key paths", "", "\\C.c", ".c"), ("try", "try ", "th()", ""), ("as", "", "1", " as Int"), ("else if", "if b { } else ", "{ }", ""), ("comparisons", "", "x == 1", " || x == 1"), ("unary", "-(x) + ", "1", ""), ("assignments", "z = ", "1", ""),
     ]
     var worst = (0, "")
+    // As many classes as there can be, the last one first, and what goes up through them.
+    let classes = "protocol P { associatedtype A; func a() -> A }\nfinal class Last: C898 { }\n" + (1..<899).reversed().map { "class C\($0): C\($0 - 1) { }" }.joined(separator: "\n") + """
+
+        class C0: P, Equatable { init(_ x: Int) { }; func a() -> Int { 1 }; func m() { }; static func == (a: C0, b: C0) -> Bool { true } }
+        func want<T: P>(_ x: T) -> T.A { x.a() }
+        func f(_ y: C0, _ z: Any) -> Bool { let x = Last(1); x.m(); let a: C0 = x; let n: Last.A = want(x); return x == x && [x, y].count == n && a == y && z is Last }
+        """
+    do {
+        let sema = swlSema(stdlib, [SwlSource(path: "t.swift", bytes: Array(classes.utf8))]), start = hostMillis()
+        let used = swlOnStack(1 << 20) { sema.checkAll(sema.modules[2]); sema.expressionFacts(of: sema.modules[2], { _ in }) }
+        t.check(used > 0 && used < 384 << 10, "stack: 900 classes", "\(used >> 10) KB")
+        t.check(sema.diagnostics.isEmpty, "stack: 900 classes: no error", swlErrors(sema))
+        print("checker: 900 classes: \(used >> 10) KB of stack, \(hostMillis() - start) ms")
+        worst = (used, "900 classes")
+    }
     for (n, list) in [(12, nests), (30, nests), (45, nests), (94, nests), (20, chains), (250, chains), (700, chains)] {
         let sources = list.enumerated().map { i, nest in
             SwlSource(path: "n\(i).swift", bytes: Array((before + String(repeating: nest.open, count: n) + nest.middle + String(repeating: nest.close, count: n) + "\n}\n").utf8))

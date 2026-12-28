@@ -142,6 +142,7 @@ extension SwlExprChecker {
             let name = SwlName(id: node.value)
             if isDelegation(id) {
                 let v = fresh(loc.with(.constructor), .noescape)
+                add(SwlConstraint(kind: .initializerParams, a: v, b: .none, loc: loc))
                 add(SwlConstraint(kind: .member, a: types.metatype(rvalue(base)), b: v, loc: loc.with(.constructor), name: name), active: true)
                 return v
             }

@@ -113,6 +113,9 @@ public final class SwlSema {
     /// Of one protocol, directly or not: each is a rule for each that inherits it. No
     /// protocol of the stdlib has a third as many.
     static let maxInherited = 64
+    /// From a class up to the last above it, both included. What looks at all of them for each
+    /// is that much work.
+    static let maxClasses: Int32 = 900
     /// Up to 2.7 KB of stack each. The programs here and the stdlib need 9.
     static let maxRequestDepth = 64
     private var requestDepth = 0

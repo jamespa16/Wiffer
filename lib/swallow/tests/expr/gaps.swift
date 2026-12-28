@@ -204,6 +204,13 @@ func nils36(_ c: Link?) { let r: Double?? = try? givesBack(1); _ = r; let s: Dou
 func nils37(_ c: Link?) { if let r: Int? = c?.p { _ = r }; if let r = c?.p { _ = r } }
 func nils38(_ c: Link?) { guard let r: Int? = c?.p else { return }; _ = r }
 func nils39(_ c: Link?, _ x: Int?? = (try? gives())) { }
+extension Link { var up: Link? { nil }; func maybe<U>(_ f: () -> U) -> U? { f() }; static var one: Link? { nil } }
+func chain0(_ c: Link?) { let r: Int?? = c?.up.map { $0.p }; _ = r; let s: Int??? = c?.up?.up.map { $0.p }; _ = s }
+func chain1(_ c: Link?) { let r: Double?? = c?.maybe { 1 }; _ = r; let s: Any?? = c?.maybe { 1 }; _ = s }
+func chain2(_ c: Link?) -> Int?? { c?.up.flatMap { $0.o } }
+func chain3(_ c: Link?) { let r: Link?? = .one?.up; _ = r; let s: Link?? = .one?.c; _ = s }
+func chain4(_ c: Link?) { let f = { () -> Int?? in c?.up.map { $0.p } }; _ = f; let r: Int?? = (c?.up.map { $0.p }); _ = r }
+func chain5(_ c: Link?) { var r: Int?? = nil; r = c?.up.map { $0.p }; r = [c?.up.map { $0.p }][0]; _ = r }
 struct Stored { var x: Int?? = try? gives(); lazy var y: Int?? = try? gives(); static let z: Any? = try? gives() }
 func nils40(_ d: [String: Link]) { let r: Int?? = d["a"]?.p; _ = r; let s: Any?? = d["a"]?.c; _ = s }
 func nils41(_ c: Link?) { let r: Any?? = c?.p; _ = r; let s: AnyObject?? = c?.c; _ = s }

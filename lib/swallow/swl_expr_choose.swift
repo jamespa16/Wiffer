@@ -50,7 +50,10 @@ extension SwlExprChecker {
     }
     private func activeCount(_ id: Int32) -> Int {
         let set = constraints[Int(id)].extra
-        return disabledBits(set).reduce(choices[Int(set)].count) { $0 - $1.nonzeroBitCount }
+        // Upstream's repair (`unwrapEarly`) is a choice as well, which only a second attempt takes.
+        let loc = constraints[Int(id)].loc
+        let repairs = loc.part == .contextual && loc.node == unwrapped ? 1 : 0
+        return disabledBits(set).reduce(choices[Int(set)].count + repairs) { $0 - $1.nonzeroBitCount }
     }
     fileprivate func isGeneric(_ d: SwlDecl) -> Bool { !sema.genericParams(of: d).isEmpty || d.isInTypeContext && !sema.contextParams(of: d.parent!).isEmpty }
 
@@ -60,7 +63,7 @@ extension SwlExprChecker {
         for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .disjunction { list.append(id) }
         if list.isEmpty { return nil }
         // In the order of when they were looked at: which of them is best isn't transitive.
-        list.sort { looked[Int($0)] != looked[Int($1)] ? looked[Int($0)] < looked[Int($1)] : $0 < $1 }
+        list = inOrder(list)
         var infos: [Info] = []
         chains.removeAll(keepingCapacity: true)
         for id in list { infos.append(info(id)); if failed { return nil } }
@@ -609,7 +612,7 @@ extension SwlExprChecker {
     /// Takes one of a disjunction's choices.
     func attempt(_ choice: SwlChoice, _ i: Int, _ c: SwlConstraint) {
         switch choice.kind {
-        case .decl, .tupleElement, .typeValue, .function, .keyPath: resolve(choice, c.a, c.loc)
+        case .decl, .tupleElement, .typeValue, .function, .keyPath: resolve(choice, c.a, c.loc, set: c.extra, i)
         case .type:
             if i == 1 { score.add(.forceUnchecked); forcedNodes.append(c.loc.node) }
             require(.bind, c.a, choice.base, c.loc)

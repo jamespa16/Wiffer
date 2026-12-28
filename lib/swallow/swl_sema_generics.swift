@@ -506,6 +506,7 @@ extension SwlSema {
             for p in protocols(in: inherited(by: ext)) { written.append(.conforms(me, p)) }
         }
         if let clause = proto.whereClause { addWhere(clause, scope, &written, &inverses) }
+        if proto.inheritsTooMany { written.removeAll { $0.kind == .conformance && $0.subject == me } }
         var subjects = [me]
         for assoc in proto.members where assoc.kind == .associatedType {
             let member = types.member(me, anchor(of: assoc))
@@ -528,8 +529,8 @@ extension SwlSema {
     }
 
     /// Requirement signatures: what a protocol's witness table has beyond its members.
-    /// `base` has the rules from before the group's were added.
-    func minimizeRequirements(of group: [SwlDecl], on base: SwlRewriteSystem) {
+    /// `base` without what is `hidden` has the rules from before the group's were added.
+    func minimizeRequirements(of group: [SwlDecl], on base: SwlRewriteSystem, without hidden: Set<Int32>) {
         let start = ruleWork
         defer { mostMinimizing = max(mostMinimizing, ruleWork - start) }
         for proto in group {
@@ -538,7 +539,7 @@ extension SwlSema {
             let system = makeSystem([.conforms(me, proto)])
             let written = writtenRequirements(of: proto)
             var list = canonicalRequirements(written, system, isProtocol: true) {
-                (self.protocolSystem(for: group, on: base) { p in
+                (self.protocolSystem(for: group, on: base, without: hidden) { p in
                     p === proto ? written.filter { $0.kind != .sameType }.map { self.byName($0) } : self.writtenRequirements(of: p)
                 }, proto)
             }
@@ -564,8 +565,11 @@ extension SwlSema {
                     continue
                 }
                 if isTooMuch(start, proto) { break }
-                let without = protocolSystem(for: group, on: base) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }
+                let without = protocolSystem(for: group, on: base, without: hidden) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }
                 if implies(without, requirement, root: proto) { kept = others }
+            }
+            shorten(&kept, start, proto, root: proto) { some in
+                protocolSystem(for: group, on: base, without: hidden) { p in p === proto ? some.map { self.byName($0) } : self.writtenRequirements(of: p) }
             }
             proto.requirementSignature = chained(kept).sorted { compareRequirements($0, $1) < 0 }
         }
@@ -942,6 +946,21 @@ extension SwlSema {
                 }
             }
         }
+        // Where a protocol says that Self is `Self.E.B`, `T.E == U.E` says that T is U.
+        if !isProtocol, list.contains(where: { $0.kind == .sameType }) {
+            var bases: [SwlType] = []
+            for r in list {
+                for side in [r.subject, r.type] where !side.isNone && types.isTypeParameter(side) {
+                    var base = side
+                    while types.kind(base) != .param { base = types.typeOperand(base, 0) }
+                    if !bases.contains(base) { bases.append(base) }
+                }
+            }
+            for base in bases {
+                let whole = reduce(base, in: system, keepParameter: true)
+                if types.isTypeParameter(whole), whole != base { join(base, whole) }
+            }
+        }
         // Where a protocol says that Self is one of its types, that can be what is needed of it:
         // `T: P & Q` is `T: Q, T == T.E` if Q says that E is a P.
         if !isProtocol {
@@ -1022,7 +1041,22 @@ extension SwlSema {
             if isTooMuch(start, decl) { break }
             if implies(makeSystem(independent(others, of: requirement).map { byName($0) }), requirement) { kept = others }
         }
+        shorten(&kept, start, decl, root: nil) { makeSystem($0.map { byName($0) }) }
         return chained(kept).sorted { compareRequirements($0, $1) < 0 }
+    }
+
+    /// `T == U.Index, U.Indices == U.SubSequence` is `T == U.Element` and the second: the other
+    /// side of an equation is as short as the other requirements make it.
+    private func shorten(_ kept: inout [SwlRequirement], _ start: Int, _ decl: SwlDecl?, root: SwlDecl?, _ system: ([SwlRequirement]) -> SwlRewriteSystem) {
+        guard kept.lazy.filter({ $0.kind == .sameType }).count > 1 else { return }
+        for i in kept.indices where kept[i].kind == .sameType && types.kind(kept[i].type) == .member {
+            if isTooMuch(start, decl) { return }
+            let r = kept[i]
+            var others = kept
+            others.remove(at: i)
+            let shorter = reduce(r.type, in: system(others), root: root, keepParameter: true)
+            if types.kind(shorter) == .member, !types.flags(shorter).contains(.hasNameMember), shorter != r.subject, compareTypes(shorter, r.type) < 0 { kept[i] = .same(r.subject, shorter) }
+        }
     }
 
     /// Those that can say that T conforms to P: `T.A: Q` can't if A is only P's, because
