@@ -31,7 +31,7 @@ func libTests(_ t: Tests) {
                  "leaseuses", "lentvalues", "noncopyableclasses", "classtables2", "leasefields2", "accesses", "readoverrides",
                  "conditionalshapes", "rawpointers", "wordsandlevels", "errorflows", "dynamictypes", "nodetrees", "noncopyablerequirements", "noncopyableaccessors", "noncopyableassociated",
                  "noncopyablechains", "labelledloops", "closurekinds", "noncopyableowners", "words", "rings", "associatedthunks", "randompatterns", "tuplesinmemory",
-                 "randomexpressions", "owncasts", "castpatterns", "openedvalues", "functionfields", "captureorder", "throwingelements", "unownedcaptures",
+                 "randomexpressions", "owncasts", "castpatterns", "openedvalues", "openedsetters", "functionfields", "captureorder", "throwingelements", "unownedcaptures",
                  "matrixcaches", "shapesandnodes", "filestacks", "ownaccessors", "genericlinks", "subscriptdefaults", "parsersandstates", "devices",
                  "castfunctions", "worldsandviews", "animals",
                  "sortedvalues", "weakselfmembers", "publicinlines", "conditionclosures", "thrownerrors", "voidclosures", "treeequality", "arrayliterals", "optionalhooks", "classfeatures", "editors", "commonstatements",
@@ -225,7 +225,7 @@ private func silgenLibrary(_ t: Tests, _ stdlib: [SwlSource]) {
     let d = silgenEmit(silgenSema(stdlib, [("Library", SwlSource(path: "l.swift", bytes: Array(types.joined(separator: "\n").utf8))), ("main", SwlSource(path: "t.swift", bytes: Array(user.utf8)))]), "main")
     d.beginLibrary()
     let deinits = d.module.functions.map { $0.name.string }.filter { $0.hasPrefix("$e7Library") && $0.hasSuffix("fD") }
-    t.equal(deinits.compactMap { f in names.first { f.contains($0) } }.joined(separator: " "), names.joined(separator: " "), "deinits in their order")
+    t.equal(deinits.compactMap { f in names.first { f.hasPrefix("$e7Library\($0.utf8.count)\($0)") } }.joined(separator: " "), names.joined(separator: " "), "deinits in their order")
 
     // bridge.h: lib/sillower makes the functions that say which one of a C header they are.
     let bridge = "@_extern(c) public func wm_hlt()\n@_extern(c) public func other()", kernel = "import Bridge\nfunc f() { wm_hlt(); other() }"
