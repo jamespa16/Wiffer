@@ -189,12 +189,12 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         let others = ["$eSD", "$eSh", "$eSq", "$es2qq", "$es27_", "$eSa"]
         for f in module.functions where f.isDefinition && own.contains(SwiftObject(f)) {
             for i in f.instructions {
-                guard let x = i as? ApplySite else { continue }
+                guard let x = i.nsilAsApplySite else { continue }
                 let types = x.substitutionMap.replacementTypes.map { $0.description }
                 let name = x.callee is WitnessMethodInst || x.callee is ClassMethodInst ? x.callee.description : x.referencedFunction?.name.string ?? "?"
-                func has(_ list: [String]) -> Bool { list.contains { name.contains($0) } }
+                func has(_ list: [String]) -> Bool { list.contains { sgnContains(name, $0) } }
                 let isTable = types.contains { $0.hasPrefix("Set<") || $0.hasPrefix("Dictionary<") }
-                let isAddress = name.hasPrefix("$eSO") || types.contains { $0.contains("Pointer") || $0.contains("ObjectIdentifier") }
+                let isAddress = name.hasPrefix("$eSO") || types.contains { sgnContains($0, "Pointer") || sgnContains($0, "ObjectIdentifier") }
                 guard (name.hasPrefix("$eSD") || name.hasPrefix("$eSh")) && has(members) || isAddress && has(less)
                     || isTable && (!others.contains { name.hasPrefix($0) } || name.hasSuffix("lufC")) else { continue }
                 let p = i.location.bridged.getSourceLocation().position, at = Int(p & 0xFFFF_FFFF) - 1, file = Int(p >> 32) - 1
