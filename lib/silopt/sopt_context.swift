@@ -385,9 +385,6 @@ public struct SoptOptions {
   public var isOnDemand = true, optimizesLibrary = true
   /// -Onone: a debug_value counts as a use (SILOptions::OptMode).
   public var preservesDebugInfo = false
-  /// Nobody steps through what is made: no debug_step in the place of what -Onone simplifies
-  /// away, which can be half of all instructions there. No other code changes.
-  public var leavesOutDebugSteps = false
   /// Warn about unreachable code whose place is a file's name, as in modules from SIL text.
   /// Otherwise it is taken to be another module's.
   public var warnsAboutFileLocations = false

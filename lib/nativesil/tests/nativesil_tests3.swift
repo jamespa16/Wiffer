@@ -630,6 +630,8 @@ func ntTestClients(_ t: Tests, _ w: NtWorld) {
     t.equal(ntCount(d.f.blocks), 2, "cloned blocks")
     if let i = Array(d.f.blocks)[1].instructions.first, let scope = i.bridged.node.nsilLocation.scope?.getAs(NsilDebugScope.self) {
         t.check(scope !== inner && scope.inlinedCallSite === outer && scope.function == SwiftObject(c.f), "the scope is inlined")
+        // 48 bytes of NsilInstExtra and 8 for the block: with more than 128 it takes 272 in the guest.
+        t.check(MemoryLayout<BridgedSILDebugVariable?>.size <= 72, "a variable has \(MemoryLayout<BridgedSILDebugVariable?>.size) bytes")
         // Copies of scopes go when nothing refers to them any more; `scope` is a location's, with
         // what it refers to itself.
         let m = w.module, loc = m.fileLocation("z.swift", line: 1, column: 1)

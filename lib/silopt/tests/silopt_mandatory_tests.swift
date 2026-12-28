@@ -351,29 +351,6 @@ func stTestMandatory(_ t: Tests) {
 
         """
     }
-    // A client that has no use for debug_step gets the same code without any.
-    let chain = """
-    sil_stage canonical
-    import Builtin
-    import Swift
-    sil @other : $@convention(thin) () -> ()
-    sil [ossa] @chain : $@convention(thin) (Builtin.Int64) -> Builtin.Int64 {
-    bb0(%0 : $Builtin.Int64):
-      br bb1(%0 : $Builtin.Int64)
-    bb1(%2 : $Builtin.Int64):
-      %3 = function_ref @other : $@convention(thin) () -> ()
-      %4 = apply %3() : $@convention(thin) () -> ()
-      br bb2
-    bb2:
-      %6 = apply %3() : $@convention(thin) () -> ()
-      return %2 : $Builtin.Int64
-    }
-    """
-    var shapes: [String] = []
-    for leavesOut in [false, true] {
-        stMandatory(t, library, chain, ["onone-simplification"], { $0.preservesDebugInfo = true; $0.leavesOutDebugSteps = leavesOut }) { l in shapes.append(stShape(stBodies(l, ["chain"]), "chain")) }
-    }
-    t.equal(shapes, ["| debug_step function_ref apply debug_step apply return", "| function_ref apply apply return"], "debug_step")
     let mark = "%4 = mark_dependence [nonescaping] %3 : $@noescape @callee_guaranteed () -> () on %1 : $*Builtin.Int64\n  "
     let borrows = """
     sil_stage canonical

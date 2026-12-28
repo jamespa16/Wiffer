@@ -88,7 +88,6 @@ public final class SoptPassManager {
     module = m
     self.options = options
     m.optimizes = !options.preservesDebugInfo
-    m.leavesOutDebugSteps = options.leavesOutDebugSteps
     tableContext = NsilContext(m)
     soptRegisterHooks()
   }
