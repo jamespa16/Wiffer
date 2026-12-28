@@ -56,6 +56,8 @@ func slwRunMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer
         m.r[0] = next; next += (length + 4095) & ~4095
     }
     var files: [(bytes: [UInt8], at: Int)] = []
+    var closed: Set<UInt64> = []
+    func isOpen(_ fd: UInt64) -> Bool { fd < UInt64(files.count + 3) && !closed.contains(fd) }
     let profileSize = 16 << 20
     if profile != nil {
         let p = UnsafeMutablePointer<UInt32>.allocate(capacity: profileSize)
@@ -95,12 +97,20 @@ func slwRunMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer
             if c != 1 { m.r[0] = UInt64(bitPattern: -30) } else if let bytes = hostReadFile(String(decoding: path, as: UTF8.self)) {
                 files.append((bytes, 0)); m.r[0] = UInt64(files.count + 2)
             } else { m.r[0] = UInt64(bitPattern: -2) }
-        case 21: m.r[0] = 0
+        case 21:
+            if !isOpen(a) { m.r[0] = UInt64(bitPattern: -9); return }
+            closed.insert(a); m.r[0] = 0
         case 22:
             if a < 3 || a - 3 >= UInt64(files.count) { m.r[0] = 0; return }
             let f = Int(a - 3), n = min(Int(clamping: c), files[f].bytes.count - files[f].at)
             for k in 0 ..< n { m.write(b &+ UInt64(k), 1, UInt64(files[f].bytes[files[f].at + k])) }
             files[f].at += n; m.r[0] = UInt64(n)
+        case 36:
+            // fstat: abi/syscalls.swift's StatInfo, of a file (1) or the console (3).
+            if !isOpen(a) { m.r[0] = UInt64(bitPattern: -9); return }
+            let info: [UInt64] = a < 3 ? [0, 3, 0] : [UInt64(files[Int(a - 3)].bytes.count), 1, 0]
+            for k in 0 ..< info.count { m.write(b &+ UInt64(8 * k), 8, info[k]); if m.stop != .running { return } }
+            m.r[0] = 0
         case 10: map(m, b)
         case 11, 12: m.r[0] = 0
         default:
