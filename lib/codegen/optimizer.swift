@@ -798,18 +798,28 @@ final class CgOptimizer {
     /// more, and what stands after a check that always traps. The functions that they refer
     /// to, and what is left does not, go to `module.unreached`. (Not blocks that nothing
     /// led to before: no branch was decided for them here, so losing their calls is not
-    /// explained by it.)
+    /// explained by it.) An address is in the function's first block since an earlier round
+    /// or since before the code was inlined here: it goes away with the last use of it.
     private func reportCut() {
+        func address(_ v: Int32) -> Int32? {
+            guard let x = def(find(v)), x.op == .symaddr || x.op == .symabs else { return nil }
+            return x.sym
+        }
         for k in 0..<cfg.order.count where !visited[cfg.order[k]] {
             let blk = f.blocks[cfg.order[k]]
-            for i in blk.first..<(blk.first + blk.count) where f.insts[i].sym >= 0 { cut.append(f.insts[i].sym) }
+            for i in blk.first..<(blk.first + blk.count) {
+                if f.insts[i].sym >= 0 { cut.append(f.insts[i].sym) }
+                f.forEachUse(f.insts[i]) { if let s = address($0) { cut.append(s) } }
+            }
         }
         if cut.count == 0 { return }
         var left: Set<Int32> = []
         for b in 0..<f.blocks.count where visited[b] {
-            for k in listStart[b]..<(listStart[b] + listCount[b]) where f.insts[list[k]].sym >= 0 { left.insert(f.insts[list[k]].sym) }
+            for k in listStart[b]..<(listStart[b] + listCount[b]) {
+                if f.insts[list[k]].sym >= 0 { left.insert(f.insts[list[k]].sym) }
+                f.forEachUse(f.insts[list[k]]) { if let s = address($0) { left.insert(s) } }
+            }
         }
-        for k in 0..<prelude.count where f.insts[prelude[k]].sym >= 0 { left.insert(f.insts[prelude[k]].sym) }
         for k in 0..<cut.count where left.insert(cut[k]).inserted { f.module.unreached.append(CgReference(from: f.symbol, to: cut[k])) }
     }
 

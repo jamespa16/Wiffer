@@ -239,6 +239,26 @@ private func unreachedTests(_ t: Tests) {
     check("one that isn't", []) { m, f, sig in diamond(f, f.icmp(.eq, f.arg(0), f.iconst(.i64, 3)), m.symbol("x"), m.symbol("y"), sig) }
     check("the other way calls it, too", []) { m, f, sig in diamond(f, f.iconst(.i1, 1), m.symbol("x"), m.symbol("x"), sig) }
     check("after a trap", ["f x"]) { m, f, sig in f.trapif(f.iconst(.i1, 1)); f.ret([f.call(m.symbol("x"), sig, [f.arg(0)])]) }
+    check("an address, used only there", ["f x"]) { m, f, sig in
+        let x = f.symaddr(m.symbol("x")), a = f.block(), b = f.block()
+        f.br(f.iconst(.i1, 1), a, [], b, [])
+        f.start(a); f.ret([f.arg(0)])
+        f.start(b); f.ret([f.bin(.add, x, f.arg(0))])
+    }
+    check("an address, used elsewhere, too", []) { m, f, sig in
+        let x = f.symaddr(m.symbol("x")), a = f.block(), b = f.block()
+        f.br(f.iconst(.i1, 1), a, [], b, [])
+        f.start(a); f.ret([f.bin(.sub, x, f.arg(0))])
+        f.start(b); f.ret([f.bin(.add, x, f.arg(0))])
+    }
+    // Nothing explains this one: silroute check has to say that x was lost.
+    check("an address that nobody uses isn't excused by a branch that is decided", ["f y"]) { m, f, sig in
+        _ = f.symaddr(m.symbol("x"))
+        let a = f.block(), b = f.block()
+        f.br(f.iconst(.i1, 1), a, [], b, [])
+        f.start(a); f.ret([f.arg(0)])
+        f.start(b); f.ret([f.call(m.symbol("y"), sig, [f.arg(0)])])
+    }
     check("a block that nothing leads to: lost before", []) { m, f, sig in
         f.ret([f.arg(0)])
         f.start(f.block()); f.ret([f.call(m.symbol("x"), sig, [f.arg(0)])])
