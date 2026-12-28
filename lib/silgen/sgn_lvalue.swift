@@ -587,13 +587,16 @@ extension SgnFunction {
         let write = l.kind.isRead ? p : try cloned(p)
         var t = lowered(l.type)
         if case .translated(let own) = p { t = own }
+        // The type of what is in an existential is only there once that is open.
+        var v: SgnRValue?
+        if case .opened = p { v = try plusOne(try get(p, base, l.type, .none)) }
         var to = try temporary(t)
         if t.isMoveOnly() { to = try markUnresolved(to, 1) }
         // Before what the value needs on its way, like temporaries of its own.
         let release = isTrivial(t) ? SgnCleanupHandle.none : access(.destroyAddr(to))
         if !isTrivial(t) { try set(release, .dormant) }
-        let v = try get(p, base, l.type, SgnWant(SgnAddressInit(to)))
-        if !v.isInContext { try into(try plusOne(v), SgnAddressInit(to)) }
+        if v == nil { v = try get(p, base, l.type, SgnWant(SgnAddressInit(to))) }
+        if let v, !v.isInContext { try into(try plusOne(v), SgnAddressInit(to)) }
         if !isTrivial(t) { try set(release, .active) }
         if l.kind.isRead { return SgnValue(to, release) }
         let kept = base
@@ -666,7 +669,7 @@ extension SgnFunction {
             // Parts before a temporary are only read for reading.
             var inner = l
             switch p {
-            case .accessor, .ownership: inner.type = partType(l, i)
+            case .accessor, .ownership, .opened: inner.type = partType(l, i)
             default: break
             }
             inner.kind = kind(l, i)

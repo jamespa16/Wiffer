@@ -18,17 +18,17 @@ extension SgnEmitter {
         var t = t
         // One may stand for another one.
         for _ in 0 ..< 20 {
-            var made: [SwlType: SwlType] = [:]
-            _ = types.contains(t) {
-                if self.types.kind($0) == .opaque, let u = self.underlying($0) { made[$0] = u }
+            var list: [(key: SwlType, value: SwlType)] = []
+            _ = types.contains(t) { x in
+                if self.types.kind(x) == .opaque, !list.contains(where: { $0.key == x }), let u = self.underlying(x) { list.append((x, u)) }
                 return false
             }
-            if made.isEmpty { return t }
+            if list.isEmpty { return t }
             // Members of an opaque type become those of the real one.
-            let list = Array(made), depth = 30_000
-            let open = types.transform(t) { x in list.firstIndex { $0.key == x }.map { self.types.param(depth, $0) } }
+            let depth = 30_000, found = list
+            let open = types.transform(t) { x in found.firstIndex { $0.key == x }.map { self.types.param(depth, $0) } }
             t = sema.substitute(open) { x in
-                for i in list.indices where self.types.param(depth, i) == x { return list[i].value }
+                for i in found.indices where self.types.param(depth, i) == x { return found[i].value }
                 return nil
             }
         }

@@ -280,7 +280,8 @@ extension SwlSema {
             }
             // A requirement is only listed once, not again with what an extension of its
             // protocol implements it as.
-            for (name, list) in table {
+            for name in table.keys.sorted(by: { $0.id < $1.id }) {
+                let list = table[name]!
                 table[name] = list.filter { d in
                     guard let parent = d.parent, parent.kind == .extension, let proto = parent.extended, proto.kind == .protocol, signature(of: parent)?.requirements == signature(of: proto)?.requirements else { return true }
                     return !list.contains { r in
