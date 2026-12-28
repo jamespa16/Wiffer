@@ -5,25 +5,30 @@
 // has more than one block, and the tables.
 // It says what is in the instructions, not what the lowering believes to be used.
 
-/// Not a name in a debug_value, and not that of a closure on the stack that nobody calls or
-/// passes on, which is left at -Onone where a call of the closure became one of the function.
-/// It may be captured by another such closure, which changed how it is called.
-private func slrIsUse(_ u: Operand) -> Bool {
-    if u.instruction is DebugValueInst { return false }
-    guard let p = u.instruction as? PartialApplyInst, p.isOnStack, u.index == 0 else { return true }
-    var closures: [Value] = [p], steps = 0
-    while let c = closures.popLast() {
-        steps += 1
-        if steps > 1000 { return true }
-        for u in c.uses {
+/// Is the function called, or does its address get anywhere? Not where a closure of it is only
+/// passed on inside of the function, retained and released: that is left where each call of the
+/// closure became one of the function, or its code. The closure may be on the stack (at -Onone),
+/// captured by another such closure, which changed how it is called, or go round in a loop's
+/// block arguments.
+private func slrIsUsed(_ f: FunctionRefInst) -> Bool {
+    var closures: [Value] = [f], next = 0
+    func follow(_ v: Value) { if !closures.contains(where: { $0 === v }) { closures.append(v) } }
+    while next < closures.count {
+        // Enough for any real one.
+        if next == 200 { return true }
+        for u in closures[next].uses {
             switch u.instruction {
-            case is DeallocStackInst, is DebugValueInst: break
-            case let i as ConvertFunctionInst: closures.append(i)
-            case let i as MarkDependenceInst: if u.index == 0 { closures.append(i) }
-            case let i as PartialApplyInst where i.isOnStack && u.index > 0: closures.append(i)
+            case is DebugValueInst, is DeallocStackInst, is StrongRetainInst, is StrongReleaseInst: break
+            case let i as ThinToThickFunctionInst: follow(i)
+            case let i as ConvertFunctionInst: follow(i)
+            case let i as ConvertEscapeToNoEscapeInst: follow(i)
+            case let i as MarkDependenceInst: if u.index == 0 { follow(i) }
+            case let i as PartialApplyInst where i.isOnStack: follow(i)
+            case let i as BranchInst: follow(i.getArgument(for: u))
             default: return true
             }
         }
+        next += 1
     }
     return false
 }
@@ -74,7 +79,7 @@ func slrWriteOutline(_ module: NsilModule, to path: String) -> Bool {
             if slrIsTagOfNoEnum(i) { trapped = i.parentBlock; continue }
             switch i {
             case let r as FunctionRefInst:
-                guard r.uses.contains(where: slrIsUse) else { continue }
+                guard slrIsUsed(r) else { continue }
                 put("  %1 = function_ref "); name(r.referencedFunction); put(" // user\n")
             case is ReturnInst: put("  return \n")
             case is ThrowInst, is ThrowAddrInst: put("  throw\n")
