@@ -682,6 +682,7 @@ extension SwlSema {
             case .get, .read, .yieldingBorrow, .borrow, .unsafeAddress: return access(of: storage)
             // Only the setter calls them.
             case .willSet, .didSet: return .private
+            case .`init`: return .internal
             default: return setterAccess(of: storage)
             }
         case .deinitializer: return decl.nominalParent.map { max(access(of: $0), .internal) } ?? .internal
@@ -693,7 +694,7 @@ extension SwlSema {
         guard let parent = decl.parent else { return .public }
         switch parent.kind {
         case .extension: return defaultAccess(in: parent)
-        case .protocol: return max(access(of: parent), .internal)
+        case .protocol: return max(access(of: parent), decl.kind == .associatedType ? .internal : .fileprivate)
         default: return .internal
         }
     }
