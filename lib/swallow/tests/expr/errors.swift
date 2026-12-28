@@ -552,3 +552,7 @@ func dflt5u(_ x: Int) { if case { struct L { func f(a: Int = { do { return try t
 func dflt6u(_ x: Int) throws { if case { struct L { func f(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } }
 func dflt7u(_ x: Int) { do { if case { struct L { func f(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } } catch { } }
 func dflt8u(_ x: Int) { if case { struct L { func f(a: Int = { let v = 1; return v }()) { } }; return 1 }() = x { } }  // ! cannot find 'v' in scope: names that are declared inside a pattern aren't found there
+// `self.init` is a statement, with `.self` too, and nothing else.
+struct Dlg { init(_ a: [Int]) { }; init(b: Int) { self.init([1]).self }; init(c: Int) { (self.init([1])).self.self } }
+struct Dlg2 { init(_ a: [Int]) { }; init(b: Int) { _ = self.init([1]).self } }  // ! initializer delegation ('self.init') cannot be nested in another expression
+struct Dlg3 { init(_ a: [Int]) { }; init(b: Int) { self.init([1]).self as Void } }  // ! initializer delegation ('self.init') cannot be nested in another expression
