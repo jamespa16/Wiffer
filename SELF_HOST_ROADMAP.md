@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-27): SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5, SH9 and SH10 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-28): SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5 and SH9 in progress; SH10 waits for the decision about the default; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -1491,8 +1491,8 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
 **Memory of the self-compile (2026-12-27).** Our own source (686 files,
 362,000 lines) with the compiler that `swiftc` builds, on the host. "Guest"
 is an estimate for what is alive: each block rounded as `heap.swift` rounds
-it. It leaves out memory that a size class keeps after its blocks are freed,
-and nothing has been measured in the guest itself.
+it. It leaves out memory that a size class keeps after its blocks are freed.
+Measured in the guest since, at -Osize: 5,808 MiB (below).
 
 | alive, MiB: host / guest | -Onone | -Osize |
 |---|---|---|
@@ -1525,10 +1525,10 @@ with Swallow, the numbers are recorded, and the default is decided by
 them.
 
 
-**State (2026-12-27), in progress:**
+**State (2026-12-28): stage 1 = stage 2, and the numbers are here. Open: the decision about the default.**
 
 - **Where stage 1 runs: inside Wiffer,** as `/bin/swallow` on the `--selfhost` machine
-  (8 GiB), built with optimization. Our back end only makes x86-64 ELF programs for Wiffer, so stage 1
+  (8 GiB; for its own source 12), built with optimization. Our back end only makes x86-64 ELF programs for Wiffer, so stage 1
   can't run on the arm64 Mac itself: it would need another back end, or a second set of system
   calls and an x86-64 host. In Wiffer nothing has to be installed, and it is the path that SH13
   takes anyway. The price is speed on a host without KVM for x86-64, and it is high (below).
@@ -1550,10 +1550,11 @@ them.
   either level since 37e1a695. Linking showed two things, both fixed: the driver used the
   library's `String(cString:)`, which wants a `strlen`; and the object (at `-Onone`) has 234,668 sections, and
   `wld` took number 65,521 for `SHN_ABS`, so that function had the address 0.
-- **It works (2026-12-27):** inside Wiffer, `/bin/swallow` compiles `hello`, `wc` and `js` to
-  objects that are byte for byte stage 0's (11,936, 53,768 and 5,586,904 bytes):
-  `compile/swallow/test/stage1.py --mem 3G hello wc js`, QEMU without KVM. Not run yet: the
-  compiler itself, so stage 1 = stage 2 is open.
+- **Stage 1 = stage 2 (2026-12-28, db5594f7):** inside Wiffer, `/bin/swallow` compiled its own
+  source to stage 0's object, byte for byte: 43,141,824 bytes, sha256
+  `91d6e733ad42718b16bede41ca6d1c8213d1c22cb07a36f6f2c9c64c2dddcda9`. The same goes for `hello`
+  there, and for `wc` and `js` at 6f0b05a4.
+  `compile/swallow/test/stage1.py --mem 12G --timeout 28800 hello swallow`, QEMU without KVM.
 - **Stack: 64 MB** (`cmpStackBytes`, and `-z stack-size` for the linker), a quarter of Wiffer's
   limit. It was 512. Measured on the host by looking for the lowest page written to: our own source
   uses 390 KB, at `-Onone` and at `-Osize`. The deepest inputs of the tests of `lib/silgen` and
@@ -1571,29 +1572,89 @@ them.
   | the same with every check on | | up to 5.4 GB |
   | `-Osize`, up to the code generator | 12.5 min, 10 of them in the optimizer | 5.6 GB |
 
-  Measured in Wiffer, without KVM, against stage 0 (without the harness's own start):
+  Measured in Wiffer, without KVM, against stage 0 (without the harness's own start); memory in MiB,
+  when the object is made (`hello` at `-Onone`, `wc` and `js` on 2026-12-27/28 before db5594f7):
 
   | | stage 0 | in Wiffer | factor | memory, stage 0 | in Wiffer |
   |---|---|---|---|---|---|
-  | `hello`, stage 1 at `-Onone` | 4.5 s | 2,173 s | 490 | 284 MB | |
-  | `hello` | 4.5 s | 63 s | 14 | | 302 MB |
-  | `wc` | 4.7 s | 70 s | 15 | 280 MB | 301 MB |
-  | `js` | 80 s | 1,042 s | 13 | 1,119 MB | 1,153 MB |
+  | `hello`, stage 1 at `-Onone` | 4.5 s | 2,173 s | 490 | | |
+  | `hello` | 4.5 s | 65 s | 14 | | 302 |
+  | `wc` | 4.7 s | 70 s | 15 | 280 | 301 |
+  | `js` | 80 s | 1,042 s | 13 | 1,119 | 1,153 |
+  | the compiler itself | | 10,329 s (2 h 52 min) | | | 5,808 |
 
-  Memory is what the driver says when the object is made; the host's `js` had 1,183 MiB at its
-  end. In `js` parsing is 28 times slower, SILGen and the canonical passes 15, the optimizer 13, the
-  code generator 6. Parsing `hello` with the library: 5.0 s, with 0.4 more for reading 257 files, and
-  114 MB. `stage1.py --sample` shows no
-  hot spot: after the change to `-Osize` the lexer, the allocator, casts and reference counts lead
-  with a few percent each. In the kernel, a process's memory regions are now in order and joined:
-  a page fault among 1,500 of them takes 3.5 µs, before 10.5.
+  The compiler itself: parsing 20 s, checking 13, SILGen 947, canonical passes 1,187, the optimizer
+  7,892, the code generator 251; 176 KB of stack. `stage1.py --sample` shows no hot spot in
+  `hello`: the lexer, the allocator, casts and reference counts lead with a few percent each.
+- **The 8 GiB machine is too small for that.** A process may own three quarters of what is left after
+  the kernel's reserve (`processFrameLimit`): 5,760 MiB, with its page tables. The 5,808 MiB are
+  what the whole machine used more than at the start, so some of them are the disk cache's; there is
+  no room to spare in any case. It ran with 12 GiB, where the limit is 8,640; 10 GiB (7,200) should do.
 
-  Estimates, not measured, for one stage of the compiler itself, with the factor of `js`: 2.8
-  hours at `-Osize` (770 s on the host), 50 to 58 minutes at `-Onone`. Memory at `-Osize`: 5,573 MiB
-  on the host, so 5,740 to 6,000 in Wiffer with the 3 to 8 % more of `js` and `wc`.
-  **The 8 GiB machine is just too small for that:** a process may own three quarters of what is
-  left after the kernel's reserve (`processFrameLimit`), 5,760 MiB with its page tables. With
-  10 GiB it is 7,200.
+**The numbers (2026-12-28, db5594f7),** `swiftc`'s build → ours (`WIFFER_COMPILER=swallow`), on an M3
+with 24 GB and nothing else of ours running, the two in turns. Times are medians with the smallest and
+the largest. Those in Wiffer are its own clock's under QEMU's emulation (4 CPUs); no x86-64
+hardware was there to measure on.
+
+| | `swiftc` | ours | ratio | limit |
+|---|---|---|---|---|
+| kernel, `.text` | 1,552,175 | 1,809,758 | 1.17 | 1.5 |
+| all 29 of /bin, `.text` | 10,130,968 | 11,367,963 | 1.12 | 1.5 |
+| the worst program: gputest, `.text` | 56,051 | 75,820 | 1.35 | 1.5 |
+| all files of /bin | 15,877,512 | 16,992,880 | 1.07 | |
+| test262, 3,107 tests (3 runs) | 290 s (275..291) | 268 s (267..277) | 0.92 | 1.5 |
+| richards (9 runs) | 2,450 ms (2,350..2,610) | 2,430 (2,390..2,440) | 0.99 | 1.5 |
+| the worst benchmark: json (9) | 1,260 ms (1,180..1,380) | 1,540 (1,530..1,560) | 1.22 | 1.5 |
+| regex (9) | 1,370 ms (1,320..1,430) | 1,590 (1,580..1,620) | 1.16 | 1.5 |
+| strings (9) | 1,440 ms (1,370..1,480) | 1,500 (1,480..1,520) | 1.04 | 1.5 |
+| deltablue (9) | 5,210 ms (4,990..5,510) | 5,460 (5,080..5,580) | 1.05 | 1.5 |
+| 60 pages of the browser harness, together (3) | 13,970 ms (13,740..14,110) | 12,510 (12,490..12,800) | 0.90 | 1.5 |
+| the worst of its loads: `h-string.html` (3) | 18.8 s (18.4..19.0) | 23.2 s (22.9..24.1) | 1.23 | 1.5 |
+| clean build, our tools there already (3) | 391 s (390..393) | 403 s (403..405) | 1.03 | 2 |
+| **clean build from an empty `build/` (3)** | 391 s (390..393) | **941 s** (941..941) | **2.41** | 2 |
+| its memory, all processes | 5.3 GiB | 2.5 GiB; from empty 6.1 | | |
+
+- **Over the limit: the first build of a checkout.** 538 of its 941 s make our compiler with
+  `swiftc`. They come again when the compiler's sources, `build.sh` or the toolchain change, and with
+  `WIFFER_REBUILD=1`; not when Wiffer's do.
+- **Small programs take longer to build:** hello 4.3 s against 1.4 (3.2 times, the worst), spin 4.5
+  against 1.5, nc 5.4 against 2.3, since our compiler reads the standard library's sources each time.
+  js (78 s both), browse (186 against 189) and the kernel (67 both) are even. One after another all
+  take 582 s against 489.
+- **By executed instructions** (QEMU's `-icount`, one CPU, one run each), as emulation hides what
+  instructions cost: richards 0.98, json 1.03, regex 1.20, strings 0.95, deltablue 0.98, the 60 pages
+  0.79. That is no measure of hardware either.
+- **The 60 pages** are 73 loads of `serial_session.py`'s web section without the 13 hostile or
+  endless ones (1.01 together). Among the 60 the worst is one of the loads of
+  `js/toggle.html`, 220 → 260 ms with a clock of 10 ms steps; no other is over 1.00. In the test262 sample
+  some 180 of the seconds go to 250 of its tests.
+- **Every build is reproducible:** the kernel and /bin had the same bytes in all three (ours: six) builds.
+- **Suites with `WIFFER_COMPILER=swallow`,** all without a FAIL or a SKIP: `--test --uefi` (634 PASS),
+  `--test --gpu --venus` (753), `--test --selfhost` (715, BIOS and UEFI installs), `--test262-qemu` (3,099
+  passed, 0 failed, 8 for the host only; three times). The first three include all of `--test`.
+
+**If the default were switched** (not done; the user decides):
+
+- `build.sh`: the default of `WIFFER_COMPILER`, and `PROGRAMS`: a program that isn't on that list is
+  made by `swiftc` without a word. `lib/build`: `BuildModes`' defaults. `run.sh` only passes the variable on.
+- Tests: `tests/build_cache.py` runs the default build with stand-ins for `swiftc`; the lists of modes
+  in `lib/build/tests` and `tests/wbuild_checks.py` need `upstream` by name.
+- Docs: `CLAUDE.md`, `BUILDING.md`, `build.sh`'s and `user/wbuild`'s comments, this file.
+- **`bridge.h` can go only with `swiftc`'s kernel:** `upstream`, `sil-route` and
+  `swallow-programs` import it, and so do the oracle's comparisons of the kernel (`tools/swallow/oracle`).
+  A test of `lib/swallow` compares it with `shims/Bridge.swift`. Without it nobody can ask any more whether a
+  failure is the kernel's or our compiler's.
+- **`swiftc` stays needed** on the host for stage 0 (our back end makes no arm64 or macOS code), `wld`
+  and `wbuild` as host tools, `--hosttest`, the `libswiftUnicodeDataTables.a` in every program and
+  the comparisons. `clang` assembles the `.S` files and `ld.lld` links, unless `WIFFER_ASM=swallow` and
+  `WIFFER_LINKER=wld` say otherwise.
+- **The image** grows from 30.7 to 32.1 MB. `/bin/swallow` (21.9 MB) isn't in it, only in the
+  `--selfhost` one of `WIFFER_STAGE1=1`.
+- **Risks:** nothing here ran on x86-64 hardware or KVM; objects may be freed at other moments than with
+  `swiftc` (the `unowned(unsafe)` references, see Risks); wrong-code bugs that all suites had passed were
+  found by reading before; the checker's known wrong trees (`lib/swallow/README.md`); a mistake
+  in our compiler then reaches everybody's build, and `WIFFER_COMPILER=upstream` has to be tested to stay
+  a way back.
 
 ---
 
@@ -1828,7 +1889,7 @@ elsewhere, and the docs describe what was built.
   vendored parser at our snapshot without workarounds. Expect more in
   stage 0. Each workaround is recorded, and removed when the pin moves.
 - **Performance.** Without LLVM the JS engine, TLS and the browser start
-  slower. The default switch waits for SH10's numbers.
+  slower. Under emulation they don't (SH10's numbers); on hardware nobody has measured.
 - **Scale.** Swallow's own code (Sema, SILGen, NativeSIL, the back end,
   the C++-equivalent passes) will likely be bigger than `lib/js`. SH1–SH3
   pay off even if it stalls, and SH6 gives a working back end early.
@@ -1852,7 +1913,7 @@ Made 2026-12-05:
 Open:
 
 1. **The thresholds** for "too slow" (SH10): 1.5× runtime, 1.5× size, 2×
-   build time are proposals.
+   build time are proposals. Measured in SH10: all kept but for the first build of a checkout, 2.41×.
 2. ~~**SwiftLexicalLookup** (SH4)~~: settled, vendored without `TypeLookup/`
    (SH4 "As built").
 3. **The pin** (SH0): the snapshot's commit (`2b0c27d`) or a tagged Swift
