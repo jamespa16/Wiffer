@@ -20,7 +20,7 @@ extension SgnEmitter {
                 }
             }
         }
-        for d in Array(nominalOrigin.values) { deinitializer(d) }
+        for d in nominalOrigin.values.sorted(by: { $0.id < $1.id }) { deinitializer(d) }
         module.witnessTableLoader = { [unowned(unsafe) self] c in self.loadTable(c) }
         module.vTableLoader = { [unowned(unsafe) self] d in self.loadTable(d) }
     }
