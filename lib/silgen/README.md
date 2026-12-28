@@ -33,6 +33,14 @@ with 100 terms is an error there, and needs a larger stack.
 `tests/silgen_tests.swift` has a deep program for each path (`silgenDeep`;
 WIFFER_SILGEN_DEEP=1 lists what became of each). It runs them on 1 MiB.
 
+## The same output every time
+
+Stage 2 has to equal stage 1 byte for byte (SH10), and a hash table's order is another one in
+every run on the host and yet another in Wiffer. So in every library of the compiler nothing goes
+in the order of a Set, a Dictionary or addresses that can reach the output. Making a type counts,
+too: it gets a number, and `compareTypes` orders some types by theirs. `SWALLOW_ORDER=1`
+with the compiler's own sources lists every place that asks for such an order.
+
 ## Comparing with swiftc
 
 In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `generated.sh` need swiftc.
@@ -93,8 +101,6 @@ when its fix comes in.
   an address; some conversions of function types, such as a closure's object as a protocol that isn't
   only for classes, or one protocol as another; C parameter forms; tuples yielded; derived
   CodingKey; parameter packs.
-- Setting a property through an `any R` that is only for classes, if the property's own protocol
-  isn't (`protocol R: AnyObject, P`, `any AnyObject & P`): the setter wants the object in memory.
 - From the checker: property wrappers, dynamicMemberLookup, dynamicCallable, `any P.Type.Type`.
 - stdlib: 10 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).

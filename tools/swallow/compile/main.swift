@@ -15,6 +15,8 @@
 // their sources, without the library's own passes. SWALLOW_DEBUGINFO=1: debug_values stay
 // until the end, for --sil. SWALLOW_MESSAGES=n: so many of the checker's messages, not 100.
 // SWALLOW_TIMES=1 prints how long each part and pass takes.
+// SWALLOW_ORDER=1 lists the program's calls that depend on the order of a Set, a Dictionary or of
+// addresses, instead of compiling it: for the compiler's own source (lib/silgen/README.md).
 
 private var cmpStart: UInt = 0
 private func cmpLap(_ what: String) {
@@ -162,6 +164,30 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         return a.stop == stage
     }
     if !verify("raw") { isBroken = true }
+    if getenv("SWALLOW_ORDER") != nil {
+        // The tables' own members that give an order, what goes through one as a sequence, and what
+        // compares or sorts addresses. Not all of these matter: some sort afterwards.
+        let members = ["12makeIterator", "4keys", "6values", "6filter", "8popFirst", "11removeFirst", "10startIndex", "9mapValues", "5first", "13randomElement"]
+        let less = ["1loiySb", "1goiySb", "2leoiySb", "2geoiySb", "4sort", "6sorted", "s3min", "s3max", "3min", "3max"]
+        // Optionals and arrays of tables, and `??`.
+        let others = ["$eSD", "$eSh", "$eSq", "$es2qq", "$es27_", "$eSa"]
+        for f in module.functions where f.isDefinition && own.contains(SwiftObject(f)) {
+            for i in f.instructions {
+                guard let x = i as? ApplySite else { continue }
+                let types = x.substitutionMap.replacementTypes.map { String(describing: $0) }
+                let name = x.callee is WitnessMethodInst || x.callee is ClassMethodInst ? "\(x.callee)" : x.referencedFunction?.name.string ?? "?"
+                func has(_ list: [String]) -> Bool { list.contains { name.contains($0) } }
+                let isTable = types.contains { $0.hasPrefix("Set<") || $0.hasPrefix("Dictionary<") }
+                let isAddress = name.hasPrefix("$eSO") || types.contains { $0.contains("Pointer") || $0.contains("ObjectIdentifier") }
+                guard (name.hasPrefix("$eSD") || name.hasPrefix("$eSh")) && has(members) || isAddress && has(less)
+                    || isTable && (!others.contains { name.hasPrefix($0) } || name.hasSuffix("lufC")) else { continue }
+                let p = i.location.bridged.getSourceLocation().position, at = Int(p & 0xFFFF_FFFF) - 1, file = Int(p >> 32) - 1
+                let l = p > 0 && file >= 0 && file < front.files.count ? "\(front.files[file].path):\(front.files[file].location(at).line)" : "?"
+                print("order\t\(l)\t\(name)\t\(types.joined(separator: " | "))\t\(f.name.string)")
+            }
+        }
+        return true
+    }
     if getenv("SWALLOW_PLACES") != nil {
         // For a comparison with swiftc's `-emit-silgen -Xllvm -sil-print-debuginfo`.
         for f in module.functions where f.isDefinition && own.contains(SwiftObject(f)) {

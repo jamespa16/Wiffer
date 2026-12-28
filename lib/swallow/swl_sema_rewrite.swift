@@ -195,7 +195,7 @@ final class SwlRewriteSystem {
             _ = add(rule)
             noteConformance(rule, symbols)
         }
-        for (node, properties) in other.properties {
+        for (node, properties) in other.properties.sorted(by: { $0.key < $1.key }) {
             if let term = other.propertyTerms[node] { setProperties(term, properties) }
         }
     }
@@ -447,8 +447,11 @@ extension SwlSema {
                 queue.append(.equal(rule.left, rule.right))
             }
             // What was known of the replaced word is now known of the other.
-            for (node, term) in system.propertyTerms where swlContains(term, left) {
-                let old = system.properties[node]!
+            // (By node: a table's order is another one in every run, and the queue keeps it.)
+            var replaced: [Int32] = []
+            for (node, term) in system.propertyTerms where swlContains(term, left) { replaced.append(node) }
+            for node in replaced.sorted() {
+                let old = system.properties[node]!, term = system.propertyTerms[node]!
                 system.removeProperties(node)
                 requeue(old, on: term)
             }

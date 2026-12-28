@@ -502,8 +502,8 @@ extension SwlExprChecker {
         // wherever its type is a part of another.
         if closureInfo.contains(where: { types.functionParams(simplify($0.value)).contains { !$0.flags.contains(.inout) && isInout($0.type) } }) {
             for i in vars.indices where !vars[i].fixed.isNone { vars[i].fixed = flagged(simplify(vars[i].fixed)) }
-            for (closure, type) in closureInfo { closureInfo[closure] = flagged(simplify(type)) }
-            for (d, type) in localTypes { localTypes[d] = flagged(simplify(type)) }
+            for (closure, type) in closureInfo.sorted(by: { $0.key < $1.key }) { closureInfo[closure] = flagged(simplify(type)) }
+            for (d, type) in localTypes.sorted(by: { $0.key < $1.key }) { localTypes[d] = flagged(simplify(type)) }
             for i in overloads.indices { overloads[i].type = flagged(simplify(overloads[i].type)) }
             for i in matches.indices { matches[i].function = flagged(simplify(matches[i].function)) }
             for i in typed.indices { typed[i].type = flagged(simplify(typed[i].type)) }

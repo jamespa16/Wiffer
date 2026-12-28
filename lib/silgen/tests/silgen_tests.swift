@@ -218,6 +218,15 @@ private func silgenLibrary(_ t: Tests, _ stdlib: [SwlSource]) {
     }
     t.equal(asked.joined(separator: " "), "seven", "variables with a function of their own")
 
+    // The deinits of its types are declared as they are written, not in the order of a table of addresses.
+    let names = ["Delta", "Alpha", "Golf", "Bravo", "Echo", "Charlie", "Foxtrot"]
+    let types = names.map { "public struct \($0): ~Copyable { var x: Int; public init(_ x: Int) { self.x = x }; deinit { print(x) } }" }
+    let user = "import Library\n" + names.reversed().map { "func use\($0)(_ x: borrowing \($0)) {}" }.joined(separator: "\n")
+    let d = silgenEmit(silgenSema(stdlib, [("Library", SwlSource(path: "l.swift", bytes: Array(types.joined(separator: "\n").utf8))), ("main", SwlSource(path: "t.swift", bytes: Array(user.utf8)))]), "main")
+    d.beginLibrary()
+    let deinits = d.module.functions.map { $0.name.string }.filter { $0.hasPrefix("$e7Library") && $0.hasSuffix("fD") }
+    t.equal(deinits.compactMap { f in names.first { f.contains($0) } }.joined(separator: " "), names.joined(separator: " "), "deinits in their order")
+
     // bridge.h: lib/sillower makes the functions that say which one of a C header they are.
     let bridge = "@_extern(c) public func wm_hlt()\n@_extern(c) public func other()", kernel = "import Bridge\nfunc f() { wm_hlt(); other() }"
     let k = silgenEmit(silgenSema(stdlib, [("Bridge", SwlSource(path: "b.swift", bytes: Array(bridge.utf8))), ("main", SwlSource(path: "t.swift", bytes: Array(kernel.utf8)))]), "main")

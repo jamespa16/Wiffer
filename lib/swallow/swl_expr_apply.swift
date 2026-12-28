@@ -12,8 +12,9 @@ extension SwlExprChecker {
             body[t.node].type = type
             if body[t.node].kind == .closure { setType(closure: t.node, type) }
         }
-        for (closure, type) in closureInfo { setType(closure: body.closures[Int(closure)].node, simplify(type)) }
-        for (d, type) in localTypes { settle(sema.decls[Int(d)], simplify(type)) }
+        // In one order in every run: what is made gets numbers, and some types are ordered by theirs.
+        for (closure, type) in closureInfo.sorted(by: { $0.key < $1.key }) { setType(closure: body.closures[Int(closure)].node, simplify(type)) }
+        for (d, type) in localTypes.sorted(by: { $0.key < $1.key }) { settle(sema.decls[Int(d)], simplify(type)) }
         for o in overloads where o.choice.kind == .decl {
             let d = sema.decls[Int(o.choice.decl)]
             if o.choice.isUnavailable, special(d) == .none { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
@@ -22,13 +23,14 @@ extension SwlExprChecker {
         }
         for t in targets { apply(t) }
         // `{ x }` that returns nothing doesn't return `x`: that is a statement.
-        for (closure, type) in closureInfo where result(simplify(type)) == .void {
+        let closures = closureInfo.sorted { $0.key < $1.key }
+        for (closure, type) in closures where result(simplify(type)) == .void {
             let node = body.closures[Int(closure)].node
             guard let value = singleValue(node), body[body[node].first].flags.contains(.implicit), self.type(value) != .void,
                   body[value].kind != .ifExpr, body[value].kind != .switchExpr else { continue }
             body.setChildren(node, [value])
         }
-        for (closure, type) in closureInfo { returnVoid(from: body.closures[Int(closure)].node, result(simplify(type))) }
+        for (closure, type) in closures { returnVoid(from: body.closures[Int(closure)].node, result(simplify(type))) }
     }
 
     /// In a closure of several statements whose result is `()`, a `return` that had no value
