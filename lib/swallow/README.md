@@ -10,7 +10,7 @@ SH7, SH8). No I/O. What comes after it is `lib/silgen`.
 | `swl_expr*.swift`, `swl_stmt*.swift` | Bodies: the solver and the typed tree (`SwlBody`) |
 | `shims/`, `fixtures/`, `tests/` | The stdlib's C declarations in Swift; what the tests compare with |
 
-`tools/swallow/oracle/compare.sh` compares all of it with the pinned `swiftc`.
+`tools/swallow/oracle/compare.sh` compares all of it with the pinned `swiftc`, and `tree.py` there the whole tree.
 The host tests run only as `./run.sh --hosttest swallow` (8 GB, about 15 minutes).
 
 ## Bodies
@@ -190,8 +190,8 @@ Each is an error with a place, never ignored:
 ## Known gaps: a wrong tree without an error
 
 Valid code that the checker accepts, but not as `swiftc` does. The examples are compared
-with `swiftc`'s typed tree. They don't occur in js, browse, the kernel or the stdlib,
-whose trees are equal. What was in this list and works now is in `tests/expr/gaps.swift`.
+with `swiftc`'s typed tree. They don't occur in anything that build.sh
+compiles, our compiler included, nor in the stdlib, whose trees are equal (`tools/swallow/oracle/tree.py`). What was in this list and works now is in `tests/expr/gaps.swift`.
 `tools/swallow/oracle/pairs.py` finds more of them: every value where every type is
 wanted, every pair of values, random expressions (`r1`, `r2`, ...) and random bodies
 (`s1`, ...), values that decide a type together with a closure (`k1`, ...), overloaded functions with
@@ -229,6 +229,8 @@ comment (`// !`), or swiftc's where we have none yet (`// ?`). What is still acc
 - Definite initialisation, exclusivity and moves are SH9's.
 - An internal typealias as a written type inside an `@inlinable` function.
 - `swiftc`'s warnings.
+- A default argument of a local function that uses something internal, `func f(a: Int = g())`:
+  only in Embedded Swift does `swiftc` refuse that, as if others could inline it.
 
 Refused though right: naming an associated type inside or before a type that conforms to two
 unrelated protocols with different defaults for it, without a typealias (in `swiftc` the
@@ -294,8 +296,8 @@ Also refused though right: `() throws(_) -> Void` as a type; a closure whose ret
 nothing inside an expression pattern. So in `if case { let v = 1; return v }() = x` it can't find
 `v`, or takes another `v` from further out. Here a name that is declared inside of a pattern is
 always an error, also `{ [x] in x }`, for which `swiftc` finds the outer `x`. What is thrown there,
-also in a function or type that a closure declares, has to fit what is around the pattern. Accepted
-though `swiftc` refuses it: a default argument there that throws, `func f(a: Int = try! g())`.
+also in a function or type that a closure declares, and in their default arguments, has to fit
+what is around the pattern.
 
 `swiftc` tries a failed expression once more to find a good message, and takes what that
 finds without an error. Swallow does this only for closures with an `inout` parameter

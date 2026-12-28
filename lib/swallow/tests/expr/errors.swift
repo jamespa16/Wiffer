@@ -542,3 +542,13 @@ class Up1 { func maybe<U>(_ f: () -> U) -> U? { f() } }
 func upw1(_ c: Up1?, _ oi: Int?) { let r: Int?? = c?.maybe { oi }; _ = r }  // ! 'Swift.Int' is not what this optional chain gives, without '?'
 func upw2(_ c: Up1?) { let r: Int?? = c?.maybe { nil }; _ = r }  // ! 'Swift.Int' is not what this optional chain gives, without '?'
 func upw3(_ c: Up1?, _ oi: Int?) -> Int?? { c?.maybe { oi } }  // ! 'Swift.Int' is not what this optional chain gives, without '?'
+
+// A default argument inside a pattern: what it throws has to fit what is around the pattern, `try!` or not.
+func dflt1u(_ x: Int) { if case { struct L { func f(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt2u(_ x: Int) { if case { struct L { init(a: Int = (try? throwing()) ?? 1) { } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt3u(_ x: Int) { if case { struct L { subscript(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt4u(_ x: Int) { if case { enum L { case a(b: Int = try! throwing()) }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt5u(_ x: Int) { if case { struct L { func f(a: Int = { do { return try throwing() } catch { return 1 } }()) { } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt6u(_ x: Int) throws { if case { struct L { func f(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } }
+func dflt7u(_ x: Int) { do { if case { struct L { func f(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } } catch { } }
+func dflt8u(_ x: Int) { if case { struct L { func f(a: Int = { let v = 1; return v }()) { } }; return 1 }() = x { } }  // ! cannot find 'v' in scope: names that are declared inside a pattern aren't found there
