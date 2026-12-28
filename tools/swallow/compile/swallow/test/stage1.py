@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""stage1.py [--mem 6G] [--timeout 3600] program...: stage 1 (/bin/swallow in Wiffer) compiles
+"""stage1.py [--mem 6G] [--timeout 3600] [--sample s] program...: stage 1 (/bin/swallow in Wiffer) compiles
 /bin's programs, and each object must be, byte for byte, the one that stage 0 (the host tool) makes
 with the same arguments. `swallow` is the compiler itself: that is stage 2, and must be stage 1.
 
 After WIFFER_STAGE1=1 WIFFER_COMPILER=swallow ./build.sh. The image is a small one of its own, with
-the kernel, the rootfs with /bin/swallow, and the sources that the compiles read."""
+the kernel, the rootfs with /bin/swallow, and the sources that the compiles read.
+
+--sample: every s seconds, where the guest is, through QEMU's monitor (sample.py)."""
 import argparse
 import os
 import re
@@ -17,6 +19,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), *[".."] * 5))
 sys.path[:0] = [os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools", "selfhost")]
 import fat32  # noqa: E402
 import mkimage  # noqa: E402
+import sample  # noqa: E402
 import serial_session as ss  # noqa: E402
 
 TOOL = "build/tools/swallowc/swallow"
@@ -48,6 +51,7 @@ def main():
     ap.add_argument("programs", nargs="+")
     ap.add_argument("--mem", default="6G")
     ap.add_argument("--timeout", type=float, default=3600)
+    ap.add_argument("--sample", type=float)
     a = ap.parse_args()
     os.chdir(ROOT)
     os.environ["WIFFER_STAGE1"] = "1"  # for mkimage: with /bin/swallow
@@ -77,11 +81,15 @@ def main():
             s.command("cd /disk/src", 60.0)
             print("no file, no object: " + repr(s.command("swallow -o /disk/none.o --module none none.swift", 120.0)))
             for name, (options, _) in jobs.items():
+                sampler = sample.Sampler(s, a.sample) if a.sample else None
                 t0 = time.time()
                 got = s.command(" ".join(["swallow", "SWALLOW_TIMES=1", *options, f"-o /disk/{name}.o --stdlib @/disk/stdlib.list",
                                           f"--module {name} @/disk/{name}.list"]), a.timeout)
-                lines = [x for x in got.splitlines() if re.match(r"(parsed|checked|SILGen|canonical|optimized|object|stack|.*error)", x)]
+                lines = [x for x in got.splitlines() if re.match(r"(parsed|checked|SILGen|canonical|optimized|object|stack|read|.*error)", x)]
                 print(f"{name}: {time.time() - t0:.0f} s in Wiffer\n  " + "\n  ".join(lines or [got[-2000:]]), flush=True)
+                if sampler:
+                    sampler.stop()
+                    sampler.report(lines, ["build/kernel.elf", "build/user/swallow"], f"build/{name}.samples")
             s.command("sync", 120.0)
         finally:
             s.close()

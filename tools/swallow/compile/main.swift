@@ -102,14 +102,19 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     var configuration = SwlBuildConfiguration()
     configuration.conditions.formUnion(a.conditions)
     let front = SwlFrontEnd(configuration: configuration)
+    var reading = 0, readFiles = 0, readBytes = 0
     for m in a.modules {
         var sources: [SwlSource] = []
+        let start = hostMicros()
         for p in m.paths {
             guard let bytes = hostReadFile(p) else { print("can't read \(p)"); return false }
             sources.append(SwlSource(path: p, bytes: bytes))
+            readFiles += 1; readBytes += bytes.count
         }
+        reading += hostMicros() - start
         _ = front.addModule(m.name, sources)
     }
+    if cmpSetting("TIMES") != nil { print("read: \(readFiles) files, \(readBytes) bytes: \(reading / 1000) ms of the next") }
     cmpLap("parsed")
     let name = a.modules[a.modules.count - 1].name, sema = SwlSema(front)
     sema.packageName = a.package

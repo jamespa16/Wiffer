@@ -134,12 +134,12 @@ func buildOwnMemoryMB(_ program: String) -> Int {
 }
 /// The same for the kernel (1990).
 let buildOwnKernelMemoryMB = 2500
-/// Our compiler as a program for Wiffer: the folder with its LIBS and SRCS, like user/<name>. -Onone,
-/// for now. Its stack is what cmpStackBytes in tools/swallow/compile/main.swift says. Only the
+/// Our compiler as a program for Wiffer: the folder with its LIBS and SRCS, like user/<name>. With
+/// optimization: at -Onone it was made in a third of the time and ran 32 times slower. Its stack is what cmpStackBytes in tools/swallow/compile/main.swift says. Only the
 /// self-host image has it.
 let buildStage1 = (name: "swallow", directory: "tools/swallow/compile/swallow", stack: "0x4000000",
-                   options: ["-Onone", "--package-name", "swallow", "--parse-as-library"])
-/// 5400 measured, up to the code generator.
+                   options: ["--package-name", "swallow", "--parse-as-library"])
+/// 5970 measured.
 let buildStage1MemoryMB = 6500
 let buildOwnTool = "build/tools/swallowc/swallow", buildOwnStdlib = "build/tools/swallowc/stdlib.list"
 

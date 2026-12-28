@@ -358,8 +358,8 @@ build_user() {
   [[ "$OURS" == *" $prog "* ]] && ours=1
   [[ "$SILOPT" != 0 ]] && check="build/user/$prog.outline" optimize=(--optimize --outline "build/user/$prog.outline")
   local options=() stack=()
-  # Itself: without optimization for now, and with the stack that cmpStackBytes in its main.swift says.
-  [[ "$prog" == swallow ]] && options=(-Onone --package-name swallow --parse-as-library) stack=(-z "stack-size=$STAGE1_STACK")
+  # Itself, with the stack that cmpStackBytes in its main.swift says.
+  [[ "$prog" == swallow ]] && options=(--package-name swallow --parse-as-library) stack=(-z "stack-size=$STAGE1_STACK")
   if (( ours )); then
   # The whole compiler: sources (the standard library's, too) to an object.
   run build/tools/swallowc/swallow ${options[@]+"${options[@]}"} -o "build/user/$prog.o" --outline "build/user/$prog.outline" \

@@ -24,11 +24,25 @@ final class HostStream {
 func hostReadFile(_ path: String) -> [UInt8]? {
     guard let f = try? File.open(path) else { return nil }
     defer { f.close() }
-    var out: [UInt8] = []
+    guard let info = try? f.stat(), info.size < 4 << 30 else { return nil }
+    // One more than its size: then the end shows without another buffer.
+    var isGood = true, room = Int(info.size) + 1, out: [UInt8] = []
     while true {
-        guard let chunk = try? f.read(max: 256 << 10) else { return nil }
-        if chunk.isEmpty { return out }
-        out += chunk
+        let part = [UInt8](unsafeUninitializedCapacity: room) { b, n in
+            n = 0
+            while n < b.count {
+                let r = f.read(into: UnsafeMutableRawBufferPointer(rebasing: UnsafeMutableRawBufferPointer(b)[n...]))
+                if r < 0 { isGood = false }
+                if r <= 0 { break }
+                n += r
+            }
+        }
+        if !isGood { return nil }
+        let isAll = part.count < room
+        if out.isEmpty { out = part } else { out += part }
+        if isAll { return out.count < Int(info.size) ? nil : out }
+        // It grew in the meantime.
+        room = 256 << 10
     }
 }
 
