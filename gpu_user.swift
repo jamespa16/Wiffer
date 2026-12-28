@@ -252,7 +252,7 @@ final class GPUFile: FileObject {
               let offset = ub.blob.regionOffset else { return false }
         unmapPages(space, phys: g3.hostVisiblePhys + UInt(offset), pages: ub.pages, address: ub.address)
         let end = ub.address + UInt(ub.pages) * pageSize
-        if let i = p.regions.firstIndex(where: { $0.start == ub.address && $0.end == end }) { p.regions.remove(at: i) }
+        p.dropRegions(ub.address, end)
         ub.address = 0
         return true
     }

@@ -52,6 +52,9 @@ final class Process {
     /// Set once, when it starts to leave.
     var status: ExitStatus?
     var space: AddressSpace?
+    /// In address order, none overlapping. Neighbours with the same rights are one region (a program
+    /// that maps its heap piece by piece has a few, not thousands), so whoever takes a range out
+    /// goes through `dropRegions`.
     var regions: [MemoryRegion] = []
     /// Lowest address of the stack's region; stackGuard below it stays free.
     var stackBase = UInt(UserLayout.stackTop - UserLayout.stackSize)
@@ -97,12 +100,50 @@ final class Process {
 
     // MARK: Regions (6C3)
 
+    /// The first region that ends behind `addr`, or how many there are. By halves: every page
+    /// fault asks.
+    private func firstRegion(endingAfter addr: UInt) -> Int {
+        var low = 0, high = regions.count
+        while low < high {
+            let mid = (low + high) / 2
+            if regions[mid].end > addr { high = mid } else { low = mid + 1 }
+        }
+        return low
+    }
+
     func region(containing addr: UInt) -> Int? {
-        regions.firstIndex { addr >= $0.start && addr < $0.end }
+        let i = firstRegion(endingAfter: addr)
+        return i < regions.count && regions[i].start <= addr ? i : nil
     }
 
     func rangeIsFree(_ start: UInt, _ end: UInt) -> Bool {
-        end <= stackBase - UInt(UserLayout.stackGuard) && !regions.contains { $0.start < end && start < $0.end }
+        let i = firstRegion(endingAfter: start)
+        return end <= stackBase - UInt(UserLayout.stackGuard) && (i == regions.count || regions[i].start >= end)
+    }
+
+    /// Add a region in a free range, as part of its neighbours where they have the same rights.
+    private func addRegion(_ r: MemoryRegion) {
+        let i = firstRegion(endingAfter: r.start)
+        let before = i > 0 && regions[i - 1].end == r.start && regions[i - 1].prot == r.prot
+        let after = i < regions.count && regions[i].start == r.end && regions[i].prot == r.prot
+        if before {
+            regions[i - 1].end = after ? regions[i].end : r.end
+            if after { regions.remove(at: i) }
+        } else if after {
+            regions[i].start = r.start
+        } else {
+            regions.insert(r, at: i)
+        }
+    }
+
+    /// Take [start, end) out of the regions; its pages are the caller's business.
+    func dropRegions(_ start: UInt, _ end: UInt) {
+        splitRegions(at: start)
+        splitRegions(at: end)
+        let first = firstRegion(endingAfter: start)
+        var last = first
+        while last < regions.count && regions[last].end <= end { last += 1 }
+        regions.removeSubrange(first..<last)
     }
 
     /// A page fault on an absent page: allocate it if a region covers it
@@ -135,17 +176,17 @@ final class Process {
         } else {
             // First fit from mapBase, over the regions in address order.
             var at = UInt(UserLayout.mapBase)
-            let sorted = regions.sorted { $0.start < $1.start }
-            for r in sorted where r.end > at {
-                if r.start >= at + len { break }
-                at = max(at, r.end)
+            var i = firstRegion(endingAfter: at)
+            while i < regions.count && regions[i].start < at + len {
+                at = max(at, regions[i].end)
+                i += 1
             }
             guard isUserRange(at, len), at + len <= stackBase - UInt(UserLayout.stackGuard) else {
                 return fail(Errno.ENOMEM)
             }
             start = at
         }
-        regions.append(MemoryRegion(start: start, end: start + len, prot: prot | MapProt.read))
+        addRegion(MemoryRegion(start: start, end: start + len, prot: prot | MapProt.read))
         return Int(start)
     }
 
@@ -155,7 +196,7 @@ final class Process {
         var tail = regions[i]
         tail.start = addr
         regions[i].end = addr
-        regions.append(tail)
+        regions.insert(tail, at: i + 1)
     }
 
     /// unmap(addr, len): drop the regions (and pages) in the range.
@@ -163,9 +204,7 @@ final class Process {
         guard addr % pageSize == 0, length > 0, length <= 1 << 46 else { return fail(Errno.EINVAL) }
         let end = addr + ((UInt(length) + pageSize - 1) & ~(pageSize - 1))
         guard isUserRange(addr, end - addr), let space else { return fail(Errno.EINVAL) }
-        splitRegions(at: addr)
-        splitRegions(at: end)
-        regions.removeAll { $0.start >= addr && $0.end <= end }
+        dropRegions(addr, end)
         space.unmap(addr, count: Int((end - addr) / pageSize))
         return 0
     }
@@ -178,8 +217,7 @@ final class Process {
         let end = addr + ((UInt(length) + pageSize - 1) & ~(pageSize - 1))
         guard isUserRange(addr, end - addr), let space else { return fail(Errno.EINVAL) }
         var at = addr
-        let sorted = regions.sorted { $0.start < $1.start }
-        for r in sorted where r.end > at && r.start <= at { at = r.end; if at >= end { break } }
+        for r in regions where r.end > at && r.start <= at { at = r.end; if at >= end { break } }
         guard at >= end else { return fail(Errno.ENOMEM) }
         splitRegions(at: addr)
         splitRegions(at: end)
@@ -277,7 +315,7 @@ func startProcess(name: String, space: AddressSpace, image: LoadedImage, stack: 
         return p
     }
     p.space = space
-    p.regions = image.regions + [stackRegion]
+    p.regions = (image.regions + [stackRegion]).sorted { $0.start < $1.start }
     p.stackBase = stackRegion.start
     p.entry = image.entry
     p.initialStack = stack

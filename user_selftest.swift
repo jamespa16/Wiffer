@@ -321,6 +321,8 @@ func processTests(_ t: inout SelfTest) {
     let hp = runBlob("hugeprot", hugeProtect)
     t.check("6C: a huge protect returns and applies", hp.status == .faulted(14) && has(hp.output, "page fault at 0x4000_0000_0000,"))
 
+    regionTests(&t)
+
     // Bad ELF files are refused without leaking.
     if let file = try? vfs.read("/bin/hello") {
         func refused(_ f: [UInt8]) -> Bool {
@@ -373,4 +375,40 @@ func processTests(_ t: inout SelfTest) {
     if leaked != 0 { print("  pmm: \(leaked) frames leaked over 100 spawns") }
     t.check("6C: pmm back to baseline after 100 spawns", leaked == 0)
     t.check("6C: heap back to baseline after 100 spawns", HeapUsage() == heap0 || heapWithin(heap0))
+}
+
+/// A process's regions against a list of pages: random maps, unmaps and protects. Neighbours with
+/// the same rights are one region.
+func regionTests(_ t: inout SelfTest) {
+    let p = Process(pid: 0, parent: 0, name: "regions"), base = UInt(UserLayout.mapBase), pages = 64
+    let rw = MapProt.read | MapProt.write
+    var model = [UInt64](repeating: 0, count: pages), seed: UInt32 = 1, isGood = true
+    func random(_ n: Int) -> Int { seed = seed &* 1_103_515_245 &+ 12345; return Int(seed >> 16) % n }
+    for _ in 0..<2000 {
+        let at = random(pages), n = min(1 + random(8), pages - at), prot = random(2) == 0 ? rw : MapProt.read
+        let start = base + UInt(at) * pageSize, end = start + UInt(n) * pageSize
+        if random(3) == 0 {
+            p.dropRegions(start, end)
+            for k in at..<(at + n) { model[k] = 0 }
+        } else if (at..<(at + n)).allSatisfy({ model[$0] == 0 }) {
+            if p.mapAnonymous(hint: start, length: UInt64(end - start), prot: prot) != Int(start) { isGood = false }
+            for k in at..<(at + n) { model[k] = prot }
+        } else if p.rangeIsFree(start, end) { isGood = false }
+        for k in 0..<pages {
+            let i = p.region(containing: base + UInt(k) * pageSize + 5)
+            if (i.map { p.regions[$0].prot } ?? 0) != model[k] { isGood = false }
+        }
+        for i in p.regions.indices.dropFirst() where p.regions[i - 1].end > p.regions[i].start { isGood = false }
+    }
+    t.check("6C: regions agree with a list of pages, in order", isGood)
+    p.regions = []
+    // First fit: into the hole, and past it where the hole is too small.
+    let maps = [4, 4, 4].map { p.mapAnonymous(hint: 0, length: UInt64($0) * UInt64(pageSize), prot: rw) }
+    t.check("6C: neighbouring maps are one region", p.regions == [MemoryRegion(start: base, end: base + 12 * pageSize, prot: rw)]
+            && maps == [0, 4, 8].map { Int(base + $0 * pageSize) })
+    p.dropRegions(base + 4 * pageSize, base + 8 * pageSize)
+    let large = p.mapAnonymous(hint: 0, length: 5 * UInt64(pageSize), prot: rw)
+    let small = p.mapAnonymous(hint: 0, length: 3 * UInt64(pageSize), prot: rw)
+    t.check("6C: map takes the first hole that is large enough", large == Int(base + 12 * pageSize) && small == Int(base + 4 * pageSize)
+            && p.regions.count == 2)
 }
