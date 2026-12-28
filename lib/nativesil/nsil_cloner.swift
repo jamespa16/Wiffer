@@ -118,7 +118,7 @@ final class NsilInstCloner {
     for y in chain.reversed() {
       let parent = y.parent.map { scopes![nsilHeader($0)]! }
       let f = y.inlinedCallSite == nil ? function.map { SwiftObject($0) } : y.function
-      scopes![nsilHeader(y)] = module.makeScope(
+      scopes![nsilHeader(y)] = module.makeScopeCopy(
         loc: BridgedLocation(location: y.location), parent: parent, function: f?.getAs(Function.self),
         inlinedAt: y.inlinedCallSite)
     }
@@ -133,7 +133,7 @@ final class NsilInstCloner {
       if let p = y.parent, scopes![nsilHeader(p)] == nil { work.append(p); continue }
       if let i = y.inlinedCallSite, scopes![nsilHeader(i)] == nil { work.append(i); continue }
       work.removeLast()
-      scopes![nsilHeader(y)] = module.makeScope(
+      scopes![nsilHeader(y)] = module.makeScopeCopy(
         loc: BridgedLocation(location: y.location), parent: y.parent.map { scopes![nsilHeader($0)]! },
         function: y.function?.getAs(Function.self), inlinedAt: y.inlinedCallSite.map { scopes![nsilHeader($0)]! } ?? call)
     }

@@ -125,7 +125,7 @@ extension SwlExprChecker {
                 // The path's type first.
                 let value = simplify(types.typeOperand(c.b, 2))
                 if types.contains(value, { $0 == me }) { out.isDelayed = true }
-            case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .patternBody, .classLayout, .forEach, .arguments, .keyPath: break
+            case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .patternBody, .classLayout, .forEach, .arguments, .keyPath, .initializerParams: break
             }
         }
         if !options.contains(.lvalue) { out.mayBeLValue = false }
@@ -194,6 +194,29 @@ extension SwlExprChecker {
         let assoc = sema.decls[Int(types.payload(t))], name = types.text(assoc.name)
         return name == "Element" && assoc.parent === proto("Sequence") || name == "ArrayLiteralElement" && assoc.parent === proto("ExpressibleByArrayLiteral")
     }
+    /// Whether an element's type was known when the constraint about `member` was made, or its
+    /// variable became the one that it is now: upstream doesn't look at it again (updateAdjacencies).
+    private func wasKnown(_ element: SwlType, _ member: SwlType, _ id: Int32) -> Bool {
+        var at = origins[Int(id)].made, base = member
+        while types.kind(base) == .member { base = types.typeOperand(base, 0) }
+        if types.kind(base) == .variable {
+            var v = index(base)
+            while Int(vars[v].parent) != v { at = max(at, vars[v].fixedAt); v = Int(vars[v].parent) }
+        }
+        var stack = [element], steps = 0
+        while let t = stack.popLast() {
+            if t.id < 0 || !hasVariables(t) { continue }
+            steps += 1
+            if steps > 256 { return false }
+            if types.kind(t) == .variable {
+                let v = vars[find(index(t))]
+                if v.fixed.isNone || v.fixedAt > at { return false }
+                stack.append(v.fixed)
+            } else { types.forEachOperand(t) { stack.append($0) } }
+        }
+        work += steps / 16
+        return true
+    }
     /// When a constraint was made, or when the last variable in it got its type, as `variable` sees it.
     private func lastChange(_ id: Int32, of variable: Int) -> Int32 {
         guard id >= 0 else { return 0 }
@@ -233,7 +256,8 @@ extension SwlExprChecker {
             let origin = origins[Int(id)]
             if types.kind(origin.a) == .variable, vars[index(origin.a)].closure >= 0, !vars[index(origin.a)].isTap, types.kind(origin.b) == .member { out.isDelayed = true; return }
             if c.kind == .bind || c.kind == .equal {
-                if isElement(a, of: me) { out.elementTypes.append(b) } else if isElement(b, of: me) { out.elementTypes.append(a) }
+                if isElement(a, of: me) { out.elementTypes.append(wasKnown(origin.b, origin.a, id) ? b : origin.b) }
+                else if isElement(b, of: me) { out.elementTypes.append(wasKnown(origin.a, origin.b, id) ? a : origin.a) }
             }
             let ra = isVariableOrMember(a), rb = isVariableOrMember(b)
             if ra || rb, isIntroduced(out.variable, to: id) {
@@ -563,7 +587,6 @@ extension SwlExprChecker {
                 for l in sets[j].literals where !sets[i].literals.contains(where: { $0.proto == l.proto }) {
                     var l = l
                     l.isDirect = false
-                    l.isCovered = false
                     sets[i].literals.append(l)
                     sets[i].isMixed = true
                 }

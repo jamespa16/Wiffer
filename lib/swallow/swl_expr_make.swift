@@ -45,8 +45,18 @@ extension SwlExprChecker {
         defer { scopes.removeLast(scopes.count - count); blockNames = names }
         return body()
     }
+    /// `swiftc` looks up a name by its place in the source, and what is in an expression pattern
+    /// has none: it doesn't find what a closure there declares, but something of that name
+    /// further out. Taking the closure's would be another program than that.
+    private func unseen(_ name: SwlName) -> String { "cannot find '\(types.text(name))' in scope: names that are declared inside a pattern aren't found there" }
+    private func isInPattern(_ decl: SwlDecl) -> Bool {
+        var at: SwlDecl? = decl
+        while let d = at, d.kind != .module { if d.modifiers.contains(.inPattern) { return true }; at = d.parent }
+        return false
+    }
     func declare(_ decl: SwlDecl) {
         if context.kind == .module { decl.modifiers.insert(.inStatement) }
+        if isInPattern { decl.modifiers.insert(.inPattern) }
         home[decl.id] = closure
         if defers > 0 { deferHome[decl.id] = defers }
         scopes.append((decl.name, decl, closure))
@@ -215,7 +225,9 @@ extension SwlExprChecker {
         case .wildcard: return make(discard: syntax)
         case .keyword(.self):
             guard let selfDecl else { return error(syntax, "cannot find 'self' in scope") }
-            for entry in scopes.reversed() where entry.name == selfDecl.name { return declRef(entry.decl, range) }
+            for entry in scopes.reversed() where entry.name == selfDecl.name {
+                return entry.decl.modifiers.contains(.inPattern) ? error(syntax, unseen(entry.name)) : declRef(entry.decl, range)
+            }
             return declRef(selfDecl, range)
         case .keyword(.super):
             let id = body.add(.superRef, range)
@@ -234,6 +246,7 @@ extension SwlExprChecker {
         var near = scopes.lastIndex { $0.name == name }.map { scopes[$0].decl }
         if near == nil { near = later.firstIndex { $0.name == name && canUse(later: $0.decl) }.map { later[$0].decl } }
         if let local = near, !isHidden(local, name) {
+            if local.modifiers.contains(.inPattern) { return error(syntax, unseen(name)) }
             if local.kind.isType { return typeNode(declaredLocal(local, syntax), range) }
             if local.kind != .function, let word = typeBetween(local) { return error(syntax, "\(word) declaration cannot close over value '\(types.text(name))' defined in outer scope") }
             if local.kind == .function {
@@ -264,6 +277,7 @@ extension SwlExprChecker {
             if name == types.name("dynamicType") || name.isEmpty { return error(syntax, "expected an expression") }
             return error(syntax, "cannot find '\(types.text(name))' in scope")
         }
+        if let base, isInPattern, isInPattern(base) { return error(syntax, unseen(name)) }
         if let base {
             // A member of a type around it. Functions further out are alternatives.
             var target: Int32
@@ -409,10 +423,12 @@ extension SwlExprChecker {
         guard case .identifier = token.tokenKind else { return nil }
         let name = sema.name(token)
         for entry in scopes.reversed() where entry.name == name {
+            if entry.decl.modifiers.contains(.inPattern) { fail(span(token), unseen(name)); return .error }
             if !entry.decl.kind.isType { return nil }
             break
         }
         let (found, _) = sema.lookupUnqualified(name, from: context)
+        if isInPattern, let first = found.first, isInPattern(first) { fail(span(token), unseen(name)); return .error }
         // Upstream tries a function `Array` of the module and the type; here only the function counts.
         let isBase = syntax.parent?.as(MemberAccessExprSyntax.self)?.base?.id == syntax.id
         if let first = found.first, !first.kind.isType, !found.contains(where: { $0.kind.isType && (args != nil || isBase || $0.module === first.module) }) { return nil }
@@ -685,6 +701,7 @@ extension SwlExprChecker {
         case .forceUnwrapExpr(let e): return e.expression
         case .tryExpr(let e): return e.expression
         case .unsafeExpr(let e): return e.expression
+        case .memberAccessExpr(let e): return e.declName.baseName.tokenKind == .keyword(.self) ? e.base : nil
         default: return nil
         }
     }

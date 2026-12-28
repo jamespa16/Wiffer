@@ -63,6 +63,9 @@ final class SwlRewriteSystem {
         var isDeleted = false
     }
     let base: SwlRewriteSystem?
+    /// Symbols of protocols whose rules in `base` don't count here: every rule and property
+    /// of a protocol is about a word that starts with a symbol of its own.
+    private(set) var hidden: Set<Int32> = []
     fileprivate(set) var rules: [Rule] = []
     /// A trie over the left sides: (node << 32 | symbol) to node; 0 is the root.
     private var edges: [UInt64: Int32] = [:]
@@ -86,11 +89,19 @@ final class SwlRewriteSystem {
     /// Completion went over a limit.
     var gaveUp = false
 
-    init(base: SwlRewriteSystem?) { self.base = base }
+    init(base: SwlRewriteSystem?, without hidden: Set<Int32> = []) { self.base = base; self.hidden = hidden }
+
+    /// `base` for words that start with a symbol.
+    @inline(__always)
+    func base(for first: Int32) -> SwlRewriteSystem? { hidden.isEmpty || !hidden.contains(first) ? base : nil }
+    /// Whether all that it says is about words that start with one of these.
+    fileprivate func isOnly(about symbols: Set<Int32>) -> Bool {
+        rules.allSatisfy { $0.isDeleted || symbols.contains($0.left[0]) } && propertyTerms.values.allSatisfy { symbols.contains($0[0]) }
+    }
 
     /// The same rules, apart from these from now on.
     fileprivate func copy() -> SwlRewriteSystem {
-        let out = SwlRewriteSystem(base: base)
+        let out = SwlRewriteSystem(base: base, without: hidden)
         out.rules = rules; out.edges = edges; out.ruleAt = ruleAt; out.conformances = conformances
         out.properties = properties; out.propertyTerms = propertyTerms
         out.byFirst = byFirst; out.propertiesByFirst = propertiesByFirst; out.byInner = byInner
@@ -136,7 +147,7 @@ final class SwlRewriteSystem {
             var found: (rule: Int32, count: Int)? = match(term, start)
             var right: SwlTerm = []
             if let found { right = rules[Int(found.rule)].right }
-            else if let base { found = base.match(term, start); if let found { right = base.rules[Int(found.rule)].right } }
+            else if let base = base(for: term[start]) { found = base.match(term, start); if let found { right = base.rules[Int(found.rule)].right } }
             guard let found else { start += 1; continue }
             term.replaceSubrange(start..<(start + found.count), with: right)
             // An earlier start can match now. Left sides are short.
@@ -163,7 +174,7 @@ final class SwlRewriteSystem {
             guard !atStart, let inner = byInner[word.first!] else { return first }
             return first.isEmpty ? inner : Array(Set(first + inner)).sorted()
         }
-        var best: [Int]?
+        var best = atStart ? byFirst[word.first!] ?? [] : nil
         for symbol in word.dropFirst() {
             guard let list = byInner[symbol] else { return [] }
             if list.count < best?.count ?? Int.max { best = list }
@@ -462,7 +473,7 @@ extension SwlSema {
             // left = p s, other = s q: p s q is both `right q` and `p other'`.
             for start in 0..<left.count {
                 let suffix = left[start...]
-                for source in [system, system.base] {
+                for source in [system, system.base(for: left[start])] {
                     guard let source else { continue }
                     for id in source.candidates(suffix, atStart: true) {
                         let other = source.rules[id]
@@ -694,20 +705,26 @@ extension SwlSema {
         if let conflict = system.conflict {
             report("no type can satisfy the requirements of protocol '\(types.text(group[0].name))': '\(shown(conflict.0))' and '\(shown(conflict.1))' can't be the same type", group[0])
         }
-        // Making it can have added other protocols.
+        // Making it can have added other protocols. There is one system for all: with a copy
+        // for each protocol, n of them would be n * n rules.
+        var hidden: Set<Int32> = []
+        for proto in group {
+            hidden.insert(symbol(protocol: proto))
+            for p in [proto] + allInheritedProtocols(of: proto) { for m in p.members where m.kind == .associatedType { hidden.insert(symbol(assoc: m.name, proto)) } }
+        }
         let before = protocolRules!
-        protocolRules = before.copy()
+        if !system.isOnly(about: hidden) { protocolRules = before.copy(); hidden = [] }
         protocolRules.absorb(system, rewriteSymbols)
         protocolRules.gaveUp = system.gaveUp
         protocolRules.isComplete = true
         for proto in group { proto.protocolState = .done }
-        minimizeRequirements(of: group, on: before)
+        minimizeRequirements(of: group, on: before, without: hidden)
         protocolRules.gaveUp = false
     }
 
     /// The rules of some protocols on top of those of all that they name.
-    func protocolSystem(for group: [SwlDecl], on base: SwlRewriteSystem, _ requirements: (SwlDecl) -> [SwlRequirement]) -> SwlRewriteSystem {
-        let system = SwlRewriteSystem(base: base)
+    func protocolSystem(for group: [SwlDecl], on base: SwlRewriteSystem, without hidden: Set<Int32> = [], _ requirements: (SwlDecl) -> [SwlRequirement]) -> SwlRewriteSystem {
+        let system = SwlRewriteSystem(base: base, without: hidden)
         var work: [Work] = []
         for proto in group {
             let me = symbol(protocol: proto)
@@ -739,10 +756,9 @@ extension SwlSema {
     /// The protocols that a reduced word conforms to, inherited ones included.
     func protocols(of term: SwlTerm, in system: SwlRewriteSystem) -> [SwlDecl] {
         var out: [SwlDecl] = []
-        for source in [system, system.base] {
-            guard let source else { continue }
+        for isBase in [false, true] {
             for start in 0..<term.count {
-                guard let node = source.node(term[start...]) else { continue }
+                guard let source = isBase ? system.base(for: term[start]) : system, let node = source.node(term[start...]) else { continue }
                 for id in source.conformances[node] ?? [] where !out.contains(where: { $0.id == id }) {
                     // A rule can have been replaced since.
                     out.append(decls[Int(id)])
@@ -767,7 +783,7 @@ extension SwlSema {
     func properties(of term: SwlTerm, in system: SwlRewriteSystem) -> SwlProperties {
         var out = SwlProperties()
         for start in 0..<term.count {
-            for source in [system, system.base] {
+            for source in [system, system.base(for: term[start])] {
                 guard let source, let node = source.node(term[start...]), let found = source.properties[node] else { continue }
                 func rebase(_ type: SwlType) -> SwlType {
                     type.isNone || start == 0 ? type : substituteSelf(type, spelledType(term[..<start]))

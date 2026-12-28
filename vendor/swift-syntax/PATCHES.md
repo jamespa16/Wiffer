@@ -135,6 +135,9 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
 20. **`lowerThan` in precedence groups.** It was taken for `higherThan` ("a lower
     than b" gave `a + b` the wrong tree), and chains of both kinds were "unordered".
     `PrecedenceGraph.precedence` now follows both, as swiftc does.
+21. **Slabs of whole pages.** `BumpPtrAllocator`'s slabs of 4 KiB and more are 16 bytes
+    smaller: Wiffer's heap puts a header in front of a block and gives it whole
+    pages, so that each slab took one page too many.
 
 SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
 `ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the

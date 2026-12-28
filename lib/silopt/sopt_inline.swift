@@ -62,7 +62,7 @@ extension BridgedPassContext {
     } else if let s = callLocation.scope?.getAs(NsilDebugScope.self) ?? caller.bridged.node.nsilScope {
       let parent = s
       cloner.scopes = [:]
-      cloner.inlinedAt = m.makeScope(loc: BridgedLocation(location: callLocation), parent: parent, function: nil,
+      cloner.inlinedAt = m.makeScopeCopy(loc: BridgedLocation(location: callLocation), parent: parent, function: nil,
                                      inlinedAt: parent.inlinedCallSite)
     }
 

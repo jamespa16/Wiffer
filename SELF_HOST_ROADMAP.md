@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-23): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5, SH8, SH9 and SH10 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-27): SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5, SH9 and SH10 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -1318,6 +1318,36 @@ oracle diff is empty.
 - **Before a handover** `./run.sh --hosttest swallow silgen` has to pass: only that builds the
   checker for Embedded Swift and parses the whole tree.
 
+**As built, part 4 (2026-12-27):** the "Done when" is met, so SH8 is done.
+
+- **The whole tree is equal to `swiftc -dump-ast`, and checks without errors:** the kernel, all
+  29 programs of /bin, our compiler itself (684 files with its libraries and the vendored
+  parser and passes, as `WIFFER_STAGE1=1` makes it), the stdlib, and what no program has of
+  `lib/` (`lib/dns`, `lib/wld`). 34 modules, 1,327 files: 748,222 facts about declarations and
+  3,948,119 about expressions, patterns and loops, 0 different, none unreadable.
+- **`tools/swallow/oracle/tree.py`** does that, with the files and options that build.sh prints:
+  19 minutes, 1.4 GB, by hand after a change to the checker (not in `--hosttest`).
+- **Different, but listed with a reason** (`allow.txt`, `allow-expressions.txt`; no rule is new):
+  4,874 times `Sendable`, which we don't derive; 166 types that `swiftc` prints as a typealias
+  (`X.Index`) and we as what it stands for; 9 expressions in default values of macro
+  declarations; one `nil` whose implicit initializer `swiftc` names.
+- **What our own source showed**, whose declarations had never been compared: the requirements of a
+  `private` protocol were internal, and are fileprivate. The other differences were the oracle's
+  reading of `swiftc` (`[T]...`, and `any P` for `P`).
+- **Not compared:** what the dump lacks (whether an expression is an lvalue, which initial values
+  a closure captures by reference), the access and flags of declarations inside functions
+  (only their bodies, and locals by name and type), tests, and the host tools in `tools/`.
+- **Known gaps**, none of them in our tree (examples in `lib/swallow/README.md`):
+  - refused though right: what `swiftc` only takes in its second attempt; expressions that need
+    more than `maxWork` steps; `@dynamicMemberLookup`; property wrappers and result builders;
+    a typealias argument that doesn't fit, in a generic signature; an associated type
+    with different defaults in two unrelated protocols; `{ [x] in x }` inside a pattern;
+  - another tree with the same result: two expressions, and generic signatures with
+    `T == T.E.E`;
+  - accepted though wrong: 46 of the wrong lines in `tests/decl` (`// ?`), and a local function's
+    default argument that uses something internal, which only Embedded Swift refuses.
+- Definite initialisation, exclusivity and moves are SH9's.
+
 ---
 
 ## Phase SH9: SILGen and the pass pipeline
@@ -1457,6 +1487,38 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   If they hold, `build.sh` defaults to `WIFFER_COMPILER=swallow` and
   upstream builds only stage 0. If not, the gap goes to optimisation work
   first (see After SH14), and this file records the numbers.
+
+**Memory of the self-compile (2026-12-27).** Our own source (686 files,
+362,000 lines) with the compiler that `swiftc` builds, on the host. "Guest"
+is an estimate for what is alive: each block rounded as `heap.swift` rounds
+it. It leaves out memory that a size class keeps after its blocks are freed,
+and nothing has been measured in the guest itself.
+
+| alive, MiB: host / guest | -Onone | -Osize |
+|---|---|---|
+| syntax trees | 449 / 528 | 449 / 528 |
+| checked | 637 / 756 | 637 / 756 |
+| raw SIL, with the library | 2218 / 2636 | 2218 / 2636 |
+| peak in the passes | 4693 / 5497 | 4391 / 5288 |
+| passes done | 3552 / 4181 | 3830 / 4560 |
+| object written | 2885 / 3373 | 3036 / 3568 |
+| peak RSS, before → now | 5592 → 5433 | 6174 → 5573 |
+
+- The guest's peak was 6009 and 6051 before. What went: debug scopes that no
+  instruction refers to any more, a `Set` per function in the pass manager,
+  chunks and slabs that were 16 bytes too big for whole pages, the SIL of
+  functions whose code is written. Objects are byte-identical, and the time is
+  the same (user time +0.4 % at -Osize).
+- **`debug_step` is the largest item left at -Onone:** 7.2 million of 17.9
+  million instructions at the peak, about 980 MiB in the guest. The code
+  generator ignores them, but passes don't: `SimplifyBranch` counts
+  instructions to choose which of two blocks to keep, and there is at least one
+  more such place. Without them 7 of 120 files of our programs come out
+  different at -Osize and 18 of 113 at -Onone; that code was never run.
+- **Syntax trees and the checker's data can't simply go after SILGen:** passes
+  ask for layouts, requirements and type witnesses on demand
+  (`NsilASTContext.declProvider` and the others), and the checker reads syntax
+  for some of the answers.
 
 **Done when:** the stage 1 = stage 2 check passes, all suites are green
 with Swallow, the numbers are recorded, and the default is decided by

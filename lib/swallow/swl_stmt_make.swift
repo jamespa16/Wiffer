@@ -716,7 +716,10 @@ extension SwlExprChecker {
         var e = e, isUnsafe = false
         if case .unsafeExpr(let u) = e.as(ExprSyntaxEnum.self), !isFolded(e) { (e, isUnsafe) = (u.expression, true) }
         let range = span(e)
+        let wasInPattern = isInPattern
+        isInPattern = true
         let value = make(e)
+        isInPattern = wasInPattern
         let place = SwlRange(range.end, range.end)
         let function = named(types.name("~="), operators(types.name("~=")).filter { $0.labels.count == 2 }, SwlRange(location, location), nil)
         body[function].flags.formUnion([.implicit, .applied])

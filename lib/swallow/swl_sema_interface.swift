@@ -682,6 +682,7 @@ extension SwlSema {
             case .get, .read, .yieldingBorrow, .borrow, .unsafeAddress: return access(of: storage)
             // Only the setter calls them.
             case .willSet, .didSet: return .private
+            case .`init`: return .internal
             default: return setterAccess(of: storage)
             }
         case .deinitializer: return decl.nominalParent.map { max(access(of: $0), .internal) } ?? .internal
@@ -693,7 +694,7 @@ extension SwlSema {
         guard let parent = decl.parent else { return .public }
         switch parent.kind {
         case .extension: return defaultAccess(in: parent)
-        case .protocol: return max(access(of: parent), .internal)
+        case .protocol: return max(access(of: parent), decl.kind == .associatedType ? .internal : .fileprivate)
         default: return .internal
         }
     }
@@ -983,6 +984,9 @@ extension SwlSema {
     /// a class's inherited initialisers.
     func synthesizeInitializers(of nominal: SwlDecl) {
         guard !nominal.hasSynthesized, nominal.kind == .struct || nominal.kind == .class else { return }
+        for c in classes(above: nominal, until: { $0.hasSynthesized }) where !c.hasSynthesized { addInitializers(to: c) }
+    }
+    private func addInitializers(to nominal: SwlDecl) {
         nominal.hasSynthesized = true
         let written = nominal.members.contains { $0.kind == .initializer }
         let me = selfType(of: nominal)

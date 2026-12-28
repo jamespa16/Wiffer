@@ -62,3 +62,6 @@ class OverGo<T> { func take(_ t: T) -> T { t }; var v: T { fatalError() } }
 protocol OverTa { associatedtype T; func take(_ t: T) -> T; var v: T { get } }
 class OverGi: OverGo<Int>, OverTa { override func take(_ t: Int) -> Int { t + 1 } }
 class OverGj<U>: OverGo<[U]>, OverTa { override var v: [U] { [] } }
+protocol OfAny { }
+struct ManyAny: RandomAccessCollection { var startIndex: Int { 0 }; var endIndex: Int { 0 }; subscript(_ i: Int) -> OfAny { fatalError() } }
+struct NextAny: Sequence, IteratorProtocol { mutating func next() -> [any OfAny]? { nil } }

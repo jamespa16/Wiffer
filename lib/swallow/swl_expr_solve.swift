@@ -138,6 +138,13 @@ final class SwlPartsStep: SwlStep {
         order = parts.indices.sorted { choices[$0] != choices[$1] ? choices[$0] < choices[$1] : $0 > $1 }
     }
 
+    /// Upstream puts the parts' constraints back one part after the other (SplitterStep::resume).
+    private func regroup(_ c: SwlExprChecker) {
+        var part: [Int32: Int] = [:], lists = [[Int32]](repeating: [], count: parts.count)
+        for i in parts.indices { for id in parts[i].constraints { part[id] = i } }
+        for id in c.inOrder(Array(part.keys)) { lists[part[id]!].append(id) }
+        for list in lists { for id in list { c.lift(id); c.place(id, before: 0) } }
+    }
     override func next(_ c: SwlExprChecker, _ goals: inout [SwlSearch]) -> Bool {
         if isRunning {
             var goal = goals.removeLast()
@@ -147,6 +154,7 @@ final class SwlPartsStep: SwlStep {
             c.score = score
             c.bestScore = best
             isRunning = false
+            if solved + 1 == parts.count || goal.solutions.isEmpty { regroup(c) }
             if goal.solutions.isEmpty || c.isTooComplex { c.failed = true; return false }
             c.filter(&goal.solutions, minimize: true)
             found[order[solved]] = goal.solutions
@@ -164,7 +172,7 @@ final class SwlPartsStep: SwlStep {
             isRunning = true
             return true
         }
-        for part in parts { for id in part.constraints { c.retire(id) } }
+        for part in parts { for id in part.constraints { c.retire(id, keepsPlace: true) } }
         // Every combination, unless there are too many.
         var at = [Int](repeating: 0, count: found.count)
         while true {
@@ -234,7 +242,7 @@ extension SwlExprChecker {
             let best = bestBindings()
             #if SWL_TRACE
             trace("state")
-            for id in scopeConstraints where states[Int(id)] != .retired { trace("  " + text(constraints[Int(id)])) }
+            for id in inOrder(scopeConstraints) where states[Int(id)] != .retired { trace("  " + text(constraints[Int(id)])) }
             if let best { trace("  best $\(best.variable): " + best.bindings.map { sema.text(simplify($0.type)) }.joined(separator: ", ") + " exact \(best.exactCount)") }
             #endif
             if let best, best.exactCount == 1 {
@@ -342,7 +350,7 @@ extension SwlExprChecker {
         // What a variable was given still connects what was said of it, as upstream has it:
         // after `$E := Int?` both `$a -> $E` and `$b -> $E` are of one part.
         var fixedVars: [Int] = []
-        if open.count > 1 {
+        if open.count > 1 || isLoose {
             for v in scopeVars where Int(vars[Int(v)].parent) == Int(v) && !vars[Int(v)].fixed.isNone {
                 place[Int(v)] = Int32(open.count + fixedVars.count)
                 fixedVars.append(Int(v))
@@ -352,13 +360,7 @@ extension SwlExprChecker {
         /// Joins with the variables that a type is written with, each as the one it was joined with.
         func connect(_ i: Int, _ t: SwlType) {
             func one(_ v: Int) { work += 1; let k = place[find(v)]; if k >= 0 { join(i, Int(k)) } }
-            if t.id < 0 || !hasVariables(t) { return }
-            if let list = types.variables(of: t) { for at in list { one(Int(types.variableLists[at])) }; return }
-            var stack = [t]
-            while let next = stack.popLast() {
-                if !hasVariables(next) { continue }
-                if types.kind(next) == .variable { one(self.index(next)) } else { work += 1; types.forEachOperand(next) { stack.append($0) } }
-            }
+            variables(writtenIn: t, one)
         }
         for (i, v) in fixedVars.enumerated() { connect(open.count + i, vars[v].fixed) }
         if !fixedVars.isEmpty {
@@ -367,26 +369,47 @@ extension SwlExprChecker {
                 connect(first, origins[Int(id)].a)
                 connect(first, origins[Int(id)].b)
             }
+            // `[B] -> [$E]`, with a type for `$E` by now, is of the part that `$E` is of.
+            for i in live.indices where live[i].at < 0 && ![.closureBody, .tapBody, .statementBody, .patternBody].contains(constraints[Int(live[i].id)].kind) {
+                let origin = origins[Int(live[i].id)]
+                var first = -1
+                variables(writtenIn: origin.a) { if first < 0 { first = Int(place[find($0)]) } }
+                variables(writtenIn: origin.b) { if first < 0 { first = Int(place[find($0)]) } }
+                if first < 0 { continue }
+                live[i].at = first
+                connect(first, origin.a)
+                connect(first, origin.b)
+            }
         }
         if groups < 2, !isLoose { return [] }
+        // A part for each group with something open or a constraint, in the order of their
+        // first variables, and for each constraint without any.
+        var isPart = [Bool](repeating: false, count: up.count), count = 0
+        func need(_ i: Int) { if !isPart[root(i)] { isPart[root(i)] = true; count += 1 } }
+        for i in open.indices { need(i) }
+        for (_, at) in live { if at < 0 { count += 1 } else { need(at) } }
+        if count < 2 { return [] }
         var out: [SwlPart] = [], index = [Int](repeating: -1, count: up.count)
-        for (i, v) in open.enumerated() {
+        for v in scopeVars {
+            let i = Int(place[find(Int(v))])
+            if i < 0 || !isPart[root(i)] { continue }
             let r = root(i)
             if index[r] < 0 { index[r] = out.count; out.append(SwlPart()) }
             out[index[r]].vars.append(v)
         }
-        // Those that are one of them by now: ranking looks at each on its own.
-        for v in scopeVars where Int(vars[Int(v)].parent) != Int(v) {
-            let i = Int(place[find(Int(v))]); if i >= 0, i < open.count { out[index[root(i)]].vars.append(v) }
-        }
-        // And those that have a type, which connect the part when it is looked at again.
-        for (i, v) in fixedVars.enumerated() {
-            let at = index[root(open.count + i)]; if at >= 0 { out[at].vars.append(Int32(v)) }
-        }
-        for (id, at) in live {
-            if at < 0 { out.append(SwlPart(constraints: [id])) } else { out[index[root(at)]].constraints.append(id) }
-        }
+        for (id, at) in live { if at >= 0 { out[index[root(at)]].constraints.append(id) } }
+        for (id, at) in live where at < 0 { out.append(SwlPart(constraints: [id])) }
         return out
+    }
+    /// The variables that a type is written with, also those that have a type.
+    private func variables(writtenIn t: SwlType, _ f: (Int) -> Void) {
+        if t.id < 0 || !hasVariables(t) { return }
+        if let list = types.variables(of: t) { for at in list { f(Int(types.variableLists[at])) }; return }
+        var stack = [t]
+        while let next = stack.popLast() {
+            if !hasVariables(next) { continue }
+            if types.kind(next) == .variable { f(self.index(next)) } else { work += 1; types.forEachOperand(next) { stack.append($0) } }
+        }
     }
     /// The variables that a constraint connects; a closure's also with those of what it uses.
     private func forEachVariable(of c: SwlConstraint, _ f: (Int) -> Void) {
@@ -412,6 +435,12 @@ extension SwlExprChecker {
     }
 
     // MARK: Solutions
+
+    /// What the type that a member was found in was open with.
+    private func prefer(_ o: SwlOverload, _ out: inout SwlSolution) {
+        guard o.baseSerial > 0, let parent = sema.decls[Int(o.choice.decl)].parent else { return }
+        for (i, type) in sema.contextSubstitution(of: parent, for: o.base).args.enumerated() { out.preferred.append((o.baseSerial + Int32(i), false, type)) }
+    }
 
     /// The state as an answer: everything since `base`, without variables. Each type in it
     /// goes through `settled`, also one in a goal: after `undo` the number of a variable
@@ -446,12 +475,33 @@ extension SwlExprChecker {
             if !o.base.isNone { o.base = settled(o.base) }
             if !o.opened.isNone { o.opened = settled(o.opened) }
             o.args = o.args.map { settled($0) }
-            if o.baseSerial > 0, let parent = sema.decls[Int(o.choice.decl)].parent {
-                for (i, type) in sema.contextSubstitution(of: parent, for: o.base).args.enumerated() { out.preferred.append((o.baseSerial + Int32(i), false, type)) }
-            }
+            prefer(o, &out)
             out.overloads.append(o)
         }
+        // Those from before that are open here: `Set([x]).filter { $0 == nil }`, what is a set of
+        // when only the closure is left.
+        var open: [Int] = []
+        for i in 0..<base.overloads where overloads[i].baseSerial > 0 { open.append(i) }
+        work += base.overloads / 64
+        if !open.isEmpty {
+            var isHere = [Bool](repeating: false, count: vars.count)
+            for v in scopeVars { isHere[Int(v)] = true }
+            for i in open {
+                var o = overloads[i]
+                guard types.contains(o.base, { self.types.kind($0) == .variable && self.index($0) < isHere.count && isHere[self.index($0)] }) else { continue }
+                o.base = settled(o.base)
+                prefer(o, &out)
+            }
+        }
+        // A part's variables are the solution's as well, like those it had already.
+        out.preferred += preferred[base.preferred...]
         out.preferred.sort { $0.serial < $1.serial }
+        var count = 0
+        for i in out.preferred.indices where count == 0 || out.preferred[count - 1].serial != out.preferred[i].serial {
+            out.preferred[count] = out.preferred[i]
+            count += 1
+        }
+        out.preferred.removeLast(out.preferred.count - count)
         for t in typed[base.typed...] { out.typed.append((t.node, settled(t.type))) }
         for var m in matches[base.matches...] { m.function = settled(m.function); out.matches.append(m) }
         for var o in openings[base.openings...] { o.existential = settled(o.existential); out.openings.append(o) }
@@ -487,6 +537,7 @@ extension SwlExprChecker {
         typed += s.typed
         matches += s.matches
         openings += s.openings
+        preferred += s.preferred
         targets += s.targets
         forcedNodes += s.forced
         defaulted += s.defaulted

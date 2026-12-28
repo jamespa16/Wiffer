@@ -527,4 +527,32 @@ func caught6u(_ x: Int) { if case caughtAuto(try! throwing()) = x { } }  // ! th
 func caught7u(_ x: Int) throws { defer { if case try! throwing() = x { } } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
 func caught8u(_ x: Int) { do { if case try! throwing() = x { } } catch { } }
 func caught9u(_ x: Int) throws { if case (try? caughtOwn()) = x { }; if case { try! throwing() }() = x { } }
+func caught11u(_ x: Int) { if case { func f() throws { _ = try throwing() }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func caught12u(_ x: Int) { if case { struct L { var a: Int { get throws { try throwing() } } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func caught13u(_ x: Int) { if case { func f() throws { func g() throws(CaughtE) { _ = try caughtOwn() } }; return 1 }() = x { } }  // ! thrown expression type 'main.CaughtE' cannot be converted to error type 'Swift.Never'
+func caught14u(_ x: Int) throws { if case { func f() throws { _ = try throwing() }; return 1 }() = x { } }
+func unseen1(_ x: Int, _ v: Int) { if case { (v: Int) -> Int in v }(1) = x { } }  // ! cannot find 'v' in scope: names that are declared inside a pattern aren't found there
+func unseen2(_ x: Int) { if case { struct L { var a = 1; func f() -> Self { self } }; return L().a }() = x { } }  // ! cannot find 'L' in scope: names that are declared inside a pattern aren't found there
+func unseen3(_ x: Int) { if case { func f(_ a: Int) -> Int { a }; return 1 }() = x { } }  // ! cannot find 'a' in scope: names that are declared inside a pattern aren't found there
+func unseen4(_ x: Int, _ v: Int) { if case { $0 + v }(1) = x { let y = v; _ = { y }() } }
 func caught10u(_ x: Int) { if case caughtAuto(try throwing()) = x { }; if (try! throwing()) == x { } }
+
+// What the chain gives is an `Int`, however many `?` are wanted.
+class Up1 { func maybe<U>(_ f: () -> U) -> U? { f() } }
+func upw1(_ c: Up1?, _ oi: Int?) { let r: Int?? = c?.maybe { oi }; _ = r }  // ! 'Swift.Int' is not what this optional chain gives, without '?'
+func upw2(_ c: Up1?) { let r: Int?? = c?.maybe { nil }; _ = r }  // ! 'Swift.Int' is not what this optional chain gives, without '?'
+func upw3(_ c: Up1?, _ oi: Int?) -> Int?? { c?.maybe { oi } }  // ! 'Swift.Int' is not what this optional chain gives, without '?'
+
+// A default argument inside a pattern: what it throws has to fit what is around the pattern, `try!` or not.
+func dflt1u(_ x: Int) { if case { struct L { func f(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt2u(_ x: Int) { if case { struct L { init(a: Int = (try? throwing()) ?? 1) { } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt3u(_ x: Int) { if case { struct L { subscript(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt4u(_ x: Int) { if case { enum L { case a(b: Int = try! throwing()) }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt5u(_ x: Int) { if case { struct L { func f(a: Int = { do { return try throwing() } catch { return 1 } }()) { } }; return 1 }() = x { } }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'Swift.Never'
+func dflt6u(_ x: Int) throws { if case { struct L { func f(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } }
+func dflt7u(_ x: Int) { do { if case { struct L { func f(a: Int = try! throwing()) -> Int { 1 } }; return 1 }() = x { } } catch { } }
+func dflt8u(_ x: Int) { if case { struct L { func f(a: Int = { let v = 1; return v }()) { } }; return 1 }() = x { } }  // ! cannot find 'v' in scope: names that are declared inside a pattern aren't found there
+// `self.init` is a statement, with `.self` too, and nothing else.
+struct Dlg { init(_ a: [Int]) { }; init(b: Int) { self.init([1]).self }; init(c: Int) { (self.init([1])).self.self } }
+struct Dlg2 { init(_ a: [Int]) { }; init(b: Int) { _ = self.init([1]).self } }  // ! initializer delegation ('self.init') cannot be nested in another expression
+struct Dlg3 { init(_ a: [Int]) { }; init(b: Int) { self.init([1]).self as Void } }  // ! initializer delegation ('self.init') cannot be nested in another expression

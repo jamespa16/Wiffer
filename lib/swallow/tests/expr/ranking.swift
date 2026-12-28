@@ -373,3 +373,57 @@ func rkLiterals(_ ia: [Int], _ i: Int, _ o: Int?) {
     let v = [o].flatMap { x in x == o ? 1 : 2.5 }
     _ = (r, q, u, v)
 }
+
+// Where an array becomes one of optionals: a set of overloads that a choice is undone for goes
+// before what stood behind it, wherever that is by then, and what an element's type is counts
+// only if it was known when the constraint about it was made.
+func rkOrder(_ a: [Int], _ i: Int) {
+    var r: [Int?] = Array(Array(a.reversed()))
+    r = Array(Array(a.reversed()).reversed())
+    r = Array(Array(a.filter { $0 > i }.reversed()).reversed())
+    r = Array(Array(a.filter { $0 > i }.reversed()))
+    r = Array(a.filter { $0 > i }.reversed())
+    let s: [Int] = Array(Array(a.filter { $0 > i }.reversed()).reversed())
+    _ = (r, s)
+}
+
+// A literal that something else is made from already counts for nothing further on: `T` is `Int??`.
+func rkOne<T>(_ x: T, _ y: T) -> T { x }
+func rkMade<T>(_ x: T, _ y: () -> T) -> T { x }
+func rkCovered(_ i: Int, _ b: Bool, _ oi: Int?) {
+    var r: Int?? = rkOne(i, b ? rkMade(1) { i } : nil)
+    r = rkOne([i, i][0], oi == nil ? rkMade(1) { i } : nil)
+    r = rkOne(b ? rkMade(1) { i } : nil, i)
+    r = rkOne(i, b ? rkMade(i) { i } : nil)
+    r = rkOne(i, b ? 1 : nil)
+    let s: [Any]?? = rkOne([i], b ? rkMade([]) { [i] } : nil)
+    _ = (r, s)
+}
+
+// What `T` is counts between two solutions, though other choices were made before it was one:
+// the `T` of `map`, and what a set is of when only the closure is left.
+func rkSame(_ x: Int) -> Int { x }
+func rkSame(_ x: String) -> Int? { nil }
+func rkBefore(_ a: [Int], _ d: [String: Int]) {
+    var r: Int? = [].map(rkSame).first ?? a.first
+    r = [].map(rkSame).first ?? Array(a).first
+    r = [].map(rkSame).first ?? Array(d.values).first
+    let f = { () -> Int? in [].map(rkSame).first ?? a.first }
+    _ = (r, f)
+}
+func rkSet(_ x: Double) {
+    let r: Any = Set([2 * 1.5]).filter { $0 == nil }.first
+    let s = Set([2 * 1.5]).filter { $0 == nil }
+    let t = Set([x * x]).filter { $0 == nil }
+    let u = Array([2 * 1.5]).filter { $0 == nil }
+    _ = (r, s, t, u)
+}
+// What is left of `==`'s argument is of the part that its closure is of, so nothing is solved
+// by itself, and the second `==` finds the literals as the first one did.
+class RkEqual: Equatable { static func == (a: RkEqual, b: RkEqual) -> Bool { true } }
+class RkBelow: RkEqual { }
+func rkParts(_ a: [RkBelow], _ b: RkEqual) {
+    _ = [[RkBelow()], [b]].flatMap { $0 == a ? 1 : 2.5 }
+    _ = [[RkBelow()], [b], [], []].flatMap { $0 == a ? 1 : 2.5 }
+    _ = [[RkBelow()], [b]].map { $0 == a ? 1 : 2.5 }
+}

@@ -27,7 +27,7 @@ final class Library {
     }
 }
 
-@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false, verify: Bool = true, _ options: SlwOptions = SlwOptions()) -> Lowered {
+@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false, verify: Bool = true, drops: Bool = false, _ options: SlwOptions = SlwOptions()) -> Lowered {
     var r = Lowered()
     let reader = StxReader(library.ctx, text, mode: mode)
     var items: [StxItem] = []
@@ -44,6 +44,7 @@ final class Library {
     }
     do {
         let m = SlwModule(l.module, SlwLayouts(l.ast), options)
+        if drops { m.dropBody = { l.module.eraseBody($0) } }
         m.lower(roots: l.module.functions.filter { all ? slwHasBody($0) : m.isRoot($0) })
         r.problems = m.problems
         r.functions = m.functionCount
@@ -161,13 +162,22 @@ func repeatTests(_ t: Tests, _ library: Library) {
     for k in 0 ... n { sil += "  #C.m\(k): (C) -> () -> () : @m\(k)\n" }
     sil += "  #C.deinit!deallocator: @d\n}\n"
     var texts: [(String, [UInt8], StxMode)] = [("boxes and closures", Array(sil.utf8), .source)]
-    for name in ["objects", "existentials"] {
+    // A function with the name of an instruction of bridge.h, called before and after its own code is written.
+    var named = "sil_stage canonical\nimport Builtin\nimport Swift\nimport SwiftShims\nsil hidden [noinline] @wm_cli : $@convention(thin) () -> () {\nbb0:\n  %0 = tuple ()\n  return %0\n}\n"
+    for k in 0 ... 3 {
+        named += "sil \(k == 0 ? "[used]" : "hidden [noinline]") @\(k == 0 ? "main" : "f\(k)") : $@convention(thin) () -> () {\nbb0:\n"
+        for (i, callee) in ["f\(k + 1)", "wm_cli"].enumerated() where i == 1 || k < 3 { named += "  %\(2 * i) = function_ref @\(callee) : $@convention(thin) () -> ()\n  %\(2 * i + 1) = apply %\(2 * i)() : $@convention(thin) () -> ()\n" }
+        named += "  %4 = tuple ()\n  return %4\n}\n"
+    }
+    texts.append(("a function called like an instruction", Array(named.utf8), .source))
+    for name in ["objects", "existentials", "flow", "layouts", "values", "paths"] {
         if let b = t.readFile("lib/sillower/fixtures/\(name).Osize.sil") { texts.append((name, b, .printed)) }
     }
     var kept: [[UInt8]] = []
     for (n0, (name, text, mode)) in texts.enumerated() {
         let first = lowerText(library, text, mode)
         t.check(first.object != nil, name + ": lowers", first.errors.first?.message ?? first.failure)
+        t.check(lowerText(library, text, mode, drops: true).object == first.object, name + ": the same bytes without the bodies that are done")
         for round in 1 ... 3 {
             // Other addresses, and holes of the sizes that objects have.
             for k in 0 ..< 4000 { kept.append([UInt8](repeating: 0, count: 16 + (k * round * 37) % 700)) }

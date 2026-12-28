@@ -43,6 +43,8 @@ public struct SwlModifiers: OptionSet {
     static let infix = SwlModifiers(rawValue: 1 << 28)
     /// Declared in a statement that is itself outside of declarations.
     static let inStatement = SwlModifiers(rawValue: 1 << 29)
+    /// Declared inside an expression pattern, by a closure: upstream finds no such name.
+    static let inPattern = SwlModifiers(rawValue: 1 << 30)
 }
 
 public enum SwlAccess: UInt8, Comparable {
@@ -188,11 +190,15 @@ public final class SwlDecl {
     /// What the inheritance clause lists.
     var inherited: [SwlInherited] = []
     var inheritedState = SwlState.none
+    /// Of Copyable, Escapable and Deinitable: once the clause is known.
+    var suppressed: [SwlDecl]?
     /// A protocol with more than `maxInherited`: an error, after which it inherits nothing.
     /// Otherwise each one below it would be as much work, and an error too.
     var inheritsTooMany = false
     var superclass = SwlType.none
     var superclassState = SwlState.none
+    /// How many classes there are above; -1 as long as that isn't known.
+    var superclassCount: Int32 = -1
     var rawType = SwlType.none
 
     /// Protocols: everything inherited, itself not included.

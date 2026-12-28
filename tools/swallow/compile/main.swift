@@ -317,6 +317,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     var options = a.isKernel ? SlwOptions.kernel : SlwOptions()
     options.codegen.inline = a.isOptimized
     let m = SlwModule(module, layouts, options)
+    // Nothing reads the SIL of a function whose code is written.
+    m.dropBody = { module.eraseBody($0) }
     // The lowering takes what it needs of the runtime, and that takes what it needs of the program.
     // As roots, those that nobody uses would count as callers of what they call, until the linker
     // drops them: too late for the inliner. (If another object did call one, the linker says so.)

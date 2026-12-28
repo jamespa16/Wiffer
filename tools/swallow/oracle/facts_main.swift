@@ -1,7 +1,7 @@
 // swallow-facts: runs lib/swallow's declaration checker over source files and
 // prints what it found (swl_sema_facts.swift), for oracle.py to compare with swiftc.
 //
-//   swallow-facts [-D name] [--facts module] [--time] [--conformances | --expressions [--trace offset]] --module Swift @list --module m <files>
+//   swallow-facts [-D name] [--facts module] [--time] [--stack megabytes] [--conformances | --expressions [--trace offset]] --module Swift @list --module m <files>
 //
 // --conformances lists `Type: Protocol (module m)` instead, as tools/swallow/reached.txt
 // has the witness tables. --expressions prints the typed tree of every body
@@ -34,9 +34,12 @@ func megabytes() -> Int {
 @main struct Facts {
     static func main() {
         // The checker's recursion is bounded by requests, not by the host's 8 MB.
+        // --stack takes another size, or with 0 the main thread's own.
+        let given = CommandLine.arguments.firstIndex(of: "--stack").flatMap { Int(CommandLine.arguments[$0 + 1]) }
+        if given == 0 { return run() }
         var attr = pthread_attr_t()
         pthread_attr_init(&attr)
-        pthread_attr_setstacksize(&attr, 512 << 20)
+        pthread_attr_setstacksize(&attr, (given ?? 512) << 20)
         var thread: pthread_t?
         pthread_create(&thread, &attr, { _ in Facts.run(); return nil }, nil)
         pthread_join(thread!, nil)
@@ -57,6 +60,7 @@ func megabytes() -> Int {
             case "--package-name": package = args.removeFirst()
             case "--max-type-size": sizeLimit = Int(args.removeFirst()) ?? sizeLimit
             case "--max-work": workLimit = Int(args.removeFirst()) ?? workLimit
+            case "--stack": args.removeFirst()
             case "--time": time = true
             case "--conformances": tables = true
             case "--expressions": expressions = true

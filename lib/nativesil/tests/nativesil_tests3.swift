@@ -630,6 +630,36 @@ func ntTestClients(_ t: Tests, _ w: NtWorld) {
     t.equal(ntCount(d.f.blocks), 2, "cloned blocks")
     if let i = Array(d.f.blocks)[1].instructions.first, let scope = i.bridged.node.nsilLocation.scope?.getAs(NsilDebugScope.self) {
         t.check(scope !== inner && scope.inlinedCallSite === outer && scope.function == SwiftObject(c.f), "the scope is inlined")
+        // 48 bytes of NsilInstExtra and 8 for the block: with more than 128 it takes 272 in the guest.
+        t.check(MemoryLayout<BridgedSILDebugVariable?>.size <= 72, "a variable has \(MemoryLayout<BridgedSILDebugVariable?>.size) bytes")
+        // Copies of scopes go when nothing refers to them any more; `scope` is a location's, with
+        // what it refers to itself.
+        let m = w.module, loc = m.fileLocation("z.swift", line: 1, column: 1)
+        m.freeUnusedScopes(always: true)
+        let before = m.copiedScopeCount
+        var chain: NsilDebugScope? = nil
+        for _ in 0 ..< 1000 { chain = m.makeScopeCopy(loc: loc, parent: chain, function: nil, inlinedAt: chain) }
+        do {
+            let own = m.makeScopeCopy(loc: loc, parent: chain, function: nil, inlinedAt: nil), variable = m.makeScopeCopy(loc: loc, parent: nil, function: nil, inlinedAt: scope)
+            chain = nil
+            m.freeUnusedScopes()
+            t.equal(m.copiedScopeCount, before + 1002, "a few aren't looked for")
+            i.bridged.node.nsilLocation.scope = nsilHeader(own)
+            let e = NsilDebugExtra()
+            e.variable = BridgedSILDebugVariable()
+            e.variable!.debugScope = OptionalBridgedDebugScope(scope: nsilHeader(variable))
+            let v = m.makeInst(.debugValueInst, NsilLocation(), operands: [i.bridged.obj], extra: e)
+            m.insert(v, in: i.parentBlock.bridged.obj, before: nsilInst(i.bridged.obj).nsilNext)
+            m.freeUnusedScopes(always: true)
+            t.equal(m.copiedScopeCount, before + 1002, "a location and a variable keep their scopes and all that these refer to")
+            t.check(own.parent?.parent != nil && variable.inlinedCallSite === scope && scope.inlinedCallSite === outer, "with their links")
+            i.bridged.node.nsilLocation.scope = nsilHeader(scope)
+            m.eraseInst(v)
+            m.flushDeleted()
+        }
+        m.freeUnusedScopes(always: true)
+        t.equal(m.copiedScopeCount, before, "the others go, a long chain too")
+        t.check(scope.inlinedCallSite === outer && inner.function == SwiftObject(c.f), "a client's own scope stays")
     } else { t.check(false, "the clone has a scope") }
     t.equal(d.verify(), "", "the clone verifies")
 

@@ -75,7 +75,10 @@ public final class NsilModule {
   /// Deinits of move-only types (sil_moveonlydeinit), by declaration and by type.
   var deinits: [(decl: NominalTypeDecl, function: SwiftObject, isSerialized: Bool)] = []
   var specializedDeinits: [(type: BridgedType, function: SwiftObject)] = []
-  private var scopes: [NsilDebugScope] = []
+  /// Those that a client made, which may still use them, and the copies for cloned and inlined code.
+  private var scopes: [NsilDebugScope] = [], copiedScopes: [NsilDebugScope] = []
+  /// How many copies were in use when that was last found out.
+  private var scopesInUse = 0
   private var specializations: [NsilSpecialization] = []
   var globalTypeFunction: SwiftObject? = nil    // nsil_builder.swift
   /// The instructions that define local archetypes, by environment.
@@ -101,7 +104,7 @@ public final class NsilModule {
     for f in erasedFunctions { nsilFree(f) }
     for g in erasedGlobals { nsilFree(g) }
     if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
-    for s in scopes { s.parent = nil; s.inlinedCallSite = nil }
+    for s in scopes + copiedScopes { s.parent = nil; s.inlinedCallSite = nil }
     for s in specializations { s.caller = nil }     // a long chain would be released recursively
     flushDeleted()
     operandPool.freeAll()
@@ -359,6 +362,65 @@ public final class NsilModule {
     scopes.append(s)
     return s
   }
+  /// The same for cloned or inlined code: it goes when no location refers to it any more.
+  public func makeScopeCopy(loc: BridgedLocation, parent: NsilDebugScope?, function: Function?, inlinedAt: NsilDebugScope?) -> NsilDebugScope {
+    let s = NsilDebugScope(loc.location, parent, function.map { SwiftObject($0) }, inlinedAt)
+    s.isCopy = true
+    copiedScopes.append(s)
+    return s
+  }
+  /// Frees the copies of scopes that no location refers to any more, once there are twice as many
+  /// as there were in use: every inlined call has scopes of its own, and many of them go with a
+  /// caller that is inlined itself. Nothing outside of the module may hold a location then.
+  /// `always`: whatever their number.
+  public func freeUnusedScopes(always: Bool = false) {
+    if !always && copiedScopes.count < max(2 * scopesInUse, 100_000) { return }
+    var work: [NsilDebugScope] = []
+    func use(_ s: NsilDebugScope?) { if let s, s.isCopy, !s.isInUse { s.isInUse = true; work.append(s) } }
+    func use(_ l: NsilLocation) { if let p = l.scope { use(BridgedDebugScope(scope: p).native) } }
+    func use(blocks first: SwiftObject?) {
+      // With the blocks that belong to a debug_value.
+      var starts = first.map { [$0] } ?? []
+      while var p = starts.popLast() {
+        while true {
+          var i = nsilBlock(p).first
+          while let q = i {
+            let n = nsilInst(q)
+            use(n.nsilLocation)
+            if let d = n.debugExtra {
+              if let v = d.variable {
+                if let l = v.location { use(l.location) }
+                if let s = v.debugScope.scope { use(BridgedDebugScope(scope: s).native) }
+              }
+              if let b = d.block { starts.append(b) }
+            } else if let a = n.applyExtra { for l in a.argumentLocations { use(l) } }
+            i = n.nsilNext
+          }
+          guard let next = nsilBlock(p).nsilNext else { break }
+          p = next
+        }
+      }
+    }
+    // Those that are erased but not freed, too: only then does nothing at all refer to the others.
+    for list in [functionList, asideFunctions, copiedFunctions, erasedFunctions, globalTypeFunction.map { [$0] } ?? []] {
+      for p in list {
+        let f = p.getAs(NsilFunctionNode.self)
+        use(f.nsilLocation)
+        use(f.nsilScope)
+        use(blocks: f.firstBlock)
+      }
+    }
+    for list in [globalList, erasedGlobals] { for p in list { use(blocks: p.getAs(NsilGlobalNode.self).initializer) } }
+    for p in deleted { use(nsilInst(p).nsilLocation) }
+    while let s = work.popLast() { use(s.location); use(s.parent); use(s.inlinedCallSite) }
+    // First the links: a long chain would be released recursively.
+    for s in copiedScopes where !s.isInUse { s.parent = nil; s.inlinedCallSite = nil }
+    copiedScopes.removeAll { !$0.isInUse }
+    for s in copiedScopes { s.isInUse = false }
+    scopesInUse = copiedScopes.count
+  }
+  public var copiedScopeCount: Int { copiedScopes.count }
+
   func makeSpecialization(of parent: NsilFunctionNode, _ subs: BridgedSubstitutionMap, caller: NsilSpecialization?) -> NsilSpecialization {
     let s = NsilSpecialization(parent.nameIdentifier, subs, caller)
     specializations.append(s)
@@ -398,6 +460,8 @@ public final class NsilDebugScope {
   fileprivate(set) var parent: NsilDebugScope?
   let function: SwiftObject?
   fileprivate(set) var inlinedCallSite: NsilDebugScope?
+  /// `makeScopeCopy`; and only within `freeUnusedScopes`.
+  fileprivate var isCopy = false, isInUse = false
   init(_ l: NsilLocation, _ p: NsilDebugScope?, _ f: SwiftObject?, _ i: NsilDebugScope?) {
     location = l; parent = p; function = f; inlinedCallSite = i
   }
