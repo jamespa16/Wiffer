@@ -1458,6 +1458,38 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   upstream builds only stage 0. If not, the gap goes to optimisation work
   first (see After SH14), and this file records the numbers.
 
+**Memory of the self-compile (2026-12-27).** Our own source (686 files,
+362,000 lines) with the compiler that `swiftc` builds, on the host. "Guest"
+is an estimate for what is alive: each block rounded as `heap.swift` rounds
+it. It leaves out memory that a size class keeps after its blocks are freed,
+and nothing has been measured in the guest itself.
+
+| alive, MiB: host / guest | -Onone | -Osize |
+|---|---|---|
+| syntax trees | 449 / 528 | 449 / 528 |
+| checked | 637 / 756 | 637 / 756 |
+| raw SIL, with the library | 2218 / 2636 | 2218 / 2636 |
+| peak in the passes | 4693 / 5497 | 4391 / 5288 |
+| passes done | 3552 / 4181 | 3830 / 4560 |
+| object written | 2885 / 3373 | 3036 / 3568 |
+| peak RSS, before → now | 5592 → 5433 | 6174 → 5573 |
+
+- The guest's peak was 6009 and 6051 before. What went: debug scopes that no
+  instruction refers to any more, a `Set` per function in the pass manager,
+  chunks and slabs that were 16 bytes too big for whole pages, the SIL of
+  functions whose code is written. Objects are byte-identical, and the time is
+  the same (user time +0.4 % at -Osize).
+- **`debug_step` is the largest item left at -Onone:** 7.2 million of 17.9
+  million instructions at the peak, about 980 MiB in the guest. The code
+  generator ignores them, but passes don't: `SimplifyBranch` counts
+  instructions to choose which of two blocks to keep, and there is at least one
+  more such place. Without them 7 of 120 files of our programs come out
+  different at -Osize and 18 of 113 at -Onone; that code was never run.
+- **Syntax trees and the checker's data can't simply go after SILGen:** passes
+  ask for layouts, requirements and type witnesses on demand
+  (`NsilASTContext.declProvider` and the others), and the checker reads syntax
+  for some of the answers.
+
 **Done when:** the stage 1 = stage 2 check passes, all suites are green
 with Swallow, the numbers are recorded, and the default is decided by
 them.
