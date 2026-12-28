@@ -990,3 +990,129 @@
 3917 get	params	()
 3917 get	throws	
 3917 get	flags	
+3926 protocol	access	internal
+3926 protocol	name	OfAny
+3926 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+3945 struct	conforms Swift.BitwiseCopyable	synthesized
+3945 struct	access	internal
+3945 struct	name	ManyAny
+3945 struct	conforms Swift.BidirectionalCollection	implied
+3945 struct	type BidirectionalCollection.Element	OfAny
+3945 struct	type BidirectionalCollection.Index	Int
+3945 struct	type BidirectionalCollection.SubSequence	Slice<ManyAny>
+3945 struct	type BidirectionalCollection.Indices	Range<Int>
+3945 struct	witness BidirectionalCollection.index(before:)	Swift: RandomAccessCollection.index(before:)
+3945 struct	witness BidirectionalCollection.formIndex(before:)	Swift: BidirectionalCollection.formIndex(before:)
+3945 struct	witness BidirectionalCollection.index(after:)	Swift: RandomAccessCollection.index(after:)
+3945 struct	witness BidirectionalCollection.formIndex(after:)	Swift: Collection.formIndex(after:)
+3945 struct	witness BidirectionalCollection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+3945 struct	witness BidirectionalCollection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+3945 struct	witness BidirectionalCollection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+3945 struct	witness BidirectionalCollection.indices	Swift: RandomAccessCollection.indices
+3945 struct	witness BidirectionalCollection.subscript(_:)	Swift: Collection.subscript(_:)
+3945 struct	witness BidirectionalCollection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:66:94
+3945 struct	witness BidirectionalCollection.startIndex	lib/swallow/tests/sema/conformances.swift:66:46
+3945 struct	witness BidirectionalCollection.endIndex	lib/swallow/tests/sema/conformances.swift:66:73
+3945 struct	conforms Swift.Collection	implied
+3945 struct	type Collection.Element	OfAny
+3945 struct	type Collection.Index	Int
+3945 struct	type Collection.Iterator	IndexingIterator<ManyAny>
+3945 struct	type Collection.SubSequence	Slice<ManyAny>
+3945 struct	type Collection.Indices	Range<Int>
+3945 struct	witness Collection.startIndex	lib/swallow/tests/sema/conformances.swift:66:46
+3945 struct	witness Collection.endIndex	lib/swallow/tests/sema/conformances.swift:66:73
+3945 struct	witness Collection.makeIterator()	Swift: Collection.makeIterator()
+3945 struct	witness Collection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:66:94
+3945 struct	witness Collection.subscript(_:)	Swift: Collection.subscript(_:)
+3945 struct	witness Collection.indices	Swift: RandomAccessCollection.indices
+3945 struct	witness Collection.isEmpty	Swift: Collection.isEmpty
+3945 struct	witness Collection.count	Swift: Collection.count
+3945 struct	witness Collection._customIndexOfEquatableElement(_:)	Swift: Collection._customIndexOfEquatableElement
+3945 struct	witness Collection._customLastIndexOfEquatableElement(_:)	Swift: Collection._customLastIndexOfEquatableElement
+3945 struct	witness Collection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+3945 struct	witness Collection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+3945 struct	witness Collection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+3945 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+3945 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+3945 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+3945 struct	witness Collection.index(after:)	Swift: RandomAccessCollection.index(after:)
+3945 struct	witness Collection.formIndex(after:)	Swift: Collection.formIndex(after:)
+3945 struct	conforms Swift.RandomAccessCollection	explicit
+3945 struct	type RandomAccessCollection.Element	OfAny
+3945 struct	type RandomAccessCollection.Index	Int
+3945 struct	type RandomAccessCollection.SubSequence	Slice<ManyAny>
+3945 struct	type RandomAccessCollection.Indices	Range<Int>
+3945 struct	witness RandomAccessCollection.indices	Swift: RandomAccessCollection.indices
+3945 struct	witness RandomAccessCollection.subscript(_:)	Swift: Collection.subscript(_:)
+3945 struct	witness RandomAccessCollection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:66:94
+3945 struct	witness RandomAccessCollection.startIndex	lib/swallow/tests/sema/conformances.swift:66:46
+3945 struct	witness RandomAccessCollection.endIndex	lib/swallow/tests/sema/conformances.swift:66:73
+3945 struct	witness RandomAccessCollection.index(before:)	Swift: RandomAccessCollection.index(before:)
+3945 struct	witness RandomAccessCollection.formIndex(before:)	Swift: BidirectionalCollection.formIndex(before:)
+3945 struct	witness RandomAccessCollection.index(after:)	Swift: RandomAccessCollection.index(after:)
+3945 struct	witness RandomAccessCollection.formIndex(after:)	Swift: Collection.formIndex(after:)
+3945 struct	witness RandomAccessCollection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+3945 struct	witness RandomAccessCollection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+3945 struct	witness RandomAccessCollection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+3945 struct	conforms Swift.Sequence	implied
+3945 struct	type Sequence.Element	OfAny
+3945 struct	type Sequence.Iterator	IndexingIterator<ManyAny>
+3945 struct	witness Sequence.makeIterator()	Swift: Collection.makeIterator()
+3945 struct	witness Sequence.underestimatedCount	Swift: Collection.underestimatedCount
+3945 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+3945 struct	witness Sequence._copyToContiguousArray()	Swift: Collection._copyToContiguousArray()
+3945 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+3945 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+3945 struct	init	() internal
+3990 var	access	internal
+3990 var	name	startIndex
+3990 var	type	Swift.Int
+3990 var	storage	getter
+3990 var	flags	
+4006 get	access	internal
+4006 get	name	startIndex
+4006 get	params	()
+4006 get	throws	
+4006 get	flags	
+4017 var	access	internal
+4017 var	name	endIndex
+4017 var	type	Swift.Int
+4017 var	storage	getter
+4017 var	flags	
+4031 get	access	internal
+4031 get	name	endIndex
+4031 get	params	()
+4031 get	throws	
+4031 get	flags	
+4038 subscript	access	internal
+4038 subscript	name	subscript(_:)
+4038 subscript	type	(Swift.Int) -> main.OfAny
+4038 subscript	storage	getter
+4038 subscript	flags	
+4067 get	access	internal
+4067 get	name	subscript(_:)
+4067 get	params	(_: Swift.Int)
+4067 get	throws	
+4067 get	flags	
+4086 struct	conforms Swift.BitwiseCopyable	synthesized
+4086 struct	access	internal
+4086 struct	name	NextAny
+4086 struct	conforms Swift.IteratorProtocol	explicit
+4086 struct	type IteratorProtocol.Element	Array<OfAny>
+4086 struct	witness IteratorProtocol.next()	lib/swallow/tests/sema/conformances.swift:67:60
+4086 struct	conforms Swift.Sequence	explicit
+4086 struct	type Sequence.Element	Array<OfAny>
+4086 struct	type Sequence.Iterator	NextAny
+4086 struct	witness Sequence.makeIterator()	Swift: Sequence.makeIterator()
+4086 struct	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+4086 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+4086 struct	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+4086 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+4086 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+4086 struct	init	() internal
+4140 func	access	internal
+4140 func	name	next()
+4140 func	params	()
+4140 func	result	[main.OfAny]?
+4140 func	throws	
+4140 func	flags	inout-self

@@ -1278,18 +1278,96 @@
 857	pattern_named	[(a: Swift.Int, b: Swift.Int)] | x
 857	pattern_typed	[(a: Swift.Int, b: Swift.Int)]
 8572-8572	declref	Swift.Int | x
+8642	pattern_named	Swift.Int | a
+8650-8650	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8672-8672	declref	main.Again | self
+8672-8677	member_ref	Swift.Int | lib/swallow/tests/expr/contexts.swift:8646 | direct
+8672-8683	assign	()
+8681-8681	declref	[Swift.Int] | a
+8681-8683	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<Swift.Int>
+8707-8707	declref	main.Again | self
+8707-8707	inout	inout main.Again
+8707-8712	dot_syntax_call	([Swift.Int]) -> main.Again
+8707-8720	call	main.Again
+8707-8722	dot_self	main.Again
+8707-8722	rebind_self_in_constructor	()
+8712-8712	other_constructor_ref	(inout main.Again) -> ([Swift.Int]) -> main.Again | lib/swallow/tests/expr/contexts.swift:8653
+8717-8719	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+8718-8718	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8748-8748	declref	Swift.Int | c
+8748-8752	binary	Swift.Bool
+8750-8750	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+8750-8750	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+8750-8750	type	Swift.Int.Type
+8752-8752	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8756-8773	dot_self	main.Again
+8756-8773	rebind_self_in_constructor	()
+8757-8757	declref	main.Again | self
+8757-8757	inout	inout main.Again
+8757-8762	dot_syntax_call	([Swift.Int]) -> main.Again
+8757-8770	call	main.Again
+8762-8762	other_constructor_ref	(inout main.Again) -> ([Swift.Int]) -> main.Again | lib/swallow/tests/expr/contexts.swift:8653
+8767-8769	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+8768-8768	declref	Swift.Int | c
+8787-8787	declref	main.Again | self
+8787-8787	inout	inout main.Again
+8787-8792	dot_syntax_call	([Swift.Int]) -> main.Again
+8787-8799	call	main.Again
+8787-8801	dot_self	main.Again
+8787-8806	dot_self	main.Again
+8787-8806	rebind_self_in_constructor	()
+8792-8792	other_constructor_ref	(inout main.Again) -> ([Swift.Int]) -> main.Again | lib/swallow/tests/expr/contexts.swift:8653
+8797-8798	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+8832-8832	declref	main.Again | self
+8832-8832	inout	inout main.Again
+8832-8837	dot_syntax_call	(b: Swift.Int) -> main.Again
+8832-8846	call	main.Again
+8832-8848	dot_self	main.Again
+8832-8848	rebind_self_in_constructor	()
+8837-8837	other_constructor_ref	(inout main.Again) -> (Swift.Int) -> main.Again | lib/swallow/tests/expr/contexts.swift:8692
+8845-8845	declref	Swift.Int | d
 885-886	array	[(a: Swift.Int, b: Swift.Int)] | vendor/swift-stdlib/core/Array.swift:34249<(a: Swift.Int, b: Swift.Int)>
 889-889	declref	[(a: Swift.Int, b: Swift.Int)] | x
 889-910	assign	()
 893-893	declref	[Swift.Int] | p
 893-895	dot_syntax_call	((Swift.Int) -> (a: Swift.Int, b: Swift.Int)) -> [(a: Swift.Int, b: Swift.Int)]
 893-910	call	[(a: Swift.Int, b: Swift.Int)]
+8936-8936	declref	Self | self
+8936-8936	derived_to_base	main.AgainA
+8936-8941	dot_syntax_call	() -> main.AgainA
+8936-8946	call	main.AgainA
+8936-8946	covariant_return_conversion	Self
+8936-8948	dot_self	Self
+8936-8948	rebind_self_in_constructor	()
+8941-8941	other_constructor_ref	(main.AgainA) -> () -> main.AgainA | lib/swallow/tests/expr/contexts.swift:8872
 895-895	declref	([Swift.Int]) -> ((Swift.Int) -> (a: Swift.Int, b: Swift.Int)) -> [(a: Swift.Int, b: Swift.Int)] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Int], (a: Swift.Int, b: Swift.Int), Swift.Never>
 899-910	closure	(Swift.Int) -> (Swift.Int, Swift.Int) | captures()
 899-910	function_conversion	(Swift.Int) -> (a: Swift.Int, b: Swift.Int)
+8998-8998	super_ref	main.AgainA
+8998-9004	dot_syntax_call	() -> main.AgainA
+8998-9009	call	main.AgainA
+8998-9011	dot_self	main.AgainA
+8998-9011	rebind_self_in_constructor	()
+9004-9004	other_constructor_ref	(main.AgainA) -> () -> main.AgainA | lib/swallow/tests/expr/contexts.swift:8872
 901-908	tuple	(Swift.Int, Swift.Int)
 902-902	declref	Swift.Int | $0
+9041-9062	rebind_self_in_constructor	()
+9041-9062	try	main.AgainA
+9045-9045	super_ref	main.AgainA
+9045-9051	dot_syntax_call	(x: Swift.Int) throws -> main.AgainA
+9045-9060	call	main.AgainA | throws Swift.Error
+9045-9062	dot_self	main.AgainA
+9051-9051	other_constructor_ref	(main.AgainA) -> (Swift.Int) throws -> main.AgainA | lib/swallow/tests/expr/contexts.swift:8884
+9059-9059	declref	Swift.Int | z
 906-906	declref	Swift.Int | $0
+9086-9108	force_try	main.AgainA
+9086-9108	rebind_self_in_constructor	()
+9091-9091	super_ref	main.AgainA
+9091-9097	dot_syntax_call	(x: Swift.Int) throws -> main.AgainA
+9091-9106	call	main.AgainA | throws Swift.Error
+9091-9108	dot_self	main.AgainA
+9097-9097	other_constructor_ref	(main.AgainA) -> (Swift.Int) throws -> main.AgainA | lib/swallow/tests/expr/contexts.swift:8884
+9105-9105	declref	Swift.Int | w
 913-913	declref	[(a: Swift.Int, b: Swift.Int)] | x
 913-913	inout	inout [(a: Swift.Int, b: Swift.Int)]
 913-935	binary	()

@@ -701,6 +701,7 @@ extension SwlExprChecker {
         case .forceUnwrapExpr(let e): return e.expression
         case .tryExpr(let e): return e.expression
         case .unsafeExpr(let e): return e.expression
+        case .memberAccessExpr(let e): return e.declName.baseName.tokenKind == .keyword(.self) ? e.base : nil
         default: return nil
         }
     }

@@ -459,33 +459,125 @@
 2548 init	params	(_: Swift.Int)
 2548 init	throws	
 2548 init	flags	inout-self
-2566 func	access	internal
-2566 func	name	operate(_:_:)
-2566 func	params	(_: @convention(c) (Swift.Int32) -> Swift.Int32, _: (inout [Swift.Int], Swift.Int) throws -> ())
-2566 func	result	()
-2566 func	throws	rethrows
-2566 func	flags	
-2678 func	access	internal
-2678 func	name	opaque(_:)
-2678 func	params	(_: Swift.Int)
-2678 func	result	<<opaque return type of main.opaque>>.0
-2678 func	throws	
-2678 func	flags	
-2732 func	access	internal
-2732 func	name	never()
-2732 func	params	()
-2732 func	result	Swift.Never
-2732 func	throws	
-2732 func	flags	
-2771 func	access	internal
-2771 func	name	exists(_:_:_:_:)
-2771 func	params	(_: Swift.AnyObject, _: Swift.AnyObject?, _: Swift.AnyObject.Type, _: Any)
-2771 func	result	()
-2771 func	throws	
-2771 func	flags	
-2860 func	access	internal
-2860 func	name	text(_:line:)
-2860 func	params	(_: Swift.StaticString = , line: Swift.Int = )
-2860 func	result	(Swift.Int, label: Swift.String)
-2860 func	throws	
-2860 func	flags	
+2573 protocol	access	private
+2573 protocol	name	Hidden
+2573 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+2591 associatedtype	access	internal
+2591 associatedtype	name	T
+2613 var	access	fileprivate
+2613 var	name	a
+2613 var	type	Swift.Int
+2613 var	storage	getter setter
+2613 var	flags	
+2622 get	access	fileprivate
+2622 get	name	a
+2622 get	signature	<A where A: main.Hidden>
+2622 get	params	()
+2622 get	throws	
+2622 get	flags	
+2626 set	access	fileprivate
+2626 set	name	a
+2626 set	signature	<A where A: main.Hidden>
+2626 set	params	(_: Swift.Int)
+2626 set	throws	
+2626 set	flags	inout-self
+2640 func	access	fileprivate
+2640 func	name	make()
+2640 func	signature	<A where A: main.Hidden>
+2640 func	params	()
+2640 func	result	A
+2640 func	throws	
+2640 func	flags	static
+2661 init	access	fileprivate
+2661 init	name	init(_:)
+2661 init	signature	<A where A: main.Hidden>
+2661 init	params	(_: Swift.Int)
+2661 init	throws	
+2661 init	flags	inout-self
+2677 subscript	access	fileprivate
+2677 subscript	name	subscript(_:)
+2677 subscript	signature	<A where A: main.Hidden>
+2677 subscript	type	(Swift.Int) -> A.T
+2677 subscript	storage	getter
+2677 subscript	flags	
+2704 get	access	fileprivate
+2704 get	name	subscript(_:)
+2704 get	signature	<A where A: main.Hidden>
+2704 get	params	(_: Swift.Int)
+2704 get	throws	
+2704 get	flags	
+2724 protocol	access	fileprivate
+2724 protocol	name	Hidden2
+2724 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+2743 func	access	fileprivate
+2743 func	name	f()
+2743 func	signature	<A where A: main.Hidden2>
+2743 func	params	()
+2743 func	result	()
+2743 func	throws	
+2743 func	flags	
+2754 extension	extends	main.Hidden
+2773 func	access	internal
+2773 func	name	more()
+2773 func	signature	<A where A: main.Hidden>
+2773 func	params	()
+2773 func	result	()
+2773 func	throws	
+2773 func	flags	
+2790 extension	extends	main.Local
+2790 extension	conforms main.Hidden2	explicit
+2790 extension	witness Hidden2.f()	lib/swallow/tests/sema/members.swift:53:45
+2820 func	access	internal
+2820 func	name	operate(_:_:)
+2820 func	params	(_: @convention(c) (Swift.Int32) -> Swift.Int32, _: (inout [Swift.Int], Swift.Int) throws -> ())
+2820 func	result	()
+2820 func	throws	rethrows
+2820 func	flags	
+2932 func	access	internal
+2932 func	name	opaque(_:)
+2932 func	params	(_: Swift.Int)
+2932 func	result	<<opaque return type of main.opaque>>.0
+2932 func	throws	
+2932 func	flags	
+2986 func	access	internal
+2986 func	name	never()
+2986 func	params	()
+2986 func	result	Swift.Never
+2986 func	throws	
+2986 func	flags	
+3025 func	access	internal
+3025 func	name	exists(_:_:_:_:)
+3025 func	params	(_: Swift.AnyObject, _: Swift.AnyObject?, _: Swift.AnyObject.Type, _: Any)
+3025 func	result	()
+3025 func	throws	
+3025 func	flags	
+3114 func	access	internal
+3114 func	name	text(_:line:)
+3114 func	params	(_: Swift.StaticString = , line: Swift.Int = )
+3114 func	result	(Swift.Int, label: Swift.String)
+3114 func	throws	
+3114 func	flags	
+3210 func	access	internal
+3210 func	name	lists(_:b:c:)
+3210 func	params	(_: [Swift.Int]..., b: [Swift.Int : [Swift.String]]..., c: Swift.Int?...)
+3210 func	result	()
+3210 func	throws	
+3210 func	flags	
+3274 struct	conforms Swift.BitwiseCopyable	synthesized
+3274 struct	access	internal
+3274 struct	name	Lists
+3289 init	access	internal
+3289 init	name	init(_:)
+3289 init	params	(_: [[Swift.Int]]...)
+3289 init	throws	
+3289 init	flags	inout-self
+3315 subscript	access	internal
+3315 subscript	name	subscript(_:)
+3315 subscript	type	([Swift.Int]...) -> Swift.Int
+3315 subscript	storage	getter
+3315 subscript	flags	
+3347 get	access	internal
+3347 get	name	subscript(_:)
+3347 get	params	(_: [[Swift.Int]])
+3347 get	throws	
+3347 get	flags	

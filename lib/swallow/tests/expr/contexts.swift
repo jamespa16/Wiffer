@@ -133,3 +133,8 @@ func t3(_ b: Bool) -> Int { try! if b { th() } else { 1 } }
 func t4(_ b: Bool) -> Int? { try? if b { th() } else { 1 } }
 func t5(_ b: Bool) throws -> Int { try switch b { case true: th(); case false: tn { try th() } } }
 func t6(_ b: Bool) throws -> Int { let x = if b { try th() } else { throw TE() }; return x }
+
+// `.self` after `self.init` is of the statement.
+struct Again { var a = 0; init(_ a: [Int]) { self.a = a.count }; init(b: Int) { self.init([1]).self }; init(c: Int) { if c > 0 { (self.init([c])).self } else { self.init([]).self.self } }; init?(d: Int) { self.init(b: d).self } }
+class AgainA { init() { }; init(x: Int) throws { }; convenience init(y: Int) { self.init().self } }
+class AgainB: AgainA { override init() { super.init().self }; init(z: Int) throws { try super.init(x: z).self }; init?(w: Int) { try! super.init(x: w).self } }

@@ -54,9 +54,15 @@ fileprivate struct Local { var x: Int; func f() {} }
 extension Local { func g() {} }
 public enum Level: Int { case low, high = 5, higher }
 public protocol Visible { var a: Int { get set }; static func make() -> Self; init(_ a: Int) }
+private protocol Hidden { associatedtype T; var a: Int { get set }; static func make() -> Self; init(_ a: Int); subscript(_ i: Int) -> T { get } }
+fileprivate protocol Hidden2 { func f() }
+extension Hidden { func more() {} }
+extension Local: Hidden2 { }
 
 func operate(_ f: @convention(c) (Int32) -> Int32, _ g: (inout [Int], _ named: Int) throws -> Void) rethrows {}
 func opaque(_ n: Int) -> some Collection<Int> { [n] }
 func never() -> Never { fatalError() }
 func exists(_ a: any AnyObject, _ b: (any AnyObject)?, _ c: AnyObject.Type, _ d: Any) {}
 func text(_ s: StaticString = #function, line: Int = #line) -> (Int, label: String) { (0, "") }
+func lists(_ a: [Int]..., b: [Int: [String]]..., c: Int?...) {}
+struct Lists { init(_ a: [[Int]]...) {}; subscript(_ a: [Int]...) -> Int { 1 } }

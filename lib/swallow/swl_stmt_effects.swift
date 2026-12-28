@@ -577,7 +577,7 @@ extension SwlExprChecker {
             let kind = body[id].kind
             if kind == .rebindSelf {
                 var at = body[id].first
-                while [.injectIntoOptional, .paren, .tryExpr, .forceTry, .optionalTry, .unsafeExpr, .forceValue, .call].contains(body[at].kind) { at = body[at].first }
+                while [.injectIntoOptional, .paren, .tryExpr, .forceTry, .optionalTry, .unsafeExpr, .forceValue, .dotSelf, .call].contains(body[at].kind) { at = body[at].first }
                 // In a call that has an error it is still the member's base.
                 let base = body[at].kind == .dotSyntaxCall ? body.child(at, 1) : body[at].first
                 let isSuper = base >= 0 && isSuperRef(base)

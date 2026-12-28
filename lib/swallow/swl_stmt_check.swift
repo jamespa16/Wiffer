@@ -107,7 +107,7 @@ extension SwlSema {
     /// The typed default argument of a parameter; nil if it has none.
     public func checkDefaultArgument(of d: SwlDecl, _ index: Int) -> SwlBody? { checkDefaultArgument(of: d, index, []) }
     /// A local function's can use what is around it.
-    func checkDefaultArgument(of d: SwlDecl, _ index: Int, _ scopes: [(name: SwlName, decl: SwlDecl)]) -> SwlBody? {
+    func checkDefaultArgument(of d: SwlDecl, _ index: Int, _ scopes: [(name: SwlName, decl: SwlDecl)], isInPattern: Bool = false, _ keep: (SwlExprChecker) -> Void = { _ in }) -> SwlBody? {
         guard let value = writtenDefault(of: d, index) else { return nil }
         let params = params(of: d)
         let key = Int64(d.id) << 16 | Int64(index)
@@ -123,6 +123,7 @@ extension SwlSema {
             let c = SwlExprChecker(self, d, file(of: d))
             c.body.parameter = Int32(index)
             c.noSelf = "default argument expression"
+            c.isInPattern = isInPattern
             if !isAutoclosure {
                 c.scopes = scopes.map { ($0.name, $0.decl, -1) }
             }
@@ -143,6 +144,7 @@ extension SwlSema {
                 diagnostics.replaceSubrange(before..<after, with: messages)
             }
         }
+        keep(c)
         return finished(c)
     }
     /// Whether the default value of a parameter can say what its type parameters are: no other
@@ -625,12 +627,14 @@ extension SwlExprChecker {
             if !d.kind.isStorage || !d.isInTypeContext { locals.append((d, c, localHome[id] ?? -1)) }
         }
         var stack = [d]
+        let isInPattern = d.modifiers.contains(.inPattern)
         while let d = stack.popLast() {
             sema.check(d)
             sema.checkRules(d)
             if d.kind == .function || d.kind == .initializer || d.kind == .enumElement || d.kind == .subscript {
                 for i in sema.params(of: d).indices {
-                    guard let value = sema.checkDefaultArgument(of: d, i, scopes.map { ($0.name, $0.decl) }) else { continue }
+                    // What catches its errors matters inside a pattern (`checkThrownTypes`).
+                    guard let value = sema.checkDefaultArgument(of: d, i, scopes.map { ($0.name, $0.decl) }, isInPattern: isInPattern, { if isInPattern { localBodies[id, default: []].append($0) } }) else { continue }
                     body.nested.append(value)
                     hasErrors = hasErrors || value.hasErrors
                 }

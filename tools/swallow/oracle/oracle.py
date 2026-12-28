@@ -128,6 +128,7 @@ def normal(s, modules=('Swift',)):
     for name, close in (('Array', '].'), ('Dictionary', '].')):
         at = 0
         while (i := s.find(close, at)) >= 0:
+            if s.startswith(']...', i): at = i + 1; continue  # a variadic parameter's array
             depth, start = 0, i
             while True:
                 if s[start] == ']': depth += 1
@@ -368,7 +369,8 @@ def conformances(text, keys, emit, module):
             proto = m.group(2).split('.')[-1] if m and context in keys else None
         elif proto and line.startswith('  ('):
             m = re.match(r'  \(assoc_type req="([^"]*)" type="([^"]*)"', line)
-            if m: emit('%s\ttype %s.%s\t%s' % (keys[context], proto, m.group(1), desugar(m.group(2))))
+            # `any P` here, and `P` in a demangled name: the same type, so without the `any`.
+            if m: emit('%s\ttype %s.%s\t%s' % (keys[context], proto, m.group(1), re.sub(r'\bany (?=\w)', '', desugar(m.group(2)))))
             m = re.match(r'  \(value req="([^"]*)" witness="([^"]*)"', line)
             if m:
                 place = m.group(2).rsplit('@', 1)
@@ -397,24 +399,25 @@ def facts(argv):
         with open(list_path, 'w') as f:
             for i, p in enumerate(paths): f.write('%s/%d.json\n' % (d, i)); args += ['-primary-file', p]
         r = run(args)
-        errors = [l for l in r.stderr.split('\n') if ' error: ' in l]
+        errors = [l for l in r.stderr.split('\n') if re.match(r'\S+:\d+:\d+: error: |error: ', l)]
         if errors: print('swiftc: %d errors\n%s' % (len(errors), '\n'.join(errors[:10])), file=sys.stderr)
         texts = Texts(('Swift', module))
-        trees = []
-        for i, p in enumerate(paths):
-            t = json.load(open('%s/%d.json' % (d, i)))
-            strings(t, texts); trees.append((p, t))
+        # One at a time: all of our compiler's together would be many GB.
+        def trees():
+            for i, p in enumerate(paths):
+                with open('%s/%d.json' % (d, i)) as f: yield p, json.load(f)
+        for p, t in trees(): strings(t, texts)
         texts.finish()
         with open(out, 'w') as f:
             ast = AST(texts, lambda line: f.write(line + '\n'))
             ast.module = module
-            for p, t in trees:
+            for p, t in trees():
                 ast.source = open(p, 'rb').read()
                 for item in t.get('items', []):
                     # `extension A` where `typealias A<T: P> = B<T>` is one of B.
                     if item.get('_kind') == 'typealias' and item.get('generic_signature'):
                         ast.aliases[module + '.' + item['name']['base_name']['name']] = ast.t.type(item['type'])
-            for p, t in trees:
+            for p, t in trees():
                 ast.source = open(p, 'rb').read()
                 for item in t.get('items', []): ast.member(item, p)
             for key, usr in ast.overrides:
