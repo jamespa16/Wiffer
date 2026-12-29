@@ -47,8 +47,9 @@
 #                      decides. `reboot` works, and Limine's menu (3 s) has
 #                      `wiffer-previous`. Works with --nographic, --nodesktop,
 #                      --smp...; with --test (BIOS unless --uefi, as always) it
-#                      adds the harness's `selfhost` section, on images of its
-#                      own
+#                      adds the harness's `selfhost` sections, on images of
+#                      their own; after WIFFER_STAGE1=1 ./build.sh, or with it
+#                      set, Wiffer builds /bin/hello there, too
 #   ./run.sh --bios    BIOS boot (SeaBIOS): the default except for --selfhost
 #   ./run.sh --mem SIZE   guest RAM, QEMU's syntax (default 1G; 8G with
 #                      --selfhost, or env WIFFER_MEM). Not for --test

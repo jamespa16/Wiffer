@@ -24,6 +24,13 @@ which half it is. Test `upstream` with `./run.sh --test` from time to time, or i
 a way back. Each has its own cache keys, but they share the output paths, so switching
 rebuilds.
 
+**Stages.** Stage 0 is the host tool above, which `swiftc` makes. Stage 1 is the same source compiled by
+stage 0: `/bin/swallow`, a program for Wiffer, since our back end only makes x86-64 code for it. Stage 2 is
+what stage 1 makes of that source, inside Wiffer, and must be stage 1, byte for byte. No compiler is
+checked in: a new checkout needs the swift.org toolchain to begin with. A Wiffer that was built with
+stage 1 needs no host any more: it has the compiler, `/bin/wld`, `/bin/wiffer-as`, `/bin/wbuild` and, from
+that toolchain, `/lib/libswiftUnicodeDataTables.a`.
+
 `WIFFER_STAGE1=1 ./build.sh` (`wbuild --stage1`) also makes our compiler as a program for
 Wiffer, `build/user/swallow`, for the `--selfhost` image: about 13 more minutes and 6 GB.
 It makes everything as Wiffer itself does, with our assembler, our linker and wbuild's archive
@@ -35,8 +42,12 @@ writer (`WIFFER_ASM` and `WIFFER_LINKER` don't count then), and writes the hashe
 ../wiffer.reference hello`. `tools/selfhost/rebuild.py hello` does that without a window, and
 compares the bytes on the host, too: `--carry hello kernel rootfs` takes the other programs from the
 host's build, `all` is the whole tree, `all swallow` the compiler as well (it has only run with `--mem 12G`), and
-`--install` installs the result, reboots and builds again. Without KVM a compile takes 13 to 15
-times as long as on the host.
+`--install` installs the result, reboots and builds again. `--edit hello` (or `kernel`) changes a source in
+Wiffer's editor and undoes it, with a build after each, and `--harness` runs `./run.sh --test --selfhost` on what the last such
+run made. Without KVM a compile takes 13 to 15 times as long as on the host.
+
+`WIFFER_STAGE1=1 ./run.sh --test --selfhost` also has Wiffer build `hello`, and with KVM `fetch`, and
+compares them with the host's (`selfhost-build`); after any other build it says `SKIP`.
 
 Successful kernel and user builds are cached separately in `build/cache/`.
 Keys include source contents and paths, dependency manifests, headers, fonts,

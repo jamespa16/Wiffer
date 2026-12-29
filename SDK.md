@@ -24,8 +24,8 @@ Update this file when you change a public surface.
 | `lib/<name>/` | Pure-Swift libraries (no OS calls), host-testable. |
 | `surface.swift`, `psf.swift`, `heap.swift` | Kernel files that are compiled into programs too (Surface/fonts via `lib/gui/SRCS`; the heap always). |
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
-| `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 19 documented patches; built into `lib/swallow`), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into any Wiffer program yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
-| `tools/swallow/` | Swallow tooling: `driver/` (the host `swallow`), `parsertests/` (generates the vendored parser tests), `conditions.py` (records `swiftc`'s `#if` answers), `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
+| `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 19 documented patches; built into `lib/swallow`), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. `swift-stdlib` is compiled into every program, from source, by our compiler; the others are parts of that compiler (`swift-tests` only of its tests). `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
+| `tools/swallow/` | Swallow tooling: `compile/` (the compiler: the host's `build/tools/swallowc/swallow`, and `/bin/swallow`), `driver/` (the host `swallow`, only the parser), `parsertests/` (generates the vendored parser tests), `conditions.py` (records `swiftc`'s `#if` answers), `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
 | `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3), `tools/wbuild/` for lib/build (SH12), `tools/selfhost/mkimage.py` builds the self-host disk (SH11), `tools/selfhost/rebuild.py` has Wiffer build itself on it and compares (SH13). |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |
@@ -75,8 +75,8 @@ Process.exit(failed ? 1 : 0)
 ### How a program is compiled
 
 For each `user/<prog>/` with a `main.swift`, `build.sh` compiles **one
-Embedded Swift module** (`-wmo -Osize`, target `x86_64-unknown-none-elf`)
-from:
+Embedded Swift module** (optimized, for `x86_64-unknown-none-elf`) with our own compiler,
+Swallow (section 3), from:
 
 1. `user/<prog>/*.swift`
 2. `user/libwiffer/*.swift`, `abi/*.swift`, `heap.swift`
@@ -84,11 +84,13 @@ from:
    (`lib/<l>/*.swift`, plus files named in `lib/<l>/SRCS` and `USERSRCS`)
 4. files in `user/<prog>/SRCS`
 
-with the extra swiftc flags in its libs' `lib/<l>/FLAGS`, if any
+and the standard library's sources (`vendor/swift-stdlib`), of which only what is used stays. A
+new program must be listed in `tools/swallow/compile/PROGRAMS`. `WIFFER_COMPILER=upstream ./build.sh` takes `swiftc`
+(`-wmo -Osize`, with the extra flags in its libs' `lib/<l>/FLAGS`, if any).
 
 (No bridging header: libwiffer's assembly entry points are `@_extern(c)`
 declarations in `user/libwiffer/asm.swift`.) It then links it with
-`start.S` and `font.S` (LTO, `--gc-sections`). **Any undefined symbol fails
+`start.S` and `font.S` (`--gc-sections`). **Any undefined symbol fails
 the build** (there is no libc). The module has the program's name, with `_` for `-`. The binary goes to `build/user/<prog>` and
 into the rootfs as `/bin/<prog>`.
 
@@ -152,20 +154,54 @@ unmounted, reads fail with EIO.
 
 ---
 
-## 3. Language rules (Embedded Swift)
+## 3. The language: what Swallow accepts, and our rules
 
-These apply to programs and to `lib/`:
+Our compiler, Swallow, makes the kernel and every program. It accepts Swift 6.5's Embedded subset (the
+pinned toolchain is a 6.5 snapshot), less what is listed below, and reads the standard library from
+`vendor/swift-stdlib`. **Code must compile with both** Swallow and `swiftc`: the host tests and
+`WIFFER_COMPILER=upstream` take `swiftc`.
 
-* **Embedded Swift subset.** No `any` existentials, no reflection, no
-  `Codable`, no Foundation, no `String(format:)`, no `weak` (use
-  `unowned(unsafe)` and design ownership so it can't dangle). Generics,
-  protocols as generic constraints and class hierarchies are fine; for
-  "a protocol value" use a base class (e.g. `BrowserTransport`) or generics.
+**Works** (each tried with both compilers, and run, on 2026-12-29): generics, protocols and opaque
+types (`some P`), class hierarchies with `as?`, closures, `any P` and `Any` with casts to concrete types,
+metatypes, untyped and typed `throws`, `Result`, noncopyable types with `deinit` and `discard`,
+`InlineArray` (`[4 of Int]`), `Span`, integer generic parameters, `if` and `switch` as values, key
+paths to stored properties, also for writing, `lazy`, `weak`, `unowned`, `_read`/`_modify`, derived
+`Equatable`, `Hashable`, `Comparable`, `CaseIterable` and raw values, Unicode strings, `@_cdecl`, `@c`, `@_extern(c)`.
+
+**Refused by Swallow, though `swiftc` takes it.** Each is an error with its place:
+
+* property wrappers; result builders; parameter packs in expressions;
+* members through `@dynamicMemberLookup`, calls through `@dynamicCallable`;
+* key paths through a subscript (`\[Int].[1]`); `any Q<Int>` as a value;
+* casts of collections (`a as? [B]`);
+* overriding a generic method of a class.
+
+The rest of that list is in `lib/swallow/README.md` ("Not supported", "Refused though right") and
+`lib/silgen/README.md` ("Known gaps"). The first also has the few programs that compile to something
+else than `swiftc`'s, and wrong ones that are accepted. When a build fails and you doubt the
+message, `WIFFER_COMPILER=upstream ./build.sh` says what `swiftc` thinks.
+
+**Refused by both,** as Embedded Swift or for want of a library: `Codable`, `CodingKey`, `Mirror`, `String(describing:)`,
+`String(format:)`, `async`, actors and `Task`, macros of one's own, regular expression literals, `@objc`,
+`as? any P`, a generic method called on an `any P`, generic recursion that never ends in types.
+
+**Different from what you may expect:**
+
+* `print` takes one value, which must be `CustomStringConvertible`. An array isn't. In a string interpolation such a value
+  compiles, and prints as `(cannot print value in embedded Swift)`.
+* **There are no modules to import.** Swallow ignores an `import` it doesn't know, without a message;
+  `swiftc` refuses it. What the module would have is then "cannot find ... in scope".
 * **No subclass of a generic class** that overrides a method with the generic
   parameter in its signature (`class Bytes: Base<UInt8> { override func
-  take(_ x: UInt8) }`): called through the base class it gets a wrong
-  argument from `swiftc`, without an error. Our compiler gets it right,
-  but the default build is `swiftc`'s.
+  take(_ x: UInt8) }`). Swallow gets it right, but `swiftc` crashes on it or passes a
+  wrong argument without an error.
+
+These rules of ours go further, for programs and for `lib/`:
+
+* **No `any` existentials, no `weak`,** though both compile: an `any P` puts what doesn't fit into a box on the
+  heap, and calls through a table. For "a protocol value" use a base class (e.g.
+  `BrowserTransport`) or generics, for a reference back `unowned(unsafe)`, and
+  design ownership so it can't dangle. No Foundation, no reflection.
 * **Typed throws.** `throws(SysError)`, `throws(HTTPError)` etc. Closures
   that throw must spell the type out:
   `{ (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in ... }`.
@@ -182,7 +218,8 @@ These apply to programs and to `lib/`:
   `f` variants) as Swift shims, so `.rounded()`, `.truncatingRemainder`
   work. `sin`/`cos`/`atan2`/`acos` are **not** available: use `rasterSin`,
   `rasterCos`, `rasterAtan2`, `rasterAcos` from `lib/raster`. `sqrt` is
-  `.squareRoot()` (an instruction).
+  `.squareRoot()` (an instruction). There is no `fma` either, so `Double("2.5")`
+  compiles but doesn't link; printing a `Double` or `Float` works.
 * **Single-threaded processes.** No threads; one blocking multiplexer
   (`wait`). Mutable globals are OK in programs; in `lib/` avoid them unless
   documented (host tests run every case in one process).
@@ -190,8 +227,8 @@ These apply to programs and to `lib/`:
   trap on bad data (no force-unwraps on data, no unchecked subscripts, no
   overflow from input values), explicit limits on sizes, depths and loop
   counts. The host fuzzer treats a crash as a failure.
-* **Don't remove** `-Xfrontend -disable-swift-specific-llvm-optzns` from the
-  build flags: Swift's LLVM ARC passes broke Array copy-on-write.
+* **Don't remove** `-Xfrontend -disable-swift-specific-llvm-optzns` from
+  `swiftc`'s flags: Swift's LLVM ARC passes broke Array copy-on-write. (Swallow doesn't use LLVM.)
 * SourceKit/IDE diagnostics are noise (whole-module build); trust
   `./build.sh` and `./run.sh --hosttest`.
 
@@ -775,6 +812,14 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | vk | venus gui | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores; `VKWindowPresenter` (frames into a window by readback) |
 | asm | — | x86-64 assembler (SH2): AT&T reader for what `cpu.S`, `start.S` and `font.S` use, encoder, branch relaxation, ELF64 relocatable writer and reader |
 | wld | — | Static ELF64 x86-64 linker (SELF_HOST_ROADMAP SH3): objects and ar archives, linker-script subset, `--gc-sections`, R_X86_64_* relocations, the entry-point SIMD check. Host driver `tools/wld` |
+| swallow | — | Swallow, our Swift compiler, first part: source to checked trees, on the vendored swift-syntax |
+| nativesil | — | SIL as Swift objects, with the API that Swift's own optimizer is written for |
+| silgen | swallow nativesil | Checked trees to raw SIL |
+| siltext | — | Reader and printer for SIL as text |
+| silload | siltext nativesil | SIL text to `nativesil`, and its verifier |
+| silopt | silload | The passes: Swift's own optimizer, vendored, and ours |
+| sillower | nativesil codegen | SIL to the back end's IR: type layouts, calling convention, metadata |
+| codegen | asm | Machine-code back end: SSA IR to an x86-64 object |
 | build | crypto | build.sh's logic (SH12): manifests, command lines, job graph, scheduler, cache keys, `rootfs.tar`. Drivers: `/bin/wbuild`, `tools/wbuild` |
 
 ### bytes
@@ -1737,7 +1782,20 @@ front.hasErrors; front.files; main.operators; front.parseOnly(source)
 - The vendored SwiftSyntax API is available in the same module. An
   `Identifier` does not keep its token's arena alive, and an `ExprSyntax`
   string literal traps if it isn't valid: use those for constants only.
-- **Host driver:** `tools/swallow/driver/build-driver.sh` builds
+- **The compiler** is `tools/swallow/compile/` ("sillower" below has its options): the host's
+  `build/tools/swallowc/swallow`, and, after `WIFFER_STAGE1=1 ./build.sh`, `/bin/swallow` inside Wiffer.
+  `wbuild` runs it. By hand, in `/disk/src/wiffer` after a `wbuild hello`, which makes the list and the two `.o` of libwiffer:
+
+  ```
+  swallow -o build/x.o --outline build/x.outline --stdlib @build/stdlib.list --module x <sources, main.swift among them>
+  wld -T user/user.ld --gc-sections -z max-page-size=0x1000 build/x.o build/user/start.o build/user/font.o /lib/libswiftUnicodeDataTables.a -o build/x
+  swallow check build/x.outline build/x
+  ```
+
+  `wbuild -n hello` prints these for a real program. There are no search paths and no `import` of
+  modules from elsewhere: all sources are on the command line. The paths that `--stdlib` needs are relative, so run it from the tree's root. Wiffer has no
+  environment: settings such as `SWALLOW_TIMES=1` go in front of the other arguments.
+- **Host driver of the parser alone:** `tools/swallow/driver/build-driver.sh` builds
   `build/tools/swallow`: `parse [--dump] [--time] <files|@list>` and
   `check-syntax [--target wiffer|linux-raw] [-D name] [--resolved] [--time]
   [--module name] <files|@list>`. Exit 1 on errors, 2 on bad usage.

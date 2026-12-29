@@ -31,6 +31,10 @@
   a generated Venus encoder (`lib/venus`), a Swift Vulkan subset
   (`lib/vk`) with a window presenter, a SPIR-V builder (`lib/spirv`), and
   `/bin/vkinfo`, `vkcompute`, `vkspin` on a Linux Venus host (`--venus`).
+- **Self-hosting.** SELF_HOST_ROADMAP.md (SH0–SH14): Swallow, our own Swift
+  compiler, with our assembler, linker and build tool, makes the kernel and every program, on
+  the host and inside Wiffer (`./run.sh --selfhost`). What is done and what
+  is still to be run is there.
 - **Display scaling (high DPI).** Done: integer scales 1x/2x/3x, chosen from
   the EDID or `scale=` / the `scale` command; programs are enlarged, or opt
   in to full resolution (`win_set_scale`). See "Display scaling" after
