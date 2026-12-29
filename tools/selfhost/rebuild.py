@@ -14,7 +14,8 @@ itself), `all` (everything but swallow). rootfs needs every program: with
     tools/selfhost/rebuild.py hello
     tools/selfhost/rebuild.py --carry hello wc kernel libwiffer rootfs
     tools/selfhost/rebuild.py all                          the whole tree
-    tools/selfhost/rebuild.py --mem 12G all swallow        and the compiler, by itself
+    tools/selfhost/rebuild.py all swallow                  and the compiler, alone in memory;
+                                                           if 8 GiB are too few: --mem 12G
     tools/selfhost/rebuild.py --install --carry hello kernel rootfs
                                                            install it, reboot, and again
 
@@ -239,7 +240,7 @@ def install(m, targets, new):
 def main():
     ap = argparse.ArgumentParser(description="Wiffer builds Wiffer, and the host compares.")
     ap.add_argument("targets", nargs="+", metavar="target")
-    ap.add_argument("--mem", default="8G", help="the guest's memory (default 8G; the compiler itself needs more)")
+    ap.add_argument("--mem", default="8G", help="the guest's memory (default 8G; the compiler itself has only run with 12G)")
     ap.add_argument("--cpus", type=int, default=4)
     ap.add_argument("--jobs", type=int, help="wbuild's -j (default: its own, one for each CPU, at most 4)")
     ap.add_argument("--memory", type=int, help="wbuild's -m, in MiB (default: 3/4 of what is free)")

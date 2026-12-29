@@ -34,7 +34,7 @@ writer (`WIFFER_ASM` and `WIFFER_LINKER` don't count then), and writes the hashe
 `wbuild hello` (or `kernel`, or nothing for all; `--times` says how far it is) and `wbuild verify
 ../wiffer.reference hello`. `tools/selfhost/rebuild.py hello` does that without a window, and
 compares the bytes on the host, too: `--carry hello kernel rootfs` takes the other programs from the
-host's build, `all` is the whole tree, `--mem 12G all swallow` the compiler as well, and
+host's build, `all` is the whole tree, `all swallow` the compiler as well (it has only run with `--mem 12G`), and
 `--install` installs the result, reboots and builds again. Without KVM a compile takes 13 to 15
 times as long as on the host.
 

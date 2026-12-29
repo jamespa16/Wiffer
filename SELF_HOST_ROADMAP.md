@@ -1539,7 +1539,7 @@ them.
   interpreter and in QEMU, and compare what it says. Wiffer has no environment: the
   `SWALLOW_...=` settings are arguments, too.
 - **The build:** `WIFFER_STAGE1=1 ./build.sh` (`wbuild --stage1`) also makes `build/user/swallow`: 684 files, by our compiler, linked with wld.
-  `tools/selfhost/mkimage.py` adds it to the image's rootfs as `/bin/swallow`. No other build and
+  Its rootfs.tar has it as `/bin/swallow` (since SH13; before, `mkimage.py` added it). No other build and
   no other image has it. The program has 21.9 MB, the object 43.1; the compile takes about 13
   minutes and 5.6 GiB. At `-Onone` it was made in a third of the time, with 39.4 MB, and ran 32
   times slower: about half of the samples were in the runtime's retain and release and the small
@@ -1760,7 +1760,7 @@ old one.
 - **Fixed on the way:** `WIFFER_LINKER=wld` failed from a clean tree (it still
   linked SH1's removed `boot.o`); build.sh ignored `lib/*/FLAGS`; the `build/`
   ignore pattern also hid `lib/build`.
-- Swallow's command table is provisional. Killing `wbuild` leaves its running
+- Swallow's command table was provisional until SH13. Killing `wbuild` leaves its running
   jobs behind (no process groups).
 
 **As built, part 2: booting from disk (2026-12-22).**
@@ -1786,7 +1786,7 @@ old one.
   one file.
 - `--test --selfhost` has `selfhost-install` sections for BIOS and UEFI
   (`serial_session.py --install-only`).
-- **Not tested:** KVM, real hardware, and a kernel that Wiffer built itself (SH13).
+- **Not tested:** KVM, real hardware, and a kernel that Wiffer built itself (that came with SH13).
 - Two selftest timing checks (`6D`: a sleeper per CPU, the APs' timer rate) failed
   now and then at a host load of 25 to 115 while this was tested. The sleeper check
   passed 8 of 8 on both kernels at a lower load; the timer check failed once in 8 on
@@ -1811,6 +1811,56 @@ old one.
 6. Timings: a clean build and a one-file rebuild, `-j1` and `-j4`.
 
 **Done when:** steps 1–5 pass and the timings are recorded.
+
+**As built, part 1: the toolchain inside Wiffer (2026-12-28).** Wiffer made its own kernel, four
+programs, libwiffer's objects and `rootfs.tar`, with the host's bytes; it was installed, booted, and
+made them again. The whole tree and the compiler's own rebuild are still to be run.
+
+- **`/bin/wld` and `/bin/wiffer-as`** are the host tools' own drivers (`tools/wld/wld_command.swift`,
+  `tools/asm/asm_command.swift`) over libwiffer's files instead of the C library's. They are in every
+  image: 349 and 395 KB, no special case in the build, and the default harness tests them.
+- **One command table.** `BuildCommands` in `lib/build` makes both sides' commands; Wiffer's differ from
+  those of the host's `--stage1` build only in the tools' paths, and `--hosttest build` checks that
+  for the whole tree. `stdlib.list` is a job of `wbuild`'s own, because Wiffer has no `find`.
+- **The reference is the host's `WIFFER_STAGE1=1 ./build.sh`.** It now implies our assembler and linker,
+  and `wbuild` writes its `rootfs.tar`, since clang's, lld's and bsdtar's output has other bytes. It ends with
+  `build/reference.sha256`; `mkimage.py` puts that at `/disk/src/wiffer.reference` if it is this
+  build's, and `wbuild verify ../wiffer.reference [target...]` compares.
+- **One binary comes from outside:** `libswiftUnicodeDataTables.a`, from the swift.org toolchain, linked
+  into every program. The rootfs of the stage 1 build carries it at `/lib/`, next to `/bin/swallow`. To make it
+  here would take upstream's table generator, which is C++ and Foundation.
+- **Memory:** the table's figures are the host's measured peaks with some room. What the compiler reports in Wiffer is
+  below them (kernel 918 MiB, estimate 2,500). The compiler's own compile is estimated at 6,500 and so runs alone.
+- **`tools/selfhost/rebuild.py`** boots the image, builds the targets, compares them in Wiffer and byte for
+  byte on the host, checks the disk, and with `--install` does the round trip.
+
+Measured on an M3 under QEMU without KVM, 8 GiB, 4 CPUs, `-j1`; `rebuild.py --carry --install --jobs 1
+hello wc wld wiffer-as kernel libwiffer rootfs`. "Second" is after the reboot into what the first one made.
+Memory is what the compiler reports.
+
+| | bytes | first | second | memory |
+|---|---|---|---|---|
+| `hello` | 13,992 | 68 s | 69 s | 296 MiB |
+| `wc` | 33,816 | 73 s | 73 s | 301 MiB |
+| `wld` | 348,824 | 201 s | 201 s | 386 MiB |
+| `wiffer-as` | 395,160 | 196 s | 198 s | 415 MiB |
+| `kernel.elf` | 2,273,984 | 15.3 min | 15.5 min | 918 MiB |
+| `start.o`, `font.o` | 1,984 and 11,512 | under 1 s | under 1 s | |
+| `rootfs.tar` | 47,534,592 | 2 s | 5 s | |
+| all | | 24.4 min | 24.6 min | |
+
+`rootfs.tar` had 27 programs carried over from the host's build. No product ever differed. With the default
+jobs, `hello`, `wc`, libwiffer and the rootfs took 106 s, three jobs at once.
+
+**Still to run,** each with one command (they build the host's side first):
+
+- `tools/selfhost/rebuild.py all`: the whole tree, `browse` and `js` with it.
+- `tools/selfhost/rebuild.py --install all`: the same, installed, rebooted and built again.
+- `tools/selfhost/rebuild.py all swallow`: the compiler, too (step 2). The self-compile has only run with
+  12 GiB (SH10). The 6,656 MiB that a process may own of 8 should do; `--mem 12G` if not.
+
+**Not tested:** those three; steps 4's harness run on a self-built system and 5's edit and incremental
+build; `-j4` on more than small programs; `rebuild.py --uefi`; KVM and real hardware.
 
 ---
 
