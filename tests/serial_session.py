@@ -255,6 +255,7 @@ CHECKS = [
     # the shell carries on.
     ("ls /bin", "  hello\r\n"),
     ("hello", "\r\nHello from ring 3!\r\n"),
+    ("bigtest floats", "floats: 30 + 24 numbers from text, 10 strided ok"),
     ("args one two", "argc=3\r\nargv[0]=args\r\nargv[1]=one\r\nargv[2]=two\r\n"),
     # The text line: "\u00e9" and "e" with a combining accent are equal and one key.
     ("alloc", "alloc: text true false 2 27 27 2 true\r\nalloc: checksum 67415360436\r\n"),

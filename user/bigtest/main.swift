@@ -1,9 +1,10 @@
 // /bin/bigtest: what a compiler asks of a machine (SH11). Run by the
-// harness's `selfhost` section; every kind prints one line ending in "ok".
+// harness's `selfhost` section, `floats` in every run; every kind prints one line ending in "ok".
 //   bigtest bss            writes and reads a 128 MiB .bss, sparsely then whole
 //   bigtest stack <MiB>    recurses that deep (needs a PT_GNU_STACK that size)
 //   bigtest args <n>       runs itself with n arguments; the child checks them
 //   bigtest read <file>    reads a file to the end, 64 KiB at a time
+//   bigtest floats         Double("2.5"), Float("2.5") and strides (floats.swift)
 
 let blockSize = 64 * 1024
 
@@ -29,7 +30,7 @@ func argument(_ i: Int) -> String {
 }
 
 let args = Process.args
-guard args.count >= 2 else { fail("usage: bigtest bss | stack <MiB> | args <n> | read <file>") }
+guard args.count >= 2 else { fail("usage: bigtest bss | stack <MiB> | args <n> | read <file> | floats") }
 let number = args.count > 2 ? Int(args[2]) ?? -1 : -1
 
 switch args[1] {
@@ -92,5 +93,6 @@ case "read":
         guard total == size else { fail("read \(total) of \(size) bytes") }
         print("read: \(total) bytes, \(marks) marks, hash \(hash), \(Time.now - started) ms ok")
     } catch { fail("read: \(errnoMessage(error.errno))") }
+case "floats": checkFloats()
 default: fail("unknown kind '\(args[1])'")
 }

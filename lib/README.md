@@ -33,7 +33,8 @@ lib/<name>/
 ```
 
 `lib/dns` is host-test only: its `SRCS` compiles the kernel's net_dns.swift
-against stand-ins in `lib/dns/stubs.swift`. Every test binary also links
+against stand-ins in `lib/dns/stubs.swift`. So is `lib/libm`: libwiffer's
+libm.swift against the host's own `fma` and `fmod`. Every test binary also links
 `hosttest/guard.c`, a watchdog that fails the run on a runaway allocation
 (`WIFFER_HOSTTEST_MAX_MB`, default 1024) or a hang (`WIFFER_HOSTTEST_MAX_SECS`).
 

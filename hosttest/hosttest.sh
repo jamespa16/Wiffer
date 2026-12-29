@@ -87,7 +87,7 @@ run_lib() {
     # vendored; globs allowed.
     if [[ -f "lib/$n/SRCS" ]]; then
       for f in $(cat "lib/$n/SRCS"); do
-        dup=0; for e in "${SRCS[@]}"; do [[ "$e" == "$f" ]] && dup=1; done
+        dup=0; for e in "${SRCS[@]+"${SRCS[@]}"}"; do [[ "$e" == "$f" ]] && dup=1; done
         (( dup )) || SRCS+=("$f")
       done
     fi

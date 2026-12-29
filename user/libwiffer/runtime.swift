@@ -199,13 +199,7 @@ public func wifferRound(_ x: Double) -> Double {
 }
 
 @_cdecl("fmod")
-public func wifferFmod(_ x: Double, _ y: Double) -> Double {
-    if y == 0 || x.isNaN || y.isNaN || x.isInfinite { return .nan }
-    if y.isInfinite { return x }
-    let q = x / y
-    if q.magnitude >= 4_503_599_627_370_496.0 { return 0 }
-    return x - wifferTrunc(q) * y
-}
+public func wifferFmodC(_ x: Double, _ y: Double) -> Double { wifferFmod(x, y) }
 
 @_cdecl("ceilf")
 public func wifferCeilf(_ x: Float) -> Float { Float(wifferCeil(Double(x))) }
@@ -217,6 +211,12 @@ public func wifferRoundf(_ x: Float) -> Float { Float(wifferRound(Double(x))) }
 public func wifferTruncf(_ x: Float) -> Float { Float(wifferTrunc(Double(x))) }
 @_cdecl("fmodf")
 public func wifferFmodf(_ x: Float, _ y: Float) -> Float { Float(wifferFmod(Double(x), Double(y))) }
+
+// libm.swift has these and `fmod`.
+@_cdecl("fma")
+public func wifferFMAC(_ x: Double, _ y: Double, _ z: Double) -> Double { wifferFMA(x, y, z) }
+@_cdecl("fmaf")
+public func wifferFMAfC(_ x: Float, _ y: Float, _ z: Float) -> Float { wifferFMAf(x, y, z) }
 
 // MARK: free (Phase 9H)
 

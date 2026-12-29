@@ -214,12 +214,13 @@ These rules of ours go further, for programs and for `lib/`:
   `debugPrint`, `systemInfo`, `bootInfo`, `pmm`, `heapLock`, `frameSize`, `puts`.
 * **No C libraries** (project rule): no third-party C for anything. Swift
   first; C/asm only where Swift can't express it (see `start.S`).
-* **No libm.** libwiffer provides `ceil floor round trunc fmod` (and the
-  `f` variants) as Swift shims, so `.rounded()`, `.truncatingRemainder`
-  work. `sin`/`cos`/`atan2`/`acos` are **not** available: use `rasterSin`,
+* **No libm.** libwiffer provides `ceil floor round trunc fmod fma` (and the
+  `f` variants) as Swift shims, so `.rounded()`, `.truncatingRemainder`, `.addingProduct`,
+  `Double("2.5")`, `Float("2.5")` and `stride` over a `Double` work; the last four need `fma`, which
+  rounds once, as the hardware's does (`user/libwiffer/libm.swift`). A program that uses none of them
+  has none of it. `sin`/`cos`/`atan2`/`acos` are **not** available: use `rasterSin`,
   `rasterCos`, `rasterAtan2`, `rasterAcos` from `lib/raster`. `sqrt` is
-  `.squareRoot()` (an instruction). There is no `fma` either, so `Double("2.5")`
-  compiles but doesn't link; printing a `Double` or `Float` works.
+  `.squareRoot()` (an instruction).
 * **Single-threaded processes.** No threads; one blocking multiplexer
   (`wait`). Mutable globals are OK in programs; in `lib/` avoid them unless
   documented (host tests run every case in one process).
@@ -796,6 +797,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | http | url | HTTP/1.1 response parser, request builder, cookies, cache, pool, redirects |
 | fetch | tls http inflate url | One HTTP(S) exchange: request → events, TLS + decoding glued |
 | dns | bytes | Host-test only (tests the kernel's `net_dns.swift`) |
+| libm | — | Host-test only (tests libwiffer's `libm.swift` against the host's `fma` and `fmod`) |
 | font | bytes | TrueType reader, rasterizer, glyph cache, text runs, line breaking, font registry |
 | image | inflate bytes svg | PNG, GIF (first frame), JPEG, WebP (lossless, lossy, alpha; first frame), SVG → `ImageBitmap`; scaling, blending |
 | svg | xml raster css | SVG DOM, CSS styling, renderer |
