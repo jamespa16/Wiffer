@@ -7,6 +7,9 @@ struct BuildRunOptions {
     var memoryMB = 4096
     /// Ignore the cache.
     var force = false
+    /// Say at once when a job ends and how long it took, and have our compiler print its times and
+    /// memory. (Its output isn't changed by that, so it isn't part of the keys.)
+    var times = false
 }
 
 /// How a child ended, in words. (Wiffer's WaitStatus: exit codes below 0x100;
@@ -41,6 +44,16 @@ func buildMentionsSIMD(_ text: [UInt8]) -> Bool {
     return false
 }
 
+/// `.listSources`: what `find <directory> -name '*.swift' | LC_ALL=C sort` prints.
+func buildSourceList<H: BuildHost>(_ host: H, _ directory: String) throws(BuildError) -> [UInt8] {
+    var paths: [String] = []
+    buildWalk(host, directory) { if $0.hasSuffix(".swift") { paths.append($0) } }
+    guard !paths.isEmpty else { throw BuildError(message: "no .swift files in \(directory)") }
+    var out: [UInt8] = []
+    for p in paths.sorted(by: buildPrecedes) { out += Array(p.utf8) + [0x0A] }
+    return out
+}
+
 final class BuildRunner<H: BuildHost> {
     private struct Job {
         var step = 0
@@ -49,6 +62,7 @@ final class BuildRunner<H: BuildHost> {
         var output: [UInt8] = []
         var symbols = ""
         var logs = false
+        var started = 0
     }
 
     /// Most of a step's output that is kept.
@@ -60,6 +74,7 @@ final class BuildRunner<H: BuildHost> {
     private let keys: BuildKeys<H>?
     private var state: [Job]
     private var shown = 0
+    private var startedAt = 0
     private(set) var scheduler: BuildScheduler
     private(set) var cached = 0
 
@@ -77,6 +92,7 @@ final class BuildRunner<H: BuildHost> {
 
     /// True if every job succeeded.
     func run() -> Bool {
+        startedAt = host.milliseconds()
         while true {
             while let i = scheduler.next() { begin(i) }
             show(all: false)
@@ -110,6 +126,7 @@ final class BuildRunner<H: BuildHost> {
 
     private func begin(_ i: Int) {
         let job = plan.jobs[i]
+        state[i].started = host.milliseconds()
         do throws(BuildError) {
             if let stamp = job.stamp, let keys {
                 state[i].key = keys.key(job)
@@ -154,6 +171,10 @@ final class BuildRunner<H: BuildHost> {
                     guard host.write(output, Array((line + "\n").utf8) + bytes) else {
                         throw BuildError(message: "can't write \(output)")
                     }
+                case .listSources(let directory, let output):
+                    guard host.write(output, try buildSourceList(host, directory)) else {
+                        throw BuildError(message: "can't write \(output)")
+                    }
                 case .tar(let output, let parts):
                     guard host.write(output, try buildTar(host, parts)) else {
                         throw BuildError(message: "can't write \(output)")
@@ -183,6 +204,8 @@ final class BuildRunner<H: BuildHost> {
         var out = errors
         if let stdout { out = stdout } else if separate(plan.jobs[i].steps[state[i].step]) { out = logPath(i, "out") }
         state[i].logs = true
+        var argv = argv
+        if options.times, argv[0] == plan.compiler, argv.count > 1, argv[1] != "check" { argv.insert("SWALLOW_TIMES=1", at: 1) }
         guard let token = host.spawn(argv, stdout: out, stderr: errors) else {
             throw BuildError(message: "can't run \(argv.first ?? "")")
         }
@@ -219,7 +242,7 @@ final class BuildRunner<H: BuildHost> {
             if failure == nil && buildMentionsSIMD(out) {
                 failure = "SSE instructions in \(state[i].symbols) (runs before SSE is enabled)"
             }
-        case .run, .prepend, .tar: break
+        case .run, .prepend, .listSources, .tar: break
         }
         state[i].output += errors
         if let failure {
@@ -239,6 +262,10 @@ final class BuildRunner<H: BuildHost> {
         if state[i].logs {
             _ = host.removeFile(logPath(i, "err"))
             _ = host.removeFile(logPath(i, "out"))
+        }
+        if options.times {
+            let now = host.milliseconds()
+            host.say("wbuild: \(now - startedAt) ms: \(plan.jobs[i].label) \(failure == nil ? "took" : "failed after") \(now - state[i].started) ms")
         }
         log(i, failure.map { "FAILED: \(plan.jobs[i].label): \($0)" } ?? "OK: " + plan.jobs[i].label)
         scheduler.finish(i, ok: failure == nil)

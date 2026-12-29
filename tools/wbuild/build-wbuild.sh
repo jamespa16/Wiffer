@@ -14,4 +14,6 @@ esac
 swiftc -enable-experimental-feature Embedded -wmo -parse-as-library -O \
   -Xfrontend -disable-swift-specific-llvm-optzns -import-objc-header tools/wbuild/wbuild_host.h \
   lib/build/*.swift lib/crypto/*.swift lib/bytes/*.swift tools/wbuild/*.swift hosttest/runtime.swift \
-  "$EMB/libswiftUnicodeDataTables.a" "$EMB/libswiftEmbeddedPlatformPOSIX.a" -o "$OUT"
+  "$EMB/libswiftUnicodeDataTables.a" "$EMB/libswiftEmbeddedPlatformPOSIX.a" -o "$OUT.new"
+# It may be this very program that runs us.
+mv "$OUT.new" "$OUT"

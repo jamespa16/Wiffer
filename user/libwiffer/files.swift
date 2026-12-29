@@ -203,6 +203,30 @@ enum FS {
         _ = try checked(r)
     }
 
+    /// A whole file, in pieces of 256 KiB; an error in the middle is an error, not a shorter file.
+    static func read(_ path: String) throws(SysError) -> [UInt8] {
+        let f = try File.open(path)
+        defer { f.close() }
+        let info = try f.stat()
+        if info.kind == StatKind.directory { throw SysError(errno: Errno.EISDIR) }
+        var out: [UInt8] = []
+        out.reserveCapacity(Int(clamping: min(info.size, 1 << 32)))
+        while true {
+            let chunk = try f.read(max: 256 << 10)
+            if chunk.isEmpty { return out }
+            out.append(contentsOf: chunk)
+        }
+    }
+
+    /// Create a file or replace its contents.
+    static func write(_ path: String, _ bytes: [UInt8]) throws(SysError) {
+        let f = try File.open(path, flags: OpenFlags.write | OpenFlags.create | OpenFlags.truncate)
+        let n = f.writeAll(bytes), end = f.close()
+        _ = try checked(n)
+        _ = try checked(end)
+        if n != bytes.count { throw SysError(errno: Errno.EIO) }
+    }
+
     /// Write out every mounted disk's metadata and flush the disks.
     static func sync() throws(SysError) { _ = try checked(syscall(SyscallNumber.sync)) }
 

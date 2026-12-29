@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the host wld driver (lib/wld + tools/wld/main.swift) as an Embedded
+# Build the host wld driver (lib/wld + tools/wld) as an Embedded
 # Swift host binary, like the --hosttest runners. Usage: build-wld.sh <out>
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -13,5 +13,5 @@ case "$TRIPLE" in
 esac
 swiftc -enable-experimental-feature Embedded -wmo -parse-as-library -O \
   -Xfrontend -disable-swift-specific-llvm-optzns -import-objc-header tools/wld/wld_host.h \
-  lib/wld/*.swift tools/wld/main.swift hosttest/runtime.swift \
+  lib/wld/*.swift tools/wld/*.swift hosttest/runtime.swift \
   "$EMB/libswiftUnicodeDataTables.a" "$EMB/libswiftEmbeddedPlatformPOSIX.a" -o "$OUT"

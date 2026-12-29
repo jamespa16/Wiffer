@@ -13,10 +13,10 @@ mkdir tools; cp "$repo/tools/build-key.py" tools
 for f in kernel.swift Zed.swift alpha.swift alpha_two.swift heap.swift .hidden.swift \
     abi/syscalls.swift bridge.h cpu.S font.S fonts/font fonts/sub/deep fonts/sub-x fonts/.dot linker.ld \
     lib/bytes/reader.swift lib/crypto/{common,tables,sha2,chacha,drbg}.swift \
-    lib/asm/a.swift tools/asm/driver.swift lib/wld/w.swift tools/wld/main.swift tools/wld/wld_host.h \
+    lib/asm/a.swift tools/asm/driver.swift tools/asm/command.swift lib/wld/w.swift tools/wld/command.swift lib/build/b.swift lib/bytes/z.swift tools/wbuild/w.swift tools/wld/main.swift tools/wld/wld_host.h \
     lib/{codegen,nativesil,siltext,silload,sillower,silopt,silgen,swallow}/a.swift lib/swallow/shims/s.swift \
     tools/swallow/compile/main.swift tools/swallow/compile/swallow/platform.swift tools/swallow/silroute/{load,check}.swift tools/swallow/silroute/hostfiles/files.swift tools/swallow/silroute/silopt/outline.swift tools/swallow/silgen/build.sh vendor/swift-syntax/Sources/s.swift tools/swallow/silroute/silopt/a.swift lib/silopt/tests/silopt_{library,filecheck}.swift vendor/swift-compiler-sources/s.swift \
-    vendor/swift-stdlib/core/s.swift tools/swallow/silroute/main.swift tools/swallow/silcorpus/local/js.decls \
+    vendor/swift-stdlib/core/s.swift vendor/swift-stdlib/core-x/s.swift vendor/swift-stdlib/core/deep/t.swift vendor/swift-stdlib/README.txt tools/swallow/silroute/main.swift tools/swallow/silcorpus/local/js.decls \
     hosttest/host.h hosttest/runtime.swift \
     user/libwiffer/{runtime,asm}.swift user/libwiffer/start.S user/libwiffer/font.S user/user.ld \
     rootfs/motd rootfs/etc/hosts rootfs/js/example lib/js/fixtures/bench/one.js limine.conf \
@@ -83,6 +83,13 @@ chmod +x bin/tool
 for t in swallow wiffer-as wld swiftc clang ld.lld llvm-nm llvm-objdump bsdtar xorriso limine; do ln -s tool "bin/$t"; done
 printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/wld/build-wld.sh; chmod +x tools/wld/build-wld.sh
 printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/swallow/silroute/build-silroute.sh
+# (wbuild's own commands name their output first, or alone after an option.)
+cat > tools/wbuild/build-wbuild.sh <<'TOOL'
+#!/bin/sh
+printf '#!/bin/sh\nfor a; do case "$a" in build/*.tar|build/*.sha256) echo "wbuild $*" > "$a"; exit ;; esac; done\n' > "$1"
+chmod +x "$1"
+TOOL
+chmod +x tools/wbuild/build-wbuild.sh
 printf '#!/bin/sh\nmkdir -p build/silcorpus/Stdlib\necho decls > build/silcorpus/Stdlib/Swift.decls\n' > tools/swallow/silcorpus/stdlib.sh
 printf 'plain p uses-all\np-x\n\t p_y' > tools/swallow/compile/PROGRAMS
 printf 'diamond\n' > tools/swallow/compile/swallow/LIBS

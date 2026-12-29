@@ -12,14 +12,18 @@ A GPT disk (sparse on the host):
                  /limine/limine.conf            made from the repo's: `wiffer`
                                                 and `wiffer-previous`
                  /kernel.elf /rootfs.tar /fat32-lfn.sparse
-                                                with WIFFER_STAGE1=1 (build.sh)
-                                                the rootfs has /bin/swallow, too
+                                                of a WIFFER_STAGE1=1 build.sh,
+                                                which puts into the rootfs what
+                                                Wiffer needs to build itself
                  /kernel.elf.prev /rootfs.tar.prev   for `wiffer-previous`;
                                                 `wbuild install` keeps them
                  /boot.manifest                 what was copied, below
   partition 2  Microsoft basic data, FAT32, the rest, at /disk in Wiffer:
                  /src/wiffer/...                the checkout's `git ls-files`
                  /src/wiffer.manifest           what was copied, below
+                 /src/wiffer.reference          build/reference.sha256, if the
+                                                build above has one: what
+                                                `wbuild verify` compares with
   partition 3  BIOS boot, 1 MiB (physically first): Limine's second stage,
                which `limine bios-install` puts nowhere else on a GPT disk
 
@@ -36,13 +40,11 @@ Read results back with the same tool the harness uses:
 """
 import argparse
 import hashlib
-import io
 import os
 import re
 import struct
 import subprocess
 import sys
-import tarfile
 import time
 import uuid
 import zlib
@@ -58,6 +60,7 @@ ALIGN = MiB
 BIOS_BOOT_TYPE = uuid.UUID("21686148-6449-6E6F-744E-656564454649")
 SRC = "/src/wiffer"
 MANIFEST = "/src/wiffer.manifest"
+REFERENCE = "/src/wiffer.reference"
 MAX_MANIFEST = 16 * MiB
 BOOT_MANIFEST = "/boot.manifest"
 PAIR = ("/kernel.elf", "/rootfs.tar")
@@ -155,22 +158,33 @@ def mkdirs(v, path):
             v.mkdir(parts[:i])
 
 
-def with_program(rootfs, name, data):
-    """The ustar archive `rootfs` with /bin/<name> at its end, always the same bytes."""
-    out = io.BytesIO(rootfs)
-    with tarfile.open(fileobj=out, mode="a", format=tarfile.USTAR_FORMAT) as tar:
-        info = tarfile.TarInfo(f"./bin/{name}")
-        info.size, info.mode, info.uname, info.gname = len(data), 0o755, "root", "root"
-        tar.addfile(info, io.BytesIO(data))
-    return out.getvalue()
+def reference(build):
+    """build/reference.sha256 if it is about the kernel and rootfs that are there, else None: a
+    build without WIFFER_STAGE1=1 leaves an older one behind."""
+    path = os.path.join(build, "reference.sha256")
+    if not os.path.exists(path):
+        return None
+    data = read(path)
+    hashes = {p: h for h, _, p in (line.partition("  ") for line in data.decode().splitlines())}
+    for name in ("kernel.elf", "rootfs.tar"):
+        if hashes.get("build/" + name) != hashlib.sha256(read(os.path.join(build, name))).hexdigest():
+            return None
+    return data
 
 
-def boot_rootfs(build):
-    """build/rootfs.tar; if the build made our compiler for Wiffer, with it."""
-    rootfs = read(os.path.join(build, "rootfs.tar"))
-    if os.environ.get("WIFFER_STAGE1", "0") != "1":
-        return rootfs  # (one that is there is an older build's)
-    return with_program(rootfs, "swallow", read(os.path.join(build, "user", "swallow")))
+def sync_reference(img, kernel_dir=None):
+    """Bring REFERENCE up to date, or remove it. True if it changed."""
+    data = reference(kernel_dir or os.path.join(ROOT, "build"))
+    with fat32.Volume(img, part="data") as v:
+        old = v.read(REFERENCE) if v.exists(REFERENCE) else None
+        if old == data:
+            return False
+        if data is None:
+            v.remove(REFERENCE)
+        else:
+            mkdirs(v, os.path.dirname(REFERENCE))
+            v.write(REFERENCE, data)
+    return True
 
 
 def sync_boot(img, cmdline, kernel_dir=None):
@@ -181,7 +195,7 @@ def sync_boot(img, cmdline, kernel_dir=None):
         {"/EFI/BOOT/BOOTX64.EFI": read(os.path.join(share, "BOOTX64.EFI"))},
         {"/limine/limine-bios.sys": read(os.path.join(share, "limine-bios.sys"))},
         {"/limine/limine.conf": limine_conf(cmdline)},
-        {kernel: read(os.path.join(build, "kernel.elf")), rootfs: boot_rootfs(build)},
+        {kernel: read(os.path.join(build, "kernel.elf")), rootfs: read(os.path.join(build, "rootfs.tar"))},
         {"/fat32-lfn.sparse": read(os.path.join(ROOT, "tests", "fixtures", "fat32-lfn.sparse"))},
     ]
     changed = []
@@ -306,6 +320,8 @@ def make(img, size="8G", cmdline="", fresh=False, src=True):
     boot = sync_boot(img, cmdline)
     if boot:
         print(f"{img}: /boot: {', '.join(p[1:] for p in boot)}")
+    if sync_reference(img):
+        print(f"{img}: /disk{REFERENCE}: {'the hashes of this build' if reference(os.path.join(ROOT, 'build')) else 'removed'}")
     if src:
         started = time.monotonic()
         written, removed = sync_src(img)

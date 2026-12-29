@@ -26,7 +26,17 @@ rebuilds.
 
 `WIFFER_STAGE1=1 ./build.sh` (`wbuild --stage1`) also makes our compiler as a program for
 Wiffer, `build/user/swallow`, for the `--selfhost` image: about 13 more minutes and 6 GB.
-SELF_HOST_ROADMAP.md SH10.
+It makes everything as Wiffer itself does, with our assembler, our linker and wbuild's archive
+writer (`WIFFER_ASM` and `WIFFER_LINKER` don't count then), and writes the hashes to
+`build/reference.sha256`. SELF_HOST_ROADMAP.md SH10, SH13.
+
+**Building inside Wiffer.** `WIFFER_STAGE1=1 ./run.sh --selfhost`, then `cd /disk/src/wiffer`,
+`wbuild hello` (or `kernel`, or nothing for all; `--times` says how far it is) and `wbuild verify
+../wiffer.reference hello`. `tools/selfhost/rebuild.py hello` does that without a window, and
+compares the bytes on the host, too: `--carry hello kernel rootfs` takes the other programs from the
+host's build, `all` is the whole tree, `--mem 12G all swallow` the compiler as well, and
+`--install` installs the result, reboots and builds again. Without KVM a compile takes 13 to 15
+times as long as on the host.
 
 Successful kernel and user builds are cached separately in `build/cache/`.
 Keys include source contents and paths, dependency manifests, headers, fonts,

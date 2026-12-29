@@ -8,6 +8,7 @@ final class BuildMemoryHost: BuildHost {
     var now = 0
     var children: [(token: Int, end: Int, status: Int)] = []
     var started: [String] = []
+    var commands: [String] = []
     var text = ""
     var errors = ""
     var reads = 0
@@ -43,6 +44,7 @@ final class BuildMemoryHost: BuildHost {
     func spawn(_ argv: [String], stdout: String, stderr: String) -> Int? {
         if !missing.isEmpty && argv.contains(missing) { return nil }
         started.append(argv.last ?? "")
+        commands.append(buildJoin(argv))
         var time = 1
         for (i, a) in argv.enumerated() where i > 0 {
             if argv[i - 1] == "-t" { time = Int(a) ?? 1 }
@@ -147,7 +149,8 @@ func buildNameTests(_ t: Tests) {
 func buildSmallTree() -> BuildMemoryHost {
     BuildMemoryHost([("heap.swift", ""), ("kernel.swift", ""), ("abi/s.swift", ""), ("user/libwiffer/r.swift", ""),
                      ("user/hi/main.swift", ""), ("user/hi/LIBS", "b"), ("lib/a/a.swift", ""), ("lib/b/b.swift", ""),
-                     ("lib/b/DEPS", "a"), ("rootfs/motd", "hi\n"), ("lib/js/fixtures/bench/x.js", "x"), (buildOwnPrograms, "hi\n")])
+                     ("lib/b/DEPS", "a"), ("rootfs/motd", "hi\n"), ("lib/js/fixtures/bench/x.js", "x"), (buildOwnPrograms, "hi\n"),
+                     ("vendor/swift-stdlib/core/A.swift", ""), ("lib/swallow/shims/Bridge.swift", "")])
 }
 
 func buildManifestTests(_ t: Tests) {
@@ -335,13 +338,15 @@ func buildRunTests(_ t: Tests) {
     var o = BuildOptions(toolset: .swallow)
     func build() -> String { host.text = ""; host.started = []; _ = buildMain(host, o); return host.text }
     func said(_ s: String) -> Bool { buildFind(s, in: host.text.utf8) != nil }
-    t.check(build().hasSuffix("wbuild: ok: 4 jobs, 0 cached, at most 2 at once, 4 ms\n") && host.started.count == 8, "a first build runs everything",
+    // The kernel: compile, assemble twice, link, check; libwiffer: assemble twice; hi: compile, link, check.
+    t.check(build().hasSuffix("wbuild: ok: 5 jobs, 0 cached, at most 2 at once, 8 ms\n") && host.started.count == 10, "a first build runs everything",
             host.text)
+    t.equal(host.files["build/stdlib.list"] ?? [], Array("vendor/swift-stdlib/core/A.swift\n".utf8), "the standard library's files")
     let first = host.files["build/rootfs.tar"]
     t.check(first != nil, "and packs rootfs.tar")
     _ = build()
-    t.equal(host.text, "CACHED: build/kernel.elf\nCACHED: user/libwiffer\n"
-            + "CACHED: user/hi\nCACHED: build/rootfs.tar\nwbuild: ok: 4 jobs, 4 cached, at most 1 at once, 0 ms\n", "a second one nothing")
+    t.equal(host.text, "CACHED: build/stdlib.list\nCACHED: build/kernel.elf\nCACHED: user/libwiffer\n"
+            + "CACHED: user/hi\nCACHED: build/rootfs.tar\nwbuild: ok: 5 jobs, 5 cached, at most 1 at once, 0 ms\n", "a second one nothing")
     host.files["lib/b/b.swift"] = [0x20]
     _ = build()
     t.check(said("CACHED: build/kernel.elf") && said("\nOK: user/hi"),
@@ -363,6 +368,14 @@ func buildRunTests(_ t: Tests) {
     o.run.force = false
     o.words = ["hi"]
     t.check(buildFind("kernel", in: build().utf8) == nil && said("CACHED: user/hi"), "one target")
+    o.run.times = true
+    host.files["user/hi/main.swift"] = [0x22]
+    _ = build()
+    t.check(said("CACHED: user/libwiffer") && said(" ms: user/hi took 3 ms\n") && host.commands.contains { $0.hasPrefix("swallow SWALLOW_TIMES=1 -o ") }
+            && host.commands.contains { $0.hasPrefix("swallow check ") }, "--times: each job's, and the compiler's", host.text)
+    o.run.times = false
+    _ = build()
+    t.check(said("CACHED: user/hi"), "which isn't in the keys", host.text)
     o.words = ["nope"]
     host.errors = ""
     _ = build()
@@ -375,7 +388,7 @@ func buildKeyTests(_ t: Tests) {
     func keys(_ toolset: BuildToolset, _ modes: BuildModes? = nil, versions: String = "v1",
               changing change: [(String, String?)] = []) -> [String: String] {
         let h = buildSmallTree()
-        for f in ["cpu.S", "font.S", "linker.ld", "user/user.ld", "fonts/f", "lib/wld/w.swift", "lib/asm/a.swift", "tools/asm/m.swift", "lib/sillower/s.swift",
+        for f in ["cpu.S", "font.S", "linker.ld", "user/user.ld", "fonts/f", "lib/wld/w.swift", "lib/asm/a.swift", "tools/asm/m.swift", "tools/wld/m.swift", "lib/sillower/s.swift",
                   "lib/codegen/s.swift", "lib/nativesil/s.swift", "lib/siltext/s.swift", "lib/silload/s.swift", "lib/silopt/s.swift", "tools/swallow/silroute/m.swift", "tools/swallow/silroute/silopt/o.swift",
                   "lib/silgen/s.swift", "lib/swallow/s.swift", "tools/swallow/compile/m.swift",
                   "build.sh", "user/libwiffer/start.S"] { h.files[f] = [] }
@@ -410,12 +423,18 @@ func buildKeyTests(_ t: Tests) {
         t.equal(moved([("fonts/g", "")]), "hi kernel", "\(name): a file in a directory")
         t.equal(moved([("rootfs/motd", "x")]), "rootfs", "\(name): rootfs")
         t.equal(moved([("README", "x")]), "", "\(name): anything else")
-        t.equal(moved([("user/new/main.swift", "")]), "rootfs", "\(name): a new program")
+        t.equal(moved([("user/new/main.swift", ""), (buildOwnPrograms, "hi new")]), "rootfs", "\(name): a new program")
     }
     let base = keys(.upstream)
     t.check(keys(.upstream, versions: "v2")["hi"] != base["hi"], "upstream: the compiler's version")
     t.check(keys(.upstream, changing: [("build.sh", "x")])["kernel"] != base["kernel"], "upstream: build.sh itself")
     t.check(keys(.swallow, changing: [("/bin/swallow", "new")])["hi"] != keys(.swallow)["hi"], "swallow: the compiler's contents")
+    for f in ["/bin/wld", "/" + buildUnicodeName, "vendor/swift-stdlib/core/A.swift", "vendor/swift-stdlib/new.swift", "lib/swallow/shims/SwiftShims.swift"] {
+        let k = keys(.swallow, changing: [(f, "new")]), old = keys(.swallow)
+        t.check(k["hi"] != old["hi"] && k["kernel"] != old["kernel"], "swallow: what everything is made with", f)
+    }
+    t.check(keys(.swallow, changing: [("/bin/wiffer-as", "new")])["libwiffer"] != keys(.swallow)["libwiffer"], "swallow: the assembler")
+    t.check(keys(.swallow, changing: [(buildOwnPrograms, "")]).isEmpty, "swallow: a program that isn't listed is an error")
     var wld = BuildModes.upstream; wld.wld = true
     var plain = BuildModes.upstream; plain.noLTO = true
     var asm = BuildModes.upstream; asm.swallowAsm = true
@@ -520,7 +539,7 @@ func buildTarTests(_ t: Tests) {
 func buildVerifyTests(_ t: Tests) {
     t.section("verify")
     let h = buildSmallTree()
-    for f in ["build/kernel.elf", "build/user/hi", "build/rootfs.tar"] { h.files[f] = Array(f.utf8) }
+    for f in ["build/kernel.elf", "build/user/start.o", "build/user/font.o", "build/user/hi", "build/rootfs.tar"] { h.files[f] = Array(f.utf8) }
     func command(_ words: [String]) -> Int {
         h.text = ""; h.errors = ""
         var o = BuildOptions(toolset: .swallow)
@@ -531,16 +550,28 @@ func buildVerifyTests(_ t: Tests) {
     t.equal(h.errors, "wbuild: no manifest: build/manifest.sha256\n", "no manifest: message")
     t.equal(command(["manifest"]), 0, "manifest")
     let text = String(decoding: h.files["build/manifest.sha256"] ?? [], as: UTF8.self)
-    t.check(buildLines(text).count == 4 && text.hasPrefix(buildHex(SHA256.hash(Array("build/kernel.elf".utf8))) + "  build/kernel.elf\n"),
+    t.check(buildLines(text).count == 6 && text.hasPrefix(buildHex(SHA256.hash(Array("build/kernel.elf".utf8))) + "  build/kernel.elf\n"),
             "sha256sum's format")
     t.equal(command(["verify"]), 0, "identical")
-    t.equal(h.text, "verify: 3 files are identical\n", "identical: message")
+    t.equal(h.text, "verify: 5 files are identical\n", "identical: message")
+    // The reference of a build with the compiler, where there is none.
+    h.files["ref"] = (h.files["build/manifest.sha256"] ?? []) + Array((String(repeating: "0", count: 64) + "  build/user/swallow\n").utf8)
+    t.equal(command(["verify", "ref"]), 0, "without the compiler")
+    t.equal(h.text, "not compared: build/user/swallow (it takes --stage1)\nverify: 5 files are identical\n", "without the compiler: message")
+    t.equal(command(["verify", "ref", "hi", "libwiffer"]), 0, "some targets")
+    t.equal(h.text, "verify: 3 files are identical\n", "some targets: message")
+    t.equal(command(["verify", "ref", "stdlib"]), 1, "a target without a product")
+    t.equal(command(["verify", "ref", "nope"]), 1, "an unknown target")
     h.files["build/user/hi"]?.append(0)
     h.files["build/rootfs.tar"] = nil
     h.files["user/more/main.swift"] = []
+    h.files[buildOwnPrograms] = Array("hi more".utf8)
     t.equal(command(["verify"]), 1, "differences")
     t.equal(h.text, "DIFFERS: build/user/hi\nMISSING: build/rootfs.tar\nNOT IN THE MANIFEST: build/user/more\n"
-            + "verify: 3 of 3 files are not the same\n", "differences: message")
+            + "verify: 3 of 6 files are not the same\n", "differences: message")
+    t.equal(command(["verify", "build/manifest.sha256", "kernel"]), 0, "a target that is the same")
+    t.equal(command(["verify", "build/manifest.sha256", "hi", "more"]), 1, "targets that aren't")
+    t.equal(h.text, "DIFFERS: build/user/hi\nNOT IN THE MANIFEST: build/user/more\nverify: 2 of 2 files are not the same\n", "targets that aren't: message")
     t.equal(command(["manifest", "m2"]), 1, "no manifest of half a build")
     let hash = String(repeating: "0", count: 64)
     for bad in ["x", hash, hash + " x", hash + "  ", hash + "  /etc/x", hash + "  a/../../b", String(repeating: "G", count: 64) + "  a",
@@ -704,7 +735,7 @@ func buildFixtureTests(_ t: Tests) {
     t.check(host.command([]) == 0 && has("OK: build/kernel.elf (swallow)"), "and run again", host.text)
     t.equal(host.command(["manifest"]), 0, "manifest")
     t.equal(host.command(["verify"]), 0, "verify")
-    t.equal(WBuildHost.shell("(sha256sum -c build/manifest.sha256 2>/dev/null || shasum -a 256 -c build/manifest.sha256) | grep -c OK"), "7",
+    t.equal(WBuildHost.shell("(sha256sum -c build/manifest.sha256 2>/dev/null || shasum -a 256 -c build/manifest.sha256) | grep -c OK"), "9",
             "sha256sum -c reads the manifest")
 }
 
@@ -738,12 +769,25 @@ func buildTreeTests(_ t: Tests) {
         t.check(buildLines(want).count > 100, "build.sh prints its commands \(variables)")
         buildSameLines(t, host.text, want + "\n", "the same commands as build.sh \(variables)")
     }
-    // Swallow's table covers the same sources.
-    t.equal(host.command(["--dry-run", "--toolchain", "swallow"]), 0, "dry run with Swallow")
-    let swallow = buildLines(host.text)
-    _ = host.command(["--dry-run", "--compiler", "upstream"])
-    func sources(_ lines: [String], _ compiler: String) -> [[Substring]] {
-        lines.filter { $0.hasPrefix(compiler) }.map { $0.split(separator: " ").filter { $0.hasSuffix(".swift") } }
+    // Wiffer's commands are those of its reference, but for where the tools are: that is why both
+    // make the same bytes.
+    let here = BuildToolPaths.host(host.upstream(versions: false)?.unicodeTables ?? "?"), there = BuildToolPaths.wiffer
+    let names = [("build/tools/wiffer-as", there.assembler), (here.linker, there.linker), (here.compiler, there.compiler),
+                 ("@" + here.stdlib, "@" + there.stdlib), (here.unicodeTables, there.unicodeTables)]
+    t.equal(host.command(["--dry-run", "--stage1"]), 0, "dry run of the reference")
+    var reference: [String] = []
+    for line in buildLines(host.text) {
+        // The name of a command's program, and of the files it is given; llvm-nm and llvm-objdump only look.
+        guard line.hasPrefix("build/tools/"), !line.hasPrefix("build/tools/wbuild ") else { continue }
+        reference.append(buildJoin(line.split(separator: " ").map { w in names.first { $0.0 == w }?.1 ?? String(w) }))
     }
-    t.check(sources(swallow, "swallow ") == sources(buildLines(host.text), "swiftc "), "Swallow compiles the same sources")
+    t.equal(host.command(["--dry-run", "--stage1", "--toolchain", "swallow"]), 0, "dry run in Wiffer")
+    var own = buildLines(host.text)
+    t.check(own.count > 100 && own[0] == "find vendor/swift-stdlib -name '*.swift' | LC_ALL=C sort > build/stdlib.list" && own[own.count - 2].hasPrefix("wbuild tar build/rootfs.tar "),
+            "the list first, the archive last")
+    own = own.filter { !$0.hasPrefix("find ") && !$0.hasPrefix("wbuild ") && !$0.isEmpty }
+    buildSameLines(t, buildJoin(own.map { $0 + "\n" }), buildJoin(reference.map { $0 + "\n" }), "the reference's commands, with Wiffer's tools")
+    // The list that build.sh's compiler gets (tools/swallow/compile/build.sh).
+    t.equal((try? buildSourceList(host, buildStdlibSources)) ?? [], Array((WBuildHost.shell("find vendor/swift-stdlib -name '*.swift' | LC_ALL=C sort") + "\n").utf8),
+            "the same list as find and sort")
 }

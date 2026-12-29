@@ -41,10 +41,21 @@ func buildManifestText<H: BuildHost>(_ host: H, _ products: [String]) throws(Bui
 }
 
 /// Report every difference; true if there are none. A product the manifest
-/// doesn't list counts as one.
-func buildVerify<H: BuildHost>(_ host: H, _ manifest: [BuildHashLine], products: [String]) -> Bool {
-    var bad = 0
+/// doesn't list counts as one. `only`: nothing but the products is compared,
+/// whatever else the manifest has.
+func buildVerify<H: BuildHost>(_ host: H, _ manifest: [BuildHashLine], products: [String], only: Bool) -> Bool {
+    var bad = 0, compared = 0
+    let wanted = Set(products)
     for line in manifest {
+        if !wanted.contains(line.path) {
+            if only { continue }
+            // Only --stage1 makes it; without, rootfs.tar has the one that is running.
+            if line.path == "build/user/" + buildStage1.name {
+                host.say("not compared: \(line.path) (it takes --stage1)")
+                continue
+            }
+        }
+        compared += 1
         guard host.isFile(line.path), let bytes = host.read(line.path) else {
             host.say("MISSING: " + line.path)
             bad += 1
@@ -58,8 +69,9 @@ func buildVerify<H: BuildHost>(_ host: H, _ manifest: [BuildHashLine], products:
     let listed = Set(manifest.map { $0.path })
     for p in products where !listed.contains(p) {
         host.say("NOT IN THE MANIFEST: " + p)
+        compared += 1
         bad += 1
     }
-    host.say(bad == 0 ? "verify: \(manifest.count) files are identical" : "verify: \(bad) of \(manifest.count) files are not the same")
+    host.say(bad == 0 ? "verify: \(compared) files are identical" : "verify: \(bad) of \(compared) files are not the same")
     return bad == 0
 }

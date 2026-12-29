@@ -1,10 +1,13 @@
 """SH12: /bin/wbuild inside Wiffer, for tests/serial_session.py.
 
-There's no compiler in Wiffer yet, so the tree on the disk is lib/build's
+Only the self-host machine has a compiler, so the tree on the disk is lib/build's
 fixture (lib/build/tests/fixture.sh), built on the host by the host wbuild
 with stand-in tools. In Wiffer, wbuild must print build.sh's commands for it,
 find every job cached (so its keys are the host's), pack the same rootfs.tar,
-and run, order and fail jobs made of ordinary programs.
+and run, order and fail jobs made of ordinary programs. tools/selfhost/rebuild.py
+is about real builds.
+
+/bin/wiffer-as and /bin/wld, which every image has, make a small program here.
 """
 import os
 import re
@@ -19,6 +22,25 @@ JOBS = {
     "failing": "a : sleep 700\nb : crash exit\nc after b : echo never\nd : echo never\n",
     "faulting": "a : echo fine\nb after a : crash null\n",
 }
+# A program of one file, as Wiffer's own assembler and linker make it.
+HELLO_S = b"""// write(1, text, size), exit(0)
+    .text
+    .globl _start
+_start:
+    movl $23, %eax
+    movl $1, %edi
+    leaq text(%rip), %rsi
+    movl $size, %edx
+    syscall
+    xorl %eax, %eax
+    xorl %edi, %edi
+    syscall
+    ud2
+    .section .rodata,"a"
+text:
+    .ascii "made in Wiffer\\n"
+    .set size, . - text
+"""
 MODES = [("", ""), ("WIFFER_ASM=swallow", " --asm swallow"), ("WIFFER_NOLTO=1", " --nolto"), ("WIFFER_LINKER=wld", " --linker wld"),
          ("WIFFER_COMPILER=upstream", " --compiler upstream"),
          ("WIFFER_COMPILER=upstream WIFFER_NOLTO=1", " --compiler upstream --nolto"),
@@ -60,6 +82,10 @@ class Fixture:
                                     "bin/hello=build/user/hello"], cwd=self.root)
         fat32.mkfs(self.image, 64 << 20, "WIFFER")
         with fat32.Volume(self.image) as v:
+            v.write("/hi.S", HELLO_S)
+            v.write("/bad.S", b"    movl %eax\n")
+            with open(os.path.join(self.root, "user/user.ld"), "rb") as f:
+                v.write("/user.ld", f.read())
             for name, text in JOBS.items():
                 v.write(f"/{name}.txt", text.encode())
             for base, dirs, files in os.walk(self.tree):
@@ -90,9 +116,20 @@ def wbuild_checks(s, fixture, timeout, check):
         at = next((i for i, (a, b) in enumerate(zip(g, w)) if a != b), min(len(g), len(w)))
         check(got == want, label, f"line {at + 1}: got {g[at:at + 1]!r}, wanted {w[at:at + 1]!r}")
 
+    s.command("cd /disk")
+    got = run("wiffer-as -c hi.S -o hi.o") + run("wld -T user.ld --gc-sections hi.o -o hi") + run("/disk/hi")
+    check(got.count("made in Wiffer") == 1 and "error" not in got, "wiffer-as and wld make a program that runs", repr(got))
+    got = run("wiffer-as bad.S -o bad.o")
+    check("bad.S:1: error: " in got, "wiffer-as: an error has its place", repr(got))
+    got = run("wld -T user.ld bad.o -o bad")
+    check("wld: error: cannot open bad.o\n" in got, "wld: a missing file", repr(got))
+    # The keys cover the tools, and the stand-in tree was built where /bin has none. (The last two are
+    # only there after WIFFER_STAGE1=1.)
+    for tool in ("/bin/wld", "/bin/wiffer-as", "/bin/swallow", "/lib/libswiftUnicodeDataTables.a"):
+        s.command(f"rm {tool}")
     s.command("cd /disk/tree")
     for (mode, option), want in zip(MODES, fixture.commands):
-        if "--asm" in option:
+        if "--asm" in option or "--stage1" in option:
             option += " --host-embedded /resources/embedded/x86_64-unknown-linux-gnu"
         got = run("wbuild -n --toolchain upstream --swift-resources /resources --limine-share /s" + option)
         check(want.count("\n") > 50, f"build.sh prints commands {mode}")
@@ -101,15 +138,15 @@ def wbuild_checks(s, fixture, timeout, check):
     same(run("wbuild keys"), fixture.keys, "keys: as on the host")
 
     got = run("wbuild")
-    check("wbuild: ok: 8 jobs, 8 cached" in got, "the host's build is cached here", repr(got))
+    check("wbuild: ok: 9 jobs, 9 cached" in got, "the host's build is cached here", repr(got))
     s.command("rm build/rootfs.tar")
     got = run("wbuild")
-    check("\nOK: build/rootfs.tar\nwbuild: ok: 8 jobs, 7 cached" in got, "a missing rootfs.tar is packed again", repr(got))
+    check("\nOK: build/rootfs.tar\nwbuild: ok: 9 jobs, 8 cached" in got, "a missing rootfs.tar is packed again", repr(got))
     got = run("wbuild verify")
-    check(got == "verify: 7 files are identical\n", "verify: every product, rootfs.tar too, is the host's", repr(got))
+    check(got == "verify: 9 files are identical\n", "verify: every product, rootfs.tar too, is the host's", repr(got))
     s.command("write build/user/plain changed")
     got = run("wbuild verify")
-    check("DIFFERS: build/user/plain\nverify: 1 of 7 files are not the same\n" in got, "verify: finds a change", repr(got))
+    check("DIFFERS: build/user/plain\nverify: 1 of 9 files are not the same\n" in got, "verify: finds a change", repr(got))
     s.command("write lib/a_c/a_c.swift changed")
     got = run("wbuild")
     # user/plain is after user/p_y, and nothing starts after a failure.

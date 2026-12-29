@@ -1,8 +1,9 @@
 // /bin/wbuild: build Wiffer's source tree (the current directory) inside
 // Wiffer (SELF_HOST_ROADMAP.md SH12). All of the logic is lib/build; this
-// is its BuildHost over libwiffer. The default toolchain is Swallow, which
-// isn't in /bin yet (SH10), so for now --dry-run, keys, tar, manifest,
-// verify, jobs and install are what works.
+// is its BuildHost over libwiffer. The toolchain is ours: /bin/swallow,
+// /bin/wld and /bin/wiffer-as. The compiler and the Unicode tables that every
+// program is linked with are only on the self-host machine (SH13); elsewhere
+// --dry-run, keys, tar, manifest, verify, jobs and install are what works.
 
 final class WifferBuildHost: BuildHost {
     func stat(_ path: String) -> BuildStat? {
@@ -19,23 +20,9 @@ final class WifferBuildHost: BuildHost {
 
     func list(_ path: String) -> [String]? { (try? FS.list(path))?.map { $0.name } }
 
-    func read(_ path: String) -> [UInt8]? {
-        guard let s = stat(path), s.kind == .file, let f = try? File.open(path) else { return nil }
-        defer { f.close() }
-        var out: [UInt8] = []
-        out.reserveCapacity(s.size)
-        while true {
-            guard let chunk = try? f.read(max: 256 << 10) else { return nil }
-            if chunk.isEmpty { return out }
-            out += chunk
-        }
-    }
+    func read(_ path: String) -> [UInt8]? { try? FS.read(path) }
 
-    func write(_ path: String, _ bytes: [UInt8]) -> Bool {
-        guard let f = try? File.open(path, flags: OpenFlags.write | OpenFlags.create | OpenFlags.truncate) else { return false }
-        let n = f.writeAll(bytes)
-        return f.close() >= 0 && n == bytes.count
-    }
+    func write(_ path: String, _ bytes: [UInt8]) -> Bool { (try? FS.write(path, bytes)) != nil }
 
     func makeDirectory(_ path: String) -> Bool { (try? FS.mkdir(path)) != nil || isDirectory(path) }
 

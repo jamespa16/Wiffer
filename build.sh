@@ -60,14 +60,16 @@ OURS_KERNEL=0; [[ "$COMPILER" == swallow ]] && OURS_KERNEL=1
 [[ "$COMPILER" == swallow-programs ]] && COMPILER=swallow
 [[ "$COMPILER" == upstream || "$COMPILER" == sil-route || "$COMPILER" == swallow ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
-# SH10: WIFFER_STAGE1=1, with our compiler only (implies wld, which can give a program a
-# larger stack): build/user/swallow, too, our compiler made by itself as a program for Wiffer. Only
-# the self-host image gets it (tools/selfhost/mkimage.py), as /bin/swallow.
+# SH10, SH13: WIFFER_STAGE1=1, with our compiler only: build/user/swallow, too, our compiler made
+# by itself as a program for Wiffer, and everything exactly as Wiffer's own `wbuild` makes it: with
+# our assembler (WIFFER_ASM=swallow), our linker (WIFFER_LINKER=wld) and wbuild's archive writer.
+# rootfs.tar has the compiler, as /bin/swallow, and the Unicode tables, and build/reference.sha256
+# the hashes that `wbuild verify` compares with in Wiffer. For the self-host image.
 STAGE1="${WIFFER_STAGE1:-0}"
 [[ "$STAGE1" == 0 || "$STAGE1" == 1 ]] || { echo "invalid WIFFER_STAGE1: $STAGE1 (0 or 1)" >&2; exit 1; }
 if [[ "$STAGE1" == 1 ]]; then
   (( OURS_KERNEL )) || { echo "WIFFER_STAGE1=1 needs WIFFER_COMPILER=swallow" >&2; exit 1; }
-  LINKER=wld
+  LINKER=wld WIFFER_ASM=swallow
 fi
 # SH5: WIFFER_SILOPT=1 with sil-route: swiftc stops before its performance pipeline, for
 # which lib/silopt's passes run in silroute. 1: /bin's programs, all: the kernel as well.
@@ -96,7 +98,7 @@ SWIFT_RESOURCES="$(swiftc -print-target-info -target x86_64-unknown-none-elf |
   sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
 UNICODE_TABLES="$SWIFT_RESOURCES/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a"
 if [[ "$LINKER" == wld ]]; then
-  wld_key="$(cache_key lib/wld/*.swift tools/wld/main.swift tools/wld/wld_host.h tools/wld/build-wld.sh hosttest/runtime.swift)"
+  wld_key="$(cache_key lib/wld/*.swift tools/wld/*.swift tools/wld/wld_host.h tools/wld/build-wld.sh hosttest/runtime.swift)"
   if ! cache_hit build/cache/wld "$wld_key" build/tools/wld; then
     unstamp build/cache/wld
     run tools/wld/build-wld.sh build/tools/wld
@@ -355,6 +357,7 @@ trap 'for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid" || true; done' EXIT
 MANIFESTS=(lib/*/DEPS lib/*/SRCS lib/*/USERSRCS)
 build_user() {
   local prog="$1" key="$2"; shift 2
+  local module="${prog//-/_}" # an identifier
   local -a SRCS=("$@")
   unstamp "build/cache/user-$prog"
   local emit=(-emit-ir) mid="build/user/$prog.ll"
@@ -368,11 +371,11 @@ build_user() {
   if (( ours )); then
   # The whole compiler: sources (the standard library's, too) to an object.
   run build/tools/swallowc/swallow ${options[@]+"${options[@]}"} -o "build/user/$prog.o" --outline "build/user/$prog.outline" \
-    --stdlib @build/tools/swallowc/stdlib.list --module "$prog" "${SRCS[@]}"
+    --stdlib @build/tools/swallowc/stdlib.list --module "$module" "${SRCS[@]}"
   else
   run swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
-    ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$prog" \
+    ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$module" \
     ${SIL_EARLY[@]+"${SIL_EARLY[@]}"} "${emit[@]}" "${SRCS[@]}" -o "$mid"
   if [[ "$COMPILER" == sil-route ]]; then
     run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o" ${optimize[@]+"${optimize[@]}"} ${SIL_VERIFY[@]+"${SIL_VERIFY[@]}"}
@@ -481,10 +484,20 @@ if [[ -z "${LIMINE_SHARE:-}" ]]; then
     LIMINE_SHARE="$(dirname "$(dirname "$(readlink -f "$(command -v limine)")")")/share/limine"
   fi
 fi
+PACKAGED=()
+if [[ "$STAGE1" == 1 ]]; then
+  wbuild_key="$(cache_key lib/build/*.swift lib/crypto/*.swift lib/bytes/*.swift tools/wbuild hosttest/runtime.swift)"
+  if ! cache_hit build/cache/wbuild "$wbuild_key" build/tools/wbuild; then
+    unstamp build/cache/wbuild
+    run tools/wbuild/build-wbuild.sh build/tools/wbuild
+    stamp build/cache/wbuild "$wbuild_key"
+  fi
+  PACKAGED=(build/user/swallow "$UNICODE_TABLES" build/tools/wbuild)
+fi
 package_key="$(cache_key rootfs lib/js/fixtures/bench build/kernel.elf \
-  "${USER_PROGS[@]/#/build/user/}" tests/fixtures/fat32-lfn.sparse limine.conf "$LIMINE_SHARE" \
+  "${USER_PROGS[@]/#/build/user/}" ${PACKAGED[@]+"${PACKAGED[@]}"} tests/fixtures/fat32-lfn.sparse limine.conf "$LIMINE_SHARE" \
   "$(command -v bsdtar)" "$(command -v xorriso)" "$(command -v limine)")"
-if cache_hit build/cache/package "$package_key" build/rootfs.tar build/wiffer.iso build/wiffer-nodesktop.iso; then
+if cache_hit build/cache/package "$package_key" build/rootfs.tar ${PACKAGED[@]+build/reference.sha256} build/wiffer.iso build/wiffer-nodesktop.iso; then
   echo "CACHED: bootable ISOs"
   exit 0
 fi
@@ -494,8 +507,15 @@ run cp -R rootfs build/rootfs
 run mkdir -p build/rootfs/bin
 run cp -R lib/js/fixtures/bench build/rootfs/js/bench  # Phase 9J: `js /js/bench/richards.js` under TCG
 for prog in "${USER_PROGS[@]+"${USER_PROGS[@]}"}"; do run cp "build/user/$prog" build/rootfs/bin/; done
+if [[ "$STAGE1" == 1 ]]; then
+  # The bytes that Wiffer's own build has, with what a system needs to build itself.
+  run build/tools/wbuild tar build/rootfs.tar .=build/rootfs bin/swallow=build/user/swallow \
+    lib/libswiftUnicodeDataTables.a="$UNICODE_TABLES"
+  run build/tools/wbuild --stage1 manifest build/reference.sha256
+else
 run env COPYFILE_DISABLE=1 bsdtar --format ustar --no-mac-metadata --no-xattrs --no-fflags \
   --uid 0 --gid 0 --uname root --gname root -cf build/rootfs.tar -C build/rootfs .
+fi
 
 # 7. Bootable hybrid BIOS/UEFI ISOs. wiffer.iso boots limine.conf's first
 #    entry (the desktop); wiffer-nodesktop.iso is the same plus

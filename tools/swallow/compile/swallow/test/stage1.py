@@ -3,7 +3,7 @@
 /bin's programs, and each object must be, byte for byte, the one that stage 0 (the host tool) makes
 with the same arguments. `swallow` is the compiler itself: that is stage 2, and must be stage 1.
 
-After WIFFER_STAGE1=1 ./build.sh. The image is a small one of its own, with
+After WIFFER_STAGE1=1 ./build.sh, whose rootfs has it. The image is a small one of its own, with
 the kernel, the rootfs with /bin/swallow, and the sources that the compiles read.
 
 --sample: every s seconds, where the guest is, through QEMU's monitor (sample.py)."""
@@ -54,7 +54,6 @@ def main():
     ap.add_argument("--sample", type=float)
     a = ap.parse_args()
     os.chdir(ROOT)
-    os.environ["WIFFER_STAGE1"] = "1"  # for mkimage: with /bin/swallow
     jobs, failures = compiles(a.programs), 0
     with tempfile.TemporaryDirectory() as tmp:
         img, want = os.path.join(tmp, "disk.img"), {}

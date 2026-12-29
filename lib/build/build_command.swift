@@ -4,7 +4,7 @@ let buildUsage = """
     usage: wbuild [options] [target...]     build (all, or: kernel, rootfs, a program's name)
            wbuild keys                      print every job's cache key
            wbuild manifest [file]           write the products' SHA-256 (build/manifest.sha256)
-           wbuild verify [file]             compare the products with a manifest
+           wbuild verify [file [target...]] compare the products, or these ones, with a manifest
            wbuild install                   put the kernel and rootfs into /boot, keep the running ones
            wbuild install --previous        go back to the ones kept
            wbuild tar <out> <name>=<path>...   a rootfs archive on its own
@@ -13,8 +13,12 @@ let buildUsage = """
              -j <n>            jobs at once
              -m <MiB>          memory for the jobs at once
              -B, --force       ignore the cache
-             --toolchain upstream|swallow   --asm clang|swallow   --linker lld|wld   --nolto
-             --compiler swallow|swallow-programs|upstream|sil-route|sil-route-verified   --stage1   --silopt 0|1|all
+             --times           report each job as it ends, and the compiler's times and memory
+             --stage1          the compiler itself, too
+             --toolchain upstream|swallow   (the build host's tools, or Wiffer's own)
+           with upstream:
+             --asm clang|swallow   --linker lld|wld   --nolto
+             --compiler swallow|swallow-programs|upstream|sil-route|sil-route-verified   --silopt 0|1|all
              --swift-resources <dir>  --host-embedded <dir>  --limine-share <dir>
     """
 
@@ -51,6 +55,7 @@ struct BuildOptions {
             case "-n", "--dry-run": dryRun = true
             case "-B", "--force": run.force = true
             case "--previous": previous = true
+            case "--times": run.times = true
             case "-j": run.jobs = try number(a, try value(a), max: BuildLimit.jobs)
             case "-m": run.memoryMB = try number(a, try value(a), max: 1 << 30)
             case "--nolto": modes.noLTO = true
@@ -85,6 +90,7 @@ struct BuildOptions {
             }
             i += 1
         }
+        if modes.stage1 { modes.stage1 = true } // Whatever --asm and --linker said.
         if modes.stage1 && !modes.ownKernel { throw BuildError(message: "--stage1 goes with --compiler swallow (the default)") }
         if previous && words.first != "install" { throw BuildError(message: "--previous goes with install") }
     }
@@ -191,10 +197,11 @@ private func buildCommand<H: BuildHost>(_ host: H, _ o: BuildOptions) throws(Bui
         guard host.write(manifest, Array(text.utf8)) else { throw BuildError(message: "can't write \(manifest)") }
         return true
     case "verify":
-        try only(1)
         guard host.isFile(manifest), let bytes = host.read(manifest) else { throw BuildError(message: "no manifest: \(manifest)") }
         let lines = try buildParseManifest(bytes, manifest)
-        return buildVerify(host, lines, products: try buildPlan(host, planOnly(o), versions: false).products)
+        let plan = try buildPlan(host, planOnly(o), versions: false)
+        let targets = Array(rest.dropFirst())
+        return buildVerify(host, lines, products: try plan.products(of: targets), only: !targets.isEmpty)
     case "tar":
         guard rest.count >= 2 else { throw BuildError(message: "tar needs an output and at least one <name>=<path>") }
         var parts: [BuildTarPart] = []

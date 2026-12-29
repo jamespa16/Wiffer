@@ -26,7 +26,7 @@ Update this file when you change a public surface.
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
 | `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 19 documented patches; built into `lib/swallow`), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into any Wiffer program yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
 | `tools/swallow/` | Swallow tooling: `driver/` (the host `swallow`), `parsertests/` (generates the vendored parser tests), `conditions.py` (records `swiftc`'s `#if` answers), `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
-| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3), `tools/wbuild/` for lib/build (SH12), `tools/selfhost/mkimage.py` builds the self-host disk (SH11). |
+| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3), `tools/wbuild/` for lib/build (SH12), `tools/selfhost/mkimage.py` builds the self-host disk (SH11), `tools/selfhost/rebuild.py` has Wiffer build itself on it and compares (SH13). |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |
 
@@ -89,7 +89,7 @@ with the extra swiftc flags in its libs' `lib/<l>/FLAGS`, if any
 (No bridging header: libwiffer's assembly entry points are `@_extern(c)`
 declarations in `user/libwiffer/asm.swift`.) It then links it with
 `start.S` and `font.S` (LTO, `--gc-sections`). **Any undefined symbol fails
-the build** (there is no libc). The binary goes to `build/user/<prog>` and
+the build** (there is no libc). The module has the program's name, with `_` for `-`. The binary goes to `build/user/<prog>` and
 into the rootfs as `/bin/<prog>`.
 
 Builds are cached by content (`build/cache/`); `WIFFER_JOBS=N` sets parallel
@@ -122,6 +122,8 @@ the data partition. It boots with UEFI if OVMF is found, else with BIOS
 too): `wiffer`, the default, and `wiffer-previous`. `/bin/wbuild
 install` puts a new kernel and rootfs into `/boot` ("build" in section 7), and
 mkimage.py leaves them there until the host builds another kernel or rootfs.
+With `WIFFER_STAGE1=1 ./run.sh --selfhost` the machine has Wiffer's own toolchain and can
+build itself: `cd /disk/src/wiffer`, `wbuild hello` ("build" in section 7).
 
 `reboot` (a shell command) syncs the disks and resets the machine through the
 ACPI reset register, else the keyboard controller, else a triple fault
@@ -276,6 +278,8 @@ debugPrint(_ text: String)                               // kernel serial port, 
 FS.stat(_ path: String) throws(SysError) -> StatInfo     // kind: StatKind.file / .directory / .device
 FS.list(_ path: String) throws(SysError) -> [DirEntry]   // name, kind, size, isDirectory
 FS.mkdir(_:), FS.unlink(_:) /* file or empty dir */, FS.rename(_:to:)
+FS.read(_ path: String) throws(SysError) -> [UInt8]      // a whole file; EISDIR for a directory
+FS.write(_ path: String, _ bytes: [UInt8]) throws(SysError)   // create or replace it
 FS.sync() throws(SysError)                               // metadata out, disks flushed (every mounted volume)
 FS.space(_ path: String) throws(SysError) -> FSSpace     // the volume `path` is on: total, free, clusterSize, onDisk
 FS.getcwd() throws(SysError) -> String
@@ -1554,9 +1558,10 @@ let enc = try asmEncode(AsmInst(...))       // one instruction: .bytes(bytes, fi
   LLVM's NOPs (at most 10 bytes each); branches to symbols use
   `R_X86_64_PLT32`, absolute disp32/imm32 in 64-bit operations `_32S`;
   relocations against local symbols use the section symbol.
-- Host driver: `tools/asm/wiffer_as.swift` (`build/tools/wiffer-as [-o
-  out.o] in.S`, clang-style flags ignored), used by `WIFFER_ASM=swallow
-  ./build.sh`.
+- Drivers, with one command line (`tools/asm/asm_command.swift`): `/bin/wiffer-as
+  [-o out.o] in.S` in Wiffer (`user/wiffer-as`; clang-style flags are ignored) and
+  `tools/asm/wiffer_as.swift` on the host (`build/tools/wiffer-as`), used by
+  `WIFFER_ASM=swallow ./build.sh`.
 
 ### wld
 
@@ -1601,8 +1606,10 @@ out.bytes; out.entry; out.sections; out.segments; out.symbols["name"]; out.warni
   executable sections padded with int3), `.symtab`/`.strtab`.
 - `wldX86Length(code, at)` / `wldFindSIMD(code)`: the x86-64 instruction-
   length decoder behind the SIMD check.
-- **Host driver:** `tools/wld/build-wld.sh` builds `build/tools/wld`,
-  which takes the ld.lld options build.sh uses plus `--no-simd=a,b*`.
+- **Drivers,** with one command line (`tools/wld/wld_command.swift`): `/bin/wld`
+  in Wiffer (`user/wld`), and `build/tools/wld` on the host, which
+  `tools/wld/build-wld.sh` builds. They take the ld.lld options build.sh uses plus
+  `--no-simd=a,b*`: `wld -T user.ld --gc-sections hi.o -o hi`.
   `WIFFER_NOLTO=1 ./build.sh` compiles plain objects; `WIFFER_LINKER=wld
   ./build.sh` (implies NOLTO) links the kernel and every program with it.
 - Not done: SHF_MERGE string deduplication (merge sections are
@@ -1614,28 +1621,30 @@ out.bytes; out.entry; out.sections; out.segments; out.symbols["name"]; out.warni
 What `build.sh` does, without I/O (SELF_HOST_ROADMAP.md SH12). The caller
 implements `BuildHost` (files, directories, `spawn`, `waitAny`, output);
 `buildMain(host, options)` is the whole `wbuild` command. Drivers:
-`user/wbuild` (Wiffer; the default toolchain is Swallow, which isn't there
-yet) and `tools/wbuild/build-wbuild.sh`, which builds `build/tools/wbuild` for
-the build host (default: upstream, with build.sh's environment variables).
+`user/wbuild` (Wiffer; toolset `swallow`: `/bin/swallow`, `/bin/wld` and
+`/bin/wiffer-as`) and `tools/wbuild/build-wbuild.sh`, which builds
+`build/tools/wbuild` for the build host (toolset `upstream`: build.sh's commands
+and environment variables).
 
 ```
 wbuild [target...]            all, or: kernel, rootfs, a program's name
 wbuild -n | --dry-run         every command of a full build, in order; runs nothing
 wbuild keys                   the cache keys
 wbuild manifest [file]        the products' SHA-256, in sha256sum's format (build/manifest.sha256)
-wbuild verify [file]          compare the products with a manifest; exit 1 if any differs
+wbuild verify [file [target...]]   compare the products, or these targets', with a manifest; exit 1 if any differs
 wbuild tar <out> <name>=<path>...   a rootfs archive on its own
 wbuild jobs <file>            run a job list: `name [after a,b] : command args`
 wbuild install                put build/kernel.elf and build/rootfs.tar into /boot, keep the running pair
 wbuild install --previous     exchange the installed pair and the kept one
--j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
---compiler swallow|swallow-programs|upstream|sil-route|sil-route-verified  --stage1  --silopt 0|1|all (our optimizer passes, with sil-route only)
+-j <n>  -m <MiB>  -B (ignore the cache)  --times (report each job as it ends, and the compiler's times and memory)
+--stage1 (the compiler itself, too)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
+--compiler swallow|swallow-programs|upstream|sil-route|sil-route-verified  --silopt 0|1|all (our optimizer passes, with sil-route only)
 ```
 
 ```swift
 let tree = BuildTree(host)                       // manifests and globs; throws(BuildError) {message}
 try tree.program("js")                           // libs, sources, flags, in build.sh's order
-let plan = try buildPlan(tree, .upstream, BuildModes(), upstream)   // jobs: steps, needs, inputs, outputs
+let plan = try buildPlan(tree, .upstream, BuildModes(), upstream)   // or .swallow; jobs: steps, needs, inputs, outputs
 plan.commands                                    // the dry run
 BuildKeys(host, plan).key(job)
 BuildRunner(host, plan, BuildRunOptions()).run() // Bool
@@ -1653,22 +1662,33 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   are made by our compiler alone (`BuildModes()`: `ownKernel`, `ownPrograms`), and
   `tools/swallow/compile/PROGRAMS` must list every program. Only their keys cover the compiler.
   `swallow-programs`: without the kernel. `upstream`: all by swiftc (`BuildModes.upstream`).
-  With the default, `--stage1` (`WIFFER_STAGE1=1`,
-  `BuildModes.stage1`) also makes `build/user/swallow`, our compiler as a program for Wiffer,
-  by itself, and links with wld. It isn't in `rootfs.tar`; `tools/selfhost/mkimage.py` puts it
-  into the self-host image's as `/bin/swallow`.
+- **`--stage1`** (`WIFFER_STAGE1=1`, `BuildModes.stage1`; with the default compiler) also makes
+  `build/user/swallow`, our compiler as a program for Wiffer, by itself. On the host it is the
+  **reference for Wiffer's own build**: everything is made with our assembler, our linker and
+  `buildTar`, `rootfs.tar` also has `bin/swallow` and `lib/libswiftUnicodeDataTables.a`, and
+  `build/reference.sha256` is the manifest of it all. `tools/selfhost/mkimage.py` puts that on
+  the disk as `/disk/src/wiffer.reference`.
+- **In Wiffer** (`BuildToolset.swallow`): `cd /disk/src/wiffer && wbuild hello && wbuild verify
+  ../wiffer.reference hello`. The commands are the reference's with `BuildToolPaths.wiffer` in
+  place of `.host` (`--hosttest build` compares them), without llvm-nm and llvm-objdump: wld makes
+  those checks. The list of the standard library's files is a job of its own
+  (`build/stdlib.list`). `rootfs.tar` gets the running `/bin/swallow`, or with `--stage1` the
+  new one, and `/lib/libswiftUnicodeDataTables.a`, so that what is installed can build again; where
+  there are none (every image but the self-host one) nothing compiles, and the archive goes
+  without. `tools/selfhost/rebuild.py` runs all that in QEMU and compares.
 - **Keys.** Upstream: build.sh's own, so the two share `build/cache`.
-  Swallow: the commands, the tools' contents
+  Wiffer's: the commands, the tools' contents
   and the inputs' contents, without permission bits, so a tree has the same
   keys in Wiffer and on the host.
 - **Jobs** start in order as soon as their needs are done, within `-j`
   (default 4) and `-m` (a guess at each compile's peak memory, from its
-  source size; for our compiler's programs measured, `buildOwnMemoryMB`). After a failure nothing new starts and running jobs finish.
+  source size; for our compiler's programs measured, `buildOwnMemoryMB`). One that needs more than
+  `-m`, such as the compiler itself, runs alone. In Wiffer `-m` is 3/4 of what is free. After a failure nothing new starts and running jobs finish.
   Each job's output is printed in one piece, in job order.
 - **`rootfs.tar`** (`buildTar`): entries in byte order, all times 0, owner
   root, mode 0755 for directories and `bin/`, else 0644. Same files, same
   bytes, on any machine. Names over 255 bytes (or that ustar can't split)
-  are an error. build.sh still uses bsdtar.
+  are an error. build.sh uses bsdtar, but for `WIFFER_STAGE1=1`.
 - **`install`** (in Wiffer only; `BuildHost.bootDirectory`, `rename`, `sync`,
   `freeSpace`, `running` are for it) first checks the files (an ELF64 x86-64
   kernel linked high, a whole ustar archive, their hashes if there is a
@@ -1683,8 +1703,6 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   if the installed pair isn't the running one (`bootInfo`), as after two
   installs without a reboot, that pair is replaced for good, `.prev` stays, and
   wbuild says so. `--previous` exchanges the pairs whether they booted or not.
-- **Swallow's command lines** (`BuildSwallowTools`) are provisional: one
-  small table until its driver exists.
 - A manifest may not name files outside the tree, and circular `DEPS` are an
   error.
 
