@@ -89,8 +89,10 @@ def products(target):
 
 
 def duration(ms):
-    s = ms / 1000
-    return f"{s:.0f} s" if s < 600 else f"{s / 3600:.0f} h {s % 3600 / 60:02.0f} min" if s >= 3600 else f"{s / 60:.1f} min"
+    s, tenths, minutes = round(ms / 1000), round(ms / 6000), round(ms / 60000)
+    if s < 600:
+        return f"{s} s"
+    return f"{tenths / 10:.1f} min" if tenths < 600 else f"{minutes // 60} h {minutes % 60:02d} min"
 
 
 class Machine:
