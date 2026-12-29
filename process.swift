@@ -416,14 +416,28 @@ func processLeave() {
 /// `keys()` returns (and whether the window closed) to the console's line
 /// discipline, echoing through `sink`, and kills the processes on Ctrl-C
 /// or a close. The console is detached at the end.
+///
+/// `sink` gets the output in pieces of at most consolePieceBytes that end
+/// between characters, with a yield after each: park() returns at once while
+/// a program goes on printing, and CPU 0's other tasks need their turn.
 func waitProcesses(_ procs: [Process], console: ConsoleChannel?, sink: ([UInt8]) -> Void = { _ in },
                    keys: () -> (keys: [KeyEvent], closed: Bool) = { ([], false) }) -> [ExitStatus] {
+    var held: [UInt8] = [] // the start of a character whose end hasn't been written yet
     while true {
         var done = true
         for p in procs where p.state != .zombie { done = false } // before the last take: nothing comes after
         if let console {
-            let bytes = console.take()
-            if !bytes.isEmpty { sink(bytes) }
+            held += console.take()
+            var at = 0
+            while at < held.count {
+                var end = min(at + consolePieceBytes, held.count)
+                if end < held.count || !done { end -= unfinishedUTF8(held[at..<end]) }
+                if end == at { break }
+                sink(Array(held[at..<end]))
+                at = end
+                yield()
+            }
+            held.removeFirst(at)
         }
         if done { break }
         let (typed, closed) = keys()
@@ -446,6 +460,19 @@ func waitProcesses(_ procs: [Process], console: ConsoleChannel?, sink: ([UInt8])
     }
     console?.detach()
     return out
+}
+
+/// Console output between two yields: some 50 lines to draw.
+let consolePieceBytes = 4096
+
+/// How many bytes at the end are a character's beginning without its end:
+/// 0 to 3. Bytes that can't become a character count as complete.
+func unfinishedUTF8(_ bytes: ArraySlice<UInt8>) -> Int {
+    for (n, b) in bytes.suffix(3).reversed().enumerated() {
+        if b < 0x80 { return 0 }
+        if b >= 0xC0 { return n + 1 < (b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : 2) ? n + 1 : 0 }
+    }
+    return 0
 }
 
 /// One process, with `interrupt` polled on every wakeup (true kills it).

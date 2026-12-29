@@ -156,7 +156,48 @@ func memoryBudgetTests(_ t: inout SelfTest) {
 }
 
 var ctrlcHelperDone = false
+var pumpPeerStop = false, pumpPeerTurns = 0
 var ctrlcHelperExited = false
+
+/// Its own function, so that the text is freed before programTests looks for leaks.
+@inline(never)
+func consolePumpTests(_ t: inout SelfTest, _ me: Task) {
+    // A program that prints without a pause: the pump lets others on CPU 0
+    // run, and cuts the output between characters.
+    t.check("6E2: the unfinished end of UTF-8 text", unfinishedUTF8([0x61]) == 0 && unfinishedUTF8([]) == 0
+            && unfinishedUTF8([0x61, 0xC3]) == 1 && unfinishedUTF8([0xC3, 0xA9]) == 0 && unfinishedUTF8([0xE2, 0x82]) == 2
+            && unfinishedUTF8([0xF0, 0x9F, 0x98]) == 3 && unfinishedUTF8([0xF0, 0x9F, 0x98, 0x80]) == 0
+            && unfinishedUTF8([0x80, 0x80, 0x80]) == 0)
+    let unit = Array("\u{20AC}\u{E9}\n".utf8)
+    var long: [UInt8] = []
+    long.reserveCapacity(40_000 * unit.count)
+    for _ in 0..<40_000 { long += unit }
+    do throws(ExecError) {
+        t.check("6E2: a file with 240 KB of text", (try? vfs.write("/pump.txt", long)) != nil)
+        defer { _ = try? vfs.remove("/pump.txt") }
+        pumpPeerStop = false
+        pumpPeerTurns = 0
+        let channel = ConsoleChannel(reader: me)
+        let p = try spawnProcess(path: "/bin/cat", argv: ["cat", "/pump.txt"], output: channel, waiter: me)
+        spawn("pump-peer", affinity: .cpu(0), { while !pumpPeerStop { pumpPeerTurns += 1; yield() }; pumpPeerStop = false })
+        yield()
+        var bytes: [UInt8] = [], largest = 0, whole = true, turns = 0, starved = 0
+        let s = waitProcesses([p], console: channel, sink: {
+            bytes += $0
+            largest = max(largest, $0.count)
+            if $0[0] & 0xC0 == 0x80 || unfinishedUTF8($0[...]) != 0 { whole = false }
+            if pumpPeerTurns == turns { starved += 1 }
+            turns = pumpPeerTurns
+        })
+        pumpPeerStop = true
+        while pumpPeerStop { yield() }
+        t.check("6E2: 240 KB of output arrive whole", s[0] == .exited(0) && bytes == long)
+        t.check("6E2: in pieces that end between characters", largest <= consolePieceBytes && whole)
+        t.check("6E2: other tasks run between the pieces", starved == 0)
+    } catch {
+        t.check("6E2: a program that prints a lot spawns", false)
+    }
+}
 
 func programTests(_ t: inout SelfTest) {
     guard let me = scheduler.current, (try? vfs.lookup("/bin/iotest")) != nil else {
@@ -193,6 +234,8 @@ func programTests(_ t: inout SelfTest) {
     } catch {
         t.check("6E3: cat | wc spawns", false)
     }
+
+    consolePumpTests(&t, me)
 
     // A program reading the console gets cooked lines; Ctrl-D ends it.
     var echoTest: (String, ExitStatus) = ("", .killed)
