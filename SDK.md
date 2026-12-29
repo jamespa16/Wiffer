@@ -1784,16 +1784,17 @@ front.hasErrors; front.files; main.operators; front.parseOnly(source)
   string literal traps if it isn't valid: use those for constants only.
 - **The compiler** is `tools/swallow/compile/` ("sillower" below has its options): the host's
   `build/tools/swallowc/swallow`, and, after `WIFFER_STAGE1=1 ./build.sh`, `/bin/swallow` inside Wiffer.
-  `wbuild` runs it. By hand, in `/disk/src/wiffer` after a `wbuild hello`, which makes the list and the two `.o` of libwiffer:
+  `wbuild` runs it. By hand, in `/disk/src/wiffer` after a `wbuild hello`, which makes `stdlib.list` and the two `.o` of libwiffer (`build/x.list`: your sources, a path in each line,
+  `main.swift` and libwiffer's among them; the shell's lines are too short for them):
 
   ```
-  swallow -o build/x.o --outline build/x.outline --stdlib @build/stdlib.list --module x <sources, main.swift among them>
+  swallow -o build/x.o --outline build/x.outline --stdlib @build/stdlib.list --module x @build/x.list
   wld -T user/user.ld --gc-sections -z max-page-size=0x1000 build/x.o build/user/start.o build/user/font.o /lib/libswiftUnicodeDataTables.a -o build/x
   swallow check build/x.outline build/x
   ```
 
   `wbuild -n hello` prints these for a real program. There are no search paths and no `import` of
-  modules from elsewhere: all sources are on the command line. The paths that `--stdlib` needs are relative, so run it from the tree's root. Wiffer has no
+  modules from elsewhere: every source is named, on the command line or in a list. The paths that `--stdlib` needs are relative, so run it from the tree's root. Wiffer has no
   environment: settings such as `SWALLOW_TIMES=1` go in front of the other arguments.
 - **Host driver of the parser alone:** `tools/swallow/driver/build-driver.sh` builds
   `build/tools/swallow`: `parse [--dump] [--time] <files|@list>` and
