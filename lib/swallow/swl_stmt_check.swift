@@ -1327,12 +1327,21 @@ extension SwlExprChecker {
             fail(t.node, "'\(sema.shown(withoutOptionals(t.wanted)))' is not what this optional chain gives, without '?'")
             return
         }
+        if takesPack(t.node) { fail(t.node, SwlExprChecker.noPacks); return }
         if !t.wanted.isNone, let type = known[t.node] {
             fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.shown(type))'"
                  : "cannot convert value of type '\(sema.shown(rvalue(type)))' to \(what(t.purpose)) type '\(sema.shown(written))'")
         } else if t.purpose == .sequence, let type = known[t.node] { fail(t.node, "for-in loop requires '\(sema.shown(rvalue(type)))' to conform to 'Sequence'") }
         else if t.pattern >= 0, let type = known[t.node], !types.flags(type).contains(.hasError) { fail(t.node, "pattern cannot match values of type '\(sema.shown(rvalue(type)))'") }
         else { fail(t.node, "failed to produce a type for this expression") }
+    }
+    /// Whether a function with a parameter pack is named, but not called.
+    private func takesPack(_ id: Int32) -> Bool {
+        var at = id
+        while body[at].kind == .paren { at = body[at].first }
+        guard body[at].decl >= 0 else { return false }
+        let all = body[at].kind == .unresolvedName ? body.alternatives[Int(body[at].decl)] : body[at].kind == .declRef ? [sema.decls[Int(body[at].decl)]] : []
+        return all.contains { sema.genericParams(of: $0).contains { $0.modifiers.contains(.pack) } }
     }
     func what(_ p: SwlGoal.Purpose) -> String {
         switch p {

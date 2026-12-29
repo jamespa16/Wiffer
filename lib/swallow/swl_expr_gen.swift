@@ -269,10 +269,11 @@ extension SwlExprChecker {
             return v
         case .matchVariable: return node.type
         case .error: failed = true; isReported = true; return .error
-        case .packExpansion, .packElement: return bad(id, "parameter packs in expressions are not supported yet")
+        case .packExpansion, .packElement: return bad(id, SwlExprChecker.noPacks)
         default: return bad(id, "this expression is not supported here")
         }
     }
+    static let noPacks = "parameter packs in expressions are not supported yet"
     private func bad(_ id: Int32, _ message: String) -> SwlType { fail(id, message); failed = true; isReported = true; return .error }
 
     // MARK: Parts

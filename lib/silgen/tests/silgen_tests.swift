@@ -178,6 +178,15 @@ private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
         ("an override's thunk", "class A<T> { func f(_ x: T) {} }\nclass B: A<\(deep)> { override func f(_ x: \(deep)) {} }\nfunc g() -> Int { 1 }", 2, 9),
         ("a parameter pack", "func p<each T>(_ x: repeat each T) {}\nfunc g() -> Int { 1 }", 1, 1),
         ("a type with a parameter pack", "struct P<each T> {}\nfunc p(_ x: P<Int, Bool>) {}\nfunc g() -> Int { 1 }", 2, 1),
+        ("a value of a type with a parameter pack", "struct P<each T> {}\nfunc g() { let x = P<Int, Bool>.self; _ = x }\nfunc h() -> Int { 1 }", 2, 1),
+        ("any Q<Int> in a global", "protocol Q<E> { associatedtype E; func e() -> E }\nstruct S: Q { func e() -> Int { 5 } }\nlet g: any Q<Int> = S()\nfunc h() -> Int { 1 }", 3, 3),
+        ("any Q<Int> in a property", "protocol Q<E> { associatedtype E; func e() -> E }\nstruct S: Q { func e() -> Int { 5 } }\nstruct B { var q: any Q<Int> }\nfunc h() -> Int { 1 }", 3, 3),
+        ("any Q<Int> in a static property", "protocol Q<E> { associatedtype E; func e() -> E }\nstruct S: Q { func e() -> Int { 5 } }\nstruct B {\n static let q: any Q<Int> = S() }\nfunc h() -> Int { 1 }", 4, 3),
+        ("any Q<Int> in a parameter", "protocol Q<E> { associatedtype E; func e() -> E }\nstruct S: Q { func e() -> Int { 5 } }\nfunc f(_ q: any Q<Int>) -> Int { q.e() }\nfunc h() -> Int { 1 }", 3, 3),
+        ("any Q<Int> in a result", "protocol Q<E> { associatedtype E; func e() -> E }\nstruct S: Q { func e() -> Int { 5 } }\nfunc h() -> Int { 1 }\nfunc f() -> any Q<Int> { S() }", 4, 3),
+        ("any Q<Int> in a variable", "protocol Q<E> { associatedtype E; func e() -> E }\nstruct S: Q { func e() -> Int { 5 } }\nfunc f() -> Int {\n let q: any Q<Int> = S(); return q.e() }\nfunc h() -> Int { 1 }", 4, 3),
+        ("any Q<Int> in an array", "protocol Q<E> { associatedtype E; func e() -> E }\nstruct S: Q { func e() -> Int { 5 } }\nfunc f() -> Int {\n let a: [any Q<Int>] = [S()]; return a[0].e() }\nfunc h() -> Int { 1 }", 4, 3),
+        ("any Q<Int> in a closure", "protocol Q<E> { associatedtype E; func e() -> E }\nstruct S: Q { func e() -> Int { 5 } }\nfunc f() -> Int {\n let c: (any Q<Int>) -> Int = { $0.e() }; return c(S()) }\nfunc h() -> Int { 1 }", 4, 3),
         ("a reabstraction thunk", "func call<T>(_ f: () -> T) -> T { f() }\nfunc h(_ f: () -> \(deep)) { _ = call(f) }\nfunc g() -> Int { 1 }", 2, 2),
     ]
     // Once, although the function is checked before its closure is.
@@ -191,6 +200,7 @@ private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
         t.equal(e.errors.count, 1, p.name + ": errors")
         if let x = e.errors.first {
             t.equal(x.file < 0 ? -1 : sema.front.files[Int(x.file)].location(Int(x.offset)).line, p.line, p.name + ": line")
+            t.check(!x.message.hasPrefix("internal error"), p.name + ": message", x.message)
         }
         t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid")
         t.equal(e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }, p.made, p.name + ": functions")

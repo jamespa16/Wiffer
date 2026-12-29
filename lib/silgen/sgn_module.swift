@@ -23,6 +23,8 @@ extension SgnEmitter {
         }
         for d in mainModule.members { visit(d) }
         drain()
+        // Nothing that was refused uses it, so that nothing has said it.
+        if errors.isEmpty, let e = refusedType { errors.append(e) }
     }
 
     /// Makes what is waiting.
@@ -58,7 +60,7 @@ extension SgnEmitter {
             let d = decl(c)
             if e.file < 0 { e.file = d.file; e.offset = d.offset }
             e.message += " [\(info(c).name)]"
-            errors.append(e)
+            if !e.isRepeated { errors.append(e) }
             // Its callers stay right: somebody else has to have it.
             module.eraseBody(f)
             f.nsilLinkage = .PublicExternal
@@ -88,7 +90,8 @@ extension SgnEmitter {
     }
     private func write(_ c: SgnConstant, _ f: Function, _ given: SwlBody?, _ last: inout SgnFunction?) throws(SgnError) {
         let i = info(c), d = decl(c)
-        // In a call the checker refuses them.
+        // In a call the checker refuses packs.
+        if let e = refusal(d) { throw e }
         if types.flags(sema.interfaceType(of: d)).contains(.hasPack) { throw SgnError("not supported yet: parameter packs") }
         func make(_ body: SwlBody, _ names: SgnBodyNames) throws(SgnError) -> SgnFunction {
             if body.hasErrors { throw SgnError("the source has errors") }
@@ -166,6 +169,13 @@ extension SgnEmitter {
     func visit(_ d: SwlDecl) {
         if has(d, "_unavailableInEmbedded") { return }
         guard visited.insert(d.id).inserted else { return }
+        place = (d.file, d.offset)
+        // The main file's variables are refused where they get their values.
+        if d.kind == .variable, sema.isStored(d), !isGlobal(d) || isLazyGlobal(d), var e = refusal(d) {
+            e.message += " [\(types.text(d.name))]"
+            if !e.isRepeated { errors.append(e) }
+            return
+        }
         switch d.kind {
         case .function:
             if let c = cName(d) {

@@ -172,7 +172,7 @@ Each is an error with a place, never ignored:
 
 - property wrappers, result builders, macros other than `#line` and the like, and any
   attribute that isn't the language's own;
-- parameter packs in expressions; `await`; regular expression literals;
+- parameter packs in expressions, which a call of a function that takes one is, too; `await`; regular expression literals;
 - methods and static members in key paths;
 - members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
   attributes are known, the member or call isn't found;

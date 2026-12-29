@@ -15,6 +15,7 @@ extension SgnFunction {
         // What follows a call that doesn't return is still made, and removed later.
         if block == nil { block = makeBlock() }
         locate(id)
+        try checkType(id)
         // What nests deeply in ordinary programs, with little on the stack; the rest has a large frame.
         switch body[id].kind {
         case .paren, .unsafeExpr, .tryExpr, .dotSelf, .coerce: return try emit(body.child(id, 0), want)

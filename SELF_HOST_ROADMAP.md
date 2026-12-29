@@ -1934,9 +1934,10 @@ elsewhere, and the docs describe what was built.
 - **SDK.md section 3** says what Swallow accepts and refuses. 96 small programs were compiled with
   it and with `swiftc`, and those that ours took were run in the x86-64 interpreter; the rest is a pointer to the two READMEs.
   Our own rules, which are stricter (no `any`, no `weak`), are apart from that.
-- **Found on the way, not fixed:** an `import` of a module that doesn't exist is ignored without a message; two of the things
+- **Found on the way, fixed after it:** an `import` of a module that doesn't exist is ignored without a message; two of the things
   that aren't supported, parameter packs in a call and an `any Q<Int>` in a global, are refused as an
   "internal error", which should be a bug; `Double("2.5")` doesn't link, for want of an `fma` (`swiftc`'s code asks for one, too).
+  Now they are "no such module 'X'", "not supported yet" at its place, and an `fma` in libwiffer.
 - BUILDING.md has the stages and what a new checkout needs, ROADMAP.md the pointer.
 
 ---

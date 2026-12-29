@@ -220,6 +220,7 @@ extension SgnFunction {
         depth += 1
         defer { depth -= 1 }
         if isTooDeep { throw error("expression nested too deeply", id) }
+        try checkType(id)
         let node = body[id]
         switch node.kind {
         case .paren, .inoutRef, .load, .unsafeExpr, .tryExpr, .borrow: return try lvalue(body.child(id, 0), kind)

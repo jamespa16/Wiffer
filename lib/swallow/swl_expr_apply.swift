@@ -226,6 +226,11 @@ extension SwlExprChecker {
     func coerce(_ id: Int32, _ to: SwlType) -> Int32 {
         let from = type(id)
         if from == to || from.isError || to.isError { return id }
+        if types.kind(to) == .packExpansion {
+            fail(id, SwlExprChecker.noPacks)
+            body[id].type = .error
+            return id
+        }
         if let how = restrictions.first(where: { $0.from == from && $0.to == to })?.how {
             switch how {
             case .none, .deepEquality: break

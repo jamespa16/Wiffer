@@ -170,9 +170,9 @@ paths to stored properties, also for writing, `lazy`, `weak`, `unowned`, `_read`
 
 **Refused by Swallow, though `swiftc` takes it.** Each is an error with its place:
 
-* property wrappers; result builders; parameter packs in expressions;
+* property wrappers; result builders; parameter packs, declared or in a call;
 * members through `@dynamicMemberLookup`, calls through `@dynamicCallable`;
-* key paths through a subscript (`\[Int].[1]`); `any Q<Int>` as a value;
+* key paths through a subscript (`\[Int].[1]`); a value of type `any Q<Int>`, wherever it is (`some Q<Int>` and `<T: Q<Int>>` work);
 * casts of collections (`a as? [B]`);
 * overriding a generic method of a class.
 

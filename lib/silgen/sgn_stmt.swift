@@ -1013,6 +1013,7 @@ extension SgnFunction {
         // What stands for `#line` in a library's default argument is where the call is.
         if callSite != nil || isPlaceHeld { return }
         placed = (body.file, body[id].start)
+        e.place = placed
         guard e.hasLocations else { return }
         if e.isKeepingSources {
             let p = e.sourceLoc(body.file, isUnwritten && body[id].start == owner.offset ? nameOffset(owner) : place(id))

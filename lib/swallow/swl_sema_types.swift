@@ -146,7 +146,7 @@ public struct SwlParam {
 }
 
 struct SwlTypeFlags: OptionSet {
-    let rawValue: UInt8
+    let rawValue: UInt16
     static let hasParam = SwlTypeFlags(rawValue: 1)
     static let hasError = SwlTypeFlags(rawValue: 2)
     static let hasNameMember = SwlTypeFlags(rawValue: 4)
@@ -155,6 +155,9 @@ struct SwlTypeFlags: OptionSet {
     static let hasDynamicSelf = SwlTypeFlags(rawValue: 32)
     static let hasPack = SwlTypeFlags(rawValue: 64)
     static let hasLValue = SwlTypeFlags(rawValue: 128)
+    /// `any Q<Int>`, somewhere.
+    static let hasExistentialMembers = SwlTypeFlags(rawValue: 256)
+    static let all = SwlTypeFlags(rawValue: 511)
 }
 
 /// What is known of some types while one is walked through. A few are found faster in a
@@ -176,9 +179,9 @@ struct SwlTypeMemo {
 public final class SwlTypes {
     struct Node {
         var kind: SwlTypeKind
-        var flags: SwlTypeFlags
         /// Height of the type, which bounds every recursion over one.
         var depth: UInt8
+        var flags: SwlTypeFlags
         var a: Int32
         var first: Int32
         var count: Int32
@@ -288,11 +291,12 @@ public final class SwlTypes {
         case .dynamicSelf: flags.insert(.hasDynamicSelf)
         case .pack, .packExpansion: flags.insert(.hasPack)
         case .lvalue where a == 0: flags.insert(.hasLValue)
+        case .existential where ops.count > 2 + protocols: flags.insert(.hasExistentialMembers)
         default: break
         }
         if depth >= SwlTypes.maxDepth || size > sizeLimit || nodes.count >= 1 << 30 { overflowed = true; return .error }
         let id = Int32(nodes.count)
-        nodes.append(Node(kind: kind, flags: flags, depth: UInt8(depth + 1), a: a, first: Int32(operands.count), count: Int32(ops.count), size: Int32(size)))
+        nodes.append(Node(kind: kind, depth: UInt8(depth + 1), flags: flags, a: a, first: Int32(operands.count), count: Int32(ops.count), size: Int32(size)))
         operands.append(contentsOf: ops)
         table[slot] = id
         if nodes.count * 2 > table.count { grow() }
@@ -508,16 +512,16 @@ public final class SwlTypes {
 
     /// Replaces types from the outside in: where `f` answers, its answer is not
     /// looked into. Each distinct type is visited once.
-    func transform(_ t: SwlType, only flags: SwlTypeFlags = SwlTypeFlags(rawValue: 255), _ f: (SwlType) -> SwlType?) -> SwlType {
+    func transform(_ t: SwlType, only flags: SwlTypeFlags = .all, _ f: (SwlType) -> SwlType?) -> SwlType {
         // Not itself remembered: most types are no deeper than this.
-        if flags.rawValue != 255 && self.flags(t).isDisjoint(with: flags) { return t }
+        if flags != .all && self.flags(t).isDisjoint(with: flags) { return t }
         if let new = f(t) { return new }
         if t.id < 0 { return t }
         var memo = SwlTypeMemo()
         return mapOperands(t) { transform($0, flags, &memo, f) }
     }
     private func transform(_ t: SwlType, _ flags: SwlTypeFlags, _ memo: inout SwlTypeMemo, _ f: (SwlType) -> SwlType?) -> SwlType {
-        if self.flags(t).isDisjoint(with: flags) && flags.rawValue != 255 { return t }
+        if self.flags(t).isDisjoint(with: flags) && flags != .all { return t }
         if let known = memo[t] { return known }
         let result: SwlType
         if t.id < 0 || nodes[Int(t.id)].count == 0 { return f(t) ?? t }

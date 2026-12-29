@@ -556,3 +556,14 @@ func dflt8u(_ x: Int) { if case { struct L { func f(a: Int = { let v = 1; return
 struct Dlg { init(_ a: [Int]) { }; init(b: Int) { self.init([1]).self }; init(c: Int) { (self.init([1])).self.self } }
 struct Dlg2 { init(_ a: [Int]) { }; init(b: Int) { _ = self.init([1]).self } }  // ! initializer delegation ('self.init') cannot be nested in another expression
 struct Dlg3 { init(_ a: [Int]) { }; init(b: Int) { self.init([1]).self as Void } }  // ! initializer delegation ('self.init') cannot be nested in another expression
+
+// swiftc takes these: we have no parameter packs in expressions, in a call or by name.
+func pack1<each T>(_ x: repeat each T) { }
+func pack2() { pack1(1, "a") }  // ! parameter packs in expressions are not supported yet
+func pack3() { let f: (Int, Int) -> Void = pack1; f(1, 2) }  // ! parameter packs in expressions are not supported yet
+func pack4<each T>(_ x: repeat each T) -> (repeat each T) { (repeat each x) }  // ! parameter packs in expressions are not supported yet
+struct Pack5<each T> { init(_ x: repeat each T) { }; func m<each U>(_ x: repeat each U) { }; subscript<each U>(_ x: repeat each U) -> Int { 1 } }
+func pack6() { _ = Pack5(1, "a") }  // ! parameter packs in expressions are not supported yet
+func pack7(_ p: Pack5<Int>) { p.m(1, 2) }  // ! parameter packs in expressions are not supported yet
+func pack8(_ p: Pack5<Int>) -> Int { p[1, 2] }  // ! parameter packs in expressions are not supported yet
+func pack9() { { (x: Int) in pack1(x) }(1) }  // ! parameter packs in expressions are not supported yet

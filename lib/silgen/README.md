@@ -95,7 +95,8 @@ when its fix comes in.
 
 ### Refused with an error and a location
 
-- Collection casts with `as?`; parameterised existentials (`any Q<Int>`); key paths with
+- Collection casts with `as?`; parameterised existentials (`any Q<Int>`), at the declaration or
+  the first expression of such a type; key paths with
   subscripts, AnyKeyPath, PartialKeyPath; tuples nested deeper than 50; weak in a value without
   an address; some conversions of function types, such as a closure's object as a protocol that isn't
   only for classes, or one protocol as another; C parameter forms; tuples yielded; derived

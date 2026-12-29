@@ -221,6 +221,10 @@ final class SgnFunction {
         return out
     }
     func unsupported(_ what: String, _ node: Int32 = -1) -> SgnError { error("not supported yet: " + what, node) }
+    /// Nothing is made of an expression whose type can't be represented.
+    @inline(__always) func checkType(_ id: Int32) throws(SgnError) {
+        if !types.flags(body[id].type).isDisjoint(with: [.hasPack, .hasExistentialMembers]), let what = e.unsupportedPart(body[id].type) { throw unsupported(what, id) }
+    }
 
     // MARK: Types
 

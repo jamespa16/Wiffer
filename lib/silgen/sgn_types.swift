@@ -11,6 +11,8 @@ struct SgnError: Error {
     /// Index into the front end's files and an offset there, or -1.
     var file: Int32 = -1
     var offset: Int32 = -1
+    /// Of a declaration that already has one.
+    var isRepeated = false
     init(_ message: String) { self.message = message }
 }
 
@@ -74,6 +76,11 @@ final class SgnEmitter {
     var isStackUsed: Bool { let now = SgnEmitter.stackNow(); return now < stackStart && stackStart - now > UInt(max(0, stack / 2)) }
     /// What the types mention that nothing here represents.
     var unsupportedTypes: Set<String> = []
+    /// Declarations that were refused for their types, and the first such type that was asked
+    /// for without one, with the place of what was being made.
+    var refusedDecls: Set<Int32> = []
+    var refusedType: SgnError?
+    var place: (file: Int32, offset: Int32) = (-1, -1)
 
     /// Closures and local functions still to be made: they need the body around them.
     var inner: [SgnConstant] = []
@@ -169,6 +176,36 @@ final class SgnEmitter {
         if let d { e.file = d.file; e.offset = d.offset }
         errors.append(e)
     }
+    /// What a type of the program is made of that nothing here can represent, for a message.
+    func unsupportedPart(_ t: SwlType) -> String? {
+        let flags = types.flags(t)
+        if flags.isDisjoint(with: [.hasPack, .hasExistentialMembers]) || isOnDemand { return nil }
+        if flags.contains(.hasPack) { return "parameter packs" }
+        var found = t
+        _ = types.contains(t) {
+            guard types.kind($0) == .existential, !types.existentialMembers($0).isEmpty else { return false }
+            found = $0
+            return true
+        }
+        // As it is written, if that is plain.
+        let protocols = types.existentialProtocols(found), members = types.existentialMembers(found)
+        if protocols.count == 1, members.count == 1, types.typeOperand(found, 0).isNone {
+            return "a value of type 'any \(sema.qualifiedName(sema.decls[Int(protocols[0])]))<\(sema.shown(members[0].type))>'"
+        }
+        return "a value of type '\(sema.shown(found))'"
+    }
+    /// The error for a declaration whose own type has such a part: at the property for an
+    /// initialiser that nobody wrote, and once for everything that is made of a declaration.
+    func refusal(_ d: SwlDecl) -> SgnError? {
+        guard let what = unsupportedPart(sema.interfaceType(of: d)) else { return nil }
+        var at = d.storage ?? d
+        if d.kind == .initializer, d.modifiers.contains(.implicit), let owner = d.parent?.selfNominal,
+           let p = sema.storedProperties(of: owner).first(where: { unsupportedPart($0.type) != nil }) { at = p.decl }
+        var e = SgnError("not supported yet: " + what)
+        (e.file, e.offset) = (at.file, at.offset)
+        e.isRepeated = !refusedDecls.insert(at.id).inserted
+        return e
+    }
     private func unsupported(_ t: SwlType) -> BridgedASTType {
         unsupportedTypes.insert(sema.text(t))
         return ast.errorType
@@ -255,7 +292,14 @@ final class SgnEmitter {
         if flags.contains(.anyObject) { out |= NsilExistentialFlags.anyObject }
         if flags.contains(.noncopyable) { out |= NsilExistentialFlags.noCopy }
         if flags.contains(.nonescapable) { out |= NsilExistentialFlags.noEscape }
-        if !types.existentialMembers(t).isEmpty { return unsupported(t) }
+        if !types.existentialMembers(t).isEmpty {
+            if refusedType == nil, let what = unsupportedPart(t) {
+                var e = SgnError("not supported yet: " + what)
+                (e.file, e.offset) = place
+                refusedType = e
+            }
+            return unsupported(t)
+        }
         return ast.existentialType(members, flags: out)
     }
 
