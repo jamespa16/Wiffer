@@ -1588,6 +1588,8 @@ them.
   the kernel's reserve (`processFrameLimit`): 5,760 MiB, with its page tables. The 5,808 MiB are
   what the whole machine used more than at the start, so some of them are the disk cache's; there is
   no room to spare in any case. It ran with 12 GiB, where the limit is 8,640; 10 GiB (7,200) should do.
+  *Since then (SH13):* a process may own all but a quarter, at most 1 GiB, of what is left: 6,656 MiB
+  of 8 GiB. The self-compile has not been run with that yet.
 
 **The numbers (2026-12-28, db5594f7),** `swiftc`'s build → ours (`WIFFER_COMPILER=swallow`), on an M3
 with 24 GB and nothing else of ours running, the two in turns. Times are medians with the smallest and
