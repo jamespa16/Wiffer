@@ -34,6 +34,9 @@ Exception; each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`).
 python3 tests/serial_session.py --web-only   # just the web part of the harness
 python3 tests/live_sites.py [url...]          # browse live sites, report errors + screenshots (manual; needs internet)
 ./run.sh --selfhost              # boot the GPT disk with the checkout on it (8G RAM; UEFI if OVMF is found, or --bios); --test --selfhost adds its harness sections
+WIFFER_STAGE1=1 ./build.sh       # also /bin/swallow and build/reference.sha256: what a --selfhost machine needs to build Wiffer (~13 min more, 6 GB)
+WIFFER_STAGE1=1 ./run.sh --test --selfhost  # Wiffer also builds hello (with KVM fetch, too), compared with the host's
+tools/selfhost/rebuild.py hello  # Wiffer builds it in QEMU, compared with the host's bytes; also kernel, all, swallow, --install, --edit hello, --harness (slow: `all swallow` 4 h without KVM)
 WIFFER_COMPILER=upstream ./build.sh  # all by swiftc: is a failure our compiler's? The same variable works with ./run.sh --test; swallow-programs: only the kernel by swiftc. A new program must be listed in tools/swallow/compile/PROGRAMS
 WIFFER_COMPILER=sil-route ./build.sh  # swiftc's SIL through our back end (SH6; needs zstd); the same variable works with ./run.sh --test; WIFFER_SILOPT=all: with our optimizer passes (SH5)
 WIFFER_PRINT_COMMANDS=1 ./build.sh  # print every build command, run nothing; `--hosttest build` compares it with wbuild
@@ -45,7 +48,8 @@ python3 tests/serial_session.py --venus-only   # just the venus sections (WIFFER
 
 A change is verified when the relevant `--hosttest` libs pass and, for
 kernel or program changes, `./run.sh --test` exits 0 with no `FAIL` lines.
-Say which of these you ran and which you didn't.
+Say which of these you ran and which you didn't. For changes to our compiler,
+`./run.sh --hosttest swallow silgen silopt sillower codegen` as well.
 
 ## Rules
 
@@ -59,8 +63,9 @@ Say which of these you ran and which you didn't.
   `CSSToken`, `tlsHKDF`) so nothing clashes across libs and programs.
 - **Hostile input** in `lib/`: never trap on bad data; explicit limits;
   no recursion on input depth.
-- Don't remove `-Xfrontend -disable-swift-specific-llvm-optzns` from the
-  build flags (Swift's LLVM ARC passes broke Array copy-on-write).
+- Don't remove `-Xfrontend -disable-swift-specific-llvm-optzns` from
+  `swiftc`'s flags (Swift's LLVM ARC passes broke Array copy-on-write). It
+  only concerns `swiftc` builds: Swallow doesn't use LLVM.
 - Don't edit generated files: `lib/nativesil/nsil_*_generated.swift` (from
   `tools/swallow/gen_nsil_*.py`), `lib/js-dom/jsdom_generated.swift` (from
   `lib/js-dom/idl/` via `tools/gen_bindings.py`), `lib/html/HTMLEntities.swift`

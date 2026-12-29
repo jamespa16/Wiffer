@@ -1925,7 +1925,7 @@ set above did that, but what was made here has the bytes of what was running); a
 **Done when:** the section is green on a KVM host and `SKIP`s cleanly
 elsewhere, and the docs describe what was built.
 
-**As built (2026-12-29).** All but CLAUDE.md, which is the user's to change, and a run on a KVM host, which wasn't there.
+**As built (2026-12-29).** All, CLAUDE.md too, but a run on a KVM host, which wasn't there.
 
 - **`selfhost-build`** runs `tools/selfhost/rebuild.py --no-build hello`; there is no second implementation, and so
   no `--selfhost-full` either. The plan was KVM only. But `hello` takes 73 s without it, and the section 88 s,
