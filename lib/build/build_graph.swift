@@ -179,6 +179,9 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
     }
     let packagedNames = Array(names.prefix(inUser.count))
     for n in own where !packagedNames.contains(n) { throw BuildError(message: "\(buildOwnPrograms): no such program: \(n)") }
+    if old && modes.ownPrograms {
+        for n in packagedNames where !own.contains(n) { throw BuildError(message: "\(buildOwnPrograms) doesn't list \(n)") }
+    }
 
     var packaged = scripts + ["rootfs", "lib/js/fixtures/bench"]
     if old { packaged.append("build/kernel.elf") }

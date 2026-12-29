@@ -48,19 +48,19 @@ TOOLCHAIN=""
 # swiftc and makes objects of it with lib/sillower and lib/codegen, through the host
 # tool build/tools/silroute, which then looks at each program again: is all that it uses
 # in it? WIFFER_COMPILER=sil-route-verified: every function's SIL is verified, too.
-# SH9: WIFFER_COMPILER=swallow: the kernel and the programs that tools/swallow/compile/PROGRAMS
-# names are made from source by our own compiler alone, the host tool build/tools/swallowc/swallow.
-# An error of it fails the build: swiftc never steps in. The other programs, every link and
-# all of their cache keys are as without it. What it makes gets silroute's check, too.
-# WIFFER_COMPILER=swallow-programs leaves the kernel to swiftc (to find which of the two a
-# failure comes from).
-COMPILER="${WIFFER_COMPILER:-upstream}" SIL_VERIFY=()
+# SH9, SH10: the default, WIFFER_COMPILER=swallow: the kernel and the programs are made from
+# source by our own compiler alone, the host tool build/tools/swallowc/swallow, which swiftc
+# makes first. An error of it fails the build: swiftc never steps in, and a program that
+# tools/swallow/compile/PROGRAMS doesn't name is an error, too. What it makes gets silroute's check.
+# WIFFER_COMPILER=upstream: all of it by swiftc. When something fails, that says whether our
+# compiler is to blame; swallow-programs, which leaves only the kernel to swiftc, says in which half.
+COMPILER="${WIFFER_COMPILER:-swallow}" SIL_VERIFY=()
 [[ "$COMPILER" == sil-route-verified ]] && COMPILER=sil-route SIL_VERIFY=(--verify)
 OURS_KERNEL=0; [[ "$COMPILER" == swallow ]] && OURS_KERNEL=1
 [[ "$COMPILER" == swallow-programs ]] && COMPILER=swallow
 [[ "$COMPILER" == upstream || "$COMPILER" == sil-route || "$COMPILER" == swallow ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
-# SH10: WIFFER_STAGE1=1 with WIFFER_COMPILER=swallow (implies wld, which can give a program a
+# SH10: WIFFER_STAGE1=1, with our compiler only (implies wld, which can give a program a
 # larger stack): build/user/swallow, too, our compiler made by itself as a program for Wiffer. Only
 # the self-host image gets it (tools/selfhost/mkimage.py), as /bin/swallow.
 STAGE1="${WIFFER_STAGE1:-0}"
@@ -170,6 +170,11 @@ if [[ "$COMPILER" == swallow ]]; then
   for prog in $(cat tools/swallow/compile/PROGRAMS); do
     [[ -f "user/$prog/main.swift" ]] || { echo "error: tools/swallow/compile/PROGRAMS: no such program: $prog" >&2; exit 1; }
     OURS+="$prog "
+  done
+  for main in user/*/main.swift; do
+    prog="$(basename "$(dirname "$main")")"
+    [[ "$prog" == libwiffer || "$OURS" == *" $prog "* ]] ||
+      { echo "error: tools/swallow/compile/PROGRAMS doesn't list $prog" >&2; exit 1; }
   done
   [[ "$STAGE1" == 1 ]] && OURS+="swallow "
   OURS_KEY="$(cache_key lib/{asm,codegen,nativesil,silgen,silload,sillower,silopt,siltext,swallow}/*.swift \
@@ -464,7 +469,6 @@ for dir in "${DIRS[@]}"; do
 done
 for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid"; done
 say "OK: user programs: ${USER_PROGS[*]}"
-[[ "$COMPILER" == swallow ]] && say "OK: made by our compiler alone, without swiftc:$( (( OURS_KERNEL )) && echo " the kernel")${OURS% }"
 
 # 6. Root filesystem (Phase M): rootfs/ as a ustar archive, loaded by Limine as
 #    a module (limine.conf module_path) and unpacked into the RAM fs by

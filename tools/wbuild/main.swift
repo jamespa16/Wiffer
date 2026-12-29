@@ -1,6 +1,6 @@
 // wbuild on the build host (SELF_HOST_ROADMAP.md SH12): lib/build over libc.
 // Built by tools/wbuild/build-wbuild.sh; run it from the repository root. The
-// defaults are build.sh's: the upstream toolchain, and its environment
+// defaults are build.sh's: the host's tools with our compiler, and its environment
 // variables (WIFFER_JOBS, WIFFER_REBUILD, WIFFER_ASM, WIFFER_NOLTO,
 // WIFFER_LINKER, WIFFER_COMPILER, LIMINE_SHARE).
 

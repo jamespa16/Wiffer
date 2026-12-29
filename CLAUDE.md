@@ -25,7 +25,7 @@ Exception; each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`).
 ## Commands
 
 ```
-./build.sh                       # kernel, /bin programs, ISOs (cached; WIFFER_REBUILD=1 forces)
+./build.sh                       # kernel, /bin programs, ISOs, by our own compiler, Swallow (SH10; cached; WIFFER_REBUILD=1 forces). Makes the compiler first, with swiftc: ~9 min, 6.3 GB, again after changes to it, build.sh or the toolchain
 ./run.sh                         # boot in QEMU (desktop); --nographic, --nodesktop, --uefi, --smp N
 ./run.sh --hosttest [lib...]     # lib/ host tests: fast, no QEMU. Run these first.
 ./run.sh --hosttest swallow      # slow (~10 min, 8 GB): lib/swallow, the vendored parser tests, fuzzer, whole-tree parse (SH4). Only runs when named
@@ -34,8 +34,8 @@ Exception; each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`).
 python3 tests/serial_session.py --web-only   # just the web part of the harness
 python3 tests/live_sites.py [url...]          # browse live sites, report errors + screenshots (manual; needs internet)
 ./run.sh --selfhost              # boot the GPT disk with the checkout on it (8G RAM; UEFI if OVMF is found, or --bios); --test --selfhost adds its harness sections
+WIFFER_COMPILER=upstream ./build.sh  # all by swiftc: is a failure our compiler's? The same variable works with ./run.sh --test; swallow-programs: only the kernel by swiftc. A new program must be listed in tools/swallow/compile/PROGRAMS
 WIFFER_COMPILER=sil-route ./build.sh  # swiftc's SIL through our back end (SH6; needs zstd); the same variable works with ./run.sh --test; WIFFER_SILOPT=all: with our optimizer passes (SH5)
-WIFFER_COMPILER=swallow ./build.sh  # the kernel and the programs in tools/swallow/compile/PROGRAMS from source by our own compiler, without swiftc (SH9; builds the tool first: 6.3 GB for the parser library); swallow-programs leaves the kernel to swiftc; works with ./run.sh --test
 WIFFER_PRINT_COMMANDS=1 ./build.sh  # print every build command, run nothing; `--hosttest build` compares it with wbuild
 ./run.sh --test262               # host test262 for lib/js (floors: lib/js/tests/test262-floor.txt)
 ./run.sh --gpu / --venus         # virtio-gpu 2D (virtio-vga) / 3D+Venus (virtio-vga-gl; Linux host, or macOS after tools/build-qemu-venus-mac.sh: VENUS_ROADMAP.md VK0)

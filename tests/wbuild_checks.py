@@ -20,11 +20,14 @@ JOBS = {
     "faulting": "a : echo fine\nb after a : crash null\n",
 }
 MODES = [("", ""), ("WIFFER_ASM=swallow", " --asm swallow"), ("WIFFER_NOLTO=1", " --nolto"), ("WIFFER_LINKER=wld", " --linker wld"),
+         ("WIFFER_COMPILER=upstream", " --compiler upstream"),
+         ("WIFFER_COMPILER=upstream WIFFER_NOLTO=1", " --compiler upstream --nolto"),
+         ("WIFFER_COMPILER=upstream WIFFER_LINKER=wld", " --compiler upstream --linker wld"),
          ("WIFFER_COMPILER=sil-route", " --compiler sil-route"),
          ("WIFFER_COMPILER=sil-route-verified", " --compiler sil-route-verified"),
          ("WIFFER_COMPILER=sil-route WIFFER_SILOPT=all", " --compiler sil-route --silopt all"),
          ("WIFFER_COMPILER=swallow", " --compiler swallow"),
-         ("WIFFER_COMPILER=swallow WIFFER_STAGE1=1", " --compiler swallow --stage1"),
+         ("WIFFER_STAGE1=1", " --stage1"),
          ("WIFFER_COMPILER=swallow-programs", " --compiler swallow-programs")]
 
 

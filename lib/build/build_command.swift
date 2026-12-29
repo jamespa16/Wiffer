@@ -14,7 +14,7 @@ let buildUsage = """
              -m <MiB>          memory for the jobs at once
              -B, --force       ignore the cache
              --toolchain upstream|swallow   --asm clang|swallow   --linker lld|wld   --nolto
-             --compiler upstream|sil-route|sil-route-verified|swallow|swallow-programs   --stage1   --silopt 0|1|all
+             --compiler swallow|swallow-programs|upstream|sil-route|sil-route-verified   --stage1   --silopt 0|1|all
              --swift-resources <dir>  --host-embedded <dir>  --limine-share <dir>
     """
 
@@ -85,7 +85,7 @@ struct BuildOptions {
             }
             i += 1
         }
-        if modes.stage1 && !modes.ownKernel { throw BuildError(message: "--stage1 goes with --compiler swallow") }
+        if modes.stage1 && !modes.ownKernel { throw BuildError(message: "--stage1 goes with --compiler swallow (the default)") }
         if previous && words.first != "install" { throw BuildError(message: "--previous goes with install") }
     }
 

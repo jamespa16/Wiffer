@@ -44,7 +44,7 @@ exit 0
 SHIM
   chmod +x "$W/bin/swiftc"
   s=$(date +%s)
-  PATH="$PWD/$W/bin:$PATH" WIFFER_REBUILD=1 ./build.sh 2>&1 | tee "$W/build.log" | tail -5
+  PATH="$PWD/$W/bin:$PATH" WIFFER_COMPILER=upstream WIFFER_REBUILD=1 ./build.sh 2>&1 | tee "$W/build.log" | tail -5
   echo "total build.sh wall: $(( $(date +%s) - s )) s" | tee "$W/total.txt"
 fi
 python3 -B tools/swallow/analyze.py "$W"

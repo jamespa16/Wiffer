@@ -1629,7 +1629,7 @@ wbuild jobs <file>            run a job list: `name [after a,b] : command args`
 wbuild install                put build/kernel.elf and build/rootfs.tar into /boot, keep the running pair
 wbuild install --previous     exchange the installed pair and the kept one
 -j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
---compiler upstream|sil-route|sil-route-verified|swallow  --silopt 0|1|all (our optimizer passes, with sil-route only)
+--compiler swallow|swallow-programs|upstream|sil-route|sil-route-verified  --stage1  --silopt 0|1|all (our optimizer passes, with sil-route only)
 ```
 
 ```swift
@@ -1649,10 +1649,11 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   in every mode. **Change a command in both** `build.sh` and
   `lib/build/build_toolset.swift`. Both take files in byte order
   (build.sh sets `LC_ALL=C`), whatever your locale.
-- **`--compiler swallow`** (`WIFFER_COMPILER=swallow`): the kernel and the programs in
-  `tools/swallow/compile/PROGRAMS` are made by our compiler alone (`BuildModes.ownKernel`,
-  `.ownPrograms`); everything else is the default build's. Only their keys cover the compiler.
-  `swallow-programs`: without the kernel. With it, `--stage1` (`WIFFER_STAGE1=1`,
+- **`--compiler`** (`WIFFER_COMPILER`): the default is `swallow`: the kernel and the programs
+  are made by our compiler alone (`BuildModes()`: `ownKernel`, `ownPrograms`), and
+  `tools/swallow/compile/PROGRAMS` must list every program. Only their keys cover the compiler.
+  `swallow-programs`: without the kernel. `upstream`: all by swiftc (`BuildModes.upstream`).
+  With the default, `--stage1` (`WIFFER_STAGE1=1`,
   `BuildModes.stage1`) also makes `build/user/swallow`, our compiler as a program for Wiffer,
   by itself, and links with wld. It isn't in `rootfs.tar`; `tools/selfhost/mkimage.py` puts it
   into the self-host image's as `/bin/swallow`.

@@ -2,6 +2,32 @@ Run `./build.sh` to build the kernel, user programs, and both bootable ISOs.
 Python 3 is required for hashing build inputs, alongside the existing Swift,
 LLVM, Limine, bsdtar, and xorriso tools.
 
+Our own compiler, Swallow, takes the kernel and every program in `/bin` from source to
+object (SELF_HOST_ROADMAP.md SH9, SH10). `swiftc` makes that compiler, the host tool
+`build/tools/swallowc/swallow`, first (`tools/swallow/compile/build.sh`): about 9 minutes and
+6.3 GB of memory for the parser library, which is only made again when the parser changes. So
+the first build of a checkout takes about 16 minutes on an M3, and one with the tool there 7.
+The tool is made again after a change of its sources, `build.sh` or the toolchain, not of
+Wiffer's. The kernel takes 2.0 GB, most programs 300 to 650 MB, `js` 1.1 GB, `bigtest` 1.9 GB,
+and `browse` 2.5 GB and 3 minutes.
+
+An error of our compiler fails the build: `swiftc` never steps in. What it made is marked
+`(swallow)` and checked for functions that its SIL uses and that aren't in it.
+`tools/swallow/compile/PROGRAMS` lists every program; one that is missing there is an error.
+Before you list a new one, see that a check starts it: of `./run.sh --test`, or of
+`--selfhost`, `--gpu` or `--venus`.
+
+`WIFFER_COMPILER=upstream ./build.sh` (`wbuild --compiler upstream`) makes everything with
+`swiftc`, in 6.5 minutes. When something fails, run that, too: it says whether our compiler is
+to blame. `WIFFER_COMPILER=swallow-programs` leaves only the kernel to `swiftc`, which says in
+which half it is. Test `upstream` with `./run.sh --test` from time to time, or it stops being
+a way back. Each has its own cache keys, but they share the output paths, so switching
+rebuilds.
+
+`WIFFER_STAGE1=1 ./build.sh` (`wbuild --stage1`) also makes our compiler as a program for
+Wiffer, `build/user/swallow`, for the `--selfhost` image: about 13 more minutes and 6 GB.
+SELF_HOST_ROADMAP.md SH10.
+
 Successful kernel and user builds are cached separately in `build/cache/`.
 Keys include source contents and paths, dependency manifests, headers, fonts,
 linker scripts, compiler versions, and build scripts. Changing a shared library
@@ -11,7 +37,7 @@ outputs are rebuilt. Failed stages do not record a successful cache entry.
 
 User programs compile with up to four concurrent jobs by default. Adjust for
 available memory and CPUs with `WIFFER_JOBS=2 ./build.sh`. Each job performs a
-whole-module optimized Swift compilation and LTO link, so large values can use
+whole-module optimized Swift compilation and link, so large values can use
 substantial memory. Kernel compilation remains serial and optimization flags
 are unchanged.
 
@@ -23,8 +49,8 @@ in the same checkout because they share output paths.
 `.S` files with Wiffer's own assembler (`lib/asm`, through the host driver
 `build/tools/wiffer-as`, built and cached on first use) instead of clang
 (SELF_HOST_ROADMAP.md SH2). The mode is part of every cache key.
-`WIFFER_NOLTO=1 ./build.sh` compiles plain objects (`-O2 -ffunction-sections
--fdata-sections`) instead of LTO bitcode and links them with ld.lld.
+`WIFFER_NOLTO=1` compiles what `swiftc` and `clang` make to plain objects (`-O2 -ffunction-sections
+-fdata-sections`) instead of LTO bitcode and links them with ld.lld; our compiler always makes plain ones.
 `WIFFER_LINKER=wld ./build.sh` (implies `WIFFER_NOLTO=1`) links them with
 lib/wld instead (SELF_HOST_ROADMAP.md SH3); it builds the host driver
 `build/tools/wld` first. Both are part of every cache key, so switching modes
@@ -41,23 +67,6 @@ With `WIFFER_SILOPT=1`, `swiftc` stops before its performance passes and `lib/si
 in their place, for the programs in `/bin`; `WIFFER_SILOPT=all` includes the kernel. A call
 that one of them erases without a reason fails the build. The check for missing functions
 then compares with what those passes leave (`build/user/<name>.outline`). `wbuild` has the switch as `--silopt 0|1|all`.
-
-`WIFFER_COMPILER=swallow ./build.sh` makes the kernel and some programs in `/bin` without
-`swiftc`: our own compiler takes them from source to object, and an error of it fails the
-build. The programs are listed in `tools/swallow/compile/PROGRAMS`; the build prints what our
-compiler made, and all of it is checked for missing functions as above. The other programs
-and the linker are the default build's, with the same cache keys.
-`WIFFER_COMPILER=swallow-programs` (`wbuild --compiler swallow-programs`) leaves the kernel to
-`swiftc`: when something fails, run the two and see which half it comes from. The plain
-`./build.sh` still makes everything with `swiftc`. The host tool, `build/tools/swallowc/swallow`, is built
-first (`tools/swallow/compile/build.sh`): 6.3 GB of memory for the parser library, which is
-only made again when the parser changes, then 8 minutes and 3.7 GB. The kernel takes about
-1.5 minutes and 2.0 GB, before the programs. Most listed programs take 300 to 650 MB,
-`js` 1.1 GB, `bigtest` 1.9 GB, and `browse` 2.5 GB and 3.5 minutes. A program is listed only if a check starts it: of `./run.sh --test`, or for `bigtest` of `--selfhost` and for the `vk` programs of `--gpu` or `--venus`. SELF_HOST_ROADMAP.md SH9.
-
-`WIFFER_STAGE1=1 WIFFER_COMPILER=swallow ./build.sh` (`wbuild --compiler swallow --stage1`) also
-makes our compiler as a program for Wiffer, `build/user/swallow`, for the `--selfhost` image: about 13
-more minutes and 6 GB. SELF_HOST_ROADMAP.md SH10.
 
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two

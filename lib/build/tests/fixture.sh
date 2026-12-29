@@ -84,7 +84,7 @@ for t in swallow wiffer-as wld swiftc clang ld.lld llvm-nm llvm-objdump bsdtar x
 printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/wld/build-wld.sh; chmod +x tools/wld/build-wld.sh
 printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/swallow/silroute/build-silroute.sh
 printf '#!/bin/sh\nmkdir -p build/silcorpus/Stdlib\necho decls > build/silcorpus/Stdlib/Swift.decls\n' > tools/swallow/silcorpus/stdlib.sh
-printf 'plain\n\t p_y' > tools/swallow/compile/PROGRAMS
+printf 'plain p uses-all\np-x\n\t p_y' > tools/swallow/compile/PROGRAMS
 printf 'diamond\n' > tools/swallow/compile/swallow/LIBS
 printf 'tools/swallow/compile/*.swift tools/swallow/silroute/check.swift' > tools/swallow/compile/swallow/SRCS
 printf '#!/bin/sh\nmkdir -p "$OUT"\ncp "$FIXTURE/bin/tool" "$OUT/swallow"\necho list > "$OUT/stdlib.list"\n' > tools/swallow/compile/build.sh

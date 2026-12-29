@@ -7,7 +7,16 @@ enum BuildToolset { case upstream, swallow }
 enum BuildSilOpt { case none, programs, all }
 
 /// Which of build.sh's modes (WIFFER_ASM, WIFFER_NOLTO, WIFFER_LINKER, WIFFER_COMPILER, WIFFER_SILOPT).
+/// As it is: build.sh's default, all by our compiler.
 struct BuildModes {
+    /// WIFFER_COMPILER=upstream: all by swiftc.
+    static var upstream: BuildModes {
+        var modes = BuildModes()
+        modes.ownKernel = false
+        modes.ownPrograms = false
+        return modes
+    }
+
     var swallowAsm = false
     var noLTO = false
     var wld = false
@@ -17,10 +26,10 @@ struct BuildModes {
     }
     /// ... and every function's SIL is verified before.
     var silVerify = false
-    /// WIFFER_COMPILER=swallow-programs: the programs in `buildOwnPrograms` are made by our compiler alone.
-    var ownPrograms = false
+    /// WIFFER_COMPILER=swallow-programs: the programs are made by our compiler alone.
+    var ownPrograms = true
     /// WIFFER_COMPILER=swallow: and so is the kernel.
-    var ownKernel = false {
+    var ownKernel = true {
         didSet { if ownKernel { ownPrograms = true } }
     }
     /// WIFFER_STAGE1=1, with `ownKernel`: our compiler, too, made by itself for Wiffer (`buildStage1`).
@@ -111,7 +120,7 @@ let buildSilOptInputs = [
 let buildSilEarly = ["-Xfrontend", "-disable-sil-perf-optzns"]
 let buildStdlibDecls = "build/silcorpus/Stdlib/Swift.decls"
 
-/// The names of the programs that `BuildModes.ownPrograms` is about.
+/// The names of all programs. With `BuildModes.ownPrograms` one that is missing here is an error.
 let buildOwnPrograms = "tools/swallow/compile/PROGRAMS"
 let buildOwnLibraries = ["asm", "codegen", "nativesil", "silgen", "silload", "sillower", "silopt", "siltext", "swallow"]
 let buildOwnInputs = [

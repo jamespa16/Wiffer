@@ -3,7 +3,7 @@
 /bin's programs, and each object must be, byte for byte, the one that stage 0 (the host tool) makes
 with the same arguments. `swallow` is the compiler itself: that is stage 2, and must be stage 1.
 
-After WIFFER_STAGE1=1 WIFFER_COMPILER=swallow ./build.sh. The image is a small one of its own, with
+After WIFFER_STAGE1=1 ./build.sh. The image is a small one of its own, with
 the kernel, the rootfs with /bin/swallow, and the sources that the compiles read.
 
 --sample: every s seconds, where the guest is, through QEMU's monitor (sample.py)."""

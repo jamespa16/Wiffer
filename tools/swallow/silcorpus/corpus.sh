@@ -59,7 +59,7 @@ SHIM
   done
   printf '#!/usr/bin/env bash\nexit 1\n' > "$B/cp"
   chmod +x "$B"/*
-  PATH="$PWD/$B:$PATH" "$M/build.sh" > "$C/record.log" 2>&1 || true
+  PATH="$PWD/$B:$PATH" WIFFER_COMPILER=upstream "$M/build.sh" > "$C/record.log" 2>&1 || true
   grep -q '^OK: user programs' "$C/record.log" || { echo "corpus.sh: recording failed: $C/record.log" >&2; exit 1; }
   rm -rf "$M" "$B"
 }

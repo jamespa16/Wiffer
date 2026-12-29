@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
              'lib/crypto/tables.swift', 'lib/crypto/sha2.swift',
              'lib/crypto/chacha.swift', 'lib/crypto/drbg.swift',
              'user/hello/main.swift', 'user/echo/main.swift',
+             'lib/swallow/shims/Bridge.swift',
              'user/libwiffer/runtime.swift', 'user/libwiffer/asm.swift',
              'user/libwiffer/start.S', 'user/libwiffer/font.S', 'user/user.ld',
              'rootfs/js/example', 'lib/js/fixtures/bench/example',
@@ -53,26 +54,36 @@ if flag in args:
     for name in ['swiftc', 'clang', 'ld.lld', 'llvm-nm', 'llvm-objdump',
                  'bsdtar', 'xorriso', 'limine']:
         (bin_dir / name).symlink_to(tool)
+    # Our compiler, as its build script would make it.
+    ours = root / 'tools/swallow/compile'
+    ours.mkdir(parents=True)
+    (ours / 'PROGRAMS').write_text('echo\nhello\n')
+    (ours / 'build.sh').write_text('#!/bin/sh\nmkdir -p "$OUT"\ncp bin/fake "$OUT/swallow"\necho > "$OUT/stdlib.list"\n')
+    (ours / 'build.sh').chmod(0o755)
     env = dict(os.environ, PATH=str(bin_dir) + ':' + os.environ['PATH'],
                LIMINE_SHARE=str(share), WIFFER_JOBS='2', WIFFER_REBUILD='0')
     def run(**extra):
         return subprocess.run(['bash', 'build.sh'], cwd=root, env=dict(env, **extra),
                               capture_output=True, text=True)
-    result = run(); assert result.returncode == 0, result.stderr
-    result = run(); assert result.returncode == 0, result.stderr
-    assert 'OK: user/' not in result.stdout and 'CACHED: bootable ISOs' in result.stdout
-    (root / 'user/hello/main.swift').write_text('edited')
-    result = run(); assert result.returncode == 0, result.stderr
-    assert 'OK: user/hello' in result.stdout and 'CACHED: user/echo' in result.stdout
-    assert 'CACHED: build/kernel.elf' in result.stdout
-    (root / 'build/user/hello').unlink()
-    result = run(FAIL_PROGRAM='hello'); assert result.returncode != 0
-    assert not (root / 'build/cache/user-hello').exists()
-    result = run(); assert result.returncode == 0, result.stderr
-    assert 'OK: user/hello' in result.stdout
-    (root / 'rootfs/new-file').touch()
-    result = run(); assert result.returncode == 0, result.stderr
-    assert 'OK: build/wiffer.iso' in result.stdout and 'OK: user/' not in result.stdout
-    result = run(WIFFER_REBUILD='1'); assert result.returncode == 0, result.stderr
-    assert 'CACHED:' not in result.stdout
+    # '': the default, our compiler.
+    for compiler in ('', 'swallow-programs', 'upstream'):
+        env['WIFFER_COMPILER'] = compiler
+        result = run(); assert result.returncode == 0, result.stderr
+        assert result.stdout.count(' (swallow)') == {'': 3, 'swallow-programs': 2, 'upstream': 0}[compiler], result.stdout
+        result = run(); assert result.returncode == 0, result.stderr
+        assert 'OK: user/' not in result.stdout and 'CACHED: bootable ISOs' in result.stdout
+        (root / 'user/hello/main.swift').write_text('edited for ' + compiler)
+        result = run(); assert result.returncode == 0, result.stderr
+        assert 'OK: user/hello' in result.stdout and 'CACHED: user/echo' in result.stdout
+        assert 'CACHED: build/kernel.elf' in result.stdout
+        (root / 'build/user/hello').unlink()
+        result = run(FAIL_PROGRAM='hello'); assert result.returncode != 0
+        assert not (root / 'build/cache/user-hello').exists()
+        result = run(); assert result.returncode == 0, result.stderr
+        assert 'OK: user/hello' in result.stdout
+        (root / 'rootfs' / ('new-file-' + compiler)).touch()
+        result = run(); assert result.returncode == 0, result.stderr
+        assert 'OK: build/wiffer.iso' in result.stdout and 'OK: user/' not in result.stdout
+        result = run(WIFFER_REBUILD='1'); assert result.returncode == 0, result.stderr
+        assert 'CACHED:' not in result.stdout
 print('PASS: cache hits, selective rebuild, missing output, failed job, rootfs edit, force rebuild')

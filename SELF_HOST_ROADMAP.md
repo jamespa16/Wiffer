@@ -32,10 +32,9 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-28): SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5 and SH9 in progress; SH10 waits for the decision about the default; the rest planned.** Decided so far: no libc
+**Status (2026-12-28): SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5 and SH9 in progress; SH10 is done: Swallow is the default compiler since 2026-12-28; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
-works; switch the default compiler to Swallow if it isn't too slow (see
-Decisions).
+works; Swallow is the default compiler (see SH10 and Decisions).
 
 ---
 
@@ -306,7 +305,7 @@ holds.
 - **Machine-level operations are compiler intrinsics,** not inline
   assembly: port I/O, control registers, `lidt`, `hlt`, `rdtsc`, `cpuid`,
   MSRs, `pause`, barriers, `switch_stack`. They form a fixed set in a
-  `Machine` namespace. Until SH10 the same Swift builds with both
+  `Machine` namespace. The same Swift builds with both
   compilers: one file implements `Machine` over a residual header for
   upstream, and Swallow lowers the calls directly.
 - **Two targets, no libc on either:**
@@ -495,7 +494,7 @@ beyond SwiftSyntax + SwiftParser in stage 0, and a clean (unloaded) timing run.
 - `boot.c` → Swift: `@_cdecl("memcpy")` etc., and the base revision as a
   `@used` global.
 - `bridge.h` → `Machine`, over a residual inline-asm header for upstream
-  only. Swallow deletes that header in SH10.
+  only. That header stays as long as `swiftc` can make the kernel (SH10).
 - `libwiffer.h` → `@_extern(c)` declarations of `start.S`'s functions.
 
 **Done when:** the only C left is the residual `Machine` header and the
@@ -542,7 +541,7 @@ Things that differ from the plan or were learnt on the way:
 - `@_cdecl` cannot take a pointer to a Swift struct, so `interrupt_dispatch`,
   `syscall_dispatch` and `ap_entry` take raw pointers and forward.
 - The residual header is inline asm and builtins that upstream `swiftc`
-  cannot express; it stays until SH10 (Swallow intrinsics). `build.sh`
+  cannot express; Swallow has intrinsics for them (SH10 says why it stays). `build.sh`
   changes were small: the `boot.c` compile/link lines are gone, `limine.h`,
   `boot.c` and `libwiffer.h` left the cache keys, `-import-objc-header` is
   gone from user builds, and the experimental features `SymbolLinkageMarkers`
@@ -1525,7 +1524,7 @@ with Swallow, the numbers are recorded, and the default is decided by
 them.
 
 
-**State (2026-12-28): stage 1 = stage 2, and the numbers are here. Open: the decision about the default.**
+**As built (2026-12-28): done. Stage 1 = stage 2, the numbers are here, and Swallow is the default compiler.**
 
 - **Where stage 1 runs: inside Wiffer,** as `/bin/swallow` on the `--selfhost` machine
   (8 GiB; for its own source 12), built with optimization. Our back end only makes x86-64 ELF programs for Wiffer, so stage 1
@@ -1539,8 +1538,7 @@ them.
   `compile/swallow/test/run.sh` and `run.py` run one program with both, on the host, in the
   interpreter and in QEMU, and compare what it says. Wiffer has no environment: the
   `SWALLOW_...=` settings are arguments, too.
-- **The build:** `WIFFER_STAGE1=1 WIFFER_COMPILER=swallow ./build.sh` (`wbuild --compiler swallow
-  --stage1`) also makes `build/user/swallow`: 684 files, by our compiler, linked with wld.
+- **The build:** `WIFFER_STAGE1=1 ./build.sh` (`wbuild --stage1`) also makes `build/user/swallow`: 684 files, by our compiler, linked with wld.
   `tools/selfhost/mkimage.py` adds it to the image's rootfs as `/bin/swallow`. No other build and
   no other image has it. The program has 21.9 MB, the object 43.1; the compile takes about 13
   minutes and 5.6 GiB. At `-Onone` it was made in a third of the time, with 39.4 MB, and ran 32
@@ -1633,14 +1631,13 @@ hardware was there to measure on.
   `--test --gpu --venus` (753), `--test --selfhost` (715, BIOS and UEFI installs), `--test262-qemu` (3,099
   passed, 0 failed, 8 for the host only; three times). The first three include all of `--test`.
 
-**If the default were switched** (not done; the user decides):
+**The default is Swallow since 2026-12-28.** The user decided it with these numbers, the slower
+first build of a checkout included.
 
-- `build.sh`: the default of `WIFFER_COMPILER`, and `PROGRAMS`: a program that isn't on that list is
-  made by `swiftc` without a word. `lib/build`: `BuildModes`' defaults. `run.sh` only passes the variable on.
-- Tests: `tests/build_cache.py` runs the default build with stand-ins for `swiftc`; the lists of modes
-  in `lib/build/tests` and `tests/wbuild_checks.py` need `upstream` by name.
-- Docs: `CLAUDE.md`, `BUILDING.md`, `build.sh`'s and `user/wbuild`'s comments, this file.
-- **`bridge.h` can go only with `swiftc`'s kernel:** `upstream`, `sil-route` and
+- **`./build.sh`** makes the kernel and all of `/bin` with our compiler, `wbuild` too.
+  `WIFFER_COMPILER=upstream` is `swiftc`'s build, `swallow-programs` leaves the kernel to it. A program
+  that `tools/swallow/compile/PROGRAMS` doesn't list is an error; before, `swiftc` made it without a word.
+- **`bridge.h` stays** as long as `swiftc` can make the kernel: `upstream`, `sil-route` and
   `swallow-programs` import it, and so do the oracle's comparisons of the kernel (`tools/swallow/oracle`).
   A test of `lib/swallow` compares it with `shims/Bridge.swift`. Without it nobody can ask any more whether a
   failure is the kernel's or our compiler's.
@@ -1648,12 +1645,12 @@ hardware was there to measure on.
   and `wbuild` as host tools, `--hosttest`, the `libswiftUnicodeDataTables.a` in every program and
   the comparisons. `clang` assembles the `.S` files and `ld.lld` links, unless `WIFFER_ASM=swallow` and
   `WIFFER_LINKER=wld` say otherwise.
-- **The image** grows from 30.7 to 32.1 MB. `/bin/swallow` (21.9 MB) isn't in it, only in the
+- **The image** grew from 30.7 to 32.1 MB. `/bin/swallow` (21.9 MB) isn't in it, only in the
   `--selfhost` one of `WIFFER_STAGE1=1`.
 - **Risks:** nothing here ran on x86-64 hardware or KVM; objects may be freed at other moments than with
   `swiftc` (the `unowned(unsafe)` references, see Risks); wrong-code bugs that all suites had passed were
   found by reading before; the checker's known wrong trees (`lib/swallow/README.md`); a mistake
-  in our compiler then reaches everybody's build, and `WIFFER_COMPILER=upstream` has to be tested to stay
+  in our compiler now reaches everybody's build, and `WIFFER_COMPILER=upstream` has to be tested to stay
   a way back.
 
 ---
@@ -1907,13 +1904,13 @@ Made 2026-12-05:
    companions, SwiftCompilerSources' optimizer (on NativeSIL), the test
    suites. This makes Swallow's middle end SIL.
 4. **Switch the default compiler to Swallow** unless it's too slow
-   (thresholds proposed in SH10).
+   (thresholds proposed in SH10). Done 2026-12-28.
 5. **The name:** Swallow.
 
 Open:
 
-1. **The thresholds** for "too slow" (SH10): 1.5× runtime, 1.5× size, 2×
-   build time are proposals. Measured in SH10: all kept but for the first build of a checkout, 2.41×.
+1. ~~**The thresholds** for "too slow" (SH10)~~: settled with the switch. 1.5× runtime, 1.5× size and 2×
+   build time were kept but for the first build of a checkout, 2.41×, which was accepted.
 2. ~~**SwiftLexicalLookup** (SH4)~~: settled, vendored without `TypeLookup/`
    (SH4 "As built").
 3. **The pin** (SH0): the snapshot's commit (`2b0c27d`) or a tagged Swift
