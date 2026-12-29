@@ -766,7 +766,7 @@ def main():
     ap.add_argument("--gpu-only", action="store_true", help="run only the VK `gpu` section (virtio-vga)")
     ap.add_argument("--venus-only", action="store_true", help="run only the VK `venus` section (virtio-vga-gl)")
     ap.add_argument("--wbuild-only", action="store_true", help="run only the SH12 `wbuild` section (one QEMU)")
-    ap.add_argument("--selfhost-only", action="store_true", help="run only the SH11 `selfhost` section (its own disk image)")
+    ap.add_argument("--selfhost-only", action="store_true", help="run only the SH11 `selfhost` section and SH14's `selfhost-build` (their own disk images)")
     ap.add_argument("--install-only", action="store_true", help="run only the SH12 `selfhost-install` sections (BIOS and UEFI)")
     opts = ap.parse_args()
     if opts.wbuild_only:  # development: just /bin/wbuild
@@ -774,7 +774,7 @@ def main():
         print(f"{n} wbuild check failure(s)")
         return 1 if n else 0
     if opts.selfhost_only:
-        n = selfhost_section(opts.timeout)
+        n = selfhost_section(opts.timeout) + selfhost_build_section()
         print(f"{n} selfhost check failure(s)")
         return 1 if n else 0
     if opts.install_only:
@@ -1050,6 +1050,7 @@ def main():
             failures += venus_section(opts.timeout)
         if SELFHOST:
             failures += selfhost_section(opts.timeout)
+            failures += selfhost_build_section()
             failures += install_section(opts.timeout)
 
         failures += desktop_selftests(opts.timeout)
@@ -4461,6 +4462,29 @@ def selfhost_section(timeout: float) -> int:
         if os.path.exists(img):
             os.unlink(img)
         os.rmdir(d)
+    return failures
+
+
+def selfhost_build_section() -> int:
+    """SH14: `selfhost-build`: Wiffer's own toolchain makes user/hello from the
+    checkout on the disk, with the host's bytes; with KVM user/fetch, too
+    (without, hello alone takes a minute). tools/selfhost/rebuild.py does it,
+    which is also the whole round trip. Needs a WIFFER_STAGE1=1 build."""
+    if mkimage.reference(os.path.join(ROOT, "build")) is None:
+        print("SKIP selfhost-build: build/ isn't a WIFFER_STAGE1=1 build: the image has no compiler")
+        return 0
+    if not ACCEL:
+        print("SKIP selfhost-build: fetch: no KVM")
+    started = time.time()
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "selfhost", "rebuild.py"), "--no-build", "--mem", "4G", "--cpus", SMP,
+                        "--timeout", "1800", "--log", "build/selfhost-build.log", "hello", *(["fetch"] if ACCEL else [])],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    print(re.sub(r"^(PASS|FAIL) ", r"\1: selfhost-build: ", r.stdout, flags=re.M), end="")
+    failures = len(re.findall(r"^FAIL ", r.stdout, re.M))
+    if r.returncode and not failures:
+        failures = 1
+        print(f"FAIL: selfhost-build: rebuild.py: exit status {r.returncode}")
+    print(f"selfhost-build: {time.time() - started:.0f} s")
     return failures
 
 
