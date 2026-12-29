@@ -1874,20 +1874,40 @@ carried over; `rootfs.tar` has the compiler that was just made.
   the compiler started, and a process may own 6,656. The compiler: SILGen 15 min, canonical passes 23, the
   optimizer 120, the code generator 4; 220 KB of stack.
 
+**Step 5, an edit in Wiffer (2026-12-29).** `rebuild.py --edit hello` and `--edit kernel`: all but the rootfs is
+the host's to begin with. The script types ` edited in wiffer` into a text of `user/hello/main.swift`, or of
+`kernel.swift`, in **the editor on Wiffer's desktop**, with QEMU's keyboard, and saves with Ctrl-S; the
+whole file is then compared. (That isn't brittle: 5 boots, two of them under a load of 8 busy processes,
+with 8 edits each, all right.) Then `wbuild` for the whole tree, `wbuild install`, `reboot`; the
+words are deleted in the editor, and `wbuild` runs again.
+
+| | made again | cached | build | after the reboot |
+|---|---|---|---|---|
+| `hello` | `hello`, `rootfs.tar` | 33 jobs | 77 s | `Hello from ring 3! edited in wiffer` |
+| `kernel` | `kernel.elf` | 34 jobs | 15.1 min | `Hello from Embedded Swift! edited in wiffer` |
+
+After the undoing the same jobs ran (77 s, 14.9 min), and all 35 products were the reference's, on the disk, too.
+
+**Step 4, the harness on a self-built system (2026-12-29): by the hashes.** It runs from the host's `build/`, not from the
+disk that Wiffer wrote. `rebuild.py --harness` first requires that `kernel.elf` and `rootfs.tar`, in
+`build/` and in both ISOs, have the SHA-256 of what a run of rebuild.py read from Wiffer's disk
+(`build/rebuild.sha256`), and requires it again at the end. Then `./run.sh --test --selfhost` with
+`WIFFER_STAGE1=1` had no failure. In that run Wiffer had made the kernel, `hello`, libwiffer's objects and the archive; the other 30 programs
+in it were the host's. But the reference is, line for line, the one of the run of the whole tree above, whose
+36 products were all Wiffer's, so every byte that the harness booted is one that Wiffer makes.
+
 **Not run yet:** the whole tree installed, booted and built again (`rebuild.py --install all`; only the smaller
-set above did that, but what was made here has the bytes of what was running); step 4's harness run on a
-self-built system; step 5's edit and incremental build; a clean build of everything with `-j1`; `rebuild.py --uefi`; KVM and
-real hardware.
+set above did that, but what was made here has the bytes of what was running); a clean build of everything with
+`-j1` (step 6); `rebuild.py --uefi`; KVM and real hardware.
 
 ---
 
 ## Phase SH14: harness and docs
 
-- `tests/serial_session.py`: a `selfhost` section (`WIFFER_SELFHOST=1`,
-  `./run.sh --test --selfhost`; KVM only, `SKIP selfhost: …` otherwise).
-  It builds `user/hello` and `user/fetch` with `/bin/swallow` and checks
-  their hashes. The full SH13 round trip is
-  `tests/serial_session.py --selfhost-full` (long; not in `--test`).
+- `tests/serial_session.py`: a `selfhost-build` section (`./run.sh --test
+  --selfhost`) that has Wiffer build `user/hello`, and with KVM `user/fetch`, and
+  compares them with the host's. The full SH13 round trip is
+  `tools/selfhost/rebuild.py --install all` (long; not in `--test`).
 - CLAUDE.md:
   - the commands
   - the verification rule: `--hosttest swallow asm wld build` and the
@@ -1904,6 +1924,20 @@ real hardware.
 
 **Done when:** the section is green on a KVM host and `SKIP`s cleanly
 elsewhere, and the docs describe what was built.
+
+**As built (2026-12-29).** All but CLAUDE.md, which is the user's to change, and a run on a KVM host, which wasn't there.
+
+- **`selfhost-build`** runs `tools/selfhost/rebuild.py --no-build hello`; there is no second implementation, and so
+  no `--selfhost-full` either. The plan was KVM only. But `hello` takes 73 s without it, and the section 88 s,
+  so it always runs with `--selfhost` after a `WIFFER_STAGE1=1` build; `fetch` waits for KVM. After any other build it says
+  `SKIP`, since the image has no compiler. The default `--test` is as before.
+- **SDK.md section 3** says what Swallow accepts and refuses. 96 small programs were compiled with
+  it and with `swiftc`, and those that ours took were run in the x86-64 interpreter; the rest is a pointer to the two READMEs.
+  Our own rules, which are stricter (no `any`, no `weak`), are apart from that.
+- **Found on the way, not fixed:** an `import` of a module that doesn't exist is ignored without a message; two of the things
+  that aren't supported, parameter packs in a call and an `any Q<Int>` in a global, are refused as an
+  "internal error", which should be a bug; `Double("2.5")` doesn't link, for want of an `fma` (`swiftc`'s code asks for one, too).
+- BUILDING.md has the stages and what a new checkout needs, ROADMAP.md the pointer.
 
 ---
 
