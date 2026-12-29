@@ -1589,7 +1589,7 @@ them.
   what the whole machine used more than at the start, so some of them are the disk cache's; there is
   no room to spare in any case. It ran with 12 GiB, where the limit is 8,640; 10 GiB (7,200) should do.
   *Since then (SH13):* a process may own all but a quarter, at most 1 GiB, of what is left: 6,656 MiB
-  of 8 GiB. The self-compile has not been run with that yet.
+  of 8 GiB. The self-compile fits (SH13).
 
 **The numbers (2026-12-28, db5594f7),** `swiftc`'s build → ours (`WIFFER_COMPILER=swallow`), on an M3
 with 24 GB and nothing else of ours running, the two in turns. Times are medians with the smallest and
@@ -1814,7 +1814,7 @@ old one.
 
 **As built, part 1: the toolchain inside Wiffer (2026-12-28).** Wiffer made its own kernel, four
 programs, libwiffer's objects and `rootfs.tar`, with the host's bytes; it was installed, booted, and
-made them again. The whole tree and the compiler's own rebuild are still to be run.
+made them again. Then all of the tree and the compiler itself: see "The whole tree" below.
 
 - **`/bin/wld` and `/bin/wiffer-as`** are the host tools' own drivers (`tools/wld/wld_command.swift`,
   `tools/asm/asm_command.swift`) over libwiffer's files instead of the C library's. They are in every
@@ -1857,15 +1857,27 @@ bytes, on the tree with the new memory limit.
 Also run on that tree: `--hosttest build wld asm`, `./run.sh --test` with our compiler and with
 `WIFFER_COMPILER=upstream`, and `./run.sh --test --selfhost`, all without a failure.
 
-**Still to run,** each with one command (they build the host's side first):
+**The whole tree (2026-12-29, 81c34985): Wiffer builds all of Wiffer, its compiler too, with the host's bytes.**
+`tools/selfhost/rebuild.py all swallow`, 8 GiB, 4 CPUs, the default jobs (4 at most), QEMU without KVM:
+all 36 products are identical, in Wiffer (`wbuild verify`) and byte for byte on the host. No program was
+carried over; `rootfs.tar` has the compiler that was just made.
 
-- `tools/selfhost/rebuild.py all`: the whole tree, `browse` and `js` with it.
-- `tools/selfhost/rebuild.py --install all`: the same, installed, rebooted and built again.
-- `tools/selfhost/rebuild.py all swallow`: the compiler, too (step 2). The self-compile has only run with
-  12 GiB (SH10). The 6,656 MiB that a process may own of 8 should do; `--mem 12G` if not.
+| | when it ran | |
+|---|---|---|
+| everything but the compiler, up to 4 jobs at once | the first 1 h 29 min | |
+| of it: `kernel.elf` | 33 min | 15.3 alone |
+| of it: `js`, `browse` | 39 and 42 min | |
+| the compiler, alone | 2 h 43 min | 5,796 MiB |
+| all | 4 h 12 min | |
 
-**Not tested:** those three; steps 4's harness run on a self-built system and 5's edit and incremental
-build; `-j4` on more than small programs; `rebuild.py --uefi`; KVM and real hardware.
+- **Steps 2 and 3 are done.** 8 GiB are enough with the new limit: the whole machine used 5,796 MiB more than when
+  the compiler started, and a process may own 6,656. The compiler: SILGen 15 min, canonical passes 23, the
+  optimizer 120, the code generator 4; 220 KB of stack.
+
+**Not run yet:** the whole tree installed, booted and built again (`rebuild.py --install all`; only the smaller
+set above did that, but what was made here has the bytes of what was running); step 4's harness run on a
+self-built system; step 5's edit and incremental build; a clean build of everything with `-j1`; `rebuild.py --uefi`; KVM and
+real hardware.
 
 ---
 
