@@ -281,9 +281,15 @@ var pmm = FrameAllocator()
 var memoryReserveFrames: Int { max(pmm.totalFrames / 16, 2048) }
 
 /// Frames one process may own: its pages and page tables (window buffers
-/// are separate, limited per process by WinLimit). 3/4 of what's left
-/// after the reserve.
-var processFrameLimit: Int { max(pmm.totalFrames - memoryReserveFrames, 0) * 3 / 4 }
+/// are separate, limited per process by WinLimit). All that's left after the
+/// reserve but a quarter, at most 1 GiB, for the others: a compiler needs
+/// most of a big machine (SELF_HOST_ROADMAP.md SH13; 6656 MiB of 8 GiB).
+var processFrameLimit: Int { frameLimitPerProcess(total: pmm.totalFrames, reserve: memoryReserveFrames) }
+
+func frameLimitPerProcess(total: Int, reserve: Int) -> Int {
+    let available = max(total - reserve, 0)
+    return available - min((available + 3) / 4, (1 << 30) / frameSize)
+}
 
 /// May the kernel heap take `total` more bytes, for something a program
 /// asked for, and still leave the reserve? `largest` is the biggest single

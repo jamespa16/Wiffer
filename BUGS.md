@@ -117,7 +117,8 @@ available memory, and make large allocations in syscall paths fail with
 
 **Fixed.** Files are capped at a quarter of RAM, at most 1 GiB (`ENOSPC`).
 Program-sized allocations leave a reserve of 1/16 of RAM, at least 8 MiB, and
-fail with `ENOMEM`. One process may own at most 3/4 of the rest. If the kernel
+fail with `ENOMEM`. One process may own the rest but a quarter of
+it, at most 1 GiB. If the kernel
 heap still runs out, it prints `KERNEL OUT OF MEMORY` and halts. The halt was
 reproduced before the fix. A very large mapping did not halt the old kernel in
 five runs.

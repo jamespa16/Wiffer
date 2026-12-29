@@ -122,6 +122,11 @@ func memoryBudgetTests(_ t: inout SelfTest) {
         if let phys = pmm.allocate(count: n) { held.append((phys, n)) } else { run /= 2 }
     }
     t.check("budget: memory held down to the reserve", pmm.freeFrames == leave)
+    let gib = (1 << 30) / frameSize
+    t.check("budget: one process leaves a quarter to the others, at most 1 GiB",
+            frameLimitPerProcess(total: gib, reserve: gib / 16) == gib / 16 * 15 / 4 * 3
+                && frameLimitPerProcess(total: 8 * gib, reserve: gib / 2) == gib / 2 * 13
+                && frameLimitPerProcess(total: 10, reserve: 2048) == 0 && processFrameLimit <= pmm.totalFrames - memoryReserveFrames)
 
     t.check("budget: heapCanTake refuses a program-sized request", !heapCanTake(64 * 1024) && heapCanTake(0))
     let small = [UInt8](repeating: 1, count: 8192) // the kernel's own allocations still work
