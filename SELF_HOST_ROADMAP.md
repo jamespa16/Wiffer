@@ -1829,14 +1829,15 @@ made them again. The whole tree and the compiler's own rebuild are still to be r
 - **One binary comes from outside:** `libswiftUnicodeDataTables.a`, from the swift.org toolchain, linked
   into every program. The rootfs of the stage 1 build carries it at `/lib/`, next to `/bin/swallow`. To make it
   here would take upstream's table generator, which is C++ and Foundation.
-- **Memory:** the table's figures are the host's measured peaks with some room. What the compiler reports in Wiffer is
-  below them (kernel 918 MiB, estimate 2,500). The compiler's own compile is estimated at 6,500 and so runs alone.
+- **Memory:** the table's figures are the host's measured peaks with some room. What the compiler reports in Wiffer at
+  `-j1` is below them (kernel 918 MiB, estimate 2,500). The compiler's own compile is estimated at 6,500 and so runs alone.
 - **`tools/selfhost/rebuild.py`** boots the image, builds the targets, compares them in Wiffer and byte for
   byte on the host, checks the disk, and with `--install` does the round trip.
 
 Measured on an M3 under QEMU without KVM, 8 GiB, 4 CPUs, `-j1`; `rebuild.py --carry --install --jobs 1
 hello wc wld wiffer-as kernel libwiffer rootfs`. "Second" is after the reboot into what the first one made.
-Memory is what the compiler reports.
+Memory is what the compiler reports: what the whole machine uses more than at its start, so with
+more than one job it counts the others' too.
 
 | | bytes | first | second | memory |
 |---|---|---|---|---|
@@ -1850,7 +1851,11 @@ Memory is what the compiler reports.
 | all | | 24.4 min | 24.6 min | |
 
 `rootfs.tar` had 27 programs carried over from the host's build. No product ever differed. With the default
-jobs, `hello`, `wc`, libwiffer and the rootfs took 106 s, three jobs at once.
+jobs, `hello`, `wc`, libwiffer and the rootfs took 106 s, three jobs at once; the same again, with the same
+bytes, on the tree with the new memory limit.
+
+Also run on that tree: `--hosttest build wld asm`, `./run.sh --test` with our compiler and with
+`WIFFER_COMPILER=upstream`, and `./run.sh --test --selfhost`, all without a failure.
 
 **Still to run,** each with one command (they build the host's side first):
 
