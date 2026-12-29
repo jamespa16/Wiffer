@@ -1938,6 +1938,7 @@ elsewhere, and the docs describe what was built.
   that aren't supported, parameter packs in a call and an `any Q<Int>` in a global, are refused as an
   "internal error", which should be a bug; `Double("2.5")` doesn't link, for want of an `fma` (`swiftc`'s code asks for one, too).
   Now they are "no such module 'X'", "not supported yet" at its place, and an `fma` in libwiffer.
+- **Still open:** Swallow takes two files with the same name in one module; `swiftc` refuses them ("filename used twice").
 - BUILDING.md has the stages and what a new checkout needs, ROADMAP.md the pointer.
 
 ---

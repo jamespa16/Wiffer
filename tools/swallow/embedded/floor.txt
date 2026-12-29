@@ -1,4 +1,4 @@
-# 145 pass, 15 fail, 50 other: tools/swallow/embedded/run.py --update
+# 146 pass, 14 fail, 50 other: tools/swallow/embedded/run.py --update
 TBD/specializations  pass
 accessors  pass
 anyobject  pass
@@ -79,7 +79,7 @@ empty-box  pass
 exclusivity_runtime  other concurrency: async functions are not a goal
 existential  pass
 existential-class-bound1  fail not lowered: a generic function type: @convention(method) <τ_0_0, τ_1_0 where τ_0_0 : ClassBound, τ_1_0 : ClassBound> (@guaranteed τ_1_0, @guaranteed τ_0_0) -> Bool   e.g. @$e6simple10ClassBoundPAAE6isSameySbqd__A
-existential-class-bound2  fail not lowered: a generic function type: @convention(method) <τ_0_0 where τ_0_0 : ClassBound> (@guaranteed τ_0_0) -> ()   e.g. @$e6simple10ClassBoundPAAE15extensionMethodyyF
+existential-class-bound2  pass
 existential-class-bound3  pass
 existential-class-bound4  pass
 existential-class-bound6  pass
