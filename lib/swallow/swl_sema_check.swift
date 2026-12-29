@@ -4,6 +4,8 @@ extension SwlSema {
     /// Works out everything there is to know about the declarations of a module, so
     /// that every error in them is found.
     public func checkAll(_ module: SwlDecl) {
+        let files = front.modules.first(where: { $0.name == types.text(module.name) })?.files ?? []
+        for file in files where !file.isOverLimit { checkImports(file) }
         var stack = Array(module.members.reversed())
         while let decl = stack.popLast() {
             check(decl)
@@ -12,7 +14,20 @@ extension SwlSema {
         }
         checkRules(module)
         checkGenericUses()
-        for file in front.modules.first(where: { $0.name == types.text(module.name) })?.files ?? [] where !file.isOverLimit { checkAttributes(file, in: module) }
+        for file in files where !file.isOverLimit { checkAttributes(file, in: module) }
+    }
+
+    /// An `import` adds nothing, since the modules that were given are all in scope; but it has to
+    /// name one of them, or `Builtin`. None of them has submodules.
+    private func checkImports(_ file: SwlFile) {
+        for item in file.resolved.statements {
+            guard case .decl(let d) = item.item, let i = d.as(ImportDeclSyntax.self), let first = i.path.first, !first.name.text.isEmpty else { continue }
+            // `import struct M.S` names something in the module.
+            let path = i.importKindSpecifier != nil && i.path.count > 1 ? Array(i.path.dropLast()) : Array(i.path)
+            let name = path.map { types.text(self.name($0.name)) }.joined(separator: ".")
+            if name == "Builtin" || front.modules.contains(where: { $0.name == name }) { continue }
+            report("no such module '\(name)'", first.name, file, id: "import")
+        }
     }
 
     /// Attributes that aren't the language's own, wherever they are: property wrappers and

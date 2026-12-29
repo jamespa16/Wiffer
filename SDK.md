@@ -189,8 +189,8 @@ message, `WIFFER_COMPILER=upstream ./build.sh` says what `swiftc` thinks.
 
 * `print` takes one value, which must be `CustomStringConvertible`. An array isn't. In a string interpolation such a value
   compiles, and prints as `(cannot print value in embedded Swift)`.
-* **There are no modules to import.** Swallow ignores an `import` it doesn't know, without a message;
-  `swiftc` refuses it. What the module would have is then "cannot find ... in scope".
+* **There are no modules to import** but `Swift` and `Builtin`: any other is "no such module 'X'", also those that `swiftc`
+  has beside the standard library (`Synchronization`, `_Volatile`, `_Concurrency`). `#if canImport(X)` is true of `Swift` only.
 * **No subclass of a generic class** that overrides a method with the generic
   parameter in its signature (`class Bytes: Base<UInt8> { override func
   take(_ x: UInt8) }`). Swallow gets it right, but `swiftc` crashes on it or passes a
