@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-28): SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5 and SH9 in progress; SH10 is done: Swallow is the default compiler since 2026-12-28; the rest planned.** Decided so far: no libc
+**Status (2026-12-29): Wiffer builds itself, with the host's bytes (SH13). SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5 and SH9 in progress; SH10 is done: Swallow is the default compiler since 2026-12-28; SH13 and SH14 are done but for KVM and real hardware.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; Swallow is the default compiler (see SH10 and Decisions).
 
@@ -1896,9 +1896,26 @@ disk that Wiffer wrote. `rebuild.py --harness` first requires that `kernel.elf` 
 in it were the host's. But the reference is, line for line, the one of the run of the whole tree above, whose
 36 products were all Wiffer's, so every byte that the harness booted is one that Wiffer makes.
 
-**Not run yet:** the whole tree installed, booted and built again (`rebuild.py --install all`; only the smaller
-set above did that, but what was made here has the bytes of what was running); a clean build of everything with
-`-j1` (step 6); `rebuild.py --uefi`; KVM and real hardware.
+**The round trip of the whole tree, and step 6 (2026-12-29, 17e5ba8c): Wiffer rebuilds itself, and what it made does it again.**
+`rebuild.py --install --jobs 1 all`, 8 GiB, 4 CPUs, QEMU without KVM: Wiffer built everything but the
+compiler, installed it, rebooted into it, and that system built everything again. 79 checks, no failure; all
+35 products were identical both times, in Wiffer (`wbuild verify`) and byte for byte on the host. The
+compiler that ran was the host's stage 1.
+
+| `-j1` | first | second | memory |
+|---|---|---|---|
+| `kernel.elf` | 16.2 min | 14.0 min | 920 MiB |
+| `browse` | 41.9 min | 38.3 min | 2,349 MiB |
+| `js` | 16.7 min | 16.4 min | 1,147 MiB |
+| `hello` | 72 s | 64 s | 298 MiB |
+| all 35 | 2 h 17 min | 2 h 12 min | |
+
+With up to 4 jobs the same tree took 1 h 29 min (above). A rebuild after an edit of one file is step 5's: 77 s for
+`hello`, 15.1 min for the kernel. There one compile and the rootfs follow each other, so that `-j` changes nothing, and it
+wasn't measured by itself.
+
+**Not run:** the compiler's own compile in Wiffer since 81c34985 (its sources have changed since then); `rebuild.py --uefi`;
+KVM and real hardware.
 
 ---
 
