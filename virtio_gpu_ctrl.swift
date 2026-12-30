@@ -521,7 +521,7 @@ struct GPUWait {
     var spins = 0
 
     mutating func expired() -> Bool {
-        cpu_pause()
+        Machine.pause()
         spins += 1
         return interruptsEnabled ? ticks > deadline : spins > 1 << 26
     }

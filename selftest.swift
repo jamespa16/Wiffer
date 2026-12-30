@@ -27,15 +27,15 @@ func runSelfTests() -> Never {
     t.check("memory map present", (memmap_request.response?.pointee.entry_count ?? 0) > 0)
 
     // Phase A: descriptor tables.
-    let gdtr = read_gdtr()
+    let gdtr = Machine.readGDTR()
     let bsp = perCPUEntry(0)
     t.check("GDT loaded", gdtr.base == address(of: &bsp.pointee.gdt) && Int(gdtr.limit) == bsp.pointee.gdt.count * 8 - 1)
-    t.check("CS/SS are kernel selectors", read_cs() == Selector.kernelCode && read_ss() == Selector.kernelData)
-    t.check("TSS loaded (TR)", read_tr() == Selector.tss)
+    t.check("CS/SS are kernel selectors", Machine.readCS() == Selector.kernelCode && Machine.readSS() == Selector.kernelData)
+    t.check("TSS loaded (TR)", Machine.readTR() == Selector.tss)
     t.check("TSS ist1 = top of #DF stack",
             UInt64(bsp.pointee.tss[10]) << 32 | UInt64(bsp.pointee.tss[9])
                 == address(of: &doubleFaultStack) + UInt64(doubleFaultStack.count))
-    let idtr = read_idtr()
+    let idtr = Machine.readIDTR()
     t.check("IDT loaded", idtr.base == address(of: &idt) && Int(idtr.limit) == idtVectors * 16 - 1)
     t.check("#DF gate uses IST1", (idt[doubleFaultVector * 2] >> 32) & 7 == 1)
     t.check("IRQ gates present", (idt[47 * 2] >> 47) & 1 == 1 && (idt[48 * 2] >> 47) & 1 == 1)
@@ -50,13 +50,13 @@ func runSelfTests() -> Never {
         interruptDisk = disk.nextInterruptDevice
     }
     t.check("PIC unmasks platform and registered disk IRQs only",
-            inb(PIC.masterData) == masterMask && inb(PIC.slaveData) == slaveMask)
+            Machine.inb(PIC.masterData) == masterMask && Machine.inb(PIC.slaveData) == slaveMask)
     t.check("interrupts enabled", interruptsEnabled)
     let start = ticks
-    for _ in 0..<5 { hlt() }
+    for _ in 0..<5 { Machine.hlt() }
     t.check("ticks advance across hlt", ticks > start)
     let wait = ticks
-    while ticks < wait + 10 { hlt() }
+    while ticks < wait + 10 { Machine.hlt() }
     t.check("timer keeps firing (EOI sent)", ticks >= wait + 10)
 
     // Phase Q: x2APIC, IPIs, 256 vectors.
@@ -85,6 +85,7 @@ func runSelfTests() -> Never {
 
     // Phase D: SSE, Float, Dictionary, Set, String ==.
     sseTests(&t)
+    memmoveTests(&t)
 
     // Phase G: terminal, line editor, command table.
     shellTests(&t)
@@ -101,6 +102,8 @@ func runSelfTests() -> Never {
 
     // Phase U: block devices.
     blockTests(&t)
+    blockCacheTests(&t) // SH11
+    gptTests(&t) // SH11
     diskLockTests(&t)
 
     // Phase V: PCI, CMOS RTC, virtio-blk (round trip only if vda exists).
@@ -110,6 +113,8 @@ func runSelfTests() -> Never {
     gpuTests(&t) // VK1: virtio-gpu (only with run.sh --gpu / --venus)
     usbTests(&t) // USB1-USB6: xHCI (with USB, the default; not with run.sh --nousb)
     gpu3DTests(&t) // VK3: PAT, region allocator; capsets/contexts/fences/blobs under --venus
+
+    rebootTests(&t) // SH12: the ACPI tables' parser, what was booted
 
     // Phases W and X: FAT32.
     fatTests(&t)
@@ -162,7 +167,7 @@ func runSelfTests() -> Never {
 /// Write to QEMU's isa-debug-exit device. Without that device, just halt.
 func qemuExit(_ code: UInt8) -> Never {
     consoleFlush()
-    outb(0xF4, code)
+    Machine.outb(0xF4, code)
     hcf()
 }
 
@@ -507,14 +512,56 @@ func sseTests(_ t: inout SelfTest) {
     t.check("Dictionary/Set/String freed", HeapUsage() == base)
 
     // Interrupts must not leak SSE state into the interrupted code.
-    let mxcsr = read_mxcsr()
+    let mxcsr = Machine.readMXCSR()
     t.check("xmm preserved across timer ticks", xmmSurvivesTicks(5))
     sseClobberInIRQ = true
     let survived = xmmSurvivesTicks(5)
-    let mxcsrAfter = read_mxcsr()
+    let mxcsrAfter = Machine.readMXCSR()
     let floatsAfter = floatArithmetic()
     sseClobberInIRQ = false
     t.check("xmm preserved when the IRQ handler clobbers SSE", survived)
     t.check("MXCSR preserved when the IRQ handler changes it", mxcsrAfter == mxcsr)
     t.check("Float maths correct under SSE-clobbering IRQs", floatsAfter)
+}
+
+/// boot.swift's memmove, memcpy, memset and memcmp against byte loops: every size to 80
+/// (past two rounds of the widest loop), at each offset into a word.
+func memmoveTests(_ t: inout SelfTest) {
+    let room = 288, at = 96
+    let a = UnsafeMutablePointer<UInt8>.allocate(capacity: room), b = UnsafeMutablePointer<UInt8>.allocate(capacity: room)
+    defer { a.deallocate(); b.deallocate() }
+    func fill() { for i in 0 ..< room { a[i] = UInt8(truncatingIfNeeded: i &* 7 &+ 3); b[i] = a[i] } }
+    func same() -> Bool {
+        for i in 0 ..< room where a[i] != b[i] { return false }
+        return true
+    }
+    var moves = true, copies = true, sets = true, compares = true
+    for n in 0 ... 80 {
+        for offset in 0 ..< 8 {
+            // The source starts before, at and after the target, overlapping and not.
+            for distance in [-88, -33, -32, -31, -9, -8, -7, -1, 0, 1, 7, 8, 9, 31, 32, 33, 80] {
+                fill()
+                let to = at + offset, from = to + distance
+                for i in 0 ..< n { b[to + i] = UInt8(truncatingIfNeeded: (from + i) &* 7 &+ 3) }
+                moves = wifferMemmove(a + to, a + from, n) == UnsafeMutableRawPointer(a + to) && same() && moves
+            }
+            fill()
+            for i in 0 ..< n { b[at + i] = a[offset + i] }
+            copies = wifferMemcpy(a + at, a + offset, n) == UnsafeMutableRawPointer(a + at) && same() && copies
+            compares = wifferMemcmp(a + at, b + at, n) == 0 && compares
+            if n > 0 {
+                b[at + n - 1] &+= 1
+                let less = a[at + n - 1] < b[at + n - 1]
+                compares = wifferMemcmp(a + at, b + at, n) == (less ? -1 : 1) && wifferMemcmp(b + at, a + at, n) == (less ? 1 : -1)
+                    && wifferMemcmp(a + at, b + at, n - 1) == 0 && compares
+            }
+            fill()
+            for i in 0 ..< n { b[at + offset + i] = 0xA5 }
+            sets = wifferMemset(a + at + offset, 0x7A5, n) == UnsafeMutableRawPointer(a + at + offset) && same() && sets
+        }
+    }
+    t.check("memmove equals a byte loop (sizes, offsets, overlaps)", moves)
+    t.check("memcpy equals a byte loop", copies)
+    t.check("memset equals a byte loop", sets)
+    t.check("memcmp finds the first difference", compares)
 }

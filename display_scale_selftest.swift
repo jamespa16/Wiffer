@@ -9,7 +9,7 @@
 func displayScaleTests(_ t: inout SelfTest) {
     scalePolicyTests(&t)
     compositorScaleTests(&t)
-    guard let font = PSFFont(font_data(), size: Int(font_psf_size)) else {
+    guard let font = PSFFont(font_data(), size: Int(font_size())) else {
         t.check("scale: font", false)
         return
     }

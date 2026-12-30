@@ -1,0 +1,8 @@
+# Differences that are known and right: kind<TAB>regular expression over the report<TAB>reason.
+string_literal	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+macro_expansion	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+nil_literal	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+dictionary	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+boolean_literal	SwiftifyImport.swift:.*\n.*\n    swallow: -	default values of macro declarations aren't checked: no code comes from them
+call	tests/expr/contexts.swift:8\d+-.*\n    swiftc:  Swift.Int\n    swallow: Swift.Int \| throws Swift.Error	swiftc doesn't mark a call that only a `try` around the `if` covers; SILGen emits a try_apply all the same
+default_argument	.*\n    swiftc:  .*\? \| implicit init\([^|]*\) \| #\d+\n    swallow: .*\? \| \S+:\d+ \| #\d+	for a `nil` that is inherited swiftc names the implicit initializer: the caller makes the `nil`, whoever wrote it

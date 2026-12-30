@@ -1,0 +1,1405 @@
+sil_stage raw
+
+import Builtin
+import Swift
+import SwiftShims
+
+struct SysError : Error {
+  @_hasStorage let errno: Int { get }
+  var message: String { get }
+  init(errno: Int)
+}
+
+extension Time {
+  static var unixSeconds: Int { get }
+}
+
+func newline()
+
+enum WaitFlag {
+  @_hasStorage @_hasInitialValue static let noHang: UInt64 { get }
+}
+
+@_hasStorage @_hasInitialValue var i: Int { get set }
+
+@_hasStorage @_hasInitialValue let start: Int { get }
+
+protocol HTTPBodyDecoder {
+  mutating func decode(_ input: [UInt8], final: Bool, into out: inout [UInt8]) -> Bool
+}
+
+final class FetchTransport {
+  @_hasStorage final let tls: TLSClient? { get }
+  @_hasStorage private final var outWire: [UInt8] { get set }
+  @_hasStorage private final var inPlain: [UInt8] { get set }
+  @_hasStorage private(set) final var eof: Bool { get set }
+  init()
+  init(tls config: TLSClientConfig, random: @escaping (Int) -> [UInt8])
+  final var isTLS: Bool {
+    get
+  }
+  final func start()
+  @discardableResult
+  final func write(_ data: [UInt8]) -> Bool
+  final func takeOutput() -> [UInt8]
+  final var hasOutput: Bool {
+    get
+  }
+  final func feed(_ wire: [UInt8])
+  final func read() -> [UInt8]
+  final func transportClosed()
+  final var inputEnded: Bool {
+    get
+  }
+  final var closedCleanly: Bool {
+    get
+  }
+  final func close()
+  final var failure: String? {
+    get
+  }
+  final var ready: Bool {
+    get
+  }
+  deinit
+}
+
+// print(_:terminator:)
+// Isolation: unspecified
+sil [export_implementation] [noinline] @$es5print_10terminatorys12StaticStringV_ADtF : $@convention(thin) (StaticString, StaticString) -> ()
+
+// _finalizeUninitializedArray<A>(_:)
+// Isolation: unspecified
+sil hidden_external [serialized] [export_implementation] [readnone] [_semantics "array.finalize_intrinsic"] @$es27_finalizeUninitializedArrayySayxGABnlF : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> {
+[%0: escape! v** => %r.v**, escape! v**.c*.v** => %r.v**.c*.v**]
+} // end sil function '$es27_finalizeUninitializedArrayySayxGABnlF'
+
+// static Comparable...< infix(_:_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$eSLsE3zzloiySnyxGx_xtFZ : $@convention(method) <τ_0_0 where τ_0_0 : Comparable> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0, @thick τ_0_0.Type) -> @out Range<τ_0_0>
+
+// ?? infix<A>(_:_:)
+// Isolation: unspecified
+sil hidden_external [transparent] [serialized] [export_implementation] @$es2qqoiyxxSgn_xyKXKtKRi_zlF : $@convention(thin) <τ_0_0 where τ_0_0 : ~Copyable> (@in Optional<τ_0_0>, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <τ_0_0>) -> (@out τ_0_0, @error any Error)
+
+// withUnsafeMutableBytes<A, B, C>(of:_:)
+// Isolation: unspecified
+sil hidden_external [serialized] [export_implementation] @$es22withUnsafeMutableBytes2of_q0_xz_q0_Swq_YKXEtq_YKs5ErrorR_Ri_zRi0_zRi_0_r1_lF : $@convention(thin) <τ_0_0, τ_0_1, τ_0_2 where τ_0_1 : Error, τ_0_0 : ~Copyable, τ_0_0 : ~Escapable, τ_0_2 : ~Copyable> (@lifetime(copy 0) @inout τ_0_0, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeMutableRawBufferPointer) -> (@out τ_0_1, @error_indirect τ_0_0) for <τ_0_1, τ_0_2>) -> (@out τ_0_2, @error_indirect τ_0_1)
+
+// withUnsafePointer<A, B, C>(to:_:)
+// Isolation: unspecified
+sil hidden_external [serialized] [export_implementation] [always_inline] @$es17withUnsafePointer2to_q0_xz_q0_SPyxGq_YKXEtq_YKs5ErrorR_Ri_zRi_0_r1_lF : $@convention(thin) <τ_0_0, τ_0_1, τ_0_2 where τ_0_1 : Error, τ_0_0 : ~Copyable, τ_0_2 : ~Copyable> (@inout τ_0_0, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (UnsafePointer<τ_0_0>) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_0_1, τ_0_2>) -> (@out τ_0_2, @error_indirect τ_0_1)
+
+// Double.isNaN.getter
+// Isolation: unspecified
+sil [serialized] [heuristic_always_inline] @$eSd5isNaNSbvg : $@convention(method) (Double) -> Bool
+
+// one-time initialization token for pmm
+sil_global private @$e2wc3pmm_Wz : $Builtin.Word
+
+// static GPUMapInfo.none
+sil_global [let] @$e2wc10GPUMapInfoO4nones6UInt32VvpZ : $UInt32
+
+// static Process.exit(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e2wc7ProcessO4exitys5NeverOs5Int32VFZ : $@convention(method) (Int32, @thin Process.Type) -> Never {
+// %0 "code"                                      // users: %5, %2
+// %1 "self"                                      // user: %3
+bb0(%0 : $Int32, %1 : $@thin Process.Type):
+  debug_value %0, let, name "code", argno 1       // id: %2
+  debug_value %1, let, name "self", argno 2       // id: %3
+  // function_ref wifferExit(_:)
+  %4 = function_ref @$e2wc10wifferExitys5NeverOs5Int32VF : $@convention(thin) (Int32) -> Never // user: %5
+  %5 = apply %4(%0) : $@convention(thin) (Int32) -> Never // user: %6
+  ignored_use %5                                  // id: %6
+  unreachable                                     // id: %7
+} // end sil function '$e2wc7ProcessO4exitys5NeverOs5Int32VFZ'
+
+// static String.+ infix(_:_:)
+// Isolation: unspecified
+sil [serialized] [readonly] [_semantics "string.concat"] @$eSS1poiyS2S_SStFZ : $@convention(method) (@guaranteed String, @guaranteed String, @thin String.Type) -> @owned String
+
+// File.init(fd:)
+// Isolation: unspecified
+sil hidden [ossa] @$e2wc4FileV2fdACSi_tcfC : $@convention(method) (Int, @thin File.Type) -> File {
+// %0 "$implicit_value"                           // user: %2
+// %1 "$metatype"
+bb0(%0 : $Int, %1 : $@thin File.Type):
+  %2 = struct $File (%0)                          // user: %3
+  return %2                                       // id: %3
+} // end sil function '$e2wc4FileV2fdACSi_tcfC'
+
+// GPU.__allocating_init(fd:)
+// Isolation: unspecified
+sil hidden [exact_self_class] [ossa] @$e2wc3GPUC2fdACSi_tcfC : $@convention(method) (Int, @thick GPU.Type) -> @owned GPU {
+// %0 "fd"                                        // user: %4
+// %1 "$metatype"
+bb0(%0 : $Int, %1 : $@thick GPU.Type):
+  %2 = alloc_ref $GPU                             // user: %4
+  // function_ref GPU.init(fd:)
+  %3 = function_ref @$e2wc3GPUC2fdACSi_tcfc : $@convention(method) (Int, @owned GPU) -> @owned GPU // user: %4
+  %4 = apply %3(%0, %2) : $@convention(method) (Int, @owned GPU) -> @owned GPU // user: %5
+  return %4                                       // id: %5
+} // end sil function '$e2wc3GPUC2fdACSi_tcfC'
+
+// GPU.__deallocating_deinit
+// Isolation: nonisolated
+sil hidden [ossa] @$e2wc3GPUCfD : $@convention(method) (@owned GPU) -> () {
+// %0 "self"                                      // users: %6, %3, %1
+bb0(%0 : @owned $GPU):
+  debug_value %0, let, name "self", argno 1       // id: %1
+  // function_ref GPU.deinit
+  %2 = function_ref @$e2wc3GPUCfd : $@convention(method) (@guaranteed GPU) -> @owned Builtin.NativeObject // user: %4
+  %3 = begin_borrow %0                            // users: %5, %4
+  %4 = apply %2(%3) : $@convention(method) (@guaranteed GPU) -> @owned Builtin.NativeObject // user: %7
+  end_borrow %3                                   // id: %5
+  end_lifetime %0                                 // id: %6
+  %7 = unchecked_ref_cast %4 to $GPU              // user: %8
+  dealloc_ref %7                                  // id: %8
+  %9 = tuple ()                                   // user: %10
+  return %9                                       // id: %10
+} // end sil function '$e2wc3GPUCfD'
+
+// Socket.receive(max:)
+// Isolation: unspecified
+sil hidden [ossa] @$e2wc6SocketV7receive3maxSays5UInt8VGSi_tAA8SysErrorVYKF : $@convention(method) (Int, Socket) -> (@owned Array<UInt8>, @error SysError) {
+// %0 "max"                                       // users: %15, %11, %6, %2
+// %1 "self"                                      // users: %14, %10, %6, %3
+bb0(%0 : $Int, %1 : $Socket):
+  debug_value %0, let, name "max", argno 1        // id: %2
+  debug_value %1, let, name "self", argno 2       // id: %3
+  debug_value undef : $SysError, var, name "$error", argno 3 // id: %4
+  // function_ref Socket.receiveFrom(max:)
+  %5 = function_ref @$e2wc6SocketV11receiveFrom3maxSays5UInt8VG_AA0B7AddressVtSi_tAA8SysErrorVYKF : $@convention(method) (Int, Socket) -> (@owned Array<UInt8>, SocketAddress, @error SysError) // user: %6
+  try_apply %5(%0, %1) : $@convention(method) (Int, Socket) -> (@owned Array<UInt8>, SocketAddress, @error SysError), normal bb1, error bb2 // id: %6
+
+// %7                                             // user: %8
+bb1(%7 : @owned $(Array<UInt8>, SocketAddress)):  // Preds: bb0
+  (%8, %9) = destructure_tuple %7                 // user: %12
+  end_formal_scope %1                             // id: %10
+  end_formal_scope %0                             // id: %11
+  return %8                                       // id: %12
+
+// %13                                            // user: %16
+bb2(%13 : $SysError):                             // Preds: bb0
+  end_formal_scope %1                             // id: %14
+  end_formal_scope %0                             // id: %15
+  throw %13                                       // id: %16
+} // end sil function '$e2wc6SocketV7receive3maxSays5UInt8VGSi_tAA8SysErrorVYKF'
+
+// WaitFD.init(file:events:)
+// Isolation: unspecified
+sil hidden [ossa] @$e2wc6WaitFDV4file6eventsAcA4FileV_s5Int16VtcfC : $@convention(method) (File, Int16, @thin WaitFD.Type) -> WaitFD {
+// %0 "file"                                      // users: %29, %12, %7
+// %1 "events"                                    // users: %28, %24, %8
+// %2 "$metatype"                                 // user: %24
+bb0(%0 : $File, %1 : $Int16, %2 : $@thin WaitFD.Type):
+  %3 = alloc_box ${ var WaitFD }, var, name "self" // user: %4
+  %4 = mark_uninitialized [delegatingself] %3     // users: %32, %5
+  %5 = begin_borrow [var_decl] %4                 // users: %31, %6
+  %6 = project_box %5, 0                          // users: %30, %27, %26
+  debug_value %0, let, name "file", argno 1       // id: %7
+  debug_value %1, let, name "events", argno 2     // id: %8
+  %9 = alloc_stack $Int32                         // users: %25, %18, %16
+  %10 = metatype $@thin Int32.Type
+  %11 = metatype $@thick Int32.Type               // user: %16
+  %12 = struct_extract %0, #File.fd               // user: %14
+  %13 = alloc_stack $Int                          // users: %17, %16, %14
+  store %12 to [trivial] %13                      // id: %14
+  // function_ref SignedInteger<>.init<A>(_:)
+  %15 = function_ref @$eSZss17FixedWidthIntegerRzrlEyxqd__cSzRd__lufC : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger, τ_0_0 : SignedInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0 // user: %16
+  %16 = apply %15<Int32, Int>(%9, %13, %11) : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger, τ_0_0 : SignedInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0
+  dealloc_stack %13                               // id: %17
+  %18 = load [trivial] %9                         // user: %24
+  %19 = integer_literal $Builtin.IntLiteral, 0    // user: %22
+  %20 = metatype $@thin Int16.Type                // user: %22
+  // function_ref Int16.init(_builtinIntegerLiteral:)
+  %21 = function_ref @$es5Int16V22_builtinIntegerLiteralABBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int16.Type) -> Int16 // user: %22
+  %22 = apply %21(%19, %20) : $@convention(method) (Builtin.IntLiteral, @thin Int16.Type) -> Int16 // user: %24
+  // function_ref WaitFD.init(fd:events:revents:)
+  %23 = function_ref @$e2wc6WaitFDV2fd6events7reventsACs5Int32V_s5Int16VAJtcfC : $@convention(method) (Int32, Int16, Int16, @thin WaitFD.Type) -> WaitFD // user: %24
+  %24 = apply %23(%18, %1, %22, %2) : $@convention(method) (Int32, Int16, Int16, @thin WaitFD.Type) -> WaitFD // user: %26
+  dealloc_stack %9                                // id: %25
+  assign %24 to %6                                // id: %26
+  %27 = load [trivial] %6                         // user: %33
+  end_formal_scope %1                             // id: %28
+  end_formal_scope %0                             // id: %29
+  end_formal_scope %6                             // id: %30
+  end_borrow %5                                   // id: %31
+  destroy_value %4                                // id: %32
+  return %27                                      // id: %33
+} // end sil function '$e2wc6WaitFDV4file6eventsAcA4FileV_s5Int16VtcfC'
+
+// @objc wiffer_rdtsc()
+// Isolation: unspecified
+sil hidden_external [asmname "wiffer_rdtsc"] @$e2wc12wiffer_rdtscs6UInt64VyFTo : $@convention(c) () -> UInt64
+
+// wifferTrunc(_:)
+// Isolation: unspecified
+sil private [ossa] @$e2wc11wifferTrunc33_47FB689F9B5FF47F4CF58621D700EEE6LLyS2dF : $@convention(thin) (Double) -> Double {
+// %0 "x"                                         // users: %68, %47, %23, %5, %66, %1
+bb0(%0 : $Double):
+  debug_value %0, let, name "x", argno 1          // id: %1
+  %2 = metatype $@thin Double.Type
+  %3 = metatype $@thick Double.Type               // user: %15
+  // function_ref Double.magnitude.getter
+  %4 = function_ref @$eSd9magnitudeSdvg : $@convention(method) (Double) -> Double // user: %5
+  %5 = apply %4(%0) : $@convention(method) (Double) -> Double // user: %7
+  %6 = alloc_stack $Double                        // users: %17, %15, %7
+  store %5 to [trivial] %6                        // id: %7
+  %8 = float_literal $Builtin.FPIEEE64, 0x4330000000000000 // 4503599627370496 // user: %11
+  %9 = metatype $@thin Double.Type                // user: %11
+  // function_ref Double.init(_builtinFloatLiteral:)
+  %10 = function_ref @$eSd20_builtinFloatLiteralSdBf64__tcfC : $@convention(method) (Builtin.FPIEEE64, @thin Double.Type) -> Double // user: %11
+  %11 = apply %10(%8, %9) : $@convention(method) (Builtin.FPIEEE64, @thin Double.Type) -> Double // user: %13
+  %12 = alloc_stack $Double                       // users: %16, %15, %13
+  store %11 to [trivial] %12                      // id: %13
+  %14 = witness_method $Double, #Comparable."<" : <Self where Self : Comparable, Self : ~Copyable, Self : ~Escapable> (Self.Type) -> (borrowing Self, borrowing Self) -> Bool : $@convention(witness_method: Comparable) <τ_0_0 where τ_0_0 : Comparable, τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0, @thick τ_0_0.Type) -> Bool // user: %15
+  %15 = apply %14<Double>(%6, %12, %3) : $@convention(witness_method: Comparable) <τ_0_0 where τ_0_0 : Comparable, τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0, @thick τ_0_0.Type) -> Bool // user: %18
+  dealloc_stack %12                               // id: %16
+  dealloc_stack %6                                // id: %17
+  %18 = struct_extract %15, #Bool._value          // user: %19
+  cond_br %18, bb1, bb6                           // id: %19
+
+bb1:                                              // Preds: bb0
+  %20 = metatype $@thin Double.Type               // user: %27
+  %21 = metatype $@thin Int64.Type                // user: %23
+  // function_ref Int64.init(_:)
+  %22 = function_ref @$es5Int64VyABSdcfC : $@convention(method) (Double, @thin Int64.Type) -> Int64 // user: %23
+  %23 = apply %22(%0, %21) : $@convention(method) (Double, @thin Int64.Type) -> Int64 // user: %25
+  %24 = alloc_stack $Int64                        // users: %28, %27, %25
+  store %23 to [trivial] %24                      // id: %25
+  // function_ref Double.init<A>(_:)
+  %26 = function_ref @$eSdySdxcSzRzlufC : $@convention(method) <τ_0_0 where τ_0_0 : BinaryInteger> (@in τ_0_0, @thin Double.Type) -> Double // user: %27
+  %27 = apply %26<Int64>(%24, %20) : $@convention(method) <τ_0_0 where τ_0_0 : BinaryInteger> (@in τ_0_0, @thin Double.Type) -> Double // user: %29
+  dealloc_stack %24                               // id: %28
+  %29 = move_value [var_decl] %27                 // users: %64, %63, %61, %35, %30
+  debug_value %29, let, name "t"                  // id: %30
+  %31 = metatype $@thin Bool.Type                 // user: %50
+  %32 = metatype $@thin Double.Type
+  %33 = metatype $@thick Double.Type              // user: %43
+  %34 = alloc_stack $Double                       // users: %45, %43, %35
+  store %29 to [trivial] %34                      // id: %35
+  %36 = integer_literal $Builtin.IntLiteral, 0    // user: %39
+  %37 = metatype $@thin Double.Type               // user: %39
+  // function_ref Double.init(_builtinIntegerLiteral:)
+  %38 = function_ref @$eSd22_builtinIntegerLiteralSdBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Double.Type) -> Double // user: %39
+  %39 = apply %38(%36, %37) : $@convention(method) (Builtin.IntLiteral, @thin Double.Type) -> Double // user: %41
+  %40 = alloc_stack $Double                       // users: %44, %43, %41
+  store %39 to [trivial] %40                      // id: %41
+  %42 = witness_method $Double, #Equatable."==" : <Self where Self : Equatable, Self : ~Copyable, Self : ~Escapable> (Self.Type) -> (borrowing Self, borrowing Self) -> Bool : $@convention(witness_method: Equatable) <τ_0_0 where τ_0_0 : Equatable, τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0, @thick τ_0_0.Type) -> Bool // user: %43
+  %43 = apply %42<Double>(%34, %40, %33) : $@convention(witness_method: Equatable) <τ_0_0 where τ_0_0 : Equatable, τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0, @thick τ_0_0.Type) -> Bool // user: %50
+  dealloc_stack %40                               // id: %44
+  dealloc_stack %34                               // id: %45
+  // function_ref implicit closure #1 in wifferTrunc(_:)
+  %46 = function_ref @$e2wc11wifferTrunc33_47FB689F9B5FF47F4CF58621D700EEE6LLyS2dFSbyKXEfu_ : $@convention(thin) (Double) -> (Bool, @error any Error) // user: %47
+  %47 = partial_apply [callee_guaranteed] %46(%0) : $@convention(thin) (Double) -> (Bool, @error any Error) // users: %53, %48
+  %48 = convert_escape_to_noescape [not_guaranteed] %47 to $@noescape @callee_guaranteed () -> (Bool, @error any Error) // users: %52, %50
+  // function_ref static Bool.&& infix(_:_:)
+  %49 = function_ref @$eSb2aaoiyS2b_SbyKXKtKFZ : $@convention(method) (Bool, @guaranteed @noescape @callee_guaranteed () -> (Bool, @error any Error), @thin Bool.Type) -> (Bool, @error any Error) // user: %50
+  try_apply %49(%43, %48, %31) : $@convention(method) (Bool, @guaranteed @noescape @callee_guaranteed () -> (Bool, @error any Error), @thin Bool.Type) -> (Bool, @error any Error), normal bb2, error bb8 // id: %50
+
+// %51                                            // user: %54
+bb2(%51 : $Bool):                                 // Preds: bb1
+  destroy_value %48                               // id: %52
+  destroy_value %47                               // id: %53
+  %54 = struct_extract %51, #Bool._value          // user: %55
+  cond_br %54, bb3, bb4                           // id: %55
+
+bb3:                                              // Preds: bb2
+  %56 = float_literal $Builtin.FPIEEE64, 0x8000000000000000 // -0 // user: %59
+  %57 = metatype $@thin Double.Type               // user: %59
+  // function_ref Double.init(_builtinFloatLiteral:)
+  %58 = function_ref @$eSd20_builtinFloatLiteralSdBf64__tcfC : $@convention(method) (Builtin.FPIEEE64, @thin Double.Type) -> Double // user: %59
+  %59 = apply %58(%56, %57) : $@convention(method) (Builtin.FPIEEE64, @thin Double.Type) -> Double // user: %60
+  br bb5(%59)                                     // id: %60
+
+bb4:                                              // Preds: bb2
+  br bb5(%29)                                     // id: %61
+
+// %62                                            // user: %65
+bb5(%62 : $Double):                               // Preds: bb4 bb3
+  end_formal_scope %29                            // id: %63
+  extend_lifetime %29                             // id: %64
+  br bb7(%62)                                     // id: %65
+
+bb6:                                              // Preds: bb0
+  br bb7(%0)                                      // id: %66
+
+// %67                                            // user: %69
+bb7(%67 : $Double):                               // Preds: bb5 bb6
+  end_formal_scope %0                             // id: %68
+  return %67                                      // id: %69
+
+bb8(%70 : @owned $any Error):                     // Preds: bb1
+  unreachable                                     // id: %71
+} // end sil function '$e2wc11wifferTrunc33_47FB689F9B5FF47F4CF58621D700EEE6LLyS2dF'
+
+// one-time initialization function for wifferArgv
+// Isolation: unspecified
+sil private [global_init_once_fn] [ossa] @$e2wc10wifferArgv_WZ : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @$e2wc10wifferArgvSPys6UInt64VGSgvp // id: %1
+  %2 = global_addr @$e2wc10wifferArgvSPys6UInt64VGSgvp : $*Optional<UnsafePointer<UInt64>> // user: %4
+  %3 = enum $Optional<UnsafePointer<UInt64>>, #Optional.none!enumelt // user: %4
+  store %3 to [trivial] %2                        // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function '$e2wc10wifferArgv_WZ'
+
+// Heap.pushFree(_:_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e2wc4HeapV8pushFreeyySi_SutF : $@convention(method) (Int, UInt, @inout Heap) -> () {
+// %0 "index"                                     // users: %33, %28, %14, %3
+// %1 "block"                                     // users: %32, %29, %10, %4
+// %2 "self"                                      // users: %31, %25, %11, %6, %5
+bb0(%0 : $Int, %1 : $UInt, %2 : $*Heap):
+  debug_value %0, let, name "index", argno 1      // id: %3
+  debug_value %1, let, name "block", argno 2      // id: %4
+  debug_value %2, var, name "self", argno 3, expr op_deref // id: %5
+  %6 = begin_access [read] [unknown] %2           // users: %8, %7
+  %7 = load [trivial] %6                          // user: %10
+  end_access %6                                   // id: %8
+  // function_ref Heap.link(_:)
+  %9 = function_ref @$e2wc4HeapV4linkySpySuGSuF : $@convention(method) (UInt, Heap) -> UnsafeMutablePointer<UInt> // user: %10
+  %10 = apply %9(%1, %7) : $@convention(method) (UInt, Heap) -> UnsafeMutablePointer<UInt> // users: %21, %18
+  %11 = begin_access [read] [unknown] %2          // users: %16, %12
+  %12 = struct_element_addr %11, #Heap.freeLists  // user: %14
+  // function_ref InlineArray<>.subscript.borrow
+  %13 = function_ref @$es11InlineArrayVsRi__rlEyq_Sicib : $@convention(method) <let τ_0_0 : Int, τ_0_1 where τ_0_1 : ~Copyable> (Int, @in_guaranteed InlineArray<τ_0_0, τ_0_1>) -> @guaranteed_address τ_0_1 // user: %14
+  %14 = apply %13<8, UInt>(%0, %12) : $@convention(method) <let τ_0_0 : Int, τ_0_1 where τ_0_1 : ~Copyable> (Int, @in_guaranteed InlineArray<τ_0_0, τ_0_1>) -> @guaranteed_address τ_0_1 // user: %15
+  %15 = load [trivial] %14                        // user: %23
+  end_access %11                                  // id: %16
+  // function_ref UnsafeMutablePointer<>.pointee.unsafeMutableAddressor
+  %17 = function_ref @$eSpsRi_zrlE7pointeexvau : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (UnsafeMutablePointer<τ_0_0>) -> UnsafeMutablePointer<τ_0_0> // user: %18
+  %18 = apply %17<UInt>(%10) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (UnsafeMutablePointer<τ_0_0>) -> UnsafeMutablePointer<τ_0_0> // user: %19
+  %19 = struct_extract %18, #UnsafeMutablePointer._rawValue // user: %20
+  %20 = pointer_to_address %19 to [strict] $*UInt // user: %21
+  %21 = mark_dependence [unresolved] %20 on %10   // user: %22
+  %22 = begin_access [modify] [unsafe] %21        // users: %24, %23
+  assign %15 to %22                               // id: %23
+  end_access %22                                  // id: %24
+  %25 = begin_access [modify] [unknown] %2        // users: %30, %26
+  %26 = struct_element_addr %25, #Heap.freeLists  // user: %28
+  // function_ref InlineArray<>.subscript.mutate
+  %27 = function_ref @$es11InlineArrayVsRi__rlEyq_Siciz : $@convention(method) <let τ_0_0 : Int, τ_0_1 where τ_0_1 : ~Copyable> (Int, @inout InlineArray<τ_0_0, τ_0_1>) -> @inout τ_0_1 // user: %28
+  %28 = apply %27<8, UInt>(%0, %26) : $@convention(method) <let τ_0_0 : Int, τ_0_1 where τ_0_1 : ~Copyable> (Int, @inout InlineArray<τ_0_0, τ_0_1>) -> @inout τ_0_1 // user: %29
+  assign %1 to %28                                // id: %29
+  end_access %25                                  // id: %30
+  end_formal_scope %2                             // id: %31
+  end_formal_scope %1                             // id: %32
+  end_formal_scope %0                             // id: %33
+  %34 = tuple ()                                  // user: %35
+  return %34                                      // id: %35
+} // end sil function '$e2wc4HeapV8pushFreeyySi_SutF'
+
+// heap.unsafeMutableAddressor
+// Isolation: unspecified
+sil hidden [global_init] [ossa] @$e2wc4heapAA4HeapVvau : $@convention(thin) () -> Builtin.RawPointer {
+bb0:
+  %0 = global_addr @$e2wc4heap_Wz : $*Builtin.Word // user: %1
+  %1 = address_to_pointer %0 to $Builtin.RawPointer // user: %3
+  // function_ref one-time initialization function for heap
+  %2 = function_ref @$e2wc4heap_WZ : $@convention(c) (Builtin.RawPointer) -> () // user: %3
+  %3 = builtin "once"(%1, %2) : $Builtin.SILToken // user: %4
+  %4 = global_addr @$e2wc4heapAA4HeapVvp : $*Heap depends_on %3 // user: %5
+  %5 = address_to_pointer %4 to $Builtin.RawPointer // user: %6
+  return %5                                       // id: %6
+} // end sil function '$e2wc4heapAA4HeapVvau'
+
+// String.lowercased()
+// Isolation: unspecified
+sil [export_implementation] [releasenone] @$eSS10lowercasedSSyF : $@convention(method) (@guaranteed String) -> @owned String
+
+// CryptoMontgomery.fromMont(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e5fetch16CryptoMontgomeryV8fromMontySays6UInt64VGAGF : $@convention(method) (@guaranteed Array<UInt64>, @guaranteed CryptoMontgomery) -> @owned Array<UInt64> {
+// %0 "a"                                         // users: %44, %38, %2
+// %1 "self"                                      // users: %43, %38, %14, %3
+bb0(%0 : @guaranteed $Array<UInt64>, %1 : @guaranteed $CryptoMontgomery):
+  debug_value %0, let, name "a", argno 1          // id: %2
+  debug_value %1, let, name "self", argno 2       // id: %3
+  %4 = alloc_box ${ var Array<UInt64> }, var, name "o" // users: %42, %5
+  %5 = begin_borrow [var_decl] %4                 // users: %41, %6
+  %6 = project_box %5, 0                          // users: %40, %34, %27, %18
+  %7 = metatype $@thin Array<UInt64>.Type         // user: %16
+  %8 = integer_literal $Builtin.IntLiteral, 0     // user: %11
+  %9 = metatype $@thin UInt64.Type                // user: %11
+  // function_ref UInt64.init(_builtinIntegerLiteral:)
+  %10 = function_ref @$es6UInt64V22_builtinIntegerLiteralABBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin UInt64.Type) -> UInt64 // user: %11
+  %11 = apply %10(%8, %9) : $@convention(method) (Builtin.IntLiteral, @thin UInt64.Type) -> UInt64 // user: %13
+  %12 = alloc_stack $UInt64                       // users: %17, %16, %13
+  store %11 to [trivial] %12                      // id: %13
+  %14 = struct_extract %1, #CryptoMontgomery.limbs // user: %16
+  // function_ref Array.init(repeating:count:)
+  %15 = function_ref @$eSa9repeating5countSayxGx_SitcfC : $@convention(method) <τ_0_0> (@in τ_0_0, Int, @thin Array<τ_0_0>.Type) -> @owned Array<τ_0_0> // user: %16
+  %16 = apply %15<UInt64>(%12, %14, %7) : $@convention(method) <τ_0_0> (@in τ_0_0, Int, @thin Array<τ_0_0>.Type) -> @owned Array<τ_0_0> // user: %18
+  dealloc_stack %12                               // id: %17
+  store %16 to [init] %6                          // id: %18
+  %19 = integer_literal $Builtin.IntLiteral, 0    // user: %22
+  %20 = metatype $@thin Int.Type                  // user: %22
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %21 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %22
+  %22 = apply %21(%19, %20) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %29
+  %23 = integer_literal $Builtin.IntLiteral, 1    // user: %26
+  %24 = metatype $@thin UInt64.Type               // user: %26
+  // function_ref UInt64.init(_builtinIntegerLiteral:)
+  %25 = function_ref @$es6UInt64V22_builtinIntegerLiteralABBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin UInt64.Type) -> UInt64 // user: %26
+  %26 = apply %25(%23, %24) : $@convention(method) (Builtin.IntLiteral, @thin UInt64.Type) -> UInt64 // user: %31
+  %27 = begin_access [modify] [unknown] %6        // users: %33, %29
+  // function_ref Array.subscript.modify
+  %28 = function_ref @$eSayxSiciM : $@yield_once @convention(method) <τ_0_0> (Int, @inout Array<τ_0_0>) -> @yields @inout τ_0_0 // user: %29
+  (%29, %30) = begin_apply %28<UInt64>(%22, %27) : $@yield_once @convention(method) <τ_0_0> (Int, @inout Array<τ_0_0>) -> @yields @inout τ_0_0 // users: %31, %32
+  assign %26 to %29                               // id: %31
+  %32 = end_apply %30 as $()
+  end_access %27                                  // id: %33
+  %34 = begin_access [read] [unknown] %6          // users: %36, %35
+  %35 = load [copy] %34                           // users: %39, %38
+  end_access %34                                  // id: %36
+  // function_ref CryptoMontgomery.mul(_:_:)
+  %37 = function_ref @$e5fetch16CryptoMontgomeryV3mulySays6UInt64VGAG_AGtF : $@convention(method) (@guaranteed Array<UInt64>, @guaranteed Array<UInt64>, @guaranteed CryptoMontgomery) -> @owned Array<UInt64> // user: %38
+  %38 = apply %37(%0, %35, %1) : $@convention(method) (@guaranteed Array<UInt64>, @guaranteed Array<UInt64>, @guaranteed CryptoMontgomery) -> @owned Array<UInt64> // user: %45
+  destroy_value %35                               // id: %39
+  end_formal_scope %6                             // id: %40
+  end_borrow %5                                   // id: %41
+  destroy_value %4                                // id: %42
+  end_formal_scope %1                             // id: %43
+  end_formal_scope %0                             // id: %44
+  return %38                                      // id: %45
+} // end sil function '$e5fetch16CryptoMontgomeryV8fromMontySays6UInt64VGAGF'
+
+// ChaCha20Key.init(words:)
+// Isolation: unspecified
+sil hidden [ossa] @$e5fetch11ChaCha20KeyV5wordsACSays6UInt32VG_tcfC : $@convention(method) (@owned Array<UInt32>, @thin ChaCha20Key.Type) -> ChaCha20Key {
+// %0 "w"                                         // users: %101, %100, %70, %61, %52, %43, %34, %25, %16, %7, %6
+// %1 "$metatype"
+bb0(%0 : @owned $Array<UInt32>, %1 : $@thin ChaCha20Key.Type):
+  %2 = alloc_box ${ var ChaCha20Key }, var, name "self" // user: %3
+  %3 = mark_uninitialized [rootself] %2           // users: %104, %4
+  %4 = begin_borrow [var_decl] %3                 // users: %103, %5
+  %5 = project_box %4, 0                          // users: %102, %99, %79
+  debug_value %0, let, name "w", argno 1          // id: %6
+  %7 = begin_borrow %0                            // users: %98, %14
+  %8 = integer_literal $Builtin.IntLiteral, 0     // user: %11
+  %9 = metatype $@thin Int.Type                   // user: %11
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %10 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %11
+  %11 = apply %10(%8, %9) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %14
+  %12 = alloc_stack $UInt32                       // users: %97, %15, %14
+  // function_ref Array.subscript.getter
+  %13 = function_ref @$eSayxSicig : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0 // user: %14
+  %14 = apply %13<UInt32>(%12, %11, %7) : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0
+  %15 = load [trivial] %12                        // user: %81
+  %16 = begin_borrow %0                           // users: %96, %23
+  %17 = integer_literal $Builtin.IntLiteral, 1    // user: %20
+  %18 = metatype $@thin Int.Type                  // user: %20
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %19 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %20
+  %20 = apply %19(%17, %18) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %23
+  %21 = alloc_stack $UInt32                       // users: %95, %24, %23
+  // function_ref Array.subscript.getter
+  %22 = function_ref @$eSayxSicig : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0 // user: %23
+  %23 = apply %22<UInt32>(%21, %20, %16) : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0
+  %24 = load [trivial] %21                        // user: %81
+  %25 = begin_borrow %0                           // users: %94, %32
+  %26 = integer_literal $Builtin.IntLiteral, 2    // user: %29
+  %27 = metatype $@thin Int.Type                  // user: %29
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %28 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %29
+  %29 = apply %28(%26, %27) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %32
+  %30 = alloc_stack $UInt32                       // users: %93, %33, %32
+  // function_ref Array.subscript.getter
+  %31 = function_ref @$eSayxSicig : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0 // user: %32
+  %32 = apply %31<UInt32>(%30, %29, %25) : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0
+  %33 = load [trivial] %30                        // user: %81
+  %34 = begin_borrow %0                           // users: %92, %41
+  %35 = integer_literal $Builtin.IntLiteral, 3    // user: %38
+  %36 = metatype $@thin Int.Type                  // user: %38
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %37 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %38
+  %38 = apply %37(%35, %36) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %41
+  %39 = alloc_stack $UInt32                       // users: %91, %42, %41
+  // function_ref Array.subscript.getter
+  %40 = function_ref @$eSayxSicig : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0 // user: %41
+  %41 = apply %40<UInt32>(%39, %38, %34) : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0
+  %42 = load [trivial] %39                        // user: %81
+  %43 = begin_borrow %0                           // users: %90, %50
+  %44 = integer_literal $Builtin.IntLiteral, 4    // user: %47
+  %45 = metatype $@thin Int.Type                  // user: %47
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %46 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %47
+  %47 = apply %46(%44, %45) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %50
+  %48 = alloc_stack $UInt32                       // users: %89, %51, %50
+  // function_ref Array.subscript.getter
+  %49 = function_ref @$eSayxSicig : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0 // user: %50
+  %50 = apply %49<UInt32>(%48, %47, %43) : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0
+  %51 = load [trivial] %48                        // user: %81
+  %52 = begin_borrow %0                           // users: %88, %59
+  %53 = integer_literal $Builtin.IntLiteral, 5    // user: %56
+  %54 = metatype $@thin Int.Type                  // user: %56
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %55 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %56
+  %56 = apply %55(%53, %54) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %59
+  %57 = alloc_stack $UInt32                       // users: %87, %60, %59
+  // function_ref Array.subscript.getter
+  %58 = function_ref @$eSayxSicig : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0 // user: %59
+  %59 = apply %58<UInt32>(%57, %56, %52) : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0
+  %60 = load [trivial] %57                        // user: %81
+  %61 = begin_borrow %0                           // users: %86, %68
+  %62 = integer_literal $Builtin.IntLiteral, 6    // user: %65
+  %63 = metatype $@thin Int.Type                  // user: %65
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %64 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %65
+  %65 = apply %64(%62, %63) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %68
+  %66 = alloc_stack $UInt32                       // users: %85, %69, %68
+  // function_ref Array.subscript.getter
+  %67 = function_ref @$eSayxSicig : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0 // user: %68
+  %68 = apply %67<UInt32>(%66, %65, %61) : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0
+  %69 = load [trivial] %66                        // user: %81
+  %70 = begin_borrow %0                           // users: %84, %77
+  %71 = integer_literal $Builtin.IntLiteral, 7    // user: %74
+  %72 = metatype $@thin Int.Type                  // user: %74
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %73 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %74
+  %74 = apply %73(%71, %72) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %77
+  %75 = alloc_stack $UInt32                       // users: %83, %78, %77
+  // function_ref Array.subscript.getter
+  %76 = function_ref @$eSayxSicig : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0 // user: %77
+  %77 = apply %76<UInt32>(%75, %74, %70) : $@convention(method) <τ_0_0> (Int, @guaranteed Array<τ_0_0>) -> @out τ_0_0
+  %78 = load [trivial] %75                        // user: %81
+  %79 = begin_access [modify] [unknown] %5        // users: %82, %80
+  %80 = struct_element_addr %79, #ChaCha20Key.k   // user: %81
+  tuple_addr_constructor [assign] %80 with (%15, %24, %33, %42, %51, %60, %69, %78) // id: %81
+  end_access %79                                  // id: %82
+  dealloc_stack %75                               // id: %83
+  end_borrow %70                                  // id: %84
+  dealloc_stack %66                               // id: %85
+  end_borrow %61                                  // id: %86
+  dealloc_stack %57                               // id: %87
+  end_borrow %52                                  // id: %88
+  dealloc_stack %48                               // id: %89
+  end_borrow %43                                  // id: %90
+  dealloc_stack %39                               // id: %91
+  end_borrow %34                                  // id: %92
+  dealloc_stack %30                               // id: %93
+  end_borrow %25                                  // id: %94
+  dealloc_stack %21                               // id: %95
+  end_borrow %16                                  // id: %96
+  dealloc_stack %12                               // id: %97
+  end_borrow %7                                   // id: %98
+  %99 = load [trivial] %5                         // user: %105
+  end_formal_scope %0                             // id: %100
+  destroy_value %0                                // id: %101
+  end_formal_scope %5                             // id: %102
+  end_borrow %4                                   // id: %103
+  destroy_value %3                                // id: %104
+  return %99                                      // id: %105
+} // end sil function '$e5fetch11ChaCha20KeyV5wordsACSays6UInt32VG_tcfC'
+
+// closure #1 in static ChaCha20.nonceWords(_:)
+// Isolation: nonisolated
+sil private [ossa] @$e5fetch8ChaCha20O10nonceWordsys6UInt32V_A2FtSays5UInt8VGFZAF_A2FtSRyAHGXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (UnsafeBufferPointer<τ_0_0>) -> (@out τ_0_2, @error_indirect τ_0_1) for <UInt8, Never, (UInt32, UInt32, UInt32)> {
+// %0 "$return_value"                             // users: %6, %5, %4
+// %1 "$error"
+// %2 "p"                                         // users: %89, %60, %27, %8, %3
+bb0(%0 : $*(UInt32, UInt32, UInt32), %1 : $*Never, %2 : $UnsafeBufferPointer<UInt8>):
+  debug_value %2, let, name "p", argno 1          // id: %3
+  %4 = tuple_element_addr %0, 0                   // user: %22
+  %5 = tuple_element_addr %0, 1                   // user: %55
+  %6 = tuple_element_addr %0, 2                   // user: %88
+  // function_ref UnsafeBufferPointer.baseAddress.getter
+  %7 = function_ref @$eSR11baseAddressSPyxGSgvg : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (UnsafeBufferPointer<τ_0_0>) -> Optional<UnsafePointer<τ_0_0>> // user: %8
+  %8 = apply %7<UInt8>(%2) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (UnsafeBufferPointer<τ_0_0>) -> Optional<UnsafePointer<τ_0_0>> // user: %9
+  switch_enum %8, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb1 // id: %9
+
+bb1:                                              // Preds: bb0
+  %10 = string_literal utf8 "fetch/chacha.swift"  // user: %17
+  %11 = integer_literal $Builtin.Word, 18         // user: %17
+  %12 = integer_literal $Builtin.Int1, -1         // user: %17
+  %13 = integer_literal $Builtin.Word, 63         // user: %17
+  %14 = integer_literal $Builtin.Word, 42
+  %15 = integer_literal $Builtin.Int1, 0          // user: %17
+  // function_ref _diagnoseUnexpectedNilOptional(_filenameStart:_filenameLength:_filenameIsASCII:_line:_isImplicitUnwrap:)
+  %16 = function_ref @$es30_diagnoseUnexpectedNilOptional14_filenameStart01_E6Length01_E7IsASCII5_line17_isImplicitUnwrapyBp_BwBi1_BwBi1_tF : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, Builtin.Word, Builtin.Int1) -> () // user: %17
+  %17 = apply %16(%10, %11, %12, %13, %15) : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, Builtin.Word, Builtin.Int1) -> ()
+  unreachable                                     // id: %18
+
+// %19                                            // user: %21
+bb2(%19 : $UnsafePointer<UInt8>):                 // Preds: bb0
+  // function_ref cryptoLoad32LE(_:)
+  %20 = function_ref @$e5fetch14cryptoLoad32LEys6UInt32VSPys5UInt8VGF : $@convention(thin) (UnsafePointer<UInt8>) -> UInt32 // user: %21
+  %21 = apply %20(%19) : $@convention(thin) (UnsafePointer<UInt8>) -> UInt32 // user: %22
+  store %21 to [trivial] %4                       // id: %22
+  %23 = alloc_stack $UnsafePointer<UInt8>         // users: %54, %51, %48
+  %24 = metatype $@thin UnsafePointer<UInt8>.Type
+  %25 = metatype $@thick UnsafePointer<UInt8>.Type // user: %48
+  // function_ref UnsafeBufferPointer.baseAddress.getter
+  %26 = function_ref @$eSR11baseAddressSPyxGSgvg : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (UnsafeBufferPointer<τ_0_0>) -> Optional<UnsafePointer<τ_0_0>> // user: %27
+  %27 = apply %26<UInt8>(%2) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (UnsafeBufferPointer<τ_0_0>) -> Optional<UnsafePointer<τ_0_0>> // user: %28
+  switch_enum %27, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb3 // id: %28
+
+bb3:                                              // Preds: bb2
+  %29 = string_literal utf8 "fetch/chacha.swift"  // user: %36
+  %30 = integer_literal $Builtin.Word, 18         // user: %36
+  %31 = integer_literal $Builtin.Int1, -1         // user: %36
+  %32 = integer_literal $Builtin.Word, 63         // user: %36
+  %33 = integer_literal $Builtin.Word, 74
+  %34 = integer_literal $Builtin.Int1, 0          // user: %36
+  // function_ref _diagnoseUnexpectedNilOptional(_filenameStart:_filenameLength:_filenameIsASCII:_line:_isImplicitUnwrap:)
+  %35 = function_ref @$es30_diagnoseUnexpectedNilOptional14_filenameStart01_E6Length01_E7IsASCII5_line17_isImplicitUnwrapyBp_BwBi1_BwBi1_tF : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, Builtin.Word, Builtin.Int1) -> () // user: %36
+  %36 = apply %35(%29, %30, %31, %32, %34) : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, Builtin.Word, Builtin.Int1) -> ()
+  unreachable                                     // id: %37
+
+// %38                                            // user: %40
+bb4(%38 : $UnsafePointer<UInt8>):                 // Preds: bb2
+  %39 = alloc_stack $UnsafePointer<UInt8>         // users: %50, %48, %40
+  store %38 to [trivial] %39                      // id: %40
+  %41 = integer_literal $Builtin.IntLiteral, 4    // user: %44
+  %42 = metatype $@thin Int.Type                  // user: %44
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %43 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %44
+  %44 = apply %43(%41, %42) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %46
+  %45 = alloc_stack $Int                          // users: %49, %48, %46
+  store %44 to [trivial] %45                      // id: %46
+  // function_ref static Strideable<>.+ infix(_:_:)
+  %47 = function_ref @$eSxss8_PointerRzrlE1poiyxx_6StrideQztFZ : $@convention(method) <τ_0_0 where τ_0_0 : _Pointer> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0.Stride, @thick τ_0_0.Type) -> @out τ_0_0 // user: %48
+  %48 = apply %47<UnsafePointer<UInt8>>(%23, %39, %45, %25) : $@convention(method) <τ_0_0 where τ_0_0 : _Pointer> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0.Stride, @thick τ_0_0.Type) -> @out τ_0_0
+  dealloc_stack %45                               // id: %49
+  dealloc_stack %39                               // id: %50
+  %51 = load [trivial] %23                        // user: %53
+  // function_ref cryptoLoad32LE(_:)
+  %52 = function_ref @$e5fetch14cryptoLoad32LEys6UInt32VSPys5UInt8VGF : $@convention(thin) (UnsafePointer<UInt8>) -> UInt32 // user: %53
+  %53 = apply %52(%51) : $@convention(thin) (UnsafePointer<UInt8>) -> UInt32 // user: %55
+  dealloc_stack %23                               // id: %54
+  store %53 to [trivial] %5                       // id: %55
+  %56 = alloc_stack $UnsafePointer<UInt8>         // users: %87, %84, %81
+  %57 = metatype $@thin UnsafePointer<UInt8>.Type
+  %58 = metatype $@thick UnsafePointer<UInt8>.Type // user: %81
+  // function_ref UnsafeBufferPointer.baseAddress.getter
+  %59 = function_ref @$eSR11baseAddressSPyxGSgvg : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (UnsafeBufferPointer<τ_0_0>) -> Optional<UnsafePointer<τ_0_0>> // user: %60
+  %60 = apply %59<UInt8>(%2) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (UnsafeBufferPointer<τ_0_0>) -> Optional<UnsafePointer<τ_0_0>> // user: %61
+  switch_enum %60, case #Optional.some!enumelt: bb6, case #Optional.none!enumelt: bb5 // id: %61
+
+bb5:                                              // Preds: bb4
+  %62 = string_literal utf8 "fetch/chacha.swift"  // user: %69
+  %63 = integer_literal $Builtin.Word, 18         // user: %69
+  %64 = integer_literal $Builtin.Int1, -1         // user: %69
+  %65 = integer_literal $Builtin.Word, 63         // user: %69
+  %66 = integer_literal $Builtin.Word, 110
+  %67 = integer_literal $Builtin.Int1, 0          // user: %69
+  // function_ref _diagnoseUnexpectedNilOptional(_filenameStart:_filenameLength:_filenameIsASCII:_line:_isImplicitUnwrap:)
+  %68 = function_ref @$es30_diagnoseUnexpectedNilOptional14_filenameStart01_E6Length01_E7IsASCII5_line17_isImplicitUnwrapyBp_BwBi1_BwBi1_tF : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, Builtin.Word, Builtin.Int1) -> () // user: %69
+  %69 = apply %68(%62, %63, %64, %65, %67) : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, Builtin.Word, Builtin.Int1) -> ()
+  unreachable                                     // id: %70
+
+// %71                                            // user: %73
+bb6(%71 : $UnsafePointer<UInt8>):                 // Preds: bb4
+  %72 = alloc_stack $UnsafePointer<UInt8>         // users: %83, %81, %73
+  store %71 to [trivial] %72                      // id: %73
+  %74 = integer_literal $Builtin.IntLiteral, 8    // user: %77
+  %75 = metatype $@thin Int.Type                  // user: %77
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %76 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %77
+  %77 = apply %76(%74, %75) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %79
+  %78 = alloc_stack $Int                          // users: %82, %81, %79
+  store %77 to [trivial] %78                      // id: %79
+  // function_ref static Strideable<>.+ infix(_:_:)
+  %80 = function_ref @$eSxss8_PointerRzrlE1poiyxx_6StrideQztFZ : $@convention(method) <τ_0_0 where τ_0_0 : _Pointer> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0.Stride, @thick τ_0_0.Type) -> @out τ_0_0 // user: %81
+  %81 = apply %80<UnsafePointer<UInt8>>(%56, %72, %78, %58) : $@convention(method) <τ_0_0 where τ_0_0 : _Pointer> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0.Stride, @thick τ_0_0.Type) -> @out τ_0_0
+  dealloc_stack %78                               // id: %82
+  dealloc_stack %72                               // id: %83
+  %84 = load [trivial] %56                        // user: %86
+  // function_ref cryptoLoad32LE(_:)
+  %85 = function_ref @$e5fetch14cryptoLoad32LEys6UInt32VSPys5UInt8VGF : $@convention(thin) (UnsafePointer<UInt8>) -> UInt32 // user: %86
+  %86 = apply %85(%84) : $@convention(thin) (UnsafePointer<UInt8>) -> UInt32 // user: %88
+  dealloc_stack %56                               // id: %87
+  store %86 to [trivial] %6                       // id: %88
+  end_formal_scope %2                             // id: %89
+  %90 = tuple ()                                  // user: %91
+  return %90                                      // id: %91
+} // end sil function '$e5fetch8ChaCha20O10nonceWordsys6UInt32V_A2FtSays5UInt8VGFZAF_A2FtSRyAHGXEfU_'
+
+// CryptoHash.update(_:)
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e5fetch10CryptoHashPAAE6updateyySays5UInt8VGF : $@convention(method) <Self where Self : CryptoHash> (@guaranteed Array<UInt8>, @inout Self) -> () {
+// %0 "data"                                      // users: %17, %10, %2
+// %1 "self"                                      // users: %16, %6, %3
+bb0(%0 : @guaranteed $Array<UInt8>, %1 : $*Self):
+  debug_value %0, let, name "data", argno 1       // id: %2
+  debug_value %1, var, name "self", argno 2, expr op_deref // id: %3
+  %4 = alloc_stack $()                            // users: %15, %14, %10
+  // function_ref closure #1 in CryptoHash.update(_:)
+  %5 = function_ref @$e5fetch10CryptoHashPAAE6updateyySays5UInt8VGFySWXEfU_ : $@convention(thin) <τ_0_0 where τ_0_0 : CryptoHash> (UnsafeRawBufferPointer, @inout_aliasable τ_0_0) -> (@out (), @error any Error) // user: %6
+  %6 = partial_apply [callee_guaranteed] %5<Self>(%1) : $@convention(thin) <τ_0_0 where τ_0_0 : CryptoHash> (UnsafeRawBufferPointer, @inout_aliasable τ_0_0) -> (@out (), @error any Error) // user: %7
+  %7 = convert_function %6 to $@callee_guaranteed @substituted <τ_0_0> (UnsafeRawBufferPointer) -> (@out τ_0_0, @error any Error) for <()> // users: %13, %8
+  %8 = convert_escape_to_noescape [not_guaranteed] %7 to $@noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeRawBufferPointer) -> (@out τ_0_0, @error any Error) for <()> // users: %12, %10
+  // function_ref Array.withUnsafeBytes<A>(_:)
+  %9 = function_ref @$eSa15withUnsafeBytesyqd__qd__SWKXEKlF : $@convention(method) <τ_0_0><τ_1_0> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeRawBufferPointer) -> (@out τ_0_0, @error any Error) for <τ_1_0>, @guaranteed Array<τ_0_0>) -> (@out τ_1_0, @error any Error) // user: %10
+  try_apply %9<UInt8, ()>(%4, %8, %0) : $@convention(method) <τ_0_0><τ_1_0> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeRawBufferPointer) -> (@out τ_0_0, @error any Error) for <τ_1_0>, @guaranteed Array<τ_0_0>) -> (@out τ_1_0, @error any Error), normal bb1, error bb2 // id: %10
+
+bb1(%11 : $()):                                   // Preds: bb0
+  destroy_value %8                                // id: %12
+  destroy_value %7                                // id: %13
+  %14 = load [trivial] %4
+  dealloc_stack %4                                // id: %15
+  end_formal_scope %1                             // id: %16
+  end_formal_scope %0                             // id: %17
+  %18 = tuple ()                                  // user: %19
+  return %18                                      // id: %19
+
+bb2(%20 : @owned $any Error):                     // Preds: bb0
+  unreachable                                     // id: %21
+} // end sil function '$e5fetch10CryptoHashPAAE6updateyySays5UInt8VGF'
+
+// static HKDF.expand(prk:info:length:)
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e5fetch4HKDFO6expand3prk4info6lengthSays5UInt8VGSgAJ_AJSitFZ : $@convention(method) <H where H : CryptoHash> (@guaranteed Array<UInt8>, @guaranteed Array<UInt8>, Int, @thin HKDF<H>.Type) -> @owned Optional<Array<UInt8>> {
+// %0 "prk"                                       // users: %211, %34, %4
+// %1 "info"                                      // users: %210, %105, %5
+// %2 "length"                                    // users: %209, %156, %88, %53, %29, %14, %6
+// %3 "self"                                      // users: %208, %7
+bb0(%0 : @guaranteed $Array<UInt8>, %1 : @guaranteed $Array<UInt8>, %2 : $Int, %3 : $@thin HKDF<H>.Type):
+  debug_value %0, let, name "prk", argno 1        // id: %4
+  debug_value %1, let, name "info", argno 2       // id: %5
+  debug_value %2, let, name "length", argno 3     // id: %6
+  debug_value %3, let, name "self", argno 4       // id: %7
+  %8 = metatype $@thin Int.Type                   // user: %14
+  %9 = integer_literal $Builtin.IntLiteral, 0     // user: %12
+  %10 = metatype $@thin Int.Type                  // user: %12
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %11 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %12
+  %12 = apply %11(%9, %10) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %14
+  // function_ref static Int.>= infix(_:_:)
+  %13 = function_ref @$eSi2geoiySbSi_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %14
+  %14 = apply %13(%2, %12, %8) : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %15
+  %15 = struct_extract %14, #Bool._value          // user: %16
+  cond_br %15, bb1, bb7                           // id: %16
+
+bb1:                                              // Preds: bb0
+  %17 = metatype $@thin Int.Type                  // user: %29
+  %18 = metatype $@thin Int.Type                  // user: %27
+  %19 = integer_literal $Builtin.IntLiteral, 255  // user: %22
+  %20 = metatype $@thin Int.Type                  // user: %22
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %21 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %22
+  %22 = apply %21(%19, %20) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %27
+  %23 = metatype $@thick H.Type                   // user: %25
+  %24 = witness_method $H, #CryptoHash.digestSize!getter : <Self where Self : CryptoHash> (Self.Type) -> () -> Int : $@convention(witness_method: CryptoHash) <τ_0_0 where τ_0_0 : CryptoHash> (@thick τ_0_0.Type) -> Int // user: %25
+  %25 = apply %24<H>(%23) : $@convention(witness_method: CryptoHash) <τ_0_0 where τ_0_0 : CryptoHash> (@thick τ_0_0.Type) -> Int // user: %27
+  // function_ref static Int.* infix(_:_:)
+  %26 = function_ref @$eSi1moiyS2i_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %27
+  %27 = apply %26(%22, %25, %18) : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %29
+  // function_ref static Int.<= infix(_:_:)
+  %28 = function_ref @$eSi2leoiySbSi_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %29
+  %29 = apply %28(%2, %27, %17) : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %30
+  %30 = struct_extract %29, #Bool._value          // user: %31
+  cond_br %30, bb2, bb6                           // id: %31
+
+bb2:                                              // Preds: bb1
+  %32 = alloc_stack [lexical] [var_decl] $HMAC<H>, let, name "base" // users: %201, %200, %199, %94, %36
+  %33 = metatype $@thin HMAC<H>.Type              // user: %36
+  %34 = copy_value %0                             // user: %36
+  // function_ref HMAC.init(key:)
+  %35 = function_ref @$e5fetch4HMACV3keyACyxGSays5UInt8VG_tcfC : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@owned Array<UInt8>, @thin HMAC<τ_0_0>.Type) -> @out HMAC<τ_0_0> // user: %36
+  %36 = apply %35<H>(%32, %34, %33) : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@owned Array<UInt8>, @thin HMAC<τ_0_0>.Type) -> @out HMAC<τ_0_0>
+  %37 = alloc_box ${ var Array<UInt8> }, var, name "out" // users: %198, %38
+  %38 = begin_borrow [var_decl] %37               // users: %197, %39
+  %39 = project_box %38, 0                        // users: %196, %186, %163, %147, %79, %51, %50
+  %40 = integer_literal $Builtin.Word, 0          // user: %42
+  // function_ref _allocateUninitializedArray<A>(_:)
+  %41 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %42
+  %42 = apply %41<UInt8>(%40) : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %43
+  (%43, %44) = destructure_tuple %42              // users: %50, %45
+  %45 = begin_borrow %43                          // users: %49, %46
+  %46 = struct_extract %45, #Array._buffer        // user: %47
+  %47 = struct_extract %46, #_ContiguousArrayBuffer._storage // user: %48
+  %48 = ref_tail_addr %47, $UInt8
+  end_borrow %45                                  // id: %49
+  store %43 to [init] %39                         // id: %50
+  %51 = begin_access [modify] [unknown] %39       // users: %54, %53
+  // function_ref Array.reserveCapacity(_:)
+  %52 = function_ref @$eSa15reserveCapacityyySiF : $@convention(method) <τ_0_0> (Int, @inout Array<τ_0_0>) -> () // user: %53
+  %53 = apply %52<UInt8>(%2, %51) : $@convention(method) <τ_0_0> (Int, @inout Array<τ_0_0>) -> ()
+  end_access %51                                  // id: %54
+  %55 = alloc_box ${ var Array<UInt8> }, var, name "t" // users: %195, %56
+  %56 = begin_borrow [var_decl] %55               // users: %194, %57
+  %57 = project_box %56, 0                        // users: %193, %141, %137, %95, %68
+  %58 = integer_literal $Builtin.Word, 0          // user: %60
+  // function_ref _allocateUninitializedArray<A>(_:)
+  %59 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %60
+  %60 = apply %59<UInt8>(%58) : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %61
+  (%61, %62) = destructure_tuple %60              // users: %68, %63
+  %63 = begin_borrow %61                          // users: %67, %64
+  %64 = struct_extract %63, #Array._buffer        // user: %65
+  %65 = struct_extract %64, #_ContiguousArrayBuffer._storage // user: %66
+  %66 = ref_tail_addr %65, $UInt8
+  end_borrow %63                                  // id: %67
+  store %61 to [init] %57                         // id: %68
+  %69 = alloc_box ${ var UInt8 }, var, name "counter" // users: %192, %70
+  %70 = begin_borrow [var_decl] %69               // users: %191, %71
+  %71 = project_box %70, 0                        // users: %190, %177, %118, %76
+  %72 = integer_literal $Builtin.IntLiteral, 1    // user: %75
+  %73 = metatype $@thin UInt8.Type                // user: %75
+  // function_ref UInt8.init(_builtinIntegerLiteral:)
+  %74 = function_ref @$es5UInt8V22_builtinIntegerLiteralABBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin UInt8.Type) -> UInt8 // user: %75
+  %75 = apply %74(%72, %73) : $@convention(method) (Builtin.IntLiteral, @thin UInt8.Type) -> UInt8 // user: %76
+  store %75 to [trivial] %71                      // id: %76
+  br bb3                                          // id: %77
+
+// Loop header
+bb3:                                              // Preds: bb4 bb2
+  %78 = metatype $@thin Int.Type                  // user: %88
+  %79 = begin_access [read] [unknown] %39         // users: %81, %80
+  %80 = load [copy] %79                           // users: %86, %82
+  end_access %79                                  // id: %81
+  %82 = begin_borrow %80                          // users: %85, %84
+  // function_ref Array.count.getter
+  %83 = function_ref @$eSa5countSivg : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int // user: %84
+  %84 = apply %83<UInt8>(%82) : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int // user: %88
+  end_borrow %82                                  // id: %85
+  destroy_value %80                               // id: %86
+  // function_ref static Int.< infix(_:_:)
+  %87 = function_ref @$eSi1loiySbSi_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %88
+  %88 = apply %87(%84, %2, %78) : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %89
+  %89 = struct_extract %88, #Bool._value          // user: %90
+  cond_br %89, bb4, bb5                           // id: %90
+
+bb4:                                              // Preds: bb3
+  %91 = alloc_box $<τ_0_0 where τ_0_0 : CryptoHash> { var HMAC<τ_0_0> } <H>, var, name "m" // users: %184, %92
+  %92 = begin_borrow [lexical] [var_decl] %91     // users: %183, %93
+  %93 = project_box %92, 0                        // users: %182, %129, %124, %103, %98, %94
+  copy_addr %32 to [init] %93                     // id: %94
+  %95 = begin_access [read] [unknown] %57         // users: %97, %96
+  %96 = load [copy] %95                           // users: %102, %100
+  end_access %95                                  // id: %97
+  %98 = begin_access [modify] [unknown] %93       // users: %101, %100
+  // function_ref HMAC.update(_:)
+  %99 = function_ref @$e5fetch4HMACV6updateyySays5UInt8VGF : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@guaranteed Array<UInt8>, @inout HMAC<τ_0_0>) -> () // user: %100
+  %100 = apply %99<H>(%96, %98) : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@guaranteed Array<UInt8>, @inout HMAC<τ_0_0>) -> ()
+  end_access %98                                  // id: %101
+  destroy_value %96                               // id: %102
+  %103 = begin_access [modify] [unknown] %93      // users: %106, %105
+  // function_ref HMAC.update(_:)
+  %104 = function_ref @$e5fetch4HMACV6updateyySays5UInt8VGF : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@guaranteed Array<UInt8>, @inout HMAC<τ_0_0>) -> () // user: %105
+  %105 = apply %104<H>(%1, %103) : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@guaranteed Array<UInt8>, @inout HMAC<τ_0_0>) -> ()
+  end_access %103                                 // id: %106
+  %107 = integer_literal $Builtin.Word, 1         // user: %109
+  // function_ref _allocateUninitializedArray<A>(_:)
+  %108 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %109
+  %109 = apply %108<UInt8>(%107) : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %110
+  (%110, %111) = destructure_tuple %109           // users: %123, %112
+  %112 = begin_borrow %110                        // users: %121, %113
+  %113 = struct_extract %112, #Array._buffer      // user: %114
+  %114 = struct_extract %113, #_ContiguousArrayBuffer._storage // user: %115
+  %115 = ref_tail_addr %114, $UInt8               // user: %117
+  %116 = integer_literal $Builtin.Word, 0         // user: %117
+  %117 = index_addr [projection] %115, %116       // user: %119
+  %118 = begin_access [read] [unknown] %71        // users: %120, %119
+  copy_addr %118 to [init] %117                   // id: %119
+  end_access %118                                 // id: %120
+  end_borrow %112                                 // id: %121
+  // function_ref _finalizeUninitializedArray<A>(_:)
+  %122 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlF : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> // user: %123
+  %123 = apply %122<UInt8>(%110) : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> // users: %128, %126
+  %124 = begin_access [modify] [unknown] %93      // users: %127, %126
+  // function_ref HMAC.update(_:)
+  %125 = function_ref @$e5fetch4HMACV6updateyySays5UInt8VGF : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@guaranteed Array<UInt8>, @inout HMAC<τ_0_0>) -> () // user: %126
+  %126 = apply %125<H>(%123, %124) : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@guaranteed Array<UInt8>, @inout HMAC<τ_0_0>) -> ()
+  end_access %124                                 // id: %127
+  destroy_value %123                              // id: %128
+  %129 = begin_access [read] [unknown] %93        // users: %132, %131
+  %130 = alloc_stack $HMAC<H>                     // users: %136, %135, %134, %131
+  copy_addr %129 to [init] %130                   // id: %131
+  end_access %129                                 // id: %132
+  // function_ref HMAC.finalize()
+  %133 = function_ref @$e5fetch4HMACV8finalizeSays5UInt8VGyF : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@in_guaranteed HMAC<τ_0_0>) -> @owned Array<UInt8> // user: %134
+  %134 = apply %133<H>(%130) : $@convention(method) <τ_0_0 where τ_0_0 : CryptoHash> (@in_guaranteed HMAC<τ_0_0>) -> @owned Array<UInt8> // user: %138
+  destroy_addr %130                               // id: %135
+  dealloc_stack %130                              // id: %136
+  %137 = begin_access [modify] [unknown] %57      // users: %139, %138
+  assign %134 to %137                             // id: %138
+  end_access %137                                 // id: %139
+  %140 = alloc_stack $ArraySlice<UInt8>           // users: %168, %160, %158
+  %141 = begin_access [read] [unknown] %57        // users: %143, %142
+  %142 = load [copy] %141                         // user: %145
+  end_access %141                                 // id: %143
+  %144 = alloc_stack $Array<UInt8>                // users: %159, %158, %145
+  store %142 to [init] %144                       // id: %145
+  %146 = metatype $@thin Int.Type                 // user: %156
+  %147 = begin_access [read] [unknown] %39        // users: %149, %148
+  %148 = load [copy] %147                         // users: %154, %150
+  end_access %147                                 // id: %149
+  %150 = begin_borrow %148                        // users: %153, %152
+  // function_ref Array.count.getter
+  %151 = function_ref @$eSa5countSivg : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int // user: %152
+  %152 = apply %151<UInt8>(%150) : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int // user: %156
+  end_borrow %150                                 // id: %153
+  destroy_value %148                              // id: %154
+  // function_ref static Int.- infix(_:_:)
+  %155 = function_ref @$eSi1soiyS2i_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %156
+  %156 = apply %155(%2, %152, %146) : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %158
+  // function_ref Collection.prefix(_:)
+  %157 = function_ref @$eSlsE6prefixy11SubSequenceQzSiF : $@convention(method) <τ_0_0 where τ_0_0 : Collection> (Int, @in τ_0_0) -> @out τ_0_0.SubSequence // user: %158
+  %158 = apply %157<Array<UInt8>>(%140, %156, %144) : $@convention(method) <τ_0_0 where τ_0_0 : Collection> (Int, @in τ_0_0) -> @out τ_0_0.SubSequence
+  dealloc_stack %144                              // id: %159
+  %160 = load [take] %140                         // user: %162
+  %161 = alloc_stack $ArraySlice<UInt8>           // users: %167, %165, %162
+  store %160 to [init] %161                       // id: %162
+  %163 = begin_access [modify] [unknown] %39      // users: %166, %165
+  // function_ref Array.append<A>(contentsOf:)
+  %164 = function_ref @$eSa6append10contentsOfyqd__n_t7ElementQyd__RszSTRd__lF : $@convention(method) <τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> (@in τ_1_0, @inout Array<τ_0_0>) -> () // user: %165
+  %165 = apply %164<UInt8, ArraySlice<UInt8>>(%161, %163) : $@convention(method) <τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> (@in τ_1_0, @inout Array<τ_0_0>) -> ()
+  end_access %163                                 // id: %166
+  dealloc_stack %161                              // id: %167
+  dealloc_stack %140                              // id: %168
+  %169 = metatype $@thin UInt8.Type
+  %170 = metatype $@thick UInt8.Type              // user: %179
+  %171 = integer_literal $Builtin.IntLiteral, 1   // user: %174
+  %172 = metatype $@thin UInt8.Type               // user: %174
+  // function_ref UInt8.init(_builtinIntegerLiteral:)
+  %173 = function_ref @$es5UInt8V22_builtinIntegerLiteralABBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin UInt8.Type) -> UInt8 // user: %174
+  %174 = apply %173(%171, %172) : $@convention(method) (Builtin.IntLiteral, @thin UInt8.Type) -> UInt8 // user: %176
+  %175 = alloc_stack $UInt8                       // users: %181, %179, %176
+  store %174 to [trivial] %175                    // id: %176
+  %177 = begin_access [modify] [unknown] %71      // users: %180, %179
+  // function_ref static FixedWidthInteger.&+= infix(_:_:)
+  %178 = function_ref @$es17FixedWidthIntegerPsE3apeoiyyxz_xtFZ : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger> (@inout τ_0_0, @in_guaranteed τ_0_0, @thick τ_0_0.Type) -> () // user: %179
+  %179 = apply %178<UInt8>(%177, %175, %170) : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger> (@inout τ_0_0, @in_guaranteed τ_0_0, @thick τ_0_0.Type) -> ()
+  end_access %177                                 // id: %180
+  dealloc_stack %175                              // id: %181
+  end_formal_scope %93                            // id: %182
+  end_borrow %92                                  // id: %183
+  destroy_value %91                               // id: %184
+  br bb3                                          // id: %185
+
+bb5:                                              // Preds: bb3
+  %186 = begin_access [read] [unknown] %39        // users: %188, %187
+  %187 = load [copy] %186                         // user: %189
+  end_access %186                                 // id: %188
+  %189 = enum $Optional<Array<UInt8>>, #Optional.some!enumelt, %187 // user: %202
+  end_formal_scope %71                            // id: %190
+  end_borrow %70                                  // id: %191
+  destroy_value %69                               // id: %192
+  end_formal_scope %57                            // id: %193
+  end_borrow %56                                  // id: %194
+  destroy_value %55                               // id: %195
+  end_formal_scope %39                            // id: %196
+  end_borrow %38                                  // id: %197
+  destroy_value %37                               // id: %198
+  end_formal_scope %32                            // id: %199
+  destroy_addr %32                                // id: %200
+  dealloc_stack %32                               // id: %201
+  br bb9(%189)                                    // id: %202
+
+bb6:                                              // Preds: bb1
+  br bb8                                          // id: %203
+
+bb7:                                              // Preds: bb0
+  br bb8                                          // id: %204
+
+bb8:                                              // Preds: bb6 bb7
+  %205 = enum $Optional<Array<UInt8>>, #Optional.none!enumelt // user: %206; ownership: none
+  br bb9(%205)                                    // id: %206
+
+// %207                                           // user: %212
+bb9(%207 : @owned $Optional<Array<UInt8>>):       // Preds: bb5 bb8
+  end_formal_scope %3                             // id: %208
+  end_formal_scope %2                             // id: %209
+  end_formal_scope %1                             // id: %210
+  end_formal_scope %0                             // id: %211
+  return %207                                     // id: %212
+} // end sil function '$e5fetch4HKDFO6expand3prk4info6lengthSays5UInt8VGSgAJ_AJSitFZ'
+
+// protocol witness for CryptoHash.finalize() in conformance SHA256
+// Isolation: unspecified
+sil shared [transparent] [thunk] [ossa] @$e5fetch6SHA256VAA10CryptoHashA2aDP8finalizeSays5UInt8VGyFTW : $@convention(witness_method: CryptoHash) (@in_guaranteed SHA256) -> @owned Array<UInt8> {
+// %0                                             // user: %1
+bb0(%0 : $*SHA256):
+  %1 = load_borrow %0                             // users: %4, %3
+  // function_ref SHA256.finalize()
+  %2 = function_ref @$e5fetch6SHA256V8finalizeSays5UInt8VGyF : $@convention(method) (@guaranteed SHA256) -> @owned Array<UInt8> // user: %3
+  %3 = apply %2(%1) : $@convention(method) (@guaranteed SHA256) -> @owned Array<UInt8> // user: %5
+  end_borrow %1                                   // id: %4
+  return %3                                       // id: %5
+} // end sil function '$e5fetch6SHA256VAA10CryptoHashA2aDP8finalizeSays5UInt8VGyFTW'
+
+// BidirectionalCollection<>.joined(separator:)
+// Isolation: unspecified
+sil [export_implementation] [_specialize exported: false, kind: full, where Self == [String]] @$eSKsSS7ElementRtzrlE6joined9separatorS2S_tF : $@convention(method) <τ_0_0 where τ_0_0 : BidirectionalCollection, τ_0_0.Element == String> (@guaranteed String, @in_guaranteed τ_0_0) -> @owned String
+
+// TLSHash.hash(into:)
+// Isolation: unspecified
+sil hidden [ossa] @$e5fetch7TLSHashO4hash4intoys6HasherVz_tF : $@convention(method) (@inout Hasher, TLSHash) -> () {
+// %0 "hasher"                                    // users: %39, %30, %2
+// %1 "self"                                      // users: %38, %8, %3
+bb0(%0 : $*Hasher, %1 : $TLSHash):
+  debug_value %0, var, name "hasher", argno 1, expr op_deref // id: %2
+  debug_value %1, let, name "self", argno 2       // id: %3
+  %4 = alloc_box ${ var Int }                     // user: %5
+  %5 = mark_uninitialized [var] %4                // users: %37, %6
+  %6 = begin_borrow [var_decl] %5                 // users: %36, %7
+  %7 = project_box %6, 0                          // users: %35, %25, %21, %13
+  switch_enum %1, case #TLSHash.sha256!enumelt: bb1, case #TLSHash.sha384!enumelt: bb2 // id: %8
+
+bb1:                                              // Preds: bb0
+  %9 = integer_literal $Builtin.IntLiteral, 0     // user: %12
+  %10 = metatype $@thin Int.Type                  // user: %12
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %11 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %12
+  %12 = apply %11(%9, %10) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %14
+  %13 = begin_access [modify] [unknown] %7        // users: %15, %14
+  assign %12 to %13                               // id: %14
+  end_access %13                                  // id: %15
+  br bb3                                          // id: %16
+
+bb2:                                              // Preds: bb0
+  %17 = integer_literal $Builtin.IntLiteral, 1    // user: %20
+  %18 = metatype $@thin Int.Type                  // user: %20
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %19 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %20
+  %20 = apply %19(%17, %18) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %22
+  %21 = begin_access [modify] [unknown] %7        // users: %23, %22
+  assign %20 to %21                               // id: %22
+  end_access %21                                  // id: %23
+  br bb3                                          // id: %24
+
+bb3:                                              // Preds: bb2 bb1
+  %25 = begin_access [read] [unknown] %7          // users: %27, %26
+  %26 = load [trivial] %25                        // user: %29
+  end_access %25                                  // id: %27
+  %28 = alloc_stack $Int                          // users: %34, %32, %29
+  store %26 to [trivial] %28                      // id: %29
+  %30 = begin_access [modify] [unknown] %0        // users: %33, %32
+  // function_ref Hasher.combine<A>(_:)
+  %31 = function_ref @$es6HasherV7combineyyxSHRzlF : $@convention(method) <τ_0_0 where τ_0_0 : Hashable, τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed τ_0_0, @inout Hasher) -> () // user: %32
+  %32 = apply %31<Int>(%28, %30) : $@convention(method) <τ_0_0 where τ_0_0 : Hashable, τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed τ_0_0, @inout Hasher) -> ()
+  end_access %30                                  // id: %33
+  dealloc_stack %28                               // id: %34
+  end_formal_scope %7                             // id: %35
+  end_borrow %6                                   // id: %36
+  destroy_value %5                                // id: %37
+  end_formal_scope %1                             // id: %38
+  end_formal_scope %0                             // id: %39
+  %40 = tuple ()                                  // user: %41
+  return %40                                      // id: %41
+} // end sil function '$e5fetch7TLSHashO4hash4intoys6HasherVz_tF'
+
+// implicit closure #12 in urlBasicParse(_:base:)
+// Isolation: nonisolated
+sil private [transparent] [ossa] @$e5fetch13urlBasicParse33_BC5D65C19E519B16B08522BA02014117LL_4baseAA9URLRecordVSays5UInt8VG_AFSgtAA8URLErrorOYKFSbyKXEfu10_ : $@convention(thin) (Int, @guaranteed { var Array<UInt8> }, @inout_aliasable Int) -> (Bool, @error any Error) {
+// %0 "n"                                         // users: %20, %17, %4
+// %1 "input"                                     // users: %17, %5
+// %2 "p"                                         // users: %18, %9, %7
+bb0(%0 : @closureCapture $Int, %1 : @closureCapture @guaranteed ${ var Array<UInt8> }, %2 : @closureCapture $*Int):
+  debug_value undef : $any Error, var, name "$error", argno 1 // id: %3
+  debug_value %0, let, name "n", argno 2          // id: %4
+  %5 = project_box %1, 0                          // users: %19, %8, %6
+  debug_value %5, var, name "input", argno 3, expr op_deref // id: %6
+  debug_value %2, var, name "p", argno 4, expr op_deref // id: %7
+  mark_function_escape %5                         // id: %8
+  %9 = begin_access [read] [unknown] %2           // users: %11, %10
+  %10 = load [trivial] %9                         // user: %17
+  end_access %9                                   // id: %11
+  %12 = integer_literal $Builtin.IntLiteral, 47   // user: %15
+  %13 = metatype $@thin UInt8.Type                // user: %15
+  // function_ref UInt8.init(_builtinIntegerLiteral:)
+  %14 = function_ref @$es5UInt8V22_builtinIntegerLiteralABBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin UInt8.Type) -> UInt8 // user: %15
+  %15 = apply %14(%12, %13) : $@convention(method) (Builtin.IntLiteral, @thin UInt8.Type) -> UInt8 // user: %17
+  // function_ref remainingStartsWith #1 (_:_:) in urlBasicParse(_:base:)
+  %16 = function_ref @$e5fetch13urlBasicParse33_BC5D65C19E519B16B08522BA02014117LL_4baseAA9URLRecordVSays5UInt8VG_AFSgtAA8URLErrorOYKF19remainingStartsWithL_ySbSi_AHtF : $@convention(thin) (Int, UInt8, Int, @guaranteed { var Array<UInt8> }) -> Bool // user: %17
+  %17 = apply %16(%10, %15, %0, %1) : $@convention(thin) (Int, UInt8, Int, @guaranteed { var Array<UInt8> }) -> Bool // user: %21
+  end_formal_scope %2                             // id: %18
+  end_formal_scope %5                             // id: %19
+  end_formal_scope %0                             // id: %20
+  return %17                                      // id: %21
+} // end sil function '$e5fetch13urlBasicParse33_BC5D65C19E519B16B08522BA02014117LL_4baseAA9URLRecordVSays5UInt8VG_AFSgtAA8URLErrorOYKFSbyKXEfu10_'
+
+// httpLowercased(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e5fetch14httpLowercasedySays5UInt8VGAEF : $@convention(thin) (@guaranteed Array<UInt8>) -> @owned Array<UInt8> {
+// %0 "s"                                         // users: %13, %3, %1
+bb0(%0 : @guaranteed $Array<UInt8>):
+  debug_value %0, let, name "s", argno 1          // id: %1
+  %2 = alloc_stack $Array<UInt8>                  // users: %12, %3
+  %3 = store_borrow %0 to %2                      // users: %11, %8
+  // function_ref closure #1 in httpLowercased(_:)
+  %4 = function_ref @$e5fetch14httpLowercasedySays5UInt8VGAEFA2DXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <UInt8, Never, UInt8> // user: %5
+  %5 = thin_to_thick_function %4 to $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <UInt8, Never, UInt8> // user: %8; ownership: none
+  // function_ref Collection.map<A, B>(_:)
+  %6 = function_ref @$eSlsE3mapySayqd__Gqd__7ElementQzqd_0_YKXEqd_0_YKs5ErrorRd_0_r0_lF : $@convention(method) <τ_0_0 where τ_0_0 : Collection><τ_1_0, τ_1_1 where τ_1_1 : Error> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0.Element, τ_1_1, τ_1_0>, @in_guaranteed τ_0_0) -> (@owned Array<τ_1_0>, @error_indirect τ_1_1) // user: %8
+  %7 = alloc_stack $Never                         // users: %10, %8
+  try_apply %6<Array<UInt8>, UInt8, Never>(%7, %5, %3) : $@convention(method) <τ_0_0 where τ_0_0 : Collection><τ_1_0, τ_1_1 where τ_1_1 : Error> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0.Element, τ_1_1, τ_1_0>, @in_guaranteed τ_0_0) -> (@owned Array<τ_1_0>, @error_indirect τ_1_1), normal bb1, error bb2 // id: %8
+
+// %9                                             // user: %14
+bb1(%9 : @owned $Array<UInt8>):                   // Preds: bb0
+  dealloc_stack %7                                // id: %10
+  end_borrow %3                                   // id: %11
+  dealloc_stack %2                                // id: %12
+  end_formal_scope %0                             // id: %13
+  return %9                                       // id: %14
+
+bb2:                                              // Preds: bb0
+  unreachable                                     // id: %15
+} // end sil function '$e5fetch14httpLowercasedySays5UInt8VGAEF'
+
+// Array.remove(at:)
+// Isolation: unspecified
+sil [serialized] [_semantics "array.mutate_unknown"] @$eSa6remove2atxSi_tF : $@convention(method) <τ_0_0> (Int, @inout Array<τ_0_0>) -> @out τ_0_0 {
+[%2: noescape! v**, escape! v**.c*.v** -> %0.v**]
+} // end sil function '$eSa6remove2atxSi_tF'
+
+// HTTPBodySink.finish()
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e5fetch12HTTPBodySinkV6finishSbyF : $@convention(method) <D where D : HTTPBodyDecoder> (@inout HTTPBodySink<D>) -> Bool {
+// %0 "self"                                      // users: %119, %111, %104, %92, %83, %73, %61, %46, %16, %2, %1
+bb0(%0 : $*HTTPBodySink<D>):
+  debug_value %0, var, name "self", argno 1, expr op_deref // id: %1
+  %2 = begin_access [read] [unknown] %0           // users: %5, %3
+  %3 = struct_element_addr %2, #HTTPBodySink.failed // user: %4
+  %4 = load [trivial] %3                          // user: %6
+  end_access %2                                   // id: %5
+  %6 = struct_extract %4, #Bool._value            // user: %7
+  cond_br %6, bb1, bb2                            // id: %7
+
+bb1:                                              // Preds: bb0
+  %8 = integer_literal $Builtin.Int1, 0           // user: %11
+  %9 = metatype $@thin Bool.Type                  // user: %11
+  // function_ref Bool.init(_builtinBooleanLiteral:)
+  %10 = function_ref @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %11
+  %11 = apply %10(%8, %9) : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %12
+  br bb12(%11)                                    // id: %12
+
+bb2:                                              // Preds: bb0
+  %13 = alloc_box $<τ_0_0 where τ_0_0 : HTTPBodyDecoder> { var τ_0_0 } <D>, var, name "d" // users: %80, %25, %14
+  %14 = begin_borrow [lexical] [var_decl] %13     // users: %79, %24, %15
+  %15 = project_box %14, 0                        // users: %78, %69, %45, %28
+  %16 = begin_access [read] [unknown] %0          // users: %20, %17
+  %17 = struct_element_addr %16, #HTTPBodySink.decoder // user: %19
+  %18 = alloc_stack $Optional<D>                  // users: %29, %27, %23, %22, %21, %19
+  copy_addr %17 to [init] %18                     // id: %19
+  end_access %16                                  // id: %20
+  switch_enum_addr %18, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb3 // id: %21
+
+bb3:                                              // Preds: bb2
+  destroy_addr %18                                // id: %22
+  dealloc_stack %18                               // id: %23
+  end_borrow %14                                  // id: %24
+  dealloc_box %13                                 // id: %25
+  br bb8                                          // id: %26
+
+bb4:                                              // Preds: bb2
+  %27 = unchecked_inplace_enum_data_addr %18, #Optional.some!enumelt // user: %28
+  copy_addr [take] %27 to [init] %15              // id: %28
+  dealloc_stack %18                               // id: %29
+  %30 = metatype $@thin Bool.Type                 // user: %54
+  %31 = integer_literal $Builtin.Word, 0          // user: %33
+  // function_ref _allocateUninitializedArray<A>(_:)
+  %32 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %33
+  %33 = apply %32<UInt8>(%31) : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %34
+  (%34, %35) = destructure_tuple %33              // users: %52, %49, %36
+  %36 = begin_borrow %34                          // users: %40, %37
+  %37 = struct_extract %36, #Array._buffer        // user: %38
+  %38 = struct_extract %37, #_ContiguousArrayBuffer._storage // user: %39
+  %39 = ref_tail_addr %38, $UInt8
+  end_borrow %36                                  // id: %40
+  %41 = integer_literal $Builtin.Int1, -1         // user: %44
+  %42 = metatype $@thin Bool.Type                 // user: %44
+  // function_ref Bool.init(_builtinBooleanLiteral:)
+  %43 = function_ref @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %44
+  %44 = apply %43(%41, %42) : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %49
+  %45 = begin_access [modify] [unknown] %15       // users: %51, %49
+  %46 = begin_access [modify] [unknown] %0        // users: %50, %47
+  %47 = struct_element_addr %46, #HTTPBodySink.output // user: %49
+  %48 = witness_method $D, #HTTPBodyDecoder.decode : <Self where Self : HTTPBodyDecoder> (inout Self) -> ([UInt8], Bool, inout [UInt8]) -> Bool : $@convention(witness_method: HTTPBodyDecoder) <τ_0_0 where τ_0_0 : HTTPBodyDecoder> (@guaranteed Array<UInt8>, Bool, @inout Array<UInt8>, @inout τ_0_0) -> Bool // user: %49
+  %49 = apply %48<D>(%34, %44, %47, %45) : $@convention(witness_method: HTTPBodyDecoder) <τ_0_0 where τ_0_0 : HTTPBodyDecoder> (@guaranteed Array<UInt8>, Bool, @inout Array<UInt8>, @inout τ_0_0) -> Bool // user: %54
+  end_access %46                                  // id: %50
+  end_access %45                                  // id: %51
+  destroy_value %34                               // id: %52
+  // function_ref static Bool.! prefix(_:)
+  %53 = function_ref @$eSb1nopyS2bFZ : $@convention(method) (Bool, @thin Bool.Type) -> Bool // user: %54
+  %54 = apply %53(%49, %30) : $@convention(method) (Bool, @thin Bool.Type) -> Bool // user: %55
+  %55 = struct_extract %54, #Bool._value          // user: %56
+  cond_br %55, bb5, bb6                           // id: %56
+
+bb5:                                              // Preds: bb4
+  %57 = integer_literal $Builtin.Int1, -1         // user: %60
+  %58 = metatype $@thin Bool.Type                 // user: %60
+  // function_ref Bool.init(_builtinBooleanLiteral:)
+  %59 = function_ref @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %60
+  %60 = apply %59(%57, %58) : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %63
+  %61 = begin_access [modify] [unknown] %0        // users: %64, %62
+  %62 = struct_element_addr %61, #HTTPBodySink.failed // user: %63
+  assign %60 to %62                               // id: %63
+  end_access %61                                  // id: %64
+  br bb7                                          // id: %65
+
+bb6:                                              // Preds: bb4
+  br bb7                                          // id: %66
+
+bb7:                                              // Preds: bb5 bb6
+  %67 = alloc_stack $Optional<D>                  // users: %77, %75, %72, %68
+  %68 = init_enum_data_addr %67, #Optional.some!enumelt // user: %70
+  %69 = begin_access [read] [unknown] %15         // users: %71, %70
+  copy_addr %69 to [init] %68                     // id: %70
+  end_access %69                                  // id: %71
+  inject_enum_addr %67, #Optional.some!enumelt    // id: %72
+  %73 = begin_access [modify] [unknown] %0        // users: %76, %74
+  %74 = struct_element_addr %73, #HTTPBodySink.decoder // user: %75
+  copy_addr [take] %67 to %74                     // id: %75
+  end_access %73                                  // id: %76
+  dealloc_stack %67                               // id: %77
+  end_formal_scope %15                            // id: %78
+  end_borrow %14                                  // id: %79
+  destroy_value %13                               // id: %80
+  br bb8                                          // id: %81
+
+bb8:                                              // Preds: bb7 bb3
+  %82 = metatype $@thin Int.Type                  // user: %97
+  %83 = begin_access [read] [unknown] %0          // users: %86, %84
+  %84 = struct_element_addr %83, #HTTPBodySink.output // user: %85
+  %85 = load [copy] %84                           // users: %91, %87
+  end_access %83                                  // id: %86
+  %87 = begin_borrow %85                          // users: %90, %89
+  // function_ref Array.count.getter
+  %88 = function_ref @$eSa5countSivg : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int // user: %89
+  %89 = apply %88<UInt8>(%87) : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int // user: %97
+  end_borrow %87                                  // id: %90
+  destroy_value %85                               // id: %91
+  %92 = begin_access [read] [unknown] %0          // users: %95, %93
+  %93 = struct_element_addr %92, #HTTPBodySink.maxOutput // user: %94
+  %94 = load [trivial] %93                        // user: %97
+  end_access %92                                  // id: %95
+  // function_ref static Int.> infix(_:_:)
+  %96 = function_ref @$eSi1goiySbSi_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %97
+  %97 = apply %96(%89, %94, %82) : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %98
+  %98 = struct_extract %97, #Bool._value          // user: %99
+  cond_br %98, bb9, bb10                          // id: %99
+
+bb9:                                              // Preds: bb8
+  %100 = integer_literal $Builtin.Int1, -1        // user: %103
+  %101 = metatype $@thin Bool.Type                // user: %103
+  // function_ref Bool.init(_builtinBooleanLiteral:)
+  %102 = function_ref @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %103
+  %103 = apply %102(%100, %101) : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %106
+  %104 = begin_access [modify] [unknown] %0       // users: %107, %105
+  %105 = struct_element_addr %104, #HTTPBodySink.failed // user: %106
+  assign %103 to %105                             // id: %106
+  end_access %104                                 // id: %107
+  br bb11                                         // id: %108
+
+bb10:                                             // Preds: bb8
+  br bb11                                         // id: %109
+
+bb11:                                             // Preds: bb9 bb10
+  %110 = metatype $@thin Bool.Type                // user: %116
+  %111 = begin_access [read] [unknown] %0         // users: %114, %112
+  %112 = struct_element_addr %111, #HTTPBodySink.failed // user: %113
+  %113 = load [trivial] %112                      // user: %116
+  end_access %111                                 // id: %114
+  // function_ref static Bool.! prefix(_:)
+  %115 = function_ref @$eSb1nopyS2bFZ : $@convention(method) (Bool, @thin Bool.Type) -> Bool // user: %116
+  %116 = apply %115(%113, %110) : $@convention(method) (Bool, @thin Bool.Type) -> Bool // user: %117
+  br bb12(%116)                                   // id: %117
+
+// %118                                           // user: %120
+bb12(%118 : $Bool):                               // Preds: bb11 bb1
+  end_formal_scope %0                             // id: %119
+  return %118                                     // id: %120
+} // end sil function '$e5fetch12HTTPBodySinkV6finishSbyF'
+
+// FetchTransport.feed(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e5fetch14FetchTransportC4feedyySays5UInt8VGF : $@convention(method) (@guaranteed Array<UInt8>, @guaranteed FetchTransport) -> () {
+// %0 "wire"                                      // users: %23, %20, %12, %2
+// %1 "self"                                      // users: %22, %18, %4, %3
+bb0(%0 : @guaranteed $Array<UInt8>, %1 : @guaranteed $FetchTransport):
+  debug_value %0, let, name "wire", argno 1       // id: %2
+  debug_value %1, let, name "self", argno 2       // id: %3
+  %4 = ref_element_addr %1, #FetchTransport.tls   // user: %5
+  %5 = load [copy] %4                             // user: %6
+  switch_enum %5, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2 // id: %6
+
+// %7                                             // user: %8
+bb1(%7 : @owned $TLSClient):                      // Preds: bb0
+  %8 = move_value [lexical] [var_decl] %7         // users: %15, %14, %10, %9
+  debug_value %8, let, name "t"                   // id: %9
+  %10 = begin_borrow %8                           // users: %13, %12
+  // function_ref TLSClient.feed(_:)
+  %11 = function_ref @$e5fetch9TLSClientC4feedyySays5UInt8VGF : $@convention(method) (@guaranteed Array<UInt8>, @guaranteed TLSClient) -> () // user: %12
+  %12 = apply %11(%0, %10) : $@convention(method) (@guaranteed Array<UInt8>, @guaranteed TLSClient) -> ()
+  end_borrow %10                                  // id: %13
+  end_formal_scope %8                             // id: %14
+  destroy_value %8                                // id: %15
+  br bb3                                          // id: %16
+
+bb2:                                              // Preds: bb0
+  %17 = metatype $@thin Array<UInt8>.Type         // user: %20
+  %18 = ref_element_addr %1, #FetchTransport.inPlain // user: %20
+  // function_ref static Array.+= infix(_:_:)
+  %19 = function_ref @$eSa2peoiyySayxGz_ABtFZ : $@convention(method) <τ_0_0> (@inout Array<τ_0_0>, @guaranteed Array<τ_0_0>, @thin Array<τ_0_0>.Type) -> () // user: %20
+  %20 = apply %19<UInt8>(%18, %0, %17) : $@convention(method) <τ_0_0> (@inout Array<τ_0_0>, @guaranteed Array<τ_0_0>, @thin Array<τ_0_0>.Type) -> ()
+  br bb3                                          // id: %21
+
+bb3:                                              // Preds: bb2 bb1
+  end_formal_scope %1                             // id: %22
+  end_formal_scope %0                             // id: %23
+  %24 = tuple ()                                  // user: %25
+  return %24                                      // id: %25
+} // end sil function '$e5fetch14FetchTransportC4feedyySays5UInt8VGF'
+
+// FetchTransport.deinit
+// Isolation: unspecified
+sil hidden [ossa] @$e5fetch14FetchTransportCfd : $@convention(method) (@guaranteed FetchTransport) -> @owned Builtin.NativeObject {
+// %0 "self"                                      // users: %15, %11, %7, %3, %2, %1
+bb0(%0 : @guaranteed $FetchTransport):
+  debug_value %0, let, name "self", argno 1       // id: %1
+  end_formal_scope %0                             // id: %2
+  %3 = ref_element_addr %0, #FetchTransport.tls   // user: %4
+  %4 = begin_access [deinit] [static] %3          // users: %6, %5
+  destroy_addr %4                                 // id: %5
+  end_access %4                                   // id: %6
+  %7 = ref_element_addr %0, #FetchTransport.outWire // user: %8
+  %8 = begin_access [deinit] [static] %7          // users: %10, %9
+  destroy_addr %8                                 // id: %9
+  end_access %8                                   // id: %10
+  %11 = ref_element_addr %0, #FetchTransport.inPlain // user: %12
+  %12 = begin_access [deinit] [static] %11        // users: %14, %13
+  destroy_addr %12                                // id: %13
+  end_access %12                                  // id: %14
+  %15 = unchecked_ref_cast %0 to $Builtin.NativeObject // user: %16
+  %16 = unchecked_ownership_conversion %15, @guaranteed to @owned // user: %17
+  return %16                                      // id: %17
+} // end sil function '$e5fetch14FetchTransportCfd'
+
+sil_vtable TLSClient {
+  #TLSClient.init!allocator: (TLSClient.Type) -> (TLSClientConfig, @escaping (Int) -> [UInt8]) -> TLSClient : @$e5fetch9TLSClientC6config6randomAcA0B6ConfigV_Says5UInt8VGSictcfC	// TLSClient.__allocating_init(config:random:)
+  #TLSClient.deinit!deallocator: @$e5fetch9TLSClientCfD	// TLSClient.__deallocating_deinit
+}
+
+sil_witness_table shared TLSHash: Hashable module fetch {
+  base_protocol Equatable: TLSHash: Equatable module fetch
+  method #Hashable.hashValue!getter: <Self where Self : Hashable, Self : ~Copyable, Self : ~Escapable> (Self) -> () -> Int : @$e5fetch7TLSHashOSHAASH9hashValueSivgTW	// protocol witness for Hashable.hashValue.getter in conformance TLSHash
+  method #Hashable.hash: <Self where Self : Hashable, Self : ~Copyable, Self : ~Escapable> (Self) -> (inout Hasher) -> () : @$e5fetch7TLSHashOSHAASH4hash4intoys6HasherVz_tFTW	// protocol witness for Hashable.hash(into:) in conformance TLSHash
+  method #Hashable._rawHashValue: <Self where Self : Hashable, Self : ~Copyable, Self : ~Escapable> (Self) -> (Int) -> Int : @$e5fetch7TLSHashOSHAASH13_rawHashValue4seedS2i_tFTW	// protocol witness for Hashable._rawHashValue(seed:) in conformance TLSHash
+}
+
+sil_witness_table shared HTTPIdentityDecoder: HTTPBodyDecoder module fetch {
+  method #HTTPBodyDecoder.decode: <Self where Self : HTTPBodyDecoder> (inout Self) -> ([UInt8], Bool, inout [UInt8]) -> Bool : @$e5fetch19HTTPIdentityDecoderVAA08HTTPBodyC0A2aDP6decode_5final4intoSbSays5UInt8VG_SbAKztFTW	// protocol witness for HTTPBodyDecoder.decode(_:final:into:) in conformance HTTPIdentityDecoder
+}
+
+
+
+// Mappings from '#fileID' to '#filePath':
+//   'wc/main.swift' => 'user/wc/main.swift'
+//   'wc/files.swift' => 'user/libwiffer/files.swift'
+//   'wc/gpu.swift' => 'user/libwiffer/gpu.swift'
+//   'wc/netcalls.swift' => 'abi/netcalls.swift'
+//   'wc/net.swift' => 'user/libwiffer/net.swift'
+//   'wc/runtime.swift' => 'user/libwiffer/runtime.swift'
+//   'wc/wiffer.swift' => 'user/libwiffer/wiffer.swift'
+//   'wc/syscalls.swift' => 'abi/syscalls.swift'
+//   'wc/asm.swift' => 'user/libwiffer/asm.swift'
+//   'wc/gpucalls.swift' => 'abi/gpucalls.swift'
+//   'wc/heap.swift' => 'heap.swift'
+
+

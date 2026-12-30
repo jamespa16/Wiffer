@@ -173,7 +173,7 @@ extension XHCIController {
         let dcbaa = pmm.identity(dcbaaPhys).assumingMemoryBound(to: UInt64.self)
         if slot >= 1 && slot <= slotsEnabled && dcbaa[slot] == UInt64(dev.outputPhys) {
             dcbaa[slot] = 0
-            dma_fence()
+            Machine.dmaFence()
         }
         var n = 0
         for f in [dev.outputPhys, dev.inputPhys, dev.ep0Phys, dev.bufferPhys] { pmm.free(f, count: 1); n += 1 }
@@ -279,7 +279,7 @@ extension XHCIController {
         let dcbaa = pmm.identity(dcbaaPhys).assumingMemoryBound(to: UInt64.self)
         for i in 1...max(slotsEnabled, 1) { dcbaa[i] = 0 } // entry 0: the scratchpad array, kept
         opWrite(XHCIOp.config, (opRead(XHCIOp.config) & ~0xFF) | UInt32(slotsEnabled))
-        dma_fence()
+        Machine.dmaFence()
         opWrite64(XHCIOp.dcbaap, UInt64(dcbaaPhys))
         powerPorts()
         commandRing!.reset()

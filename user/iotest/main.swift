@@ -2,6 +2,8 @@
 // directories, dup2, pipes, wait, spawn/waitpid/kill, bad pointers) in a
 // scratch directory under `dir` (default /). Prints "ok ..." / "FAIL ..."
 // per check and "iotest: N checks, M failed".
+// /bin/iotest boot: boot_info instead, whose first call hashes the kernel and
+// the rootfs (many seconds in an emulator on a busy machine).
 
 var checks = 0
 var failures = 0
@@ -33,6 +35,19 @@ func uaddr(_ v: UInt) -> UInt64 { UInt64(v) }
 
 var base = "/"
 if let a = Process.args.dropFirst().first { base = a }
+if base == "boot" {
+    do throws(SysError) {
+        let boot = try bootInfo(), again = try bootInfo()
+        check("boot_info: the sizes of a kernel and a rootfs", boot.kernelSize > 100_000 && boot.rootfsSize > boot.kernelSize)
+        check("boot_info: two hashes", boot.kernelHash != boot.rootfsHash)
+        check("boot_info: the same again", boot.kernelSize == again.kernelSize && boot.rootfsSize == again.rootfsSize
+              && boot.kernelHash == again.kernelHash && boot.rootfsHash == again.rootfsHash)
+    } catch {
+        check("boot_info (\(error.message))", false)
+    }
+    print("iotest: \(checks) checks, \(failures) failed")
+    Process.exit(failures == 0 ? 0 : 1)
+}
 let work = (base == "/" ? "" : base) + "/iot"
 
 // Directory setup.
@@ -392,6 +407,19 @@ if oldMode >= 0 {
     Console.setMode(UInt64(oldMode), fd: 1)
     check("console_mode restores", Console.setMode(UInt64.max, fd: 1) == oldMode)
 }
+
+// SH12: sync, fs_space; boot_info's errors.
+do throws(SysError) {
+    try FS.sync()
+    let here = try FS.space("."), root = try FS.space("/")
+    check("fs_space", here.free > 0 && here.free <= here.total && here.clusterSize > 0 && root.onDisk == 0
+          && here.onDisk == (base.hasPrefix("/disk") || base.hasPrefix("/usb") ? 1 : 0))
+} catch {
+    check("sync, fs_space (\(error.message))", false)
+}
+check("fs_space of nothing is ENOENT", errnoOf(withPath("/no/such") { syscall(SyscallNumber.fsSpace, $0, $1, 0) }) == Errno.ENOENT)
+check("bad pointers are EFAULT", errnoOf(syscall(SyscallNumber.bootInfo, 8)) == Errno.EFAULT
+      && errnoOf(withPath("/") { syscall(SyscallNumber.fsSpace, $0, $1, 8) }) == Errno.EFAULT)
 
 // Leave the scratch directory.
 _ = try? FS.chdir("/")

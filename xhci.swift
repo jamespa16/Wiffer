@@ -394,11 +394,11 @@ final class XHCIController {
         // CAPLENGTH and HCIVERSION as one dword: some controllers (QEMU's
         // among them) answer only 32-bit reads there (a 16-bit read of
         // HCIVERSION gives 0).
-        let capDword = mmio_read32(b + XHCICap.capLength)
+        let capDword = Machine.mmioRead32(b + XHCICap.capLength)
         let capLen = Int(capDword & 0xFF)
-        let params1 = mmio_read32(b + XHCICap.hcsParams1)
-        let dbOff = Int(mmio_read32(b + XHCICap.dbOff) & ~3)
-        let rtsOff = Int(mmio_read32(b + XHCICap.rtsOff) & ~0x1F)
+        let params1 = Machine.mmioRead32(b + XHCICap.hcsParams1)
+        let dbOff = Int(Machine.mmioRead32(b + XHCICap.dbOff) & ~3)
+        let rtsOff = Int(Machine.mmioRead32(b + XHCICap.rtsOff) & ~0x1F)
         // Device data: every register block must lie inside the BAR.
         guard capLen >= 0x20, capLen + XHCIOp.portBase + 0x10 * Int(params1 >> 24) <= size,
               dbOff >= 0x20, dbOff + 4 * 256 <= size, rtsOff >= 0x20, rtsOff + 0x20 + 0x20 <= size else {
@@ -409,10 +409,10 @@ final class XHCIController {
         capLength = capLen
         version = UInt16(capDword >> 16)
         hcsParams1 = params1
-        hcsParams2 = mmio_read32(b + XHCICap.hcsParams2)
-        hcsParams3 = mmio_read32(b + XHCICap.hcsParams3)
-        hccParams1 = mmio_read32(b + XHCICap.hccParams1)
-        hccParams2 = mmio_read32(b + XHCICap.hccParams2)
+        hcsParams2 = Machine.mmioRead32(b + XHCICap.hcsParams2)
+        hcsParams3 = Machine.mmioRead32(b + XHCICap.hcsParams3)
+        hccParams1 = Machine.mmioRead32(b + XHCICap.hccParams1)
+        hccParams2 = Machine.mmioRead32(b + XHCICap.hccParams2)
         op = b + capLen
         runtime = b + rtsOff
         doorbells = b + dbOff
@@ -420,28 +420,28 @@ final class XHCIController {
 
     // MARK: Register access
 
-    func opRead(_ offset: Int) -> UInt32 { mmio_read32(op + offset) }
-    func opWrite(_ offset: Int, _ value: UInt32) { mmio_write32(op + offset, value) }
+    func opRead(_ offset: Int) -> UInt32 { Machine.mmioRead32(op + offset) }
+    func opWrite(_ offset: Int, _ value: UInt32) { Machine.mmioWrite32(op + offset, value) }
     /// 64-bit registers as two dword writes, low then high.
     func opWrite64(_ offset: Int, _ value: UInt64) {
-        mmio_write32(op + offset, UInt32(truncatingIfNeeded: value))
-        mmio_write32(op + offset + 4, UInt32(truncatingIfNeeded: value >> 32))
+        Machine.mmioWrite32(op + offset, UInt32(truncatingIfNeeded: value))
+        Machine.mmioWrite32(op + offset + 4, UInt32(truncatingIfNeeded: value >> 32))
     }
     func opRead64(_ offset: Int) -> UInt64 {
-        UInt64(mmio_read32(op + offset)) | UInt64(mmio_read32(op + offset + 4)) << 32
+        UInt64(Machine.mmioRead32(op + offset)) | UInt64(Machine.mmioRead32(op + offset + 4)) << 32
     }
     var status: UInt32 { opRead(XHCIOp.usbSts) }
     /// Interrupter 0's registers.
-    func intrRead(_ offset: Int) -> UInt32 { mmio_read32(runtime + XHCIIntr.base + offset) }
-    func intrWrite(_ offset: Int, _ value: UInt32) { mmio_write32(runtime + XHCIIntr.base + offset, value) }
+    func intrRead(_ offset: Int) -> UInt32 { Machine.mmioRead32(runtime + XHCIIntr.base + offset) }
+    func intrWrite(_ offset: Int, _ value: UInt32) { Machine.mmioWrite32(runtime + XHCIIntr.base + offset, value) }
     func intrWrite64(_ offset: Int, _ value: UInt64) {
-        mmio_write32(runtime + XHCIIntr.base + offset, UInt32(truncatingIfNeeded: value))
-        mmio_write32(runtime + XHCIIntr.base + offset + 4, UInt32(truncatingIfNeeded: value >> 32))
+        Machine.mmioWrite32(runtime + XHCIIntr.base + offset, UInt32(truncatingIfNeeded: value))
+        Machine.mmioWrite32(runtime + XHCIIntr.base + offset + 4, UInt32(truncatingIfNeeded: value >> 32))
     }
     /// Doorbell `slot` (0 = the command ring) with `target` (a DCI for a device).
     func ringDoorbell(_ slot: Int, _ target: UInt32) {
-        compiler_barrier() // the TRBs before the doorbell
-        mmio_write32(doorbells + 4 * slot, target)
+        Machine.compilerBarrier() // the TRBs before the doorbell
+        Machine.mmioWrite32(doorbells + 4 * slot, target)
     }
     func portSC(_ port: Int) -> UInt32 { opRead(XHCIOp.portBase + 0x10 * (port - 1)) }
     func setPortSC(_ port: Int, _ value: UInt32) { opWrite(XHCIOp.portBase + 0x10 * (port - 1), value) }
@@ -458,7 +458,7 @@ final class XHCIController {
                 xhciLogEvent("timeout: \(what) (after \(ticks &- start) ticks, usbsts 0x\(hexDigits(UInt64(status), 8)))")
                 return false
             }
-            cpu_pause()
+            Machine.pause()
         }
         return true
     }
@@ -490,12 +490,12 @@ final class XHCIController {
 
     /// USB Legacy Support (BIOS handoff) and Supported Protocol.
     func readExtendedCapabilities() {
-        let caps = xhciWalkExtCaps(first: extCapOffset, limit: barSize) { mmio_read32(base + $0) }
+        let caps = xhciWalkExtCaps(first: extCapOffset, limit: barSize) { Machine.mmioRead32(base + $0) }
         for cap in caps {
             switch cap.id {
             case XHCIExtCap.legacySupport: biosHandoff(at: cap.offset)
             case XHCIExtCap.supportedProtocol:
-                if let p = xhciParseProtocol(at: cap.offset, limit: barSize, maxPorts: maxPorts, { mmio_read32(base + $0) }) {
+                if let p = xhciParseProtocol(at: cap.offset, limit: barSize, maxPorts: maxPorts, { Machine.mmioRead32(base + $0) }) {
                     protocols.append(p)
                     xhciLogEvent("protocol USB \(p.version): ports \(p.firstPort)-\(p.firstPort + p.portCount - 1), "
                         + "slot type \(p.slotType), \(p.speeds.count) speed IDs"
@@ -515,24 +515,24 @@ final class XHCIController {
     func biosHandoff(at offset: Int) {
         let sem = base + offset
         let biosOwned: UInt32 = 1 << 16, osOwned: UInt32 = 1 << 24
-        let v = mmio_read32(sem)
+        let v = Machine.mmioRead32(sem)
         if v & biosOwned != 0 {
-            mmio_write32(sem, v | osOwned)
-            if wait("BIOS handoff", ticksAllowed: timerHz, { mmio_read32(sem) & biosOwned == 0 }) {
+            Machine.mmioWrite32(sem, v | osOwned)
+            if wait("BIOS handoff", ticksAllowed: timerHz, { Machine.mmioRead32(sem) & biosOwned == 0 }) {
                 legacy = "handed off by the BIOS"
             } else {
-                mmio_write32(sem, (mmio_read32(sem) & ~biosOwned) | osOwned)
+                Machine.mmioWrite32(sem, (Machine.mmioRead32(sem) & ~biosOwned) | osOwned)
                 legacy = "BIOS did not release it (taken)"
             }
         } else {
-            mmio_write32(sem, v | osOwned)
+            Machine.mmioWrite32(sem, v | osOwned)
             legacy = "OS-owned (no BIOS)"
         }
         // USBLEGCTLSTS: SMI enables off (keeping reserved bits), the
         // write-1-to-clear SMI events acknowledged.
         let ctl = sem + 4
         let disableMask: UInt32 = (0x7 << 1) | (0xFF << 5) | (0x7 << 17)
-        mmio_write32(ctl, (mmio_read32(ctl) & disableMask) | (0x7 << 29))
+        Machine.mmioWrite32(ctl, (Machine.mmioRead32(ctl) & disableMask) | (0x7 << 29))
         xhciLogEvent("legacy support at 0x\(hexDigits(UInt64(offset), 4)): \(legacy)")
     }
 
@@ -594,7 +594,7 @@ final class XHCIController {
             }
             pmm.identity(dcbaa).assumingMemoryBound(to: UInt64.self)[0] = UInt64(array)
         }
-        dma_fence()
+        Machine.dmaFence()
         opWrite64(XHCIOp.dcbaap, UInt64(dcbaa))
         let back = opRead64(XHCIOp.dcbaap)
         xhciLogEvent("MaxSlotsEn \(slotsEnabled), DCBAA at 0x\(hexDigits(UInt64(dcbaa), 8))"
@@ -649,7 +649,7 @@ final class XHCIController {
     func startRings() -> Bool {
         guard let cmd = commandRing, let ev = eventRing else { return false }
         ev.writeERSTEntry(at: pmm.identity(erstPhys))
-        dma_fence()
+        Machine.dmaFence()
         opWrite64(XHCIOp.crcr, cmd.dequeuePointerForHardware)
         intrWrite(XHCIIntr.erstsz, (intrRead(XHCIIntr.erstsz) & ~0xFFFF) | 1)
         intrWrite64(XHCIIntr.erdp, ev.erdpValue(clearBusy: false))
@@ -764,13 +764,13 @@ final class XHCIController {
             n += 1
             handleEvent(xhciDecodeEvent(t))
             if n & 63 == 0 { // keep ERDP moving during a long burst
-                compiler_barrier()
+                Machine.compilerBarrier()
                 intrWrite64(XHCIIntr.erdp, eventRing!.erdpValue(clearBusy: false))
             }
         }
         if n > 0 || interrupted {
             eventsHandled += n
-            compiler_barrier() // the event reads before ERDP
+            Machine.compilerBarrier() // the event reads before ERDP
             intrWrite64(XHCIIntr.erdp, eventRing!.erdpValue())
             // Acknowledge the interrupt state the events raised (IMAN.IP,
             // USBSTS.EINT; both write-1-to-clear). IE stays as it is: on
@@ -921,8 +921,8 @@ let xhciIMODInterval: UInt32 = 1000
 /// itself wakes the main loop's hlt (idleStep), whose pollEvents drains.
 func xhciInterrupt() {
     xhciInterrupts &+= 1
-    if let s = xhciIRQStatus { mmio_write32(s, XHCISts.eventInterrupt) }
-    if let i = xhciIRQIman { mmio_write32(i, 3) }
+    if let s = xhciIRQStatus { Machine.mmioWrite32(s, XHCISts.eventInterrupt) }
+    if let i = xhciIRQIman { Machine.mmioWrite32(i, 3) }
     xhciIRQPending = true
     entropyAddInterrupt(0x52)
     if x2apicEnabled { apicEOI() }

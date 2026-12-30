@@ -455,7 +455,7 @@ extension XHCIController {
                                               cycle: dev.ep0.dequeuePointerForHardware & 1 != 0)
         xhciWriteContext(ep0.dwords, to: input, offset: layout.inputEndpointOffset(dci: 1), contextSize: layout.contextSize)
         pmm.identity(dcbaaPhys).assumingMemoryBound(to: UInt64.self)[Int(slot)] = UInt64(dev.outputPhys)
-        dma_fence()
+        Machine.dmaFence()
         do throws(USBError) {
             _ = try runCommand(XHCITRB.addressDevice(slot: slot, inputContext: UInt64(dev.inputPhys)), "Address Device")
         } catch {
@@ -542,7 +542,7 @@ extension XHCIController {
         var ep0 = XHCIEndpointContext(dwords: xhciReadContext(from: input, offset: layout.inputEndpointOffset(dci: 1)))
         ep0.maxPacketSize = UInt16(mps)
         xhciWriteContext(ep0.dwords, to: input, offset: layout.inputEndpointOffset(dci: 1), contextSize: layout.contextSize)
-        dma_fence()
+        Machine.dmaFence()
         _ = try runCommand(XHCITRB.evaluateContext(slot: dev.slot, inputContext: UInt64(dev.inputPhys)), "Evaluate Context")
         xhciLogEvent("slot \(dev.slot): EP0 max packet \(dev.maxPacket0) -> \(mps)")
         dev.maxPacket0 = mps

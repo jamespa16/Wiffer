@@ -9,6 +9,28 @@
 
 let frameSize = 4096
 
+/// Is `word` on the kernel command line? For before the heap exists
+/// (kernelCmdlineHas allocates). `highmem` (SH11, for testing) hands out
+/// memory above 4 GiB first, so that rings, buffers, page tables, stacks and
+/// the heap all get addresses that don't fit in 32 bits.
+func bootCmdlineHas(_ word: StaticString) -> Bool {
+    guard let line = cmdline_request.response?.pointee.cmdline else { return false }
+    let n = word.utf8CodeUnitCount
+    var i = 0
+    while line[i] != 0 && i < 4096 {
+        if line[i] == 0x20 { i += 1; continue }
+        var j = 0
+        while line[i + j] != 0 && line[i + j] != 0x20 { j += 1 }
+        if j == n {
+            var same = true
+            for k in 0..<n where UInt8(bitPattern: line[i + k]) != word.utf8Start[k] { same = false }
+            if same { return true }
+        }
+        i += j
+    }
+    return false
+}
+
 /// Kernel image address H is also mapped at H - kernelAliasOffset (see
 /// mapLowerHalf). Must match the String literal rewrite in build.sh.
 let kernelAliasOffset: UInt = 0xffff_8000_0000_0000
@@ -101,6 +123,11 @@ struct FrameAllocator {
         for f in bitmapFirst..<(bitmapFirst + bitmapFrames) { setUsed(f, true) }
         usedFrames = bitmapFrames
         hint = bitmapFirst + bitmapFrames
+        let fourGiB = (4 << 30) / frameSize
+        if frameCount > fourGiB && bootCmdlineHas("highmem") { // SH11
+            hint = fourGiB
+            puts("pmm: highmem: allocating from 4 GiB up\n")
+        }
         return mapLowerHalf()
     }
 
@@ -121,7 +148,7 @@ struct FrameAllocator {
     func mapLowerHalf() -> Bool {
         let span: UInt = 1 << 39 // one PML4 entry covers 512 GiB
         guard hhdmOffset % span == 0 else { return false }
-        let cr3 = read_cr3()
+        let cr3 = Machine.readCR3()
         let pml4 = virt(UInt(cr3 & 0x000F_FFFF_FFFF_F000)).assumingMemoryBound(to: UInt64.self)
         func alias(_ to: Int, _ from: Int) -> Bool {
             let entry = pml4[from]
@@ -135,7 +162,7 @@ struct FrameAllocator {
         guard UInt(kernelAliasSlot) << 39 == kernelSlotBase &- kernelAliasOffset,
               alias(0, Int((hhdmOffset / span) & 511)),
               alias(kernelAliasSlot, kernelSlot) else { return false }
-        write_cr3(cr3) // flush the TLB
+        Machine.writeCR3(cr3) // flush the TLB
         return true
     }
 
@@ -254,9 +281,15 @@ var pmm = FrameAllocator()
 var memoryReserveFrames: Int { max(pmm.totalFrames / 16, 2048) }
 
 /// Frames one process may own: its pages and page tables (window buffers
-/// are separate, limited per process by WinLimit). 3/4 of what's left
-/// after the reserve.
-var processFrameLimit: Int { max(pmm.totalFrames - memoryReserveFrames, 0) * 3 / 4 }
+/// are separate, limited per process by WinLimit). All that's left after the
+/// reserve but a quarter, at most 1 GiB, for the others: a compiler needs
+/// most of a big machine (SELF_HOST_ROADMAP.md SH13; 6656 MiB of 8 GiB).
+var processFrameLimit: Int { frameLimitPerProcess(total: pmm.totalFrames, reserve: memoryReserveFrames) }
+
+func frameLimitPerProcess(total: Int, reserve: Int) -> Int {
+    let available = max(total - reserve, 0)
+    return available - min((available + 3) / 4, (1 << 30) / frameSize)
+}
 
 /// May the kernel heap take `total` more bytes, for something a program
 /// asked for, and still leave the reserve? `largest` is the biggest single
@@ -287,6 +320,6 @@ func heapAllocationFailed(_ size: UInt) -> UnsafeMutableRawPointer? {
     puts("\n    free   "); printDec(UInt64(pmm.freeFrames)); puts(" frames")
     puts("\n\u{1B}[1;97;41m*** System halted. ***\u{1B}[0m\n")
     panicFlush()
-    outb(0xF4, exceptionExitCode)
+    Machine.outb(0xF4, exceptionExitCode)
     hcf()
 }

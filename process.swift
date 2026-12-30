@@ -52,7 +52,12 @@ final class Process {
     /// Set once, when it starts to leave.
     var status: ExitStatus?
     var space: AddressSpace?
+    /// In address order, none overlapping. Neighbours with the same rights are one region (a program
+    /// that maps its heap piece by piece has a few, not thousands), so whoever takes a range out
+    /// goes through `dropRegions`.
     var regions: [MemoryRegion] = []
+    /// Lowest address of the stack's region; stackGuard below it stays free.
+    var stackBase = UInt(UserLayout.stackTop - UserLayout.stackSize)
     /// Its thread, until it leaves.
     var thread: Task?
     /// The console of the command line it belongs to (6E): its fds 0-2 by
@@ -95,12 +100,50 @@ final class Process {
 
     // MARK: Regions (6C3)
 
+    /// The first region that ends behind `addr`, or how many there are. By halves: every page
+    /// fault asks.
+    private func firstRegion(endingAfter addr: UInt) -> Int {
+        var low = 0, high = regions.count
+        while low < high {
+            let mid = (low + high) / 2
+            if regions[mid].end > addr { high = mid } else { low = mid + 1 }
+        }
+        return low
+    }
+
     func region(containing addr: UInt) -> Int? {
-        regions.firstIndex { addr >= $0.start && addr < $0.end }
+        let i = firstRegion(endingAfter: addr)
+        return i < regions.count && regions[i].start <= addr ? i : nil
     }
 
     func rangeIsFree(_ start: UInt, _ end: UInt) -> Bool {
-        !regions.contains { $0.start < end && start < $0.end }
+        let i = firstRegion(endingAfter: start)
+        return end <= stackBase - UInt(UserLayout.stackGuard) && (i == regions.count || regions[i].start >= end)
+    }
+
+    /// Add a region in a free range, as part of its neighbours where they have the same rights.
+    private func addRegion(_ r: MemoryRegion) {
+        let i = firstRegion(endingAfter: r.start)
+        let before = i > 0 && regions[i - 1].end == r.start && regions[i - 1].prot == r.prot
+        let after = i < regions.count && regions[i].start == r.end && regions[i].prot == r.prot
+        if before {
+            regions[i - 1].end = after ? regions[i].end : r.end
+            if after { regions.remove(at: i) }
+        } else if after {
+            regions[i].start = r.start
+        } else {
+            regions.insert(r, at: i)
+        }
+    }
+
+    /// Take [start, end) out of the regions; its pages are the caller's business.
+    func dropRegions(_ start: UInt, _ end: UInt) {
+        splitRegions(at: start)
+        splitRegions(at: end)
+        let first = firstRegion(endingAfter: start)
+        var last = first
+        while last < regions.count && regions[last].end <= end { last += 1 }
+        regions.removeSubrange(first..<last)
     }
 
     /// A page fault on an absent page: allocate it if a region covers it
@@ -133,17 +176,17 @@ final class Process {
         } else {
             // First fit from mapBase, over the regions in address order.
             var at = UInt(UserLayout.mapBase)
-            let sorted = regions.sorted { $0.start < $1.start }
-            for r in sorted where r.end > at {
-                if r.start >= at + len { break }
-                at = max(at, r.end)
+            var i = firstRegion(endingAfter: at)
+            while i < regions.count && regions[i].start < at + len {
+                at = max(at, regions[i].end)
+                i += 1
             }
-            guard isUserRange(at, len), at + len <= UInt(UserLayout.stackTop - UserLayout.stackSize) - pageSize else {
+            guard isUserRange(at, len), at + len <= stackBase - UInt(UserLayout.stackGuard) else {
                 return fail(Errno.ENOMEM)
             }
             start = at
         }
-        regions.append(MemoryRegion(start: start, end: start + len, prot: prot | MapProt.read))
+        addRegion(MemoryRegion(start: start, end: start + len, prot: prot | MapProt.read))
         return Int(start)
     }
 
@@ -153,7 +196,7 @@ final class Process {
         var tail = regions[i]
         tail.start = addr
         regions[i].end = addr
-        regions.append(tail)
+        regions.insert(tail, at: i + 1)
     }
 
     /// unmap(addr, len): drop the regions (and pages) in the range.
@@ -161,9 +204,7 @@ final class Process {
         guard addr % pageSize == 0, length > 0, length <= 1 << 46 else { return fail(Errno.EINVAL) }
         let end = addr + ((UInt(length) + pageSize - 1) & ~(pageSize - 1))
         guard isUserRange(addr, end - addr), let space else { return fail(Errno.EINVAL) }
-        splitRegions(at: addr)
-        splitRegions(at: end)
-        regions.removeAll { $0.start >= addr && $0.end <= end }
+        dropRegions(addr, end)
         space.unmap(addr, count: Int((end - addr) / pageSize))
         return 0
     }
@@ -176,8 +217,7 @@ final class Process {
         let end = addr + ((UInt(length) + pageSize - 1) & ~(pageSize - 1))
         guard isUserRange(addr, end - addr), let space else { return fail(Errno.EINVAL) }
         var at = addr
-        let sorted = regions.sorted { $0.start < $1.start }
-        for r in sorted where r.end > at && r.start <= at { at = r.end; if at >= end { break } }
+        for r in regions where r.end > at && r.start <= at { at = r.end; if at >= end { break } }
         guard at >= end else { return fail(Errno.ENOMEM) }
         splitRegions(at: addr)
         splitRegions(at: end)
@@ -228,12 +268,13 @@ func printRaw(_ text: String) {
 /// returns. `waiter` (usually the caller) will reap it.
 func spawnProcess(path: String, cwd: String = "/", argv: [String], output: ConsoleChannel?, waiter: Task?,
                   affinity: Affinity = .any, stdio: [FileObject?]? = nil) throws(ExecError) -> Process {
-    guard let file = onCPU0({ () -> [UInt8]? in try? vfs.read(path, cwd: cwd) }) else { throw .notFound }
+    guard let file = onCPU0({ ExecFile.open(path, cwd: cwd) }) else { throw .notFound }
+    defer { file.close() }
     guard let space = AddressSpace() else { throw .noMemory }
     let image = try loadELF(file, into: space)
     let sp = try buildInitialStack(space, argv: argv, image: image)
     let name = String(FileSystem.components(path, cwd: cwd).last ?? path)
-    return try startProcess(name: name, space: space, regions: image.regions, entry: image.entry, stack: sp,
+    return try startProcess(name: name, space: space, image: image, stack: sp,
                             output: output, waiter: waiter, affinity: affinity, cwd: FileSystem.normalize(cwd),
                             stdio: stdio)
 }
@@ -256,15 +297,14 @@ func spawnBlob(_ name: String, code: [UInt8], data: [UInt8] = [], output: Consol
     image.regions = [MemoryRegion(start: base, end: base + pageSize, prot: rx),
                      MemoryRegion(start: base + pageSize, end: base + 2 * pageSize, prot: rw)]
     let sp = try buildInitialStack(space, argv: [name], image: image)
-    return try startProcess(name: name, space: space, regions: image.regions, entry: image.entry, stack: sp,
+    return try startProcess(name: name, space: space, image: image, stack: sp,
                             output: output, waiter: waiter, affinity: affinity)
 }
 
-func startProcess(name: String, space: AddressSpace, regions: [MemoryRegion], entry: UInt64, stack: UInt64,
+func startProcess(name: String, space: AddressSpace, image: LoadedImage, stack: UInt64,
                   output: ConsoleChannel?, waiter: Task?, affinity: Affinity, cwd: String = "/",
                   stdio: [FileObject?]? = nil) throws(ExecError) -> Process {
-    let stackRegion = MemoryRegion(start: UInt(UserLayout.stackTop - UserLayout.stackSize),
-                                   end: UInt(UserLayout.stackTop), prot: MapProt.read | MapProt.write)
+    let stackRegion = stackRegionFor(image, sp: stack)
     let parentPID = currentProcess()?.pid ?? 0
     let p = onCPU0 { () -> Process in
         let p = Process(pid: nextPID, parent: parentPID, name: name)
@@ -275,8 +315,9 @@ func startProcess(name: String, space: AddressSpace, regions: [MemoryRegion], en
         return p
     }
     p.space = space
-    p.regions = regions + [stackRegion]
-    p.entry = entry
+    p.regions = (image.regions + [stackRegion]).sorted { $0.start < $1.start }
+    p.stackBase = stackRegion.start
+    p.entry = image.entry
     p.initialStack = stack
     p.output = output
     p.waiter = waiter
@@ -375,14 +416,28 @@ func processLeave() {
 /// `keys()` returns (and whether the window closed) to the console's line
 /// discipline, echoing through `sink`, and kills the processes on Ctrl-C
 /// or a close. The console is detached at the end.
+///
+/// `sink` gets the output in pieces of at most consolePieceBytes that end
+/// between characters, with a yield after each: park() returns at once while
+/// a program goes on printing, and CPU 0's other tasks need their turn.
 func waitProcesses(_ procs: [Process], console: ConsoleChannel?, sink: ([UInt8]) -> Void = { _ in },
                    keys: () -> (keys: [KeyEvent], closed: Bool) = { ([], false) }) -> [ExitStatus] {
+    var held: [UInt8] = [] // the start of a character whose end hasn't been written yet
     while true {
         var done = true
         for p in procs where p.state != .zombie { done = false } // before the last take: nothing comes after
         if let console {
-            let bytes = console.take()
-            if !bytes.isEmpty { sink(bytes) }
+            held += console.take()
+            var at = 0
+            while at < held.count {
+                var end = min(at + consolePieceBytes, held.count)
+                if end < held.count || !done { end -= unfinishedUTF8(held[at..<end]) }
+                if end == at { break }
+                sink(Array(held[at..<end]))
+                at = end
+                yield()
+            }
+            held.removeFirst(at)
         }
         if done { break }
         let (typed, closed) = keys()
@@ -405,6 +460,19 @@ func waitProcesses(_ procs: [Process], console: ConsoleChannel?, sink: ([UInt8])
     }
     console?.detach()
     return out
+}
+
+/// Console output between two yields: some 50 lines to draw.
+let consolePieceBytes = 4096
+
+/// How many bytes at the end are a character's beginning without its end:
+/// 0 to 3. Bytes that can't become a character count as complete.
+func unfinishedUTF8(_ bytes: ArraySlice<UInt8>) -> Int {
+    for (n, b) in bytes.suffix(3).reversed().enumerated() {
+        if b < 0x80 { return 0 }
+        if b >= 0xC0 { return n + 1 < (b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : 2) ? n + 1 : 0 }
+    }
+    return 0
 }
 
 /// One process, with `interrupt` polled on every wakeup (true kills it).

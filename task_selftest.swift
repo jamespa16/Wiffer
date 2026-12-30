@@ -193,6 +193,31 @@ func shortLivedTasks() -> Bool {
     return ran == 20 && scheduler.zombies.isEmpty
 }
 
+/// A new task's stack has nothing in it but the canary and the first frame, also in frames
+/// that were full of something: those that it should get are filled and freed right before.
+/// (Another CPU may take them: tried again.) `setup` looks before any CPU can run the task.
+@inline(never)
+func newStacksAreClear() -> (clear: Bool, reused: Bool) {
+    let frames = Task.defaultStackSize / frameSize + 1
+    var clear = true, reused = false, ran = 0, spawned = 0
+    for _ in 0..<8 where !reused {
+        guard let p = pmm.allocate(count: frames) else { return (false, false) }
+        pmm.identity(p).initializeMemory(as: UInt8.self, repeating: 0xA5, count: frames * frameSize)
+        pmm.free(p, count: frames)
+        let task = spawn("clear", setup: { task in
+            reused = task.stackBottom == p + UInt(frameSize)
+            let words = task.canaryWords, used = Int(UInt(task.rspSlot.pointee) - task.stackBottom) / 8
+            for i in 2..<used where words[i] != 0 { clear = false }
+        }) { ran += 1 }
+        if task == nil { return (false, false) }
+        spawned += 1
+    }
+    let deadline = ticks + 10 * timerHz
+    while ran < spawned && ticks < deadline { yield() }
+    yield() // let the last one's successor free it
+    return (clear && ran == spawned, reused)
+}
+
 @inline(never)
 func canaryDetects() -> Bool {
     guard let frame = pmm.allocate() else { return false }
@@ -238,13 +263,16 @@ func taskTests(_ t: inout SelfTest) {
     t.check("tasks: short-lived tasks freed", HeapUsage() == base
             && pmm.freeFrames + (splitPages - splits) + (heap.chunkFrames - chunks) == frames)
     t.check("tasks: canary corruption detected", canaryDetects())
+    let stacks = newStacksAreClear()
+    t.check("tasks: a new stack got frames that were full", stacks.reused)
+    t.check("tasks: a new stack is all zeros", stacks.clear)
 
     // Watchdog, with a 30 ms limit: spin (in hlt, but without yielding).
     let limit = watchdogLimit, trips = watchdogTrips
     watchdogLimit = 3
     watchdogPet()
     let start = ticks
-    while ticks < start + 6 { hlt() }
+    while ticks < start + 6 { Machine.hlt() }
     let tripped = watchdogTripped
     let canReport = scheduler.hasReady
     yield() // the switch reports it

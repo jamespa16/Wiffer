@@ -16,17 +16,25 @@ lib/<name>/
   *.swift          the library (no imports, no libc, no Foundation)
   DEPS             other libs it uses, whitespace-separated (optional)
   SRCS             repo files outside lib/ it also compiles, e.g. the
-                   kernel's surface.swift (lib/gui only; optional)
+                   kernel's surface.swift (lib/gui), or vendored sources
+                   (lib/swallow); globs allowed (optional)
   USERSRCS         extra files for user programs only (lib/gui; optional)
   TESTSRCS         extra files for the host test only (lib/vk reuses
                    lib/venus/tests/venus_fake_host.swift; optional)
+  FLAGS            extra swiftc flags for it and for libs that use it
+                   (lib/swallow only; optional)
+  SLOW             marker: left out of the default run, only runs when named
+                   (lib/swallow only; optional)
   tests/*.swift    host tests: exactly one `func libTests(_ t: Tests)`
+  tests/prepare.sh run as `prepare.sh <outdir>` before the host test build:
+                   every .swift file it writes there is compiled in (optional)
   fixtures/        test inputs, read from the repo root:
                    t.readFile("lib/<name>/fixtures/x.bin")
 ```
 
 `lib/dns` is host-test only: its `SRCS` compiles the kernel's net_dns.swift
-against stand-ins in `lib/dns/stubs.swift`. Every test binary also links
+against stand-ins in `lib/dns/stubs.swift`. So is `lib/libm`: libwiffer's
+libm.swift against the host's own `fma` and `fmod`. Every test binary also links
 `hosttest/guard.c`, a watchdog that fails the run on a runaway allocation
 (`WIFFER_HOSTTEST_MAX_MB`, default 1024) or a hang (`WIFFER_HOSTTEST_MAX_SECS`).
 

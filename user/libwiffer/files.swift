@@ -203,6 +203,43 @@ enum FS {
         _ = try checked(r)
     }
 
+    /// A whole file, in pieces of 256 KiB; an error in the middle is an error, not a shorter file.
+    static func read(_ path: String) throws(SysError) -> [UInt8] {
+        let f = try File.open(path)
+        defer { f.close() }
+        let info = try f.stat()
+        if info.kind == StatKind.directory { throw SysError(errno: Errno.EISDIR) }
+        var out: [UInt8] = []
+        out.reserveCapacity(Int(clamping: min(info.size, 1 << 32)))
+        while true {
+            let chunk = try f.read(max: 256 << 10)
+            if chunk.isEmpty { return out }
+            out.append(contentsOf: chunk)
+        }
+    }
+
+    /// Create a file or replace its contents.
+    static func write(_ path: String, _ bytes: [UInt8]) throws(SysError) {
+        let f = try File.open(path, flags: OpenFlags.write | OpenFlags.create | OpenFlags.truncate)
+        let n = f.writeAll(bytes), end = f.close()
+        _ = try checked(n)
+        _ = try checked(end)
+        if n != bytes.count { throw SysError(errno: Errno.EIO) }
+    }
+
+    /// Write out every mounted disk's metadata and flush the disks.
+    static func sync() throws(SysError) { _ = try checked(syscall(SyscallNumber.sync)) }
+
+    /// How much room there is on the volume that holds `path` (which exists).
+    static func space(_ path: String) throws(SysError) -> FSSpace {
+        var space = FSSpace()
+        let r = withPath(path) { p, n in
+            withUnsafeMutablePointer(to: &space) { syscall(SyscallNumber.fsSpace, p, n, UInt64(UInt(bitPattern: $0))) }
+        }
+        _ = try checked(r)
+        return space
+    }
+
     static func getcwd() throws(SysError) -> String {
         var buffer = [UInt8](repeating: 0, count: 4096)
         let n = buffer.withUnsafeMutableBytes {
@@ -214,6 +251,14 @@ enum FS {
     static func chdir(_ path: String) throws(SysError) {
         _ = try checked(withPath(path) { syscall(SyscallNumber.chdir, $0, $1) })
     }
+}
+
+/// The files the running system was booted from: sizes and SHA-256. The first
+/// call after a boot takes a while (the kernel hashes them).
+func bootInfo() throws(SysError) -> BootInfo {
+    var info = BootInfo()
+    _ = try checked(withUnsafeMutablePointer(to: &info) { syscall(SyscallNumber.bootInfo, UInt64(UInt(bitPattern: $0))) })
+    return info
 }
 
 /// wait(fds, timeout): how many entries have `revents` set (0: timed out).

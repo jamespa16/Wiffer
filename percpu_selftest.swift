@@ -45,11 +45,11 @@ func spinLockTests(_ t: inout SelfTest) {
     t.check("spinlock: releaseIRQ restores them", interruptsEnabled && lock.ownerWord == 0)
     let v = lock.withIRQsOff { interruptsEnabled ? 0 : 42 }
     t.check("spinlock: withIRQsOff runs with interrupts off", v == 42 && interruptsEnabled && lock.ownerWord == 0)
-    cli()
+    Machine.cli()
     let f2 = lock.acquireIRQ()
     lock.releaseIRQ(f2)
     let stayedOff = !interruptsEnabled
-    sti()
+    Machine.sti()
     t.check("spinlock: releaseIRQ leaves interrupts off if they were", stayedOff)
 }
 
@@ -81,31 +81,31 @@ func perCPUTests(_ t: inout SelfTest) {
     t.check("percpu: GS base set up", gsBaseReady)
     t.check("percpu: thisCPU().index == 0", thisCPU().pointee.index == 0 && cpuIndex() == 0)
     t.check("percpu: GS base is the BSP's block",
-            rdmsr(msrGSBase) == perCPUAddress(0) && this_cpu_address() == perCPUAddress(0)
+            Machine.rdmsr(msrGSBase) == perCPUAddress(0) && Machine.thisCPUAddress() == perCPUAddress(0)
             && thisCPU().pointee.selfAddress == perCPUAddress(0))
-    t.check("percpu: %gs:8 matches the index field (layout)", this_cpu_index() == thisCPU().pointee.index)
+    t.check("percpu: %gs:8 matches the index field (layout)", Machine.thisCPUIndex() == thisCPU().pointee.index)
     t.check("percpu: block at a lower-half address", perCPUAddress(0) < 1 << 47)
     t.check("percpu: BSP online", perCPU[0].online && !perCPU[spare].online)
-    t.check("percpu: GDT is the BSP's own", read_gdtr().base == address(of: &perCPUEntry(0).pointee.gdt))
+    t.check("percpu: GDT is the BSP's own", Machine.readGDTR().base == address(of: &perCPUEntry(0).pointee.gdt))
 
     // gdtInit(cpu:) for another index: load CPU 1's tables here, then the
     // BSP's again. Interrupts off, no locks or output in between.
     let e1 = perCPUEntry(spare)
     e1.pointee.doubleFaultStackTop = address(of: &doubleFaultStack) + UInt64(doubleFaultStack.count)
-    let flags = irq_save()
+    let flags = Machine.irqSave()
     gdtInit(cpu: spare)
-    let gdtr1 = read_gdtr(), tr1 = read_tr()
-    let gs1 = rdmsr(msrGSBase), index1 = this_cpu_index()
+    let gdtr1 = Machine.readGDTR(), tr1 = Machine.readTR()
+    let gs1 = Machine.rdmsr(msrGSBase), index1 = Machine.thisCPUIndex()
     gdtInit(cpu: 0)
-    irq_restore(flags)
+    Machine.irqRestore(flags)
     e1.pointee = PerCPU() // leave the entry clean for AP bring-up
     t.check("percpu: gdtInit(cpu: spare) loads CPU spare's GDT and TSS",
             gdtr1.base == address(of: &e1.pointee.gdt) && tr1 == Selector.tss)
     t.check("percpu: gdtInit(cpu: spare) points GS at its's block",
             gs1 == perCPUAddress(spare) && index1 == UInt64(spare))
     t.check("percpu: back on the BSP's tables",
-            read_gdtr().base == address(of: &perCPUEntry(0).pointee.gdt)
-            && read_tr() == Selector.tss && cpuIndex() == 0 && rdmsr(msrGSBase) == perCPUAddress(0))
+            Machine.readGDTR().base == address(of: &perCPUEntry(0).pointee.gdt)
+            && Machine.readTR() == Selector.tss && cpuIndex() == 0 && Machine.rdmsr(msrGSBase) == perCPUAddress(0))
 }
 
 func lockedAllocatorTests(_ t: inout SelfTest) {

@@ -1,0 +1,16 @@
+vendor/swift-syntax/Sources/SwiftSyntax/*.swift
+vendor/swift-syntax/Sources/SwiftSyntax/*/*.swift
+vendor/swift-syntax/Sources/SwiftSyntax/*/*/*.swift
+vendor/swift-syntax/Sources/SwiftParser/*.swift
+vendor/swift-syntax/Sources/SwiftParser/*/*.swift
+vendor/swift-syntax/Sources/SwiftParser/*/*/*.swift
+vendor/swift-syntax/Sources/SwiftOperators/*.swift
+vendor/swift-syntax/Sources/SwiftDiagnostics/*.swift
+vendor/swift-syntax/Sources/SwiftDiagnostics/*/*.swift
+vendor/swift-syntax/Sources/SwiftBasicFormat/*.swift
+vendor/swift-syntax/Sources/SwiftParserDiagnostics/*.swift
+vendor/swift-syntax/Sources/SwiftParserDiagnostics/*/*.swift
+vendor/swift-syntax/Sources/SwiftIfConfig/*.swift
+vendor/swift-syntax/Sources/SwiftLexicalLookup/*.swift
+vendor/swift-syntax/Sources/SwiftLexicalLookup/Scopes/*.swift
+vendor/swift-syntax/Sources/SwiftLexicalLookup/QualifiedLookup/*.swift

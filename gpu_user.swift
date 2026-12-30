@@ -250,9 +250,9 @@ final class GPUFile: FileObject {
         guard ub.address != 0 else { return true }
         guard let p, let space, p.pid == pid, p.space === space, currentProcess() === p, space.isActive,
               let offset = ub.blob.regionOffset else { return false }
-        unmapPages(space, phys: g3.hostVisiblePhys + UInt(offset), pages: ub.pages, address: ub.address)
-        let end = ub.address + UInt(ub.pages) * pageSize
-        if let i = p.regions.firstIndex(where: { $0.start == ub.address && $0.end == end }) { p.regions.remove(at: i) }
+        if unmapPages(space, phys: g3.hostVisiblePhys + UInt(offset), pages: ub.pages, address: ub.address) {
+            p.dropRegions(ub.address, ub.address + UInt(ub.pages) * pageSize)
+        }
         ub.address = 0
         return true
     }
@@ -397,12 +397,12 @@ private var lastClockNs: UInt64 = 0
 
 /// From the PIT interrupt (CPU 0), after `ticks` moved. No allocation.
 func clockTick() {
-    let t = rdtsc()
-    withUnsafeMutablePointer(to: &tickTSC) { atomic_store64($0, t) }
+    let t = Machine.rdtsc()
+    withUnsafeMutablePointer(to: &tickTSC) { Machine.atomicStore64($0, t) }
     if ticks % 100 == 0 {
         if tscMarkTicks != 0 && t > tscMarkTSC && ticks > tscMarkTicks {
             let per = (t - tscMarkTSC) / (ticks - tscMarkTicks)
-            withUnsafeMutablePointer(to: &tscPerTick) { atomic_store64($0, per) }
+            withUnsafeMutablePointer(to: &tscPerTick) { Machine.atomicStore64($0, per) }
         }
         tscMarkTicks = ticks
         tscMarkTSC = t
@@ -416,22 +416,22 @@ func monotonicNanoseconds() -> UInt64 {
     let tickNs = UInt64(1_000_000_000) / timerHz
     var base: UInt64 = 0, at: UInt64 = 0
     for _ in 0..<8 {
-        base = withUnsafeMutablePointer(to: &ticks) { atomic_load64($0) }
-        at = withUnsafeMutablePointer(to: &tickTSC) { atomic_load64($0) }
-        if withUnsafeMutablePointer(to: &ticks, { atomic_load64($0) }) == base { break }
+        base = withUnsafeMutablePointer(to: &ticks) { Machine.atomicLoad64($0) }
+        at = withUnsafeMutablePointer(to: &tickTSC) { Machine.atomicLoad64($0) }
+        if withUnsafeMutablePointer(to: &ticks, { Machine.atomicLoad64($0) }) == base { break }
     }
     var ns = base &* tickNs
-    let per = withUnsafeMutablePointer(to: &tscPerTick) { atomic_load64($0) }
-    let now = rdtsc()
+    let per = withUnsafeMutablePointer(to: &tscPerTick) { Machine.atomicLoad64($0) }
+    let now = Machine.rdtsc()
     if per > 0 && now > at {
         let d = min(now - at, per - 1)
         ns &+= d &* tickNs / per
     }
     return withUnsafeMutablePointer(to: &lastClockNs) { last in
         while true {
-            let old = atomic_load64(last)
+            let old = Machine.atomicLoad64(last)
             if ns <= old { return old }
-            if atomic_cas64(last, old, ns) != 0 { return ns }
+            if Machine.atomicCAS64(last, old, ns) { return ns }
         }
     }
 }

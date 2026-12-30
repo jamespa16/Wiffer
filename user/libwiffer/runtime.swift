@@ -114,6 +114,29 @@ public func swiftLockStandardOutput() {}
 @_cdecl("_swift_unlockStandardOutput")
 public func swiftUnlockStandardOutput() {}
 
+/// What stopped the program, on standard error; the caller traps afterwards. Only code that
+/// wasn't optimized (-Onone) calls it.
+@_cdecl("_swift_reportErrorAt")
+public func swiftReportErrorAt(_ message: UnsafePointer<UInt8>?, _ count: Int, _ file: UnsafePointer<UInt8>?, _ fileCount: Int,
+                               _ line: Int, _ flags: UInt64) {
+    func put(_ p: UnsafePointer<UInt8>?, _ n: Int) { if let p, n > 0 { _ = sysWrite(2, p, n) } }
+    func put(_ s: StaticString) { put(s.utf8Start, s.utf8CodeUnitCount) }
+    put(file, fileCount)
+    var digits = InlineArray<21, UInt8>(repeating: 0x3A), i = 20, n = UInt(bitPattern: line)
+    repeat { i -= 1; digits[i] = 0x30 + UInt8(truncatingIfNeeded: n % 10); n /= 10 } while n != 0 && i > 1
+    put(":")
+    // Not a literal: one that others have, too, would move in programs that don't use this.
+    digits[0] = 0x0A
+    withUnsafePointer(to: &digits) {
+        UnsafeRawPointer($0).withMemoryRebound(to: UInt8.self, capacity: 21) {
+            put($0 + i, 21 - i)
+            put(" Fatal error: ")
+            put(message, count)
+            put($0, 1)
+        }
+    }
+}
+
 /// Hasher's per-process seed: the TSC through splitmix64 (not
 /// cryptographic; 8A's getrandom will be).
 @_cdecl("_swift_generateRandomHashSeed")
@@ -176,13 +199,7 @@ public func wifferRound(_ x: Double) -> Double {
 }
 
 @_cdecl("fmod")
-public func wifferFmod(_ x: Double, _ y: Double) -> Double {
-    if y == 0 || x.isNaN || y.isNaN || x.isInfinite { return .nan }
-    if y.isInfinite { return x }
-    let q = x / y
-    if q.magnitude >= 4_503_599_627_370_496.0 { return 0 }
-    return x - wifferTrunc(q) * y
-}
+public func wifferFmodC(_ x: Double, _ y: Double) -> Double { wifferFmod(x, y) }
 
 @_cdecl("ceilf")
 public func wifferCeilf(_ x: Float) -> Float { Float(wifferCeil(Double(x))) }
@@ -195,6 +212,12 @@ public func wifferTruncf(_ x: Float) -> Float { Float(wifferTrunc(Double(x))) }
 @_cdecl("fmodf")
 public func wifferFmodf(_ x: Float, _ y: Float) -> Float { Float(wifferFmod(Double(x), Double(y))) }
 
+// libm.swift has these and `fmod`.
+@_cdecl("fma")
+public func wifferFMAC(_ x: Double, _ y: Double, _ z: Double) -> Double { wifferFMA(x, y, z) }
+@_cdecl("fmaf")
+public func wifferFMAfC(_ x: Float, _ y: Float, _ z: Float) -> Float { wifferFMAf(x, y, z) }
+
 // MARK: free (Phase 9H)
 
 /// The Embedded runtime frees some coroutine frames (yield-once accessors,
@@ -204,6 +227,20 @@ public func wifferFmodf(_ x: Float, _ y: Float) -> Float { Float(wifferFmod(Doub
 public func wifferFree(_ p: UnsafeMutableRawPointer?) {
     guard let p else { return }
     swiftDeallocate(p, 0, 0, 0)
+}
+
+// MARK: Allocation with a type
+
+/// What a program that wasn't optimized (-Onone) allocates with a type's number: the same heap,
+/// which has no use for the number.
+@_cdecl("_swift_typedAllocate")
+public func swiftTypedAllocate(_ size: UInt, _ alignment: UInt, _ flags: UInt64, _ type: UInt64) -> UnsafeMutableRawPointer? {
+    swiftAllocate(alignment, size, flags)
+}
+
+@_cdecl("_swift_typedDeallocate")
+public func swiftTypedDeallocate(_ p: UnsafeMutableRawPointer, _ size: UInt, _ alignment: UInt, _ flags: UInt64, _ type: UInt64) {
+    swiftDeallocate(p, alignment, size, flags)
 }
 
 // MARK: Process entry and exit (start.S)

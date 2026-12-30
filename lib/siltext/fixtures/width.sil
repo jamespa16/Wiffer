@@ -1,0 +1,27 @@
+sil_stage raw
+
+import Builtin
+import Swift
+import SwiftShims
+
+// width
+// Isolation: unspecified
+sil @width : $@convention(thin) (Builtin.Int1) -> () {
+// %0                                             // users: %6, %5, %4, %3, %2, %1
+bb0(%0 : $Builtin.Int1):
+  cond_fail %0, "café ☕.txt"                     // id: %1
+  cond_fail %0, "combining: é ñ"                  // id: %2
+  cond_fail %0, "漢字 かな 한글 ＡＢ"             // id: %3
+  cond_fail %0, "👨‍👩‍👧 🇫🇷 ✓ ☃️"                   // id: %4
+  cond_fail %0, "Ω≈ç√ עברית العربية"              // id: %5
+  cond_fail %0, "a line that is longer than the column ☕☕☕" // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'width'
+
+
+
+// Mappings from '#fileID' to '#filePath':
+//   'width/in.sil' => 'build/x/width/in.sil'
+
+

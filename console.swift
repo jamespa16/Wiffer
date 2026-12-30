@@ -607,7 +607,7 @@ func consoleInit() {
         puts("console: no framebuffer, serial only\n")
         return
     }
-    guard let font = PSFFont(font_data(), size: Int(font_psf_size)) else {
+    guard let font = PSFFont(font_data(), size: Int(font_size())) else {
         puts("console: bad PSF font, serial only\n")
         return
     }

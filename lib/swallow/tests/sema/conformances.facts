@@ -1,0 +1,1118 @@
+117 protocol	access	internal
+117 protocol	name	Source
+117 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.Failure: Swift.Error, A.Item: Swift.Copyable, A.Item: Swift.Escapable
+135 associatedtype	access	internal
+135 associatedtype	name	Item
+156 associatedtype	access	internal
+156 associatedtype	name	Failure
+156 associatedtype	default	Swift.Never
+204 func	access	internal
+204 func	name	next()
+204 func	signature	<A where A: main.Source>
+204 func	params	()
+204 func	result	A.Item?
+204 func	throws	A.Failure
+204 func	flags	inout-self
+246 var	access	internal
+246 var	name	count
+246 var	type	Swift.Int
+246 var	storage	getter
+246 var	flags	
+259 get	access	internal
+259 get	name	count
+259 get	signature	<A where A: main.Source>
+259 get	params	()
+259 get	throws	
+259 get	flags	
+267 extension	extends	main.Source
+290 var	access	internal
+290 var	name	count
+290 var	type	Swift.Int
+290 var	storage	getter
+290 var	flags	
+301 get	access	internal
+301 get	name	count
+301 get	signature	<A where A: main.Source>
+301 get	params	()
+301 get	throws	
+301 get	flags	
+309 extension	extends	main.Source
+353 var	access	internal
+353 var	name	count
+353 var	type	Swift.Int
+353 var	storage	getter
+353 var	flags	
+364 get	access	internal
+364 get	name	count
+364 get	signature	<A where A: main.Source, A.Item: Swift.Hashable>
+364 get	params	()
+364 get	throws	
+364 get	flags	
+372 struct	conforms Swift.BitwiseCopyable	synthesized
+372 struct	access	internal
+372 struct	name	Bytes
+372 struct	conforms main.Source	explicit
+372 struct	type Source.Item	UInt8
+372 struct	type Source.Failure	Never
+372 struct	witness Source.next()	lib/swallow/tests/sema/conformances.swift:7:38
+372 struct	witness Source.count	lib/swallow/tests/sema/conformances.swift:6:45
+372 struct	init	() internal
+404 func	access	internal
+404 func	name	next()
+404 func	params	()
+404 func	result	Swift.UInt8?
+404 func	throws	
+404 func	flags	inout-self
+436 struct	conforms Swift.BitwiseCopyable	synthesized
+436 struct	access	internal
+436 struct	name	Broken
+436 struct	conforms Swift.Error	explicit
+436 struct	witness Error._domain	Swift: Error._domain
+436 struct	witness Error._code	Swift: Error._code
+436 struct	conforms Swift.Sendable	implied
+436 struct	conforms Swift.SendableMetatype	implied
+436 struct	init	(code: Swift.Int = ) internal
+436 struct	init	() internal
+463 var	access	internal
+463 var	name	code
+463 var	type	Swift.Int
+463 var	storage	stored stored
+463 var	flags	
+474 struct	conforms Swift.BitwiseCopyable	synthesized
+474 struct	access	internal
+474 struct	name	Risky
+474 struct	conforms main.Source	explicit
+474 struct	type Source.Item	Double
+474 struct	type Source.Failure	Broken
+474 struct	witness Source.next()	lib/swallow/tests/sema/conformances.swift:9:38
+474 struct	witness Source.count	lib/swallow/tests/sema/conformances.swift:9:84
+474 struct	init	() internal
+506 func	access	internal
+506 func	name	next()
+506 func	params	()
+506 func	result	Swift.Double?
+506 func	throws	main.Broken
+506 func	flags	inout-self
+557 var	access	internal
+557 var	name	count
+557 var	type	Swift.Int
+557 var	storage	stored
+557 var	flags	let
+569 struct	access	internal
+569 struct	name	Pair
+569 struct	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+569 struct	conforms main.Source	explicit
+569 struct	type Source.Item	(A, B)
+569 struct	type Source.Failure	Never
+569 struct	witness Source.next()	lib/swallow/tests/sema/conformances.swift:10:59
+569 struct	witness Source.count	lib/swallow/tests/sema/conformances.swift:5:24
+569 struct	init	(a: A, b: B) internal
+601 var	access	internal
+601 var	name	a
+601 var	type	A
+601 var	storage	stored stored
+601 var	flags	
+607 var	access	internal
+607 var	name	b
+607 var	type	B
+607 var	storage	stored stored
+607 var	flags	
+622 func	access	internal
+622 func	name	next()
+622 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: Swift.Copyable, B: Swift.Escapable>
+622 func	params	()
+622 func	result	(A, B)?
+622 func	throws	
+622 func	flags	inout-self
+655 extension	extends	main.Pair
+655 extension	conforms Swift.Equatable	explicit
+655 extension	witness Equatable.==(_:_:)	derived
+717 extension	extends	main.Pair
+717 extension	conforms Swift.Hashable	explicit
+717 extension	witness Hashable.hashValue	derived
+717 extension	witness Hashable.hash(into:)	derived
+717 extension	witness Hashable._rawHashValue(seed:)	Swift: Hashable._rawHashValue(seed:)
+777 struct	access	internal
+777 struct	name	Ring
+777 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+777 struct	conforms Swift.BidirectionalCollection	implied
+777 struct	type BidirectionalCollection.Element	Element
+777 struct	type BidirectionalCollection.Index	Int
+777 struct	type BidirectionalCollection.SubSequence	Slice<Ring<Element>>
+777 struct	type BidirectionalCollection.Indices	Range<Int>
+777 struct	witness BidirectionalCollection.index(before:)	Swift: RandomAccessCollection.index(before:)
+777 struct	witness BidirectionalCollection.formIndex(before:)	Swift: BidirectionalCollection.formIndex(before:)
+777 struct	witness BidirectionalCollection.index(after:)	Swift: RandomAccessCollection.index(after:)
+777 struct	witness BidirectionalCollection.formIndex(after:)	Swift: Collection.formIndex(after:)
+777 struct	witness BidirectionalCollection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+777 struct	witness BidirectionalCollection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+777 struct	witness BidirectionalCollection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+777 struct	witness BidirectionalCollection.indices	Swift: RandomAccessCollection.indices
+777 struct	witness BidirectionalCollection.subscript(_:)	Swift: Collection.subscript(_:)
+777 struct	witness BidirectionalCollection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:18:5
+777 struct	witness BidirectionalCollection.startIndex	lib/swallow/tests/sema/conformances.swift:16:9
+777 struct	witness BidirectionalCollection.endIndex	lib/swallow/tests/sema/conformances.swift:17:9
+777 struct	conforms Swift.Collection	implied
+777 struct	type Collection.Element	Element
+777 struct	type Collection.Index	Int
+777 struct	type Collection.Iterator	IndexingIterator<Ring<Element>>
+777 struct	type Collection.SubSequence	Slice<Ring<Element>>
+777 struct	type Collection.Indices	Range<Int>
+777 struct	witness Collection.startIndex	lib/swallow/tests/sema/conformances.swift:16:9
+777 struct	witness Collection.endIndex	lib/swallow/tests/sema/conformances.swift:17:9
+777 struct	witness Collection.makeIterator()	Swift: Collection.makeIterator()
+777 struct	witness Collection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:18:5
+777 struct	witness Collection.subscript(_:)	Swift: Collection.subscript(_:)
+777 struct	witness Collection.indices	Swift: RandomAccessCollection.indices
+777 struct	witness Collection.isEmpty	Swift: Collection.isEmpty
+777 struct	witness Collection.count	Swift: Collection.count
+777 struct	witness Collection._customIndexOfEquatableElement(_:)	Swift: Collection._customIndexOfEquatableElement
+777 struct	witness Collection._customLastIndexOfEquatableElement(_:)	Swift: Collection._customLastIndexOfEquatableElement
+777 struct	witness Collection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+777 struct	witness Collection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+777 struct	witness Collection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+777 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+777 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+777 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+777 struct	witness Collection.index(after:)	Swift: RandomAccessCollection.index(after:)
+777 struct	witness Collection.formIndex(after:)	Swift: Collection.formIndex(after:)
+777 struct	conforms Swift.RandomAccessCollection	explicit
+777 struct	type RandomAccessCollection.Element	Element
+777 struct	type RandomAccessCollection.Index	Int
+777 struct	type RandomAccessCollection.SubSequence	Slice<Ring<Element>>
+777 struct	type RandomAccessCollection.Indices	Range<Int>
+777 struct	witness RandomAccessCollection.indices	Swift: RandomAccessCollection.indices
+777 struct	witness RandomAccessCollection.subscript(_:)	Swift: Collection.subscript(_:)
+777 struct	witness RandomAccessCollection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:18:5
+777 struct	witness RandomAccessCollection.startIndex	lib/swallow/tests/sema/conformances.swift:16:9
+777 struct	witness RandomAccessCollection.endIndex	lib/swallow/tests/sema/conformances.swift:17:9
+777 struct	witness RandomAccessCollection.index(before:)	Swift: RandomAccessCollection.index(before:)
+777 struct	witness RandomAccessCollection.formIndex(before:)	Swift: BidirectionalCollection.formIndex(before:)
+777 struct	witness RandomAccessCollection.index(after:)	Swift: RandomAccessCollection.index(after:)
+777 struct	witness RandomAccessCollection.formIndex(after:)	Swift: Collection.formIndex(after:)
+777 struct	witness RandomAccessCollection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+777 struct	witness RandomAccessCollection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+777 struct	witness RandomAccessCollection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+777 struct	conforms Swift.Sequence	implied
+777 struct	type Sequence.Element	Element
+777 struct	type Sequence.Iterator	IndexingIterator<Ring<Element>>
+777 struct	witness Sequence.makeIterator()	Swift: Collection.makeIterator()
+777 struct	witness Sequence.underestimatedCount	Swift: Collection.underestimatedCount
+777 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+777 struct	witness Sequence._copyToContiguousArray()	Swift: Collection._copyToContiguousArray()
+777 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+777 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+777 struct	init	(items: [A]) internal
+832 var	access	internal
+832 var	name	items
+832 var	type	[A]
+832 var	storage	stored stored
+832 var	flags	
+857 var	access	internal
+857 var	name	startIndex
+857 var	type	Swift.Int
+857 var	storage	getter
+857 var	flags	
+873 get	access	internal
+873 get	name	startIndex
+873 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+873 get	params	()
+873 get	throws	
+873 get	flags	
+887 var	access	internal
+887 var	name	endIndex
+887 var	type	Swift.Int
+887 var	storage	getter
+887 var	flags	
+901 get	access	internal
+901 get	name	endIndex
+901 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+901 get	params	()
+901 get	throws	
+901 get	flags	
+921 subscript	access	internal
+921 subscript	name	subscript(_:)
+921 subscript	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+921 subscript	type	(Swift.Int) -> A
+921 subscript	storage	getter
+921 subscript	flags	
+950 get	access	internal
+950 get	name	subscript(_:)
+950 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+950 get	params	(_: Swift.Int)
+950 get	throws	
+950 get	flags	
+965 struct	conforms Swift.BitwiseCopyable	synthesized
+965 struct	access	internal
+965 struct	name	Countdown
+965 struct	conforms Swift.IteratorProtocol	explicit
+965 struct	type IteratorProtocol.Element	Int
+965 struct	witness IteratorProtocol.next()	lib/swallow/tests/sema/conformances.swift:20:74
+965 struct	conforms Swift.Sequence	explicit
+965 struct	type Sequence.Element	Int
+965 struct	type Sequence.Iterator	Countdown
+965 struct	witness Sequence.makeIterator()	Swift: Sequence.makeIterator()
+965 struct	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+965 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+965 struct	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+965 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+965 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+965 struct	init	(n: Swift.Int) internal
+1016 var	access	internal
+1016 var	name	n
+1016 var	type	Swift.Int
+1016 var	storage	stored stored
+1016 var	flags	
+1033 func	access	internal
+1033 func	name	next()
+1033 func	params	()
+1033 func	result	Swift.Int?
+1033 func	throws	
+1033 func	flags	inout-self
+1063 struct	conforms Swift.BitwiseCopyable	synthesized
+1063 struct	access	internal
+1063 struct	name	Flags
+1063 struct	conforms Swift.Equatable	implied
+1063 struct	witness Equatable.==(_:_:)	Swift: ==
+1063 struct	conforms Swift.ExpressibleByArrayLiteral	implied
+1063 struct	type ExpressibleByArrayLiteral.ArrayLiteralElement	Flags
+1063 struct	witness ExpressibleByArrayLiteral.init(arrayLiteral:)	Swift: SetAlgebra.init(arrayLiteral:)
+1063 struct	conforms Swift.OptionSet	explicit
+1063 struct	type OptionSet.Element	Flags
+1063 struct	witness OptionSet.init(rawValue:)	lib/swallow/tests/sema/conformances.swift:21:8
+1063 struct	conforms Swift.RawRepresentable	implied
+1063 struct	type RawRepresentable.RawValue	UInt8
+1063 struct	witness RawRepresentable.init(rawValue:)	lib/swallow/tests/sema/conformances.swift:21:8
+1063 struct	witness RawRepresentable.rawValue	lib/swallow/tests/sema/conformances.swift:21:31
+1063 struct	conforms Swift.SetAlgebra	implied
+1063 struct	type SetAlgebra.Element	Flags
+1063 struct	witness SetAlgebra.init()	Swift: OptionSet.init()
+1063 struct	witness SetAlgebra.contains(_:)	Swift: OptionSet.contains
+1063 struct	witness SetAlgebra.union(_:)	Swift: OptionSet.union
+1063 struct	witness SetAlgebra.intersection(_:)	Swift: OptionSet.intersection
+1063 struct	witness SetAlgebra.symmetricDifference(_:)	Swift: OptionSet.symmetricDifference
+1063 struct	witness SetAlgebra.insert(_:)	Swift: OptionSet.insert
+1063 struct	witness SetAlgebra.remove(_:)	Swift: OptionSet.remove
+1063 struct	witness SetAlgebra.update(with:)	Swift: OptionSet.update(with:)
+1063 struct	witness SetAlgebra.formUnion(_:)	Swift: OptionSet.formUnion
+1063 struct	witness SetAlgebra.formIntersection(_:)	Swift: OptionSet.formIntersection
+1063 struct	witness SetAlgebra.formSymmetricDifference(_:)	Swift: OptionSet.formSymmetricDifference
+1063 struct	witness SetAlgebra.subtracting(_:)	Swift: SetAlgebra.subtracting
+1063 struct	witness SetAlgebra.isSubset(of:)	Swift: SetAlgebra.isSubset(of:)
+1063 struct	witness SetAlgebra.isDisjoint(with:)	Swift: SetAlgebra.isDisjoint(with:)
+1063 struct	witness SetAlgebra.isSuperset(of:)	Swift: SetAlgebra.isSuperset(of:)
+1063 struct	witness SetAlgebra.isEmpty	Swift: SetAlgebra.isEmpty
+1063 struct	witness SetAlgebra.init(_:)	Swift: SetAlgebra.init(_:)
+1063 struct	witness SetAlgebra.subtract(_:)	Swift: SetAlgebra.subtract
+1063 struct	init	(rawValue: Swift.UInt8) internal
+1093 var	access	internal
+1093 var	name	rawValue
+1093 var	type	Swift.UInt8
+1093 var	storage	stored
+1093 var	flags	let
+1121 var	access	internal
+1121 var	name	a
+1121 var	type	main.Flags
+1121 var	storage	stored
+1121 var	flags	static let
+1147 enum	conforms Swift.BitwiseCopyable	synthesized
+1147 enum	access	internal
+1147 enum	name	Colour
+1147 enum	raw	Swift.UInt8
+1147 enum	conforms Swift.CaseIterable	explicit
+1147 enum	type CaseIterable.AllCases	Array<Colour>
+1147 enum	witness CaseIterable.allCases	derived
+1147 enum	conforms Swift.Equatable	synthesized
+1147 enum	witness Equatable.==(_:_:)	Swift: ==
+1147 enum	conforms Swift.Hashable	synthesized
+1147 enum	witness Hashable.hashValue	Swift: RawRepresentable.hashValue
+1147 enum	witness Hashable.hash(into:)	Swift: RawRepresentable.hash(into:)
+1147 enum	witness Hashable._rawHashValue(seed:)	Swift: RawRepresentable._rawHashValue(seed:)
+1147 enum	conforms Swift.RawRepresentable	synthesized
+1147 enum	type RawRepresentable.RawValue	UInt8
+1147 enum	witness RawRepresentable.init(rawValue:)	derived
+1147 enum	witness RawRepresentable.rawValue	derived
+1187 case	access	internal
+1187 case	name	red
+1187 case	type	main.Colour
+1196 case	access	internal
+1196 case	name	green
+1196 case	type	main.Colour
+1203 case	access	internal
+1203 case	name	blue
+1203 case	type	main.Colour
+1210 enum	conforms Swift.BitwiseCopyable	synthesized
+1210 enum	access	internal
+1210 enum	name	Plain
+1210 enum	conforms Swift.Equatable	synthesized
+1210 enum	witness Equatable.==(_:_:)	derived
+1210 enum	conforms Swift.Hashable	synthesized
+1210 enum	witness Hashable.hashValue	derived
+1210 enum	witness Hashable.hash(into:)	derived
+1210 enum	witness Hashable._rawHashValue(seed:)	Swift: Hashable._rawHashValue(seed:)
+1228 case	access	internal
+1228 case	name	a
+1228 case	type	main.Plain
+1231 case	access	internal
+1231 case	name	b
+1231 case	type	main.Plain
+1235 enum	access	internal
+1235 enum	name	Payload
+1235 enum	conforms Swift.Equatable	explicit
+1235 enum	witness Equatable.==(_:_:)	derived
+1266 case	access	internal
+1266 case	name	none
+1266 case	type	main.Payload
+1272 case	access	internal
+1272 case	name	some(_:name:)
+1272 case	type	(Swift.Int, Swift.String) -> main.Payload
+1298 enum	conforms Swift.BitwiseCopyable	synthesized
+1298 enum	access	internal
+1298 enum	name	Letter
+1298 enum	raw	Swift.Character
+1298 enum	conforms Swift.Comparable	explicit
+1298 enum	witness Comparable.<(_:_:)	lib/swallow/tests/sema/conformances.swift:26:64
+1298 enum	witness Comparable.<=(_:_:)	Swift: Comparable.<=
+1298 enum	witness Comparable.>=(_:_:)	Swift: Comparable.>=
+1298 enum	witness Comparable.>(_:_:)	Swift: Comparable.>
+1298 enum	conforms Swift.Equatable	synthesized
+1298 enum	witness Equatable.==(_:_:)	Swift: ==
+1298 enum	conforms Swift.Hashable	synthesized
+1298 enum	witness Hashable.hashValue	Swift: RawRepresentable.hashValue
+1298 enum	witness Hashable.hash(into:)	Swift: RawRepresentable.hash(into:)
+1298 enum	witness Hashable._rawHashValue(seed:)	Swift: RawRepresentable._rawHashValue(seed:)
+1298 enum	conforms Swift.RawRepresentable	synthesized
+1298 enum	type RawRepresentable.RawValue	Character
+1298 enum	witness RawRepresentable.init(rawValue:)	derived
+1298 enum	witness RawRepresentable.rawValue	derived
+1340 case	access	internal
+1340 case	name	x
+1340 case	type	main.Letter
+1356 func	access	internal
+1356 func	name	<(_:_:)
+1356 func	params	(_: main.Letter, _: main.Letter)
+1356 func	result	Swift.Bool
+1356 func	throws	
+1356 func	flags	static
+1415 enum	access	internal
+1415 enum	name	Tree
+1415 enum	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1435 case	access	internal
+1435 case	name	leaf(_:)
+1435 case	type	(A) -> main.Tree<A>
+1444 case	access	internal
+1444 case	name	node(_:_:)
+1444 case	type	(main.Tree<A>, main.Tree<A>) -> main.Tree<A>
+1463 extension	extends	main.Tree
+1463 extension	conforms Swift.Equatable	explicit
+1463 extension	witness Equatable.==(_:_:)	derived
+1512 struct	conforms Swift.BitwiseCopyable	synthesized
+1512 struct	access	internal
+1512 struct	name	Point
+1512 struct	conforms Swift.Equatable	implied
+1512 struct	witness Equatable.==(_:_:)	derived
+1512 struct	conforms Swift.Hashable	explicit
+1512 struct	witness Hashable.hashValue	derived
+1512 struct	witness Hashable.hash(into:)	derived
+1512 struct	witness Hashable._rawHashValue(seed:)	Swift: Hashable._rawHashValue(seed:)
+1512 struct	init	(x: Swift.Int = , y: Swift.Int = ) internal
+1512 struct	init	() internal
+1541 var	access	internal
+1541 var	name	x
+1541 var	type	Swift.Int
+1541 var	storage	stored stored
+1541 var	flags	
+1548 var	access	internal
+1548 var	name	y
+1548 var	type	Swift.Int
+1548 var	storage	stored stored
+1548 var	flags	
+1556 struct	conforms Swift.BitwiseCopyable	synthesized
+1556 struct	access	internal
+1556 struct	name	Written
+1556 struct	conforms Swift.Equatable	implied
+1556 struct	witness Equatable.==(_:_:)	lib/swallow/tests/sema/conformances.swift:31:53
+1556 struct	conforms Swift.Hashable	explicit
+1556 struct	witness Hashable.hashValue	derived
+1556 struct	witness Hashable.hash(into:)	lib/swallow/tests/sema/conformances.swift:31:112
+1556 struct	witness Hashable._rawHashValue(seed:)	Swift: Hashable._rawHashValue(seed:)
+1556 struct	init	(id: Swift.Int) internal
+1587 var	access	internal
+1587 var	name	id
+1587 var	type	Swift.Int
+1587 var	storage	stored stored
+1587 var	flags	
+1603 func	access	internal
+1603 func	name	==(_:_:)
+1603 func	params	(_: main.Written, _: main.Written)
+1603 func	result	Swift.Bool
+1603 func	throws	
+1603 func	flags	static
+1662 func	access	internal
+1662 func	name	hash(into:)
+1662 func	params	(into: inout Swift.Hasher)
+1662 func	result	()
+1662 func	throws	
+1662 func	flags	
+1700 protocol	access	internal
+1700 protocol	name	Root
+1700 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+1716 func	access	internal
+1716 func	name	f()
+1716 func	signature	<A where A: main.Root>
+1716 func	params	()
+1716 func	result	()
+1716 func	throws	
+1716 func	flags	
+1726 func	access	internal
+1726 func	name	g()
+1726 func	signature	<A where A: main.Root>
+1726 func	params	()
+1726 func	result	()
+1726 func	throws	
+1726 func	flags	
+1737 protocol	access	internal
+1737 protocol	name	Left
+1737 protocol	requirements	A: main.Root
+1760 protocol	access	internal
+1760 protocol	name	Right
+1760 protocol	requirements	A: main.Root
+1784 extension	extends	main.Root
+1801 func	access	internal
+1801 func	name	f()
+1801 func	signature	<A where A: main.Root>
+1801 func	params	()
+1801 func	result	()
+1801 func	throws	
+1801 func	flags	
+1815 extension	extends	main.Left
+1832 func	access	internal
+1832 func	name	f()
+1832 func	signature	<A where A: main.Left>
+1832 func	params	()
+1832 func	result	()
+1832 func	throws	
+1832 func	flags	
+1846 extension	extends	main.Right
+1864 func	access	internal
+1864 func	name	g()
+1864 func	signature	<A where A: main.Right>
+1864 func	params	()
+1864 func	result	()
+1864 func	throws	
+1864 func	flags	
+1878 struct	conforms Swift.BitwiseCopyable	synthesized
+1878 struct	access	internal
+1878 struct	name	Diamond
+1878 struct	conforms main.Left	explicit
+1878 struct	conforms main.Right	explicit
+1878 struct	conforms main.Root	implied
+1878 struct	witness Root.f()	lib/swallow/tests/sema/conformances.swift:37:23
+1878 struct	witness Root.g()	lib/swallow/tests/sema/conformances.swift:38:24
+1878 struct	init	() internal
+1909 class	access	internal
+1909 class	name	Animal
+1909 class	conforms main.Root	explicit
+1909 class	witness Root.f()	lib/swallow/tests/sema/conformances.swift:40:27
+1909 class	witness Root.g()	lib/swallow/tests/sema/conformances.swift:40:40
+1909 class	init	() internal
+1930 func	access	internal
+1930 func	name	f()
+1930 func	params	()
+1930 func	result	()
+1930 func	throws	
+1930 func	flags	
+1943 func	access	internal
+1943 func	name	g()
+1943 func	params	()
+1943 func	result	()
+1943 func	throws	
+1943 func	flags	
+1963 class	access	internal
+1963 class	name	Cat
+1963 class	superclass	main.Animal
+1963 class	conforms main.Left	explicit
+1963 class	init	() internal
+1998 func	access	internal
+1998 func	name	g()
+1998 func	params	()
+1998 func	result	()
+1998 func	throws	
+1998 func	flags	
+1998 func	overrides	lib/swallow/tests/sema/conformances.swift:1943
+2013 struct	access	internal
+2013 struct	name	Token
+2013 struct	init	(id: Swift.Int) internal
+2043 var	access	internal
+2043 var	name	id
+2043 var	type	Swift.Int
+2043 var	storage	stored stored
+2043 var	flags	
+2052 deinit	access	internal
+2052 deinit	name	deinit
+2052 deinit	params	()
+2052 deinit	throws	
+2052 deinit	flags	
+2064 struct	access	internal
+2064 struct	name	Box
+2064 struct	signature	<A where A: Swift.Deinitable, A: Swift.Escapable>
+2064 struct	init	(value: A) internal
+2106 var	access	internal
+2106 var	name	value
+2106 var	type	A
+2106 var	storage	stored stored
+2106 var	flags	
+2117 extension	extends	main.Box
+2117 extension	conforms Swift.Copyable	explicit
+2162 struct	conforms Swift.BitwiseCopyable	synthesized
+2162 struct	access	internal
+2162 struct	name	Cell
+2162 struct	init	(a: Swift.Int, b: Swift.Double, c: (Swift.UInt8, Swift.UInt8)?, d: main.Colour) internal
+2180 var	access	internal
+2180 var	name	a
+2180 var	type	Swift.Int
+2180 var	storage	stored stored
+2180 var	flags	
+2188 var	access	internal
+2188 var	name	b
+2188 var	type	Swift.Double
+2188 var	storage	stored stored
+2188 var	flags	
+2199 var	access	internal
+2199 var	name	c
+2199 var	type	(Swift.UInt8, Swift.UInt8)?
+2199 var	storage	stored stored
+2199 var	flags	
+2219 var	access	internal
+2219 var	name	d
+2219 var	type	main.Colour
+2219 var	storage	stored stored
+2219 var	flags	
+2231 struct	access	internal
+2231 struct	name	Holds
+2231 struct	init	(a: Swift.Int, b: [Swift.Int]) internal
+2250 var	access	internal
+2250 var	name	a
+2250 var	type	Swift.Int
+2250 var	storage	stored stored
+2250 var	flags	
+2258 var	access	internal
+2258 var	name	b
+2258 var	type	[Swift.Int]
+2258 var	storage	stored stored
+2258 var	flags	
+2332 protocol	access	internal
+2332 protocol	name	OverAn
+2332 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+2354 var	access	internal
+2354 var	name	name
+2354 var	type	Swift.String
+2354 var	storage	getter
+2354 var	flags	
+2369 get	access	internal
+2369 get	name	name
+2369 get	signature	<A where A: main.OverAn>
+2369 get	params	()
+2369 get	throws	
+2369 get	flags	
+2376 func	access	internal
+2376 func	name	eat(_:)
+2376 func	signature	<A where A: main.OverAn>
+2376 func	params	(_: Swift.Int)
+2376 func	result	Swift.Bool
+2376 func	throws	
+2376 func	flags	
+2404 init	access	internal
+2404 init	name	init(n:)
+2404 init	signature	<A where A: main.OverAn>
+2404 init	params	(n: Swift.Int)
+2404 init	throws	
+2404 init	flags	inout-self
+2429 var	access	internal
+2429 var	name	kind
+2429 var	type	Swift.Int
+2429 var	storage	getter
+2429 var	flags	static
+2441 get	access	internal
+2441 get	name	kind
+2441 get	signature	<A where A: main.OverAn>
+2441 get	params	()
+2441 get	throws	
+2441 get	flags	static
+2448 subscript	access	internal
+2448 subscript	name	subscript(_:)
+2448 subscript	signature	<A where A: main.OverAn>
+2448 subscript	type	(Swift.Int) -> Swift.Int
+2448 subscript	storage	getter
+2448 subscript	flags	
+2475 get	access	internal
+2475 get	name	subscript(_:)
+2475 get	signature	<A where A: main.OverAn>
+2475 get	params	(_: Swift.Int)
+2475 get	throws	
+2475 get	flags	
+2483 class	access	internal
+2483 class	name	OverBa
+2502 var	access	internal
+2502 var	name	name
+2502 var	type	Swift.String
+2502 var	storage	getter
+2502 var	flags	
+2515 get	access	internal
+2515 get	name	name
+2515 get	params	()
+2515 get	throws	
+2515 get	flags	
+2523 func	access	internal
+2523 func	name	eat(_:)
+2523 func	params	(_: Swift.Int)
+2523 func	result	Swift.Bool
+2523 func	throws	
+2523 func	flags	
+2569 init	access	internal
+2569 init	name	init(n:)
+2569 init	params	(n: Swift.Int)
+2569 init	throws	
+2569 init	flags	
+2597 var	access	internal
+2597 var	name	kind
+2597 var	type	Swift.Int
+2597 var	storage	getter
+2597 var	flags	static
+2607 get	access	internal
+2607 get	name	kind
+2607 get	params	()
+2607 get	throws	
+2607 get	flags	static
+2614 subscript	access	internal
+2614 subscript	name	subscript(_:)
+2614 subscript	type	(Swift.Int) -> Swift.Int
+2614 subscript	storage	getter
+2614 subscript	flags	
+2639 get	access	internal
+2639 get	name	subscript(_:)
+2639 get	params	(_: Swift.Int)
+2639 get	throws	
+2639 get	flags	
+2647 class	access	internal
+2647 class	name	OverDo
+2647 class	superclass	main.OverBa
+2647 class	conforms main.OverAn	explicit
+2647 class	witness OverAn.name	lib/swallow/tests/sema/conformances.swift:52:45
+2647 class	witness OverAn.eat(_:)	lib/swallow/tests/sema/conformances.swift:52:81
+2647 class	witness OverAn.init(n:)	lib/swallow/tests/sema/conformances.swift:52:123
+2647 class	witness OverAn.kind	lib/swallow/tests/sema/conformances.swift:52:177
+2647 class	witness OverAn.subscript(_:)	lib/swallow/tests/sema/conformances.swift:52:203
+2691 var	access	internal
+2691 var	name	name
+2691 var	type	Swift.String
+2691 var	storage	getter
+2691 var	flags	
+2691 var	overrides	lib/swallow/tests/sema/conformances.swift:2502
+2704 get	access	internal
+2704 get	name	name
+2704 get	params	()
+2704 get	throws	
+2704 get	flags	
+2722 func	access	internal
+2722 func	name	eat(_:)
+2722 func	params	(_: Swift.Int)
+2722 func	result	Swift.Bool
+2722 func	throws	
+2722 func	flags	
+2722 func	overrides	lib/swallow/tests/sema/conformances.swift:2523
+2769 init	access	internal
+2769 init	name	init(n:)
+2769 init	params	(n: Swift.Int)
+2769 init	throws	
+2769 init	flags	
+2769 init	overrides	lib/swallow/tests/sema/conformances.swift:2569
+2823 var	access	internal
+2823 var	name	kind
+2823 var	type	Swift.Int
+2823 var	storage	getter
+2823 var	flags	static
+2823 var	overrides	lib/swallow/tests/sema/conformances.swift:2597
+2833 get	access	internal
+2833 get	name	kind
+2833 get	params	()
+2833 get	throws	
+2833 get	flags	static
+2849 subscript	access	internal
+2849 subscript	name	subscript(_:)
+2849 subscript	type	(Swift.Int) -> Swift.Int
+2849 subscript	storage	getter
+2849 subscript	flags	
+2849 subscript	overrides	lib/swallow/tests/sema/conformances.swift:2614
+2874 get	access	internal
+2874 get	name	subscript(_:)
+2874 get	params	(_: Swift.Int)
+2874 get	throws	
+2874 get	flags	
+2882 class	access	internal
+2882 class	name	OverDu
+2882 class	superclass	main.OverBa
+2882 class	conforms main.OverAn	explicit
+2882 class	witness OverAn.name	lib/swallow/tests/sema/conformances.swift:51:20
+2882 class	witness OverAn.eat(_:)	lib/swallow/tests/sema/conformances.swift:51:46
+2882 class	witness OverAn.init(n:)	lib/swallow/tests/sema/conformances.swift:53:30
+2882 class	witness OverAn.kind	lib/swallow/tests/sema/conformances.swift:51:115
+2882 class	witness OverAn.subscript(_:)	lib/swallow/tests/sema/conformances.swift:51:132
+2882 class	init	(n: Swift.Int) internal
+2915 class	access	internal
+2915 class	name	OverDv
+2915 class	superclass	main.OverDo
+2915 class	init	(n: Swift.Int) internal
+2951 var	access	internal
+2951 var	name	name
+2951 var	type	Swift.String
+2951 var	storage	getter
+2951 var	flags	
+2951 var	overrides	lib/swallow/tests/sema/conformances.swift:2691
+2964 get	access	internal
+2964 get	name	name
+2964 get	params	()
+2964 get	throws	
+2964 get	flags	
+2974 protocol	access	internal
+2974 protocol	name	OverHo
+2974 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.E: Swift.Copyable, A.E: Swift.Escapable, A.R: Swift.Copyable, A.R: Swift.Escapable
+2992 associatedtype	access	internal
+2992 associatedtype	name	R
+3010 func	access	internal
+3010 func	name	give()
+3010 func	signature	<A where A: main.OverHo>
+3010 func	params	()
+3010 func	result	A.R
+3010 func	throws	
+3010 func	flags	
+3028 associatedtype	access	internal
+3028 associatedtype	name	E
+3050 var	access	internal
+3050 var	name	e
+3050 var	type	A.E
+3050 var	storage	getter
+3050 var	flags	
+3057 get	access	internal
+3057 get	name	e
+3057 get	signature	<A where A: main.OverHo>
+3057 get	params	()
+3057 get	throws	
+3057 get	flags	
+3064 func	access	internal
+3064 func	name	t(_:)
+3064 func	signature	<A where A: main.OverHo>
+3064 func	params	(_: A.E)
+3064 func	result	()
+3064 func	throws	
+3064 func	flags	
+3081 class	access	internal
+3081 class	name	OverCa
+3081 class	init	() internal
+3096 func	access	internal
+3096 func	name	give()
+3096 func	params	()
+3096 func	result	main.OverBa
+3096 func	throws	
+3096 func	flags	
+3140 var	access	internal
+3140 var	name	e
+3140 var	type	Swift.Int
+3140 var	storage	getter
+3140 var	flags	
+3147 get	access	internal
+3147 get	name	e
+3147 get	params	()
+3147 get	throws	
+3147 get	flags	
+3154 func	access	internal
+3154 func	name	t(_:)
+3154 func	params	(_: Swift.Int)
+3154 func	result	()
+3154 func	throws	
+3154 func	flags	
+3177 class	access	internal
+3177 class	name	OverCb
+3177 class	superclass	main.OverCa
+3177 class	init	() internal
+3209 func	access	internal
+3209 func	name	give()
+3209 func	params	()
+3209 func	result	main.OverDo
+3209 func	throws	
+3209 func	flags	
+3209 func	overrides	lib/swallow/tests/sema/conformances.swift:3096
+3258 func	access	internal
+3258 func	name	t(_:)
+3258 func	params	(_: Swift.Int)
+3258 func	result	()
+3258 func	throws	
+3258 func	flags	
+3258 func	overrides	lib/swallow/tests/sema/conformances.swift:3154
+3281 class	access	internal
+3281 class	name	OverCc
+3281 class	superclass	main.OverCb
+3281 class	conforms main.OverHo	explicit
+3281 class	type OverHo.R	OverDv
+3281 class	type OverHo.E	Int
+3281 class	witness OverHo.give()	lib/swallow/tests/sema/conformances.swift:58:46
+3281 class	witness OverHo.e	lib/swallow/tests/sema/conformances.swift:58:94
+3281 class	witness OverHo.t(_:)	lib/swallow/tests/sema/conformances.swift:57:87
+3281 class	init	() internal
+3321 func	access	internal
+3321 func	name	give()
+3321 func	params	()
+3321 func	result	main.OverDv
+3321 func	throws	
+3321 func	flags	
+3321 func	overrides	lib/swallow/tests/sema/conformances.swift:3209
+3374 var	access	internal
+3374 var	name	e
+3374 var	type	Swift.Int
+3374 var	storage	getter
+3374 var	flags	
+3374 var	overrides	lib/swallow/tests/sema/conformances.swift:3140
+3381 get	access	internal
+3381 get	name	e
+3381 get	params	()
+3381 get	throws	
+3381 get	flags	
+3389 class	access	internal
+3389 class	name	OverEq
+3389 class	conforms Swift.Equatable	explicit
+3389 class	witness Equatable.==(_:_:)	lib/swallow/tests/sema/conformances.swift:59:39
+3389 class	init	() internal
+3422 func	access	internal
+3422 func	name	==(_:_:)
+3422 func	params	(_: main.OverEq, _: main.OverEq)
+3422 func	result	Swift.Bool
+3422 func	throws	
+3422 func	flags	static
+3472 class	access	internal
+3472 class	name	OverEr
+3472 class	superclass	main.OverEq
+3472 class	conforms Swift.Comparable	explicit
+3472 class	witness Comparable.<(_:_:)	lib/swallow/tests/sema/conformances.swift:60:104
+3472 class	witness Comparable.<=(_:_:)	Swift: Comparable.<=
+3472 class	witness Comparable.>=(_:_:)	Swift: Comparable.>=
+3472 class	witness Comparable.>(_:_:)	Swift: Comparable.>
+3472 class	init	() internal
+3514 func	access	internal
+3514 func	name	==(_:_:)
+3514 func	params	(_: main.OverEr, _: main.OverEr)
+3514 func	result	Swift.Bool
+3514 func	throws	
+3514 func	flags	static
+3570 func	access	internal
+3570 func	name	<(_:_:)
+3570 func	params	(_: main.OverEr, _: main.OverEr)
+3570 func	result	Swift.Bool
+3570 func	throws	
+3570 func	flags	static
+3619 class	access	internal
+3619 class	name	OverGo
+3619 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+3619 class	init	() internal
+3637 func	access	internal
+3637 func	name	take(_:)
+3637 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+3637 func	params	(_: A)
+3637 func	result	A
+3637 func	throws	
+3637 func	flags	
+3671 var	access	internal
+3671 var	name	v
+3671 var	type	A
+3671 var	storage	getter
+3671 var	flags	
+3676 get	access	internal
+3676 get	name	v
+3676 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+3676 get	params	()
+3676 get	throws	
+3676 get	flags	
+3695 protocol	access	internal
+3695 protocol	name	OverTa
+3695 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.T: Swift.Copyable, A.T: Swift.Escapable
+3713 associatedtype	access	internal
+3713 associatedtype	name	T
+3731 func	access	internal
+3731 func	name	take(_:)
+3731 func	signature	<A where A: main.OverTa>
+3731 func	params	(_: A.T)
+3731 func	result	A.T
+3731 func	throws	
+3731 func	flags	
+3759 var	access	internal
+3759 var	name	v
+3759 var	type	A.T
+3759 var	storage	getter
+3759 var	flags	
+3766 get	access	internal
+3766 get	name	v
+3766 get	signature	<A where A: main.OverTa>
+3766 get	params	()
+3766 get	throws	
+3766 get	flags	
+3774 class	access	internal
+3774 class	name	OverGi
+3774 class	superclass	main.OverGo<Swift.Int>
+3774 class	conforms main.OverTa	explicit
+3774 class	type OverTa.T	Int
+3774 class	witness OverTa.take(_:)	lib/swallow/tests/sema/conformances.swift:63:51
+3774 class	witness OverTa.v	lib/swallow/tests/sema/conformances.swift:61:53
+3774 class	init	() internal
+3819 func	access	internal
+3819 func	name	take(_:)
+3819 func	params	(_: Swift.Int)
+3819 func	result	Swift.Int
+3819 func	throws	
+3819 func	flags	
+3819 func	overrides	lib/swallow/tests/sema/conformances.swift:3637
+3858 class	access	internal
+3858 class	name	OverGj
+3858 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+3858 class	superclass	main.OverGo<[A]>
+3858 class	conforms main.OverTa	explicit
+3858 class	type OverTa.T	Array<U>
+3858 class	witness OverTa.take(_:)	lib/swallow/tests/sema/conformances.swift:61:24
+3858 class	witness OverTa.v	lib/swallow/tests/sema/conformances.swift:64:53
+3858 class	init	() internal
+3910 var	access	internal
+3910 var	name	v
+3910 var	type	[A]
+3910 var	storage	getter
+3910 var	flags	
+3910 var	overrides	lib/swallow/tests/sema/conformances.swift:3671
+3917 get	access	internal
+3917 get	name	v
+3917 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+3917 get	params	()
+3917 get	throws	
+3917 get	flags	
+3926 protocol	access	internal
+3926 protocol	name	OfAny
+3926 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+3945 struct	conforms Swift.BitwiseCopyable	synthesized
+3945 struct	access	internal
+3945 struct	name	ManyAny
+3945 struct	conforms Swift.BidirectionalCollection	implied
+3945 struct	type BidirectionalCollection.Element	OfAny
+3945 struct	type BidirectionalCollection.Index	Int
+3945 struct	type BidirectionalCollection.SubSequence	Slice<ManyAny>
+3945 struct	type BidirectionalCollection.Indices	Range<Int>
+3945 struct	witness BidirectionalCollection.index(before:)	Swift: RandomAccessCollection.index(before:)
+3945 struct	witness BidirectionalCollection.formIndex(before:)	Swift: BidirectionalCollection.formIndex(before:)
+3945 struct	witness BidirectionalCollection.index(after:)	Swift: RandomAccessCollection.index(after:)
+3945 struct	witness BidirectionalCollection.formIndex(after:)	Swift: Collection.formIndex(after:)
+3945 struct	witness BidirectionalCollection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+3945 struct	witness BidirectionalCollection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+3945 struct	witness BidirectionalCollection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+3945 struct	witness BidirectionalCollection.indices	Swift: RandomAccessCollection.indices
+3945 struct	witness BidirectionalCollection.subscript(_:)	Swift: Collection.subscript(_:)
+3945 struct	witness BidirectionalCollection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:66:94
+3945 struct	witness BidirectionalCollection.startIndex	lib/swallow/tests/sema/conformances.swift:66:46
+3945 struct	witness BidirectionalCollection.endIndex	lib/swallow/tests/sema/conformances.swift:66:73
+3945 struct	conforms Swift.Collection	implied
+3945 struct	type Collection.Element	OfAny
+3945 struct	type Collection.Index	Int
+3945 struct	type Collection.Iterator	IndexingIterator<ManyAny>
+3945 struct	type Collection.SubSequence	Slice<ManyAny>
+3945 struct	type Collection.Indices	Range<Int>
+3945 struct	witness Collection.startIndex	lib/swallow/tests/sema/conformances.swift:66:46
+3945 struct	witness Collection.endIndex	lib/swallow/tests/sema/conformances.swift:66:73
+3945 struct	witness Collection.makeIterator()	Swift: Collection.makeIterator()
+3945 struct	witness Collection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:66:94
+3945 struct	witness Collection.subscript(_:)	Swift: Collection.subscript(_:)
+3945 struct	witness Collection.indices	Swift: RandomAccessCollection.indices
+3945 struct	witness Collection.isEmpty	Swift: Collection.isEmpty
+3945 struct	witness Collection.count	Swift: Collection.count
+3945 struct	witness Collection._customIndexOfEquatableElement(_:)	Swift: Collection._customIndexOfEquatableElement
+3945 struct	witness Collection._customLastIndexOfEquatableElement(_:)	Swift: Collection._customLastIndexOfEquatableElement
+3945 struct	witness Collection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+3945 struct	witness Collection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+3945 struct	witness Collection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+3945 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+3945 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+3945 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+3945 struct	witness Collection.index(after:)	Swift: RandomAccessCollection.index(after:)
+3945 struct	witness Collection.formIndex(after:)	Swift: Collection.formIndex(after:)
+3945 struct	conforms Swift.RandomAccessCollection	explicit
+3945 struct	type RandomAccessCollection.Element	OfAny
+3945 struct	type RandomAccessCollection.Index	Int
+3945 struct	type RandomAccessCollection.SubSequence	Slice<ManyAny>
+3945 struct	type RandomAccessCollection.Indices	Range<Int>
+3945 struct	witness RandomAccessCollection.indices	Swift: RandomAccessCollection.indices
+3945 struct	witness RandomAccessCollection.subscript(_:)	Swift: Collection.subscript(_:)
+3945 struct	witness RandomAccessCollection.subscript(_:)	lib/swallow/tests/sema/conformances.swift:66:94
+3945 struct	witness RandomAccessCollection.startIndex	lib/swallow/tests/sema/conformances.swift:66:46
+3945 struct	witness RandomAccessCollection.endIndex	lib/swallow/tests/sema/conformances.swift:66:73
+3945 struct	witness RandomAccessCollection.index(before:)	Swift: RandomAccessCollection.index(before:)
+3945 struct	witness RandomAccessCollection.formIndex(before:)	Swift: BidirectionalCollection.formIndex(before:)
+3945 struct	witness RandomAccessCollection.index(after:)	Swift: RandomAccessCollection.index(after:)
+3945 struct	witness RandomAccessCollection.formIndex(after:)	Swift: Collection.formIndex(after:)
+3945 struct	witness RandomAccessCollection.index(_:offsetBy:)	Swift: RandomAccessCollection.index(_:offsetBy:)
+3945 struct	witness RandomAccessCollection.index(_:offsetBy:limitedBy:)	Swift: RandomAccessCollection.index(_:offsetBy:limitedBy:)
+3945 struct	witness RandomAccessCollection.distance(from:to:)	Swift: RandomAccessCollection.distance(from:to:)
+3945 struct	conforms Swift.Sequence	implied
+3945 struct	type Sequence.Element	OfAny
+3945 struct	type Sequence.Iterator	IndexingIterator<ManyAny>
+3945 struct	witness Sequence.makeIterator()	Swift: Collection.makeIterator()
+3945 struct	witness Sequence.underestimatedCount	Swift: Collection.underestimatedCount
+3945 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+3945 struct	witness Sequence._copyToContiguousArray()	Swift: Collection._copyToContiguousArray()
+3945 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+3945 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+3945 struct	init	() internal
+3990 var	access	internal
+3990 var	name	startIndex
+3990 var	type	Swift.Int
+3990 var	storage	getter
+3990 var	flags	
+4006 get	access	internal
+4006 get	name	startIndex
+4006 get	params	()
+4006 get	throws	
+4006 get	flags	
+4017 var	access	internal
+4017 var	name	endIndex
+4017 var	type	Swift.Int
+4017 var	storage	getter
+4017 var	flags	
+4031 get	access	internal
+4031 get	name	endIndex
+4031 get	params	()
+4031 get	throws	
+4031 get	flags	
+4038 subscript	access	internal
+4038 subscript	name	subscript(_:)
+4038 subscript	type	(Swift.Int) -> main.OfAny
+4038 subscript	storage	getter
+4038 subscript	flags	
+4067 get	access	internal
+4067 get	name	subscript(_:)
+4067 get	params	(_: Swift.Int)
+4067 get	throws	
+4067 get	flags	
+4086 struct	conforms Swift.BitwiseCopyable	synthesized
+4086 struct	access	internal
+4086 struct	name	NextAny
+4086 struct	conforms Swift.IteratorProtocol	explicit
+4086 struct	type IteratorProtocol.Element	Array<OfAny>
+4086 struct	witness IteratorProtocol.next()	lib/swallow/tests/sema/conformances.swift:67:60
+4086 struct	conforms Swift.Sequence	explicit
+4086 struct	type Sequence.Element	Array<OfAny>
+4086 struct	type Sequence.Iterator	NextAny
+4086 struct	witness Sequence.makeIterator()	Swift: Sequence.makeIterator()
+4086 struct	witness Sequence.underestimatedCount	Swift: Sequence.underestimatedCount
+4086 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+4086 struct	witness Sequence._copyToContiguousArray()	Swift: Sequence._copyToContiguousArray()
+4086 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+4086 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+4086 struct	init	() internal
+4140 func	access	internal
+4140 func	name	next()
+4140 func	params	()
+4140 func	result	[main.OfAny]?
+4140 func	throws	
+4140 func	flags	inout-self

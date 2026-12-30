@@ -19,14 +19,14 @@ enum CR4 {
 /// checks for xmm instructions.
 @inline(__always)
 func enableSSE() {
-    write_cr0(read_cr0() & ~(CR0.emulation | CR0.taskSwitched) | CR0.monitorCoprocessor)
-    write_cr4(read_cr4() | CR4.osfxsr | CR4.osxmmexcpt)
-    fninit()
+    Machine.writeCR0(Machine.readCR0() & ~(CR0.emulation | CR0.taskSwitched) | CR0.monitorCoprocessor)
+    Machine.writeCR4(Machine.readCR4() | CR4.osfxsr | CR4.osxmmexcpt)
+    Machine.fninit()
 }
 
 var sseEnabled: Bool {
-    read_cr0() & (CR0.emulation | CR0.monitorCoprocessor) == CR0.monitorCoprocessor
-        && read_cr4() & (CR4.osfxsr | CR4.osxmmexcpt) == CR4.osfxsr | CR4.osxmmexcpt
+    Machine.readCR0() & (CR0.emulation | CR0.monitorCoprocessor) == CR0.monitorCoprocessor
+        && Machine.readCR4() & (CR4.osfxsr | CR4.osxmmexcpt) == CR4.osfxsr | CR4.osxmmexcpt
 }
 
 /// Embedded Swift hook (EmbeddedPlatform.h): per-boot seed for Hasher, used by
@@ -34,7 +34,7 @@ var sseEnabled: Bool {
 /// through splitmix64.
 @_cdecl("_swift_generateRandomHashSeed")
 public func swiftGenerateRandomHashSeed(_ buffer: UnsafeMutableRawPointer, _ count: Int) {
-    var state = rdtsc()
+    var state = Machine.rdtsc()
     let bytes = buffer.assumingMemoryBound(to: UInt8.self)
     var i = 0
     while i < count {

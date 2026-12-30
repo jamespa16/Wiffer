@@ -256,9 +256,9 @@ func usbStorageDetach(_ dev: USBDevice) {
     guard let st = dev.storage, let disk = st.disk else { return }
     disk.gone = true
     st.disk = nil
-    let flags = irq_save()
+    let flags = Machine.irqSave()
     blockDevices.removeAll(where: { $0 === disk })
-    irq_restore(flags)
+    Machine.irqRestore(flags)
     if let at = mountPath(of: disk, in: vfs) {
         xhciLogEvent("\(disk.name): removed while mounted at \(at); I/O fails until umount")
         print("\(disk.name): USB disk removed while mounted at \(at) (umount it)")
@@ -600,9 +600,9 @@ extension XHCIController {
         let sectors = min(cap.blockCount, 1 << 32)
         let disk = USBDisk(name: usbDiskName(), sectors: sectors, slot: dev.slot, deviceID: dev.id)
         st.disk = disk
-        let flags = irq_save()
+        let flags = Machine.irqSave()
         blockDevices.append(disk)
-        irq_restore(flags)
+        Machine.irqRestore(flags)
         let line = "\(disk.name): USB mass storage at port \(dev.location) (slot \(dev.slot)), \(what), "
             + "\(sectors) sectors (\(disk.byteCount >> 20) MiB)" + (st.maxLUN > 0 ? ", \(Int(st.maxLUN) + 1) LUNs (LUN 0 used)" : "")
         xhciLogEvent(line)

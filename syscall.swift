@@ -36,15 +36,15 @@ let sysretSelectorBase: UInt64 = 0x0013
 func syscallInit(cpu: Int) {
     let e = perCPUEntry(cpu)
     e.pointee.tssRSP0Address = address(of: &e.pointee.tss) + 4
-    wrmsr(msrEFER, rdmsr(msrEFER) | 1)
+    Machine.wrmsr(msrEFER, Machine.rdmsr(msrEFER) | 1)
     // The sysret base carries RPL 3: Intel ORs 3 into SYSRET's SS selector,
     // but AMD loads STAR[63:48] + 8 as is, so a base of 0x10 left ring 3 with
     // SS = 0x18 (RPL 0) there, and the next iretq to user mode took #GP(0x18).
     // TCG behaves like Intel; it showed up under KVM on an AMD host.
-    wrmsr(msrSTAR, sysretSelectorBase << 48 | UInt64(Selector.kernelCode) << 32)
-    wrmsr(msrLSTAR, syscall_entry_address)
-    wrmsr(msrFMASK, 0x0004_4700)
-    wrmsr(msrKernelGSBase, 0)
+    Machine.wrmsr(msrSTAR, sysretSelectorBase << 48 | UInt64(Selector.kernelCode) << 32)
+    Machine.wrmsr(msrLSTAR, syscall_entry_address())
+    Machine.wrmsr(msrFMASK, 0x0004_4700)
+    Machine.wrmsr(msrKernelGSBase, 0)
 }
 
 /// cpu.S hard-codes these PerCPU offsets.
@@ -62,7 +62,11 @@ let syscallVector: UInt64 = 0x100
 // MARK: Dispatch
 
 @_cdecl("syscall_dispatch")
-public func syscallDispatch(_ f: UnsafeMutablePointer<interrupt_frame>) -> UInt64 {
+public func syscallDispatchEntry(_ frame: UnsafeMutableRawPointer) -> UInt64 {
+    syscallDispatch(frame.assumingMemoryBound(to: interrupt_frame.self))
+}
+
+func syscallDispatch(_ f: UnsafeMutablePointer<interrupt_frame>) -> UInt64 {
     let e = thisCPU()
     e.pointee.syscalls &+= 1
     e.pointee.inSyscall = 1
@@ -104,6 +108,10 @@ func handleSyscall(_ n: UInt64, _ a1: UInt64, _ a2: UInt64, _ a3: UInt64, _ a4: 
     case SyscallNumber.mkdir: return sysMkdir(p, a1, a2)
     case SyscallNumber.unlink: return sysUnlink(p, a1, a2)
     case SyscallNumber.rename: return sysRename(p, a1, a2, a3, a4)
+    // SH12 (bootinfo.swift).
+    case SyscallNumber.sync: return sysSync()
+    case SyscallNumber.fsSpace: return sysFSSpace(p, a1, a2, a3)
+    case SyscallNumber.bootInfo: return sysBootInfo(p, a1)
     case SyscallNumber.getcwd: return sysGetcwd(p, a1, a2)
     case SyscallNumber.chdir: return sysChdir(p, a1, a2)
     case SyscallNumber.dup2: return sysDup2(p, a1, a2)
@@ -159,7 +167,7 @@ func sysTestWaitIRQs(_ count: UInt64, _ limit: UInt64) -> Int {
     let deadline = ticks &+ min(limit, 1000)
     while e.pointee.syscallInterrupts &- start < count && ticks < deadline {
         e.pointee.inSyscall = 1
-        cpu_pause()
+        Machine.pause()
     }
     return Int(e.pointee.syscallInterrupts &- start)
 }
@@ -191,7 +199,7 @@ func userLeavePoint() -> UInt64 {
 @inline(never)
 func userException(_ f: UnsafeMutablePointer<interrupt_frame>) -> UInt64 {
     let vector = f.pointee.vector
-    let cr2 = vector == 14 ? read_cr2() : 0
+    let cr2 = vector == 14 ? Machine.readCR2() : 0
     guard let p = currentProcess() else { exceptionReport(f.pointee) }
     if vector == 14 && f.pointee.error_code & 1 == 0 && p.demandFault(UInt(cr2), errorCode: f.pointee.error_code) {
         return userLeavePoint()

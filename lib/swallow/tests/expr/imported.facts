@@ -1,0 +1,158 @@
+1008	pattern_named	[Swift.Int] | x
+1008	pattern_typed	[Swift.Int]
+1028-1030	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+1029-1029	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1033-1033	discard_assignment	[Swift.Int]
+1033-1037	assign	()
+1037-1037	declref	[Swift.Int] | x
+1040-1040	discard_assignment	Swift.Int
+1040-1055	assign	()
+1044-1044	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/imported.swift:962
+1044-1051	call	Swift.Int
+1044-1055	binary	Swift.Int
+1050-1050	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1053-1053	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+1053-1053	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+1053-1053	type	Swift.Int.Type
+1055-1055	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+155-155	declref	Swift.Int8 | a
+206-206	declref	A | x
+206-210	binary	Swift.Bool
+206-218	ternary	A
+208-208	declref	(A.Type) -> (A, A) -> Swift.Bool | vendor/swift-stdlib/core/Comparable.swift:6446<A>
+208-208	dot_syntax_call	(A, A) -> Swift.Bool
+208-208	type	A.Type
+210-210	declref	A | y
+214-214	declref	A | x
+218-218	declref	A | y
+256-256	declref	Swift.String | s
+289-289	declref	Swift.Int | a
+356-356	declref	Swift.Int | a
+410-410	declref	Swift.Int | x
+414	pattern_named	Swift.Int | fatal
+426-426	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+440-440	discard_assignment	Swift.Int
+440-452	assign	()
+444-444	declref	(Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Algorithm.swift:1984<Swift.Int>
+444-452	call	Swift.Int
+448-448	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+451-451	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+455-455	discard_assignment	Swift.Int8
+455-469	assign	()
+459-459	declref	(Swift.Int8, Swift.String) -> Swift.Int8 | lib/swallow/tests/expr/imported.swift:112
+459-469	call	Swift.Int8
+463-463	integer_literal	Swift.Int8 | vendor/swift-stdlib/core/IntegerTypes.swift:43002
+466-466	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+472-472	discard_assignment	Swift.Int
+472-484	assign	()
+476-476	declref	(Swift.Int, Swift.Int) -> Swift.Int | lib/swallow/tests/expr/imported.swift:159<Swift.Int>
+476-484	call	Swift.Int
+480-480	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+483-483	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+487-487	discard_assignment	Swift.Int
+487-497	assign	()
+491-491	declref	(Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:12447<Swift.Int>
+491-497	call	Swift.Int
+495-496	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+500-500	discard_assignment	Swift.String
+500-511	assign	()
+504-504	declref	(Swift.String) -> Swift.String | lib/swallow/tests/expr/imported.swift:222
+504-511	call	Swift.String
+508-508	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+514	pattern_named	Swift.Int | x
+514	pattern_named	Swift.Int | y
+522-522	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+529-529	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+532-532	declref	(inout Swift.Int, inout Swift.Int) -> () | vendor/swift-stdlib/core/MutableCollection.swift:21304<Swift.Int>
+532-543	call	()
+537-538	inout	inout Swift.Int
+538-538	declref	Swift.Int | x
+541-542	inout	inout Swift.Int
+542-542	declref	Swift.Int | y
+546-546	discard_assignment	Swift.Int
+546-556	assign	()
+550-550	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/imported.swift:260
+550-556	call	Swift.Int
+555-555	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+559-559	declref	(Swift.StaticString, terminator: Swift.StaticString) -> () | vendor/swift-stdlib/core/EmbeddedPrint.swift:1550
+559-568	call	()
+564-564	default_argument	Swift.StaticString | vendor/swift-stdlib/core/EmbeddedPrint.swift:1550 | #1
+565-565	string_literal	Swift.StaticString | vendor/swift-stdlib/core/StaticString.swift:9763
+571-571	declref	(Swift.Int, to: Swift.Int) -> () | lib/swallow/tests/expr/imported.swift:293
+571-585	call	()
+577-577	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+584-584	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+588-588	discard_assignment	Swift.Zip2Sequence<[Swift.Int], [Swift.Int]>
+588-604	assign	()
+592-592	declref	([Swift.Int], [Swift.Int]) -> Swift.Zip2Sequence<[Swift.Int], [Swift.Int]> | vendor/swift-stdlib/core/Zip.swift:1894<[Swift.Int], [Swift.Int]>
+592-604	call	Swift.Zip2Sequence<[Swift.Int], [Swift.Int]>
+596-598	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+597-597	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+601-603	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+602-602	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+607-607	discard_assignment	Swift.Int
+607-616	assign	()
+611-611	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/imported.swift:328
+611-616	call	Swift.Int
+615-615	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+619-619	discard_assignment	Swift.Int
+619-631	assign	()
+623-623	declref	(Swift.Int) -> Swift.Int | lib/swallow/tests/expr/imported.swift:379
+623-631	call	Swift.Int
+630-630	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+664-664	declref	[Swift.Int] | l
+664-666	dot_syntax_call	(Swift.Int, (Swift.Int, Swift.Int) throws -> Swift.Int) throws -> Swift.Int
+664-679	call	Swift.Int
+664-701	binary	Swift.Int
+666-666	declref	([Swift.Int]) -> (Swift.Int, (Swift.Int, Swift.Int) throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<[Swift.Int], Swift.Int>
+673-673	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+676-676	declref	(Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Algorithm.swift:1984<Swift.Int>
+676-676	function_conversion	(Swift.Int, Swift.Int) throws -> Swift.Int
+681-681	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+681-681	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+681-681	type	Swift.Int.Type
+683-683	declref	[Swift.Int] | l
+683-685	dot_syntax_call	(Swift.Int, (Swift.Int, Swift.Int) throws -> Swift.Int) throws -> Swift.Int
+683-701	call	Swift.Int
+685-685	declref	([Swift.Int]) -> (Swift.Int, (Swift.Int, Swift.Int) throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<[Swift.Int], Swift.Int>
+692-692	type	Swift.Int.Type
+692-693	member_ref	Swift.Int | vendor/swift-stdlib/core/Integers.swift:141708<Swift.Int>
+698-698	declref	(Swift.Int, Swift.Int) -> Swift.Int | lib/swallow/tests/expr/imported.swift:159<Swift.Int>
+698-698	function_conversion	(Swift.Int, Swift.Int) throws -> Swift.Int
+744-744	declref	Swift.Int | a
+767-767	declref	(main.S) -> (Swift.Int) -> Swift.Int | lib/swallow/tests/expr/imported.swift:716
+767-767	declref	main.S | self
+767-767	dot_syntax_call	(Swift.Int) -> Swift.Int
+767-772	call	Swift.Int
+771-771	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+810-824	call	Swift.Int
+816-816	declref	(Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Algorithm.swift:773<Swift.Int>
+820-820	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+823-823	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+866-866	declref	(Swift.Bool) -> () | max
+866-874	call	()
+870-870	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+915-915	declref	(Swift.Int) -> () | lib/swallow/tests/expr/imported.swift:878
+915-923	call	()
+922-922	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+926-926	declref	(@autoclosure () -> Swift.Bool, @autoclosure () -> Swift.StaticString, file: Swift.StaticString, line: Swift.UInt) -> () | vendor/swift-stdlib/core/Assert.swift:2434
+926-937	call	()
+932-932	default_argument	() -> Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:2434 | #1
+932-932	default_argument	Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:2434 | #2
+932-932	default_argument	Swift.UInt | vendor/swift-stdlib/core/Assert.swift:2434 | #3
+933-933	autoclosure	() -> Swift.Bool
+933-933	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+940-940	declref	(@autoclosure () -> Swift.Bool, @autoclosure () -> Swift.StaticString, file: Swift.StaticString, line: Swift.UInt) -> () | vendor/swift-stdlib/core/Assert.swift:2434
+940-958	call	()
+946-946	default_argument	Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:2434 | #2
+946-946	default_argument	Swift.UInt | vendor/swift-stdlib/core/Assert.swift:2434 | #3
+947-947	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+947-952	autoclosure	() -> Swift.Bool
+947-952	binary	Swift.Bool
+949-949	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+949-949	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+949-949	type	Swift.Int.Type
+952-952	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+955-955	autoclosure	() -> Swift.StaticString
+955-955	string_literal	Swift.StaticString | vendor/swift-stdlib/core/StaticString.swift:9763
+992-992	declref	Swift.Int | x

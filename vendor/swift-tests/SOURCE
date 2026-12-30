@@ -1,0 +1,8 @@
+repo:    https://github.com/swiftlang/swift
+commit:  2b0c27dbdd76ed8b7b5b82bc52980f13bcb8a85d
+date:    2026-10-31
+from:    test/embedded (embedded/), test/SILOptimizer (SILOptimizer/),
+         test/SIL/memory_lifetime.sil and memory_lifetime_failures.sil (SIL/)
+note:    lit-style tests: `// RUN:` and `// CHECK:` lines are the expectations. Nothing runs them yet (SH4+).
+license: Apache 2.0 with Runtime Library Exception (LICENSE.txt)
+fetched: 2026-12-21 by tools/swallow/vendor.sh

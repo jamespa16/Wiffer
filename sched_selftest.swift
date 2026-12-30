@@ -17,12 +17,12 @@ var hammerBad: UInt64 = 0
 let hammerTasks = 4
 let hammerIterations = 100_000
 
-func atomicLoad(_ p: UnsafeMutablePointer<UInt64>) -> UInt64 { atomic_load64(p) }
+func atomicLoad(_ p: UnsafeMutablePointer<UInt64>) -> UInt64 { Machine.atomicLoad64(p) }
 
 /// Note the calling CPU in an atomic bitmask.
 func markCPU(_ mask: inout UInt64) {
     let bit: UInt64 = 1 << UInt64(currentCPU())
-    _ = withUnsafeMutablePointer(to: &mask) { atomic_fetch_or64($0, bit) }
+    _ = withUnsafeMutablePointer(to: &mask) { Machine.atomicFetchOr64($0, bit) }
 }
 
 @inline(never)
@@ -41,8 +41,8 @@ func hammerBody() {
         }
     }
     markCPU(&hammerCPUs)
-    _ = withUnsafeMutablePointer(to: &hammerBad) { atomic_fetch_add64($0, bad) }
-    _ = withUnsafeMutablePointer(to: &hammerDone) { atomic_fetch_add64($0, 1) }
+    _ = withUnsafeMutablePointer(to: &hammerBad) { Machine.atomicFetchAdd64($0, bad) }
+    _ = withUnsafeMutablePointer(to: &hammerDone) { Machine.atomicFetchAdd64($0, 1) }
 }
 
 /// Yield until `n` more Task objects have been freed than `before` (tasks
@@ -137,7 +137,7 @@ func softAffinityTest(_ t: inout SelfTest) {
             yield()
         }
         markCPU(&homeCPUs)
-        _ = withUnsafeMutablePointer(to: &homeDone) { atomic_fetch_add64($0, 1) }
+        _ = withUnsafeMutablePointer(to: &homeDone) { Machine.atomicFetchAdd64($0, 1) }
     } != nil
     let deadline = ticks + 20 * timerHz
     while withUnsafeMutablePointer(to: &homeDone, { atomicLoad($0) }) == 0 && ticks < deadline { yield() }
@@ -173,7 +173,7 @@ func pinnedTest(_ t: inout SelfTest) {
             _ = waitEvent() // blocks: CPU 2 goes idle, a post wakes it there
             markCPU(&pinnedCPUs)
         }
-        _ = withUnsafeMutablePointer(to: &pinnedDone) { atomic_fetch_add64($0, 1) }
+        _ = withUnsafeMutablePointer(to: &pinnedDone) { Machine.atomicFetchAdd64($0, 1) }
     }
     guard let task else { t.check("sched: .cpu(2) task spawned", false); return }
     var posted = 0

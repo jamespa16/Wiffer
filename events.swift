@@ -111,8 +111,8 @@ var lastTickPosted: UInt64 = 0
 /// keyboardDecoder), the mouse ring (moving the cursor sprite) and the
 /// timer into `events`. Never blocks.
 func pollEvents() {
-    while inb(com1 + 5) & 0x01 != 0 {
-        serialKeys.feed(inb(com1))
+    while Machine.inb(com1 + 5) & 0x01 != 0 {
+        serialKeys.feed(Machine.inb(com1))
         serialLastByte = ticks
     }
     if serialKeys.pending && ticks &- serialLastByte >= escapeTimeoutTicks { serialKeys.timeout() }
@@ -165,7 +165,7 @@ func idleStep() {
         // Phase S: let other CPUs' wakeups IPI us rather than wait for the
         // PIT. Not race-free (the PIT still bounds the latency), and harmless.
         if gsBaseReady { setIdle(true) }
-        hlt()
+        Machine.hlt()
         if gsBaseReady { setIdle(false) }
     }
     if gsBaseReady { watchdogPet() } // sleeping isn't hogging the CPU

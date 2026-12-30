@@ -1,0 +1,1569 @@
+sil_stage raw
+
+import Builtin
+import Swift
+import SwiftShims
+
+enum Oops : Error {
+  case bad(Int)
+}
+
+func call(_ s: (Int) throws(Oops) -> UInt64) -> UInt64
+
+func mapped(_ s: ((Int) throws(Oops) -> UInt64)?) -> UInt64?
+
+func never(_ s: ((Int) throws(Never) -> UInt64)?) -> UInt64?
+
+func parts(_ s: ((Int, String) throws(Oops) -> (Int, String))?) -> Bool
+
+func nothing(_ s: ((String) throws(Oops) -> ())?) -> Bool
+
+func generic<E>(_ s: ((Int) throws(E) -> UInt64)?) -> Bool where E : Error
+
+struct Holder<T> {
+  @_hasStorage var f: T { get set }
+  init(f: T)
+}
+
+struct Thrower<T, E> where E : Error {
+  @_hasStorage var f: (T) throws(E) -> T { get set }
+  init(f: @escaping (T) throws(E) -> T)
+}
+
+func fields(_ a: Holder<(Int) throws(Oops) -> String>, _ b: Thrower<Int, Oops>) -> Bool
+
+func list() -> [(Int) throws(Oops) -> Int]
+
+enum Command {
+  case run([String], stdout: String? = nil, _: [Int : (Int, Int)] = [1: (2, 3)], end: UInt8 = UInt8("),".utf8.count))
+  case none
+}
+
+func command(_ c: Command) -> Int
+
+func run() -> Command
+
+@_alignment(16) struct Aligned {
+  @_hasStorage var a: Int { get set }
+  init(a: Int)
+}
+
+func aligned(_ a: Aligned) -> Int
+
+// protocol witness for Error._domain.getter in conformance Oops
+// Isolation: unspecified
+sil shared [transparent] [thunk] [ossa] @$e8throwing4OopsOs5ErrorAAsADP7_domainSSvgTW : $@convention(witness_method: Error) (@in_guaranteed Oops) -> @owned String {
+// %0                                             // user: %2
+bb0(%0 : $*Oops):
+  // function_ref Error._domain.getter
+  %1 = function_ref @$es5ErrorPsE7_domainSSvg : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String // user: %2
+  %2 = apply %1<Oops>(%0) : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String // user: %3
+  return %2                                       // id: %3
+} // end sil function '$e8throwing4OopsOs5ErrorAAsADP7_domainSSvgTW'
+
+// Error._domain.getter
+// Isolation: unspecified
+sil [export_implementation] @$es5ErrorPsE7_domainSSvg : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String
+
+// protocol witness for Error._code.getter in conformance Oops
+// Isolation: unspecified
+sil shared [transparent] [thunk] [ossa] @$e8throwing4OopsOs5ErrorAAsADP5_codeSivgTW : $@convention(witness_method: Error) (@in_guaranteed Oops) -> Int {
+// %0                                             // user: %2
+bb0(%0 : $*Oops):
+  // function_ref Error._code.getter
+  %1 = function_ref @$es5ErrorPsE5_codeSivg : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int // user: %2
+  %2 = apply %1<Oops>(%0) : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int // user: %3
+  return %2                                       // id: %3
+} // end sil function '$e8throwing4OopsOs5ErrorAAsADP5_codeSivgTW'
+
+// Error._code.getter
+// Isolation: unspecified
+sil [export_implementation] @$es5ErrorPsE5_codeSivg : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int
+
+// call(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing4callys6UInt64VADSiAA4OopsOYKXEF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)) -> UInt64 {
+// %0 "s"                                         // users: %14, %2, %1
+bb0(%0 : @guaranteed $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)):
+  debug_value %0, let, name "s", argno 1          // id: %1
+  %2 = copy_value %0                              // users: %11, %18, %7
+  %3 = integer_literal $Builtin.IntLiteral, 3     // user: %6
+  %4 = metatype $@thin Int.Type                   // user: %6
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %5 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %6
+  %6 = apply %5(%3, %4) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %8
+  %7 = begin_borrow %2                            // users: %10, %8, %17
+  try_apply %7(%6) : $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), normal bb1, error bb3 // id: %8
+
+// %9                                             // user: %12
+bb1(%9 : $UInt64):                                // Preds: bb0
+  end_borrow %7                                   // id: %10
+  destroy_value %2                                // id: %11
+  br bb2(%9)                                      // id: %12
+
+// %13                                            // user: %15
+bb2(%13 : $UInt64):                               // Preds: bb3 bb1
+  end_formal_scope %0                             // id: %14
+  return %13                                      // id: %15
+
+// %16                                            // user: %19
+bb3(%16 : $Oops):                                 // Preds: bb0
+  end_borrow %7                                   // id: %17
+  destroy_value %2                                // id: %18
+  %19 = move_value [var_decl] %16                 // users: %26, %25, %20
+  debug_value %19, let, name "error"              // id: %20
+  %21 = integer_literal $Builtin.IntLiteral, 0    // user: %24
+  %22 = metatype $@thin UInt64.Type               // user: %24
+  // function_ref UInt64.init(_builtinIntegerLiteral:)
+  %23 = function_ref @$es6UInt64V22_builtinIntegerLiteralABBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin UInt64.Type) -> UInt64 // user: %24
+  %24 = apply %23(%21, %22) : $@convention(method) (Builtin.IntLiteral, @thin UInt64.Type) -> UInt64 // user: %27
+  end_formal_scope %19                            // id: %25
+  extend_lifetime %19                             // id: %26
+  br bb2(%24)                                     // id: %27
+} // end sil function '$e8throwing4callys6UInt64VADSiAA4OopsOYKXEF'
+
+// Int.init(_builtinIntegerLiteral:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int
+
+// UInt64.init(_builtinIntegerLiteral:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$es6UInt64V22_builtinIntegerLiteralABBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin UInt64.Type) -> UInt64
+
+// mapped(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing6mappedys6UInt64VSgADSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> Optional<UInt64> {
+// %0 "s"                                         // users: %27, %4, %1
+bb0(%0 : @guaranteed $Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>):
+  debug_value %0, let, name "s", argno 1          // id: %1
+  %2 = alloc_stack $Optional<UInt64>              // users: %26, %25, %20
+  %3 = alloc_stack $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, UInt64>> // users: %24, %23, %20, %15
+  %4 = copy_value %0                              // user: %5
+  switch_enum %4, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2 // id: %5
+
+// %6                                             // user: %8
+bb1(%6 : @owned $@callee_guaranteed (Int) -> (UInt64, @error Oops)): // Preds: bb0
+  // function_ref thunk for @escaping @callee_guaranteed (@unowned Int) -> (@unowned UInt64, @error @owned Oops)
+  %7 = function_ref @$eSis6UInt64V8throwing4OopsOIegydzo_SiAbEIegnrzr_TR : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (UInt64, @error Oops)) -> (@out UInt64, @error_indirect Oops) // user: %8
+  %8 = partial_apply [callee_guaranteed] %7(%6) : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (UInt64, @error Oops)) -> (@out UInt64, @error_indirect Oops) // user: %9
+  %9 = convert_function %8 to $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, UInt64> // user: %10
+  %10 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, UInt64>>, #Optional.some!enumelt, %9 // user: %11
+  br bb3(%10)                                     // id: %11
+
+bb2:                                              // Preds: bb0
+  %12 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, UInt64>>, #Optional.none!enumelt // user: %13; ownership: none
+  br bb3(%12)                                     // id: %13
+
+// %14                                            // user: %15
+bb3(%14 : @owned $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, UInt64>>): // Preds: bb2 bb1
+  store %14 to [init] %3                          // id: %15
+  // function_ref closure #1 in mapped(_:)
+  %16 = function_ref @$e8throwing6mappedys6UInt64VSgADSiAA4OopsOYKcSgFA2DSiAGYKcXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int) throws(Oops) -> UInt64, Never, UInt64> // user: %17
+  %17 = thin_to_thick_function %16 to $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int) throws(Oops) -> UInt64, Never, UInt64> // user: %20; ownership: none
+  // function_ref Optional.map<A, B>(_:)
+  %18 = function_ref @$eSq3mapyqd_0_Sgqd_0_xqd__YKXEqd__YKs5ErrorRd__Ri_d_0_r0_lF : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0) // user: %20
+  %19 = alloc_stack $Never                        // users: %22, %20
+  try_apply %18<(Int) throws(Oops) -> UInt64, Never, UInt64>(%2, %19, %17, %3) : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0), normal bb4, error bb5 // id: %20
+
+bb4(%21 : $()):                                   // Preds: bb3
+  dealloc_stack %19                               // id: %22
+  destroy_addr %3                                 // id: %23
+  dealloc_stack %3                                // id: %24
+  %25 = load [trivial] %2                         // user: %28
+  dealloc_stack %2                                // id: %26
+  end_formal_scope %0                             // id: %27
+  return %25                                      // id: %28
+
+bb5:                                              // Preds: bb3
+  unreachable                                     // id: %29
+} // end sil function '$e8throwing6mappedys6UInt64VSgADSiAA4OopsOYKcSgF'
+
+// thunk for @escaping @callee_guaranteed (@unowned Int) -> (@unowned UInt64, @error @owned Oops)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSis6UInt64V8throwing4OopsOIegydzo_SiAbEIegnrzr_TR : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (UInt64, @error Oops)) -> (@out UInt64, @error_indirect Oops) {
+// %0                                             // user: %7
+// %1                                             // user: %11
+// %2                                             // user: %4
+// %3                                             // user: %5
+bb0(%0 : $*UInt64, %1 : $*Oops, %2 : $*Int, %3 : @guaranteed $@callee_guaranteed (Int) -> (UInt64, @error Oops)):
+  %4 = load [trivial] %2                          // user: %5
+  try_apply %3(%4) : $@callee_guaranteed (Int) -> (UInt64, @error Oops), normal bb1, error bb2 // id: %5
+
+// %6                                             // user: %7
+bb1(%6 : $UInt64):                                // Preds: bb0
+  store %6 to [trivial] %0                        // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+
+// %10                                            // user: %11
+bb2(%10 : $Oops):                                 // Preds: bb0
+  store %10 to [trivial] %1                       // id: %11
+  throw_addr                                      // id: %12
+} // end sil function '$eSis6UInt64V8throwing4OopsOIegydzo_SiAbEIegnrzr_TR'
+
+// closure #1 in mapped(_:)
+// Isolation: nonisolated
+sil private [ossa] @$e8throwing6mappedys6UInt64VSgADSiAA4OopsOYKcSgFA2DSiAGYKcXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int) throws(Oops) -> UInt64, Never, UInt64> {
+// %0 "$return_value"                             // user: %17
+// %1 "$error"
+// %2 "$0"                                        // user: %3
+bb0(%0 : $*UInt64, %1 : $*Never, %2 : $*@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, UInt64>):
+  %3 = load_borrow %2                             // users: %20, %4
+  %4 = copy_value %3                              // user: %5
+  %5 = convert_function %4 to $@callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect Oops) // user: %7
+  // function_ref thunk for @escaping @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error @out Oops)
+  %6 = function_ref @$eSis6UInt64V8throwing4OopsOIegnrzr_SiAbEIegydzo_TR : $@convention(thin) (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect Oops)) -> (UInt64, @error Oops) // user: %7
+  %7 = partial_apply [callee_guaranteed] %6(%5) : $@convention(thin) (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect Oops)) -> (UInt64, @error Oops) // users: %19, %18, %9, %8
+  debug_value %7, let, name "$0", argno 1         // id: %8
+  %9 = begin_borrow %7                            // users: %16, %10
+  %10 = copy_value %9                             // users: %15, %11
+  %11 = convert_escape_to_noescape [not_guaranteed] %10 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops) // users: %14, %13
+  // function_ref call(_:)
+  %12 = function_ref @$e8throwing4callys6UInt64VADSiAA4OopsOYKXEF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)) -> UInt64 // user: %13
+  %13 = apply %12(%11) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)) -> UInt64 // user: %17
+  destroy_value %11                               // id: %14
+  destroy_value %10                               // id: %15
+  end_borrow %9                                   // id: %16
+  store %13 to [trivial] %0                       // id: %17
+  end_formal_scope %7                             // id: %18
+  destroy_value %7                                // id: %19
+  end_borrow %3                                   // id: %20
+  %21 = tuple ()                                  // user: %22
+  return %21                                      // id: %22
+} // end sil function '$e8throwing6mappedys6UInt64VSgADSiAA4OopsOYKcSgFA2DSiAGYKcXEfU_'
+
+// thunk for @escaping @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error @out Oops)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSis6UInt64V8throwing4OopsOIegnrzr_SiAbEIegydzo_TR : $@convention(thin) (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect Oops)) -> (UInt64, @error Oops) {
+// %0                                             // user: %3
+// %1                                             // user: %6
+bb0(%0 : $Int, %1 : @guaranteed $@callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect Oops)):
+  %2 = alloc_stack $Int                           // users: %11, %16, %6, %3
+  store %0 to [trivial] %2                        // id: %3
+  %4 = alloc_stack $UInt64                        // users: %10, %8, %15, %6
+  %5 = alloc_stack $Oops                          // users: %9, %14, %13, %6
+  try_apply %1(%4, %5, %2) : $@callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect Oops), normal bb1, error bb2 // id: %6
+
+bb1(%7 : $()):                                    // Preds: bb0
+  %8 = load [trivial] %4                          // user: %12
+  dealloc_stack %5                                // id: %9
+  dealloc_stack %4                                // id: %10
+  dealloc_stack %2                                // id: %11
+  return %8                                       // id: %12
+
+bb2:                                              // Preds: bb0
+  %13 = load [trivial] %5                         // user: %17
+  dealloc_stack %5                                // id: %14
+  dealloc_stack %4                                // id: %15
+  dealloc_stack %2                                // id: %16
+  throw %13                                       // id: %17
+} // end sil function '$eSis6UInt64V8throwing4OopsOIegnrzr_SiAbEIegydzo_TR'
+
+// Optional.map<A, B>(_:)
+// Isolation: unspecified
+sil hidden_external [serialized] [export_implementation] @$eSq3mapyqd_0_Sgqd_0_xqd__YKXEqd__YKs5ErrorRd__Ri_d_0_r0_lF : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0)
+
+// never(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing5neverys6UInt64VSgADSicSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> UInt64>) -> Optional<UInt64> {
+// %0 "s"                                         // users: %27, %4, %1
+bb0(%0 : @guaranteed $Optional<@callee_guaranteed (Int) -> UInt64>):
+  debug_value %0, let, name "s", argno 1          // id: %1
+  %2 = alloc_stack $Optional<UInt64>              // users: %26, %25, %20
+  %3 = alloc_stack $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1> (@in_guaranteed τ_0_0) -> @out τ_0_1 for <Int, UInt64>> // users: %24, %23, %20, %15
+  %4 = copy_value %0                              // user: %5
+  switch_enum %4, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2 // id: %5
+
+// %6                                             // user: %8
+bb1(%6 : @owned $@callee_guaranteed (Int) -> UInt64): // Preds: bb0
+  // function_ref thunk for @escaping @callee_guaranteed (@unowned Int) -> (@unowned UInt64)
+  %7 = function_ref @$eSis6UInt64VIegyd_SiABIegnr_TR : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> UInt64) -> @out UInt64 // user: %8
+  %8 = partial_apply [callee_guaranteed] %7(%6) : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> UInt64) -> @out UInt64 // user: %9
+  %9 = convert_function %8 to $@callee_guaranteed @substituted <τ_0_0, τ_0_1> (@in_guaranteed τ_0_0) -> @out τ_0_1 for <Int, UInt64> // user: %10
+  %10 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1> (@in_guaranteed τ_0_0) -> @out τ_0_1 for <Int, UInt64>>, #Optional.some!enumelt, %9 // user: %11
+  br bb3(%10)                                     // id: %11
+
+bb2:                                              // Preds: bb0
+  %12 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1> (@in_guaranteed τ_0_0) -> @out τ_0_1 for <Int, UInt64>>, #Optional.none!enumelt // user: %13; ownership: none
+  br bb3(%12)                                     // id: %13
+
+// %14                                            // user: %15
+bb3(%14 : @owned $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1> (@in_guaranteed τ_0_0) -> @out τ_0_1 for <Int, UInt64>>): // Preds: bb2 bb1
+  store %14 to [init] %3                          // id: %15
+  // function_ref closure #1 in never(_:)
+  %16 = function_ref @$e8throwing5neverys6UInt64VSgADSicSgFA2DSicXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int) -> UInt64, Never, UInt64> // user: %17
+  %17 = thin_to_thick_function %16 to $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int) -> UInt64, Never, UInt64> // user: %20; ownership: none
+  // function_ref Optional.map<A, B>(_:)
+  %18 = function_ref @$eSq3mapyqd_0_Sgqd_0_xqd__YKXEqd__YKs5ErrorRd__Ri_d_0_r0_lF : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0) // user: %20
+  %19 = alloc_stack $Never                        // users: %22, %20
+  try_apply %18<(Int) -> UInt64, Never, UInt64>(%2, %19, %17, %3) : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0), normal bb4, error bb5 // id: %20
+
+bb4(%21 : $()):                                   // Preds: bb3
+  dealloc_stack %19                               // id: %22
+  destroy_addr %3                                 // id: %23
+  dealloc_stack %3                                // id: %24
+  %25 = load [trivial] %2                         // user: %28
+  dealloc_stack %2                                // id: %26
+  end_formal_scope %0                             // id: %27
+  return %25                                      // id: %28
+
+bb5:                                              // Preds: bb3
+  unreachable                                     // id: %29
+} // end sil function '$e8throwing5neverys6UInt64VSgADSicSgF'
+
+// thunk for @escaping @callee_guaranteed (@unowned Int) -> (@unowned UInt64)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSis6UInt64VIegyd_SiABIegnr_TR : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> UInt64) -> @out UInt64 {
+// %0                                             // user: %5
+// %1                                             // user: %3
+// %2                                             // user: %4
+bb0(%0 : $*UInt64, %1 : $*Int, %2 : @guaranteed $@callee_guaranteed (Int) -> UInt64):
+  %3 = load [trivial] %1                          // user: %4
+  %4 = apply %2(%3) : $@callee_guaranteed (Int) -> UInt64 // user: %5
+  store %4 to [trivial] %0                        // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function '$eSis6UInt64VIegyd_SiABIegnr_TR'
+
+// closure #1 in never(_:)
+// Isolation: nonisolated
+sil private [ossa] @$e8throwing5neverys6UInt64VSgADSicSgFA2DSicXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int) -> UInt64, Never, UInt64> {
+// %0 "$return_value"                             // user: %18
+// %1 "$error"
+// %2 "$0"                                        // user: %3
+bb0(%0 : $*UInt64, %1 : $*Never, %2 : $*@callee_guaranteed @substituted <τ_0_0, τ_0_1> (@in_guaranteed τ_0_0) -> @out τ_0_1 for <Int, UInt64>):
+  %3 = load_borrow %2                             // users: %23, %4
+  %4 = copy_value %3                              // user: %5
+  %5 = convert_function %4 to $@callee_guaranteed (@in_guaranteed Int) -> @out UInt64 // user: %7
+  // function_ref thunk for @escaping @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64)
+  %6 = function_ref @$eSis6UInt64VIegnr_SiABIegyd_TR : $@convention(thin) (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> @out UInt64) -> UInt64 // user: %7
+  %7 = partial_apply [callee_guaranteed] %6(%5) : $@convention(thin) (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> @out UInt64) -> UInt64 // users: %22, %21, %9, %8
+  debug_value %7, let, name "$0", argno 1         // id: %8
+  %9 = begin_borrow %7                            // users: %20, %10
+  %10 = copy_value %9                             // users: %19, %15
+  %11 = integer_literal $Builtin.IntLiteral, 1    // user: %14
+  %12 = metatype $@thin Int.Type                  // user: %14
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %13 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %14
+  %14 = apply %13(%11, %12) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %16
+  %15 = begin_borrow %10                          // users: %17, %16
+  %16 = apply %15(%14) : $@callee_guaranteed (Int) -> UInt64 // user: %18
+  end_borrow %15                                  // id: %17
+  store %16 to [trivial] %0                       // id: %18
+  destroy_value %10                               // id: %19
+  end_borrow %9                                   // id: %20
+  end_formal_scope %7                             // id: %21
+  destroy_value %7                                // id: %22
+  end_borrow %3                                   // id: %23
+  %24 = tuple ()                                  // user: %25
+  return %24                                      // id: %25
+} // end sil function '$e8throwing5neverys6UInt64VSgADSicSgFA2DSicXEfU_'
+
+// thunk for @escaping @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSis6UInt64VIegnr_SiABIegyd_TR : $@convention(thin) (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> @out UInt64) -> UInt64 {
+// %0                                             // user: %3
+// %1                                             // user: %5
+bb0(%0 : $Int, %1 : @guaranteed $@callee_guaranteed (@in_guaranteed Int) -> @out UInt64):
+  %2 = alloc_stack $Int                           // users: %8, %5, %3
+  store %0 to [trivial] %2                        // id: %3
+  %4 = alloc_stack $UInt64                        // users: %7, %6, %5
+  %5 = apply %1(%4, %2) : $@callee_guaranteed (@in_guaranteed Int) -> @out UInt64
+  %6 = load [trivial] %4                          // user: %9
+  dealloc_stack %4                                // id: %7
+  dealloc_stack %2                                // id: %8
+  return %6                                       // id: %9
+} // end sil function '$eSis6UInt64VIegnr_SiABIegyd_TR'
+
+// parts(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing5partsySbSi_SStSi_SStAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops)>) -> Bool {
+// %0 "s"                                         // users: %38, %5, %1
+bb0(%0 : @guaranteed $Optional<@callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops)>):
+  debug_value %0, let, name "s", argno 1          // id: %1
+  %2 = alloc_stack $Bool                          // users: %37, %36, %32
+  %3 = alloc_stack $Optional<Bool>                // users: %35, %26, %21
+  %4 = alloc_stack $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2, τ_0_3> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_1) -> (@out τ_0_3, @error_indirect τ_0_2) for <Int, String, Oops, (Int, String)>> // users: %25, %24, %21, %16
+  %5 = copy_value %0                              // user: %6
+  switch_enum %5, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2 // id: %6
+
+// %7                                             // user: %9
+bb1(%7 : @owned $@callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops)): // Preds: bb0
+  // function_ref thunk for @escaping @callee_guaranteed (@unowned Int, @guaranteed String) -> (@unowned Int, @owned String, @error @owned Oops)
+  %8 = function_ref @$eSiSSSiSS8throwing4OopsOIegygdozo_SiSSSi_SStACIegnnrzr_TR : $@convention(thin) (@in_guaranteed Int, @in_guaranteed String, @guaranteed @callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops)) -> (@out (Int, String), @error_indirect Oops) // user: %9
+  %9 = partial_apply [callee_guaranteed] %8(%7) : $@convention(thin) (@in_guaranteed Int, @in_guaranteed String, @guaranteed @callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops)) -> (@out (Int, String), @error_indirect Oops) // user: %10
+  %10 = convert_function %9 to $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2, τ_0_3> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_1) -> (@out τ_0_3, @error_indirect τ_0_2) for <Int, String, Oops, (Int, String)> // user: %11
+  %11 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2, τ_0_3> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_1) -> (@out τ_0_3, @error_indirect τ_0_2) for <Int, String, Oops, (Int, String)>>, #Optional.some!enumelt, %10 // user: %12
+  br bb3(%11)                                     // id: %12
+
+bb2:                                              // Preds: bb0
+  %13 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2, τ_0_3> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_1) -> (@out τ_0_3, @error_indirect τ_0_2) for <Int, String, Oops, (Int, String)>>, #Optional.none!enumelt // user: %14; ownership: none
+  br bb3(%13)                                     // id: %14
+
+// %15                                            // user: %16
+bb3(%15 : @owned $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2, τ_0_3> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_1) -> (@out τ_0_3, @error_indirect τ_0_2) for <Int, String, Oops, (Int, String)>>): // Preds: bb2 bb1
+  store %15 to [init] %4                          // id: %16
+  // function_ref closure #1 in parts(_:)
+  %17 = function_ref @$e8throwing5partsySbSi_SStSi_SStAA4OopsOYKcSgFSbSi_SStSi_SStADYKcXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int, String) throws(Oops) -> (Int, String), Never, Bool> // user: %18
+  %18 = thin_to_thick_function %17 to $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int, String) throws(Oops) -> (Int, String), Never, Bool> // user: %21; ownership: none
+  // function_ref Optional.map<A, B>(_:)
+  %19 = function_ref @$eSq3mapyqd_0_Sgqd_0_xqd__YKXEqd__YKs5ErrorRd__Ri_d_0_r0_lF : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0) // user: %21
+  %20 = alloc_stack $Never                        // users: %23, %21
+  try_apply %19<(Int, String) throws(Oops) -> (Int, String), Never, Bool>(%3, %20, %18, %4) : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0), normal bb4, error bb6 // id: %21
+
+bb4(%22 : $()):                                   // Preds: bb3
+  dealloc_stack %20                               // id: %23
+  destroy_addr %4                                 // id: %24
+  dealloc_stack %4                                // id: %25
+  %26 = load [trivial] %3                         // user: %28
+  %27 = alloc_stack $Optional<Bool>               // users: %34, %32, %28
+  store %26 to [trivial] %27                      // id: %28
+  // function_ref implicit closure #1 in parts(_:)
+  %29 = function_ref @$e8throwing5partsySbSi_SStSi_SStAA4OopsOYKcSgFSbyKXEfu_ : $@convention(thin) @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> // user: %30
+  %30 = thin_to_thick_function %29 to $@noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> // user: %32; ownership: none
+  // function_ref ?? infix<A>(_:_:)
+  %31 = function_ref @$es2qqoiyxxSgn_xyKXKtKRi_zlF : $@convention(thin) <τ_0_0 where τ_0_0 : ~Copyable> (@in Optional<τ_0_0>, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <τ_0_0>) -> (@out τ_0_0, @error any Error) // user: %32
+  try_apply %31<Bool>(%2, %27, %30) : $@convention(thin) <τ_0_0 where τ_0_0 : ~Copyable> (@in Optional<τ_0_0>, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <τ_0_0>) -> (@out τ_0_0, @error any Error), normal bb5, error bb7 // id: %32
+
+bb5(%33 : $()):                                   // Preds: bb4
+  dealloc_stack %27                               // id: %34
+  dealloc_stack %3                                // id: %35
+  %36 = load [trivial] %2                         // user: %39
+  dealloc_stack %2                                // id: %37
+  end_formal_scope %0                             // id: %38
+  return %36                                      // id: %39
+
+bb6:                                              // Preds: bb3
+  unreachable                                     // id: %40
+
+bb7(%41 : @owned $any Error):                     // Preds: bb4
+  unreachable                                     // id: %42
+} // end sil function '$e8throwing5partsySbSi_SStSi_SStAA4OopsOYKcSgF'
+
+// thunk for @escaping @callee_guaranteed (@unowned Int, @guaranteed String) -> (@unowned Int, @owned String, @error @owned Oops)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSiSSSiSS8throwing4OopsOIegygdozo_SiSSSi_SStACIegnnrzr_TR : $@convention(thin) (@in_guaranteed Int, @in_guaranteed String, @guaranteed @callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops)) -> (@out (Int, String), @error_indirect Oops) {
+// %0                                             // users: %8, %7
+// %1                                             // user: %19
+// %2                                             // user: %5
+// %3                                             // user: %6
+// %4                                             // user: %9
+bb0(%0 : $*(Int, String), %1 : $*Oops, %2 : $*Int, %3 : $*String, %4 : @guaranteed $@callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops)):
+  %5 = load [trivial] %2                          // user: %9
+  %6 = load_borrow %3                             // users: %16, %20, %9
+  %7 = tuple_element_addr %0, 0                   // user: %13
+  %8 = tuple_element_addr %0, 1                   // user: %14
+  try_apply %4(%5, %6) : $@callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops), normal bb1, error bb2 // id: %9
+
+// %10                                            // user: %11
+bb1(%10 : @owned $(Int, String)):                 // Preds: bb0
+  (%11, %12) = destructure_tuple %10              // users: %13, %14
+  store %11 to [trivial] %7                       // id: %13
+  store %12 to [init] %8                          // id: %14
+  %15 = tuple ()                                  // user: %17
+  end_borrow %6                                   // id: %16
+  return %15                                      // id: %17
+
+// %18                                            // user: %19
+bb2(%18 : $Oops):                                 // Preds: bb0
+  store %18 to [trivial] %1                       // id: %19
+  end_borrow %6                                   // id: %20
+  throw_addr                                      // id: %21
+} // end sil function '$eSiSSSiSS8throwing4OopsOIegygdozo_SiSSSi_SStACIegnnrzr_TR'
+
+// closure #1 in parts(_:)
+// Isolation: nonisolated
+sil private [ossa] @$e8throwing5partsySbSi_SStSi_SStAA4OopsOYKcSgFSbSi_SStSi_SStADYKcXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int, String) throws(Oops) -> (Int, String), Never, Bool> {
+// %0 "$return_value"                             // user: %44
+// %1 "$error"
+// %2 "$0"                                        // user: %3
+bb0(%0 : $*Bool, %1 : $*Never, %2 : $*@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2, τ_0_3> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_1) -> (@out τ_0_3, @error_indirect τ_0_2) for <Int, String, Oops, (Int, String)>):
+  %3 = load_borrow %2                             // users: %47, %4
+  %4 = copy_value %3                              // user: %5
+  %5 = convert_function %4 to $@callee_guaranteed (@in_guaranteed Int, @in_guaranteed String) -> (@out (Int, String), @error_indirect Oops) // user: %7
+  // function_ref thunk for @escaping @callee_guaranteed (@in_guaranteed Int, @in_guaranteed String) -> (@out (Int, String), @error @out Oops)
+  %6 = function_ref @$eSiSSSi_SSt8throwing4OopsOIegnnrzr_SiSSSiSSACIegygdozo_TR : $@convention(thin) (Int, @guaranteed String, @guaranteed @callee_guaranteed (@in_guaranteed Int, @in_guaranteed String) -> (@out (Int, String), @error_indirect Oops)) -> (Int, @owned String, @error Oops) // user: %7
+  %7 = partial_apply [callee_guaranteed] %6(%5) : $@convention(thin) (Int, @guaranteed String, @guaranteed @callee_guaranteed (@in_guaranteed Int, @in_guaranteed String) -> (@out (Int, String), @error_indirect Oops)) -> (Int, @owned String, @error Oops) // users: %46, %45, %10, %8
+  debug_value %7, let, name "$0", argno 1         // id: %8
+  %9 = metatype $@thin Optional<(Int, String)>.Type // user: %41
+  %10 = begin_borrow %7                           // users: %32, %56, %11
+  %11 = copy_value %10                            // users: %31, %55, %22
+  %12 = integer_literal $Builtin.IntLiteral, 1    // user: %15
+  %13 = metatype $@thin Int.Type                  // user: %15
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %14 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %15
+  %15 = apply %14(%12, %13) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %23
+  %16 = string_literal utf8 ""                    // user: %21
+  %17 = integer_literal $Builtin.Word, 0          // user: %21
+  %18 = integer_literal $Builtin.Int1, -1         // user: %21
+  %19 = metatype $@thin String.Type               // user: %21
+  // function_ref String.init(_builtinStringLiteral:utf8CodeUnitCount:isASCII:)
+  %20 = function_ref @$eSS21_builtinStringLiteral17utf8CodeUnitCount7isASCIISSBp_BwBi1_tcfC : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String // user: %21
+  %21 = apply %20(%16, %17, %18, %19) : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String // users: %26, %23, %54
+  %22 = begin_borrow %11                          // users: %25, %23, %53
+  try_apply %22(%15, %21) : $@callee_guaranteed (Int, @guaranteed String) -> (Int, @owned String, @error Oops), normal bb1, error bb4 // id: %23
+
+// %24                                            // user: %27
+bb1(%24 : @owned $(Int, String)):                 // Preds: bb0
+  end_borrow %22                                  // id: %25
+  destroy_value %21                               // id: %26
+  (%27, %28) = destructure_tuple %24              // users: %29, %29
+  %29 = tuple (%27, %28)                          // user: %30
+  %30 = enum $Optional<(Int, String)>, #Optional.some!enumelt, %29 // user: %33
+  destroy_value %11                               // id: %31
+  end_borrow %10                                  // id: %32
+  br bb2(%30)                                     // id: %33
+
+// %34                                            // user: %36
+bb2(%34 : @owned $Optional<(Int, String)>):       // Preds: bb3 bb1
+  %35 = alloc_stack $Optional<(Int, String)>      // users: %43, %42, %41, %36
+  store %34 to [init] %35                         // id: %36
+  %37 = metatype $@thin _OptionalNilComparisonType.Type // user: %39
+  // function_ref _OptionalNilComparisonType.init(nilLiteral:)
+  %38 = function_ref @$es26_OptionalNilComparisonTypeV10nilLiteralAByt_tcfC : $@convention(method) (@thin _OptionalNilComparisonType.Type) -> _OptionalNilComparisonType // user: %39
+  %39 = apply %38(%37) : $@convention(method) (@thin _OptionalNilComparisonType.Type) -> _OptionalNilComparisonType // user: %41
+  // function_ref static Optional.== infix(_:_:)
+  %40 = function_ref @$eSq2eeoiySbxSg_s26_OptionalNilComparisonTypeVtFZ : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed Optional<τ_0_0>, _OptionalNilComparisonType, @thin Optional<τ_0_0>.Type) -> Bool // user: %41
+  %41 = apply %40<(Int, String)>(%35, %39, %9) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed Optional<τ_0_0>, _OptionalNilComparisonType, @thin Optional<τ_0_0>.Type) -> Bool // user: %44
+  destroy_addr %35                                // id: %42
+  dealloc_stack %35                               // id: %43
+  store %41 to [trivial] %0                       // id: %44
+  end_formal_scope %7                             // id: %45
+  destroy_value %7                                // id: %46
+  end_borrow %3                                   // id: %47
+  %48 = tuple ()                                  // user: %49
+  return %48                                      // id: %49
+
+bb3:                                              // Preds: bb4
+  %50 = enum $Optional<(Int, String)>, #Optional.none!enumelt // user: %51; ownership: none
+  br bb2(%50)                                     // id: %51
+
+bb4(%52 : $Oops):                                 // Preds: bb0
+  end_borrow %22                                  // id: %53
+  destroy_value %21                               // id: %54
+  destroy_value %11                               // id: %55
+  end_borrow %10                                  // id: %56
+  br bb3                                          // id: %57
+} // end sil function '$e8throwing5partsySbSi_SStSi_SStAA4OopsOYKcSgFSbSi_SStSi_SStADYKcXEfU_'
+
+// thunk for @escaping @callee_guaranteed (@in_guaranteed Int, @in_guaranteed String) -> (@out (Int, String), @error @out Oops)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSiSSSi_SSt8throwing4OopsOIegnnrzr_SiSSSiSSACIegygdozo_TR : $@convention(thin) (Int, @guaranteed String, @guaranteed @callee_guaranteed (@in_guaranteed Int, @in_guaranteed String) -> (@out (Int, String), @error_indirect Oops)) -> (Int, @owned String, @error Oops) {
+// %0                                             // user: %4
+// %1                                             // user: %6
+// %2                                             // user: %11
+bb0(%0 : $Int, %1 : @guaranteed $String, %2 : @guaranteed $@callee_guaranteed (@in_guaranteed Int, @in_guaranteed String) -> (@out (Int, String), @error_indirect Oops)):
+  %3 = alloc_stack $Int                           // users: %20, %27, %11, %4
+  store %0 to [trivial] %3                        // id: %4
+  %5 = alloc_stack $String                        // users: %19, %26, %6
+  %6 = store_borrow %1 to %5                      // users: %18, %25, %11
+  %7 = alloc_stack $(Int, String)                 // users: %17, %24, %11, %9, %8
+  %8 = tuple_element_addr %7, 0                   // user: %13
+  %9 = tuple_element_addr %7, 1                   // user: %14
+  %10 = alloc_stack $Oops                         // users: %16, %23, %22, %11
+  try_apply %2(%7, %10, %3, %6) : $@callee_guaranteed (@in_guaranteed Int, @in_guaranteed String) -> (@out (Int, String), @error_indirect Oops), normal bb1, error bb2 // id: %11
+
+bb1(%12 : $()):                                   // Preds: bb0
+  %13 = load [trivial] %8                         // user: %15
+  %14 = load [take] %9                            // user: %15
+  %15 = tuple (%13, %14)                          // user: %21
+  dealloc_stack %10                               // id: %16
+  dealloc_stack %7                                // id: %17
+  end_borrow %6                                   // id: %18
+  dealloc_stack %5                                // id: %19
+  dealloc_stack %3                                // id: %20
+  return %15                                      // id: %21
+
+bb2:                                              // Preds: bb0
+  %22 = load [trivial] %10                        // user: %28
+  dealloc_stack %10                               // id: %23
+  dealloc_stack %7                                // id: %24
+  end_borrow %6                                   // id: %25
+  dealloc_stack %5                                // id: %26
+  dealloc_stack %3                                // id: %27
+  throw %22                                       // id: %28
+} // end sil function '$eSiSSSi_SSt8throwing4OopsOIegnnrzr_SiSSSiSSACIegygdozo_TR'
+
+// String.init(_builtinStringLiteral:utf8CodeUnitCount:isASCII:)
+// Isolation: unspecified
+sil [serialized] [heuristic_always_inline] [readonly] [_semantics "string.makeUTF8"] @$eSS21_builtinStringLiteral17utf8CodeUnitCount7isASCIISSBp_BwBi1_tcfC : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String
+
+// _OptionalNilComparisonType.init(nilLiteral:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$es26_OptionalNilComparisonTypeV10nilLiteralAByt_tcfC : $@convention(method) (@thin _OptionalNilComparisonType.Type) -> _OptionalNilComparisonType
+
+// static Optional.== infix(_:_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$eSq2eeoiySbxSg_s26_OptionalNilComparisonTypeVtFZ : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed Optional<τ_0_0>, _OptionalNilComparisonType, @thin Optional<τ_0_0>.Type) -> Bool
+
+// implicit closure #1 in parts(_:)
+// Isolation: nonisolated
+sil private [transparent] [ossa] @$e8throwing5partsySbSi_SStSi_SStAA4OopsOYKcSgFSbyKXEfu_ : $@convention(thin) @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> {
+// %0 "$return_value"                             // user: %6
+bb0(%0 : $*Bool):
+  debug_value undef : $any Error, var, name "$error", argno 1 // id: %1
+  %2 = integer_literal $Builtin.Int1, 0           // user: %5
+  %3 = metatype $@thin Bool.Type                  // user: %5
+  // function_ref Bool.init(_builtinBooleanLiteral:)
+  %4 = function_ref @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %5
+  %5 = apply %4(%2, %3) : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %6
+  store %5 to [trivial] %0                        // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function '$e8throwing5partsySbSi_SStSi_SStAA4OopsOYKcSgFSbyKXEfu_'
+
+// Bool.init(_builtinBooleanLiteral:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] [_semantics "bool.literal_init"] @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool
+
+// ?? infix<A>(_:_:)
+// Isolation: unspecified
+sil hidden_external [transparent] [serialized] [export_implementation] @$es2qqoiyxxSgn_xyKXKtKRi_zlF : $@convention(thin) <τ_0_0 where τ_0_0 : ~Copyable> (@in Optional<τ_0_0>, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <τ_0_0>) -> (@out τ_0_0, @error any Error)
+
+// nothing(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing7nothingySbySSAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (@guaranteed String) -> @error Oops>) -> Bool {
+// %0 "s"                                         // users: %38, %5, %1
+bb0(%0 : @guaranteed $Optional<@callee_guaranteed (@guaranteed String) -> @error Oops>):
+  debug_value %0, let, name "s", argno 1          // id: %1
+  %2 = alloc_stack $Bool                          // users: %37, %36, %32
+  %3 = alloc_stack $Optional<Bool>                // users: %35, %26, %21
+  %4 = alloc_stack $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <String, Oops, ()>> // users: %25, %24, %21, %16
+  %5 = copy_value %0                              // user: %6
+  switch_enum %5, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2 // id: %6
+
+// %7                                             // user: %9
+bb1(%7 : @owned $@callee_guaranteed (@guaranteed String) -> @error Oops): // Preds: bb0
+  // function_ref thunk for @escaping @callee_guaranteed (@guaranteed String) -> (@error @owned Oops)
+  %8 = function_ref @$eSS8throwing4OopsOIeggzo_SSytACIegnrzr_TR : $@convention(thin) (@in_guaranteed String, @guaranteed @callee_guaranteed (@guaranteed String) -> @error Oops) -> (@out (), @error_indirect Oops) // user: %9
+  %9 = partial_apply [callee_guaranteed] %8(%7) : $@convention(thin) (@in_guaranteed String, @guaranteed @callee_guaranteed (@guaranteed String) -> @error Oops) -> (@out (), @error_indirect Oops) // user: %10
+  %10 = convert_function %9 to $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <String, Oops, ()> // user: %11
+  %11 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <String, Oops, ()>>, #Optional.some!enumelt, %10 // user: %12
+  br bb3(%11)                                     // id: %12
+
+bb2:                                              // Preds: bb0
+  %13 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <String, Oops, ()>>, #Optional.none!enumelt // user: %14; ownership: none
+  br bb3(%13)                                     // id: %14
+
+// %15                                            // user: %16
+bb3(%15 : @owned $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <String, Oops, ()>>): // Preds: bb2 bb1
+  store %15 to [init] %4                          // id: %16
+  // function_ref closure #1 in nothing(_:)
+  %17 = function_ref @$e8throwing7nothingySbySSAA4OopsOYKcSgFSbySSADYKcXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(String) throws(Oops) -> (), Never, Bool> // user: %18
+  %18 = thin_to_thick_function %17 to $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(String) throws(Oops) -> (), Never, Bool> // user: %21; ownership: none
+  // function_ref Optional.map<A, B>(_:)
+  %19 = function_ref @$eSq3mapyqd_0_Sgqd_0_xqd__YKXEqd__YKs5ErrorRd__Ri_d_0_r0_lF : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0) // user: %21
+  %20 = alloc_stack $Never                        // users: %23, %21
+  try_apply %19<(String) throws(Oops) -> (), Never, Bool>(%3, %20, %18, %4) : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0), normal bb4, error bb6 // id: %21
+
+bb4(%22 : $()):                                   // Preds: bb3
+  dealloc_stack %20                               // id: %23
+  destroy_addr %4                                 // id: %24
+  dealloc_stack %4                                // id: %25
+  %26 = load [trivial] %3                         // user: %28
+  %27 = alloc_stack $Optional<Bool>               // users: %34, %32, %28
+  store %26 to [trivial] %27                      // id: %28
+  // function_ref implicit closure #1 in nothing(_:)
+  %29 = function_ref @$e8throwing7nothingySbySSAA4OopsOYKcSgFSbyKXEfu_ : $@convention(thin) @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> // user: %30
+  %30 = thin_to_thick_function %29 to $@noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> // user: %32; ownership: none
+  // function_ref ?? infix<A>(_:_:)
+  %31 = function_ref @$es2qqoiyxxSgn_xyKXKtKRi_zlF : $@convention(thin) <τ_0_0 where τ_0_0 : ~Copyable> (@in Optional<τ_0_0>, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <τ_0_0>) -> (@out τ_0_0, @error any Error) // user: %32
+  try_apply %31<Bool>(%2, %27, %30) : $@convention(thin) <τ_0_0 where τ_0_0 : ~Copyable> (@in Optional<τ_0_0>, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <τ_0_0>) -> (@out τ_0_0, @error any Error), normal bb5, error bb7 // id: %32
+
+bb5(%33 : $()):                                   // Preds: bb4
+  dealloc_stack %27                               // id: %34
+  dealloc_stack %3                                // id: %35
+  %36 = load [trivial] %2                         // user: %39
+  dealloc_stack %2                                // id: %37
+  end_formal_scope %0                             // id: %38
+  return %36                                      // id: %39
+
+bb6:                                              // Preds: bb3
+  unreachable                                     // id: %40
+
+bb7(%41 : @owned $any Error):                     // Preds: bb4
+  unreachable                                     // id: %42
+} // end sil function '$e8throwing7nothingySbySSAA4OopsOYKcSgF'
+
+// thunk for @escaping @callee_guaranteed (@guaranteed String) -> (@error @owned Oops)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSS8throwing4OopsOIeggzo_SSytACIegnrzr_TR : $@convention(thin) (@in_guaranteed String, @guaranteed @callee_guaranteed (@guaranteed String) -> @error Oops) -> (@out (), @error_indirect Oops) {
+// %1                                             // user: %11
+// %2                                             // user: %4
+// %3                                             // user: %5
+bb0(%0 : $*(), %1 : $*Oops, %2 : $*String, %3 : @guaranteed $@callee_guaranteed (@guaranteed String) -> @error Oops):
+  %4 = load_borrow %2                             // users: %8, %12, %5
+  try_apply %3(%4) : $@callee_guaranteed (@guaranteed String) -> @error Oops, normal bb1, error bb2 // id: %5
+
+bb1(%6 : $()):                                    // Preds: bb0
+  %7 = tuple ()                                   // user: %9
+  end_borrow %4                                   // id: %8
+  return %7                                       // id: %9
+
+// %10                                            // user: %11
+bb2(%10 : $Oops):                                 // Preds: bb0
+  store %10 to [trivial] %1                       // id: %11
+  end_borrow %4                                   // id: %12
+  throw_addr                                      // id: %13
+} // end sil function '$eSS8throwing4OopsOIeggzo_SSytACIegnrzr_TR'
+
+// closure #1 in nothing(_:)
+// Isolation: nonisolated
+sil private [ossa] @$e8throwing7nothingySbySSAA4OopsOYKcSgFSbySSADYKcXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(String) throws(Oops) -> (), Never, Bool> {
+// %0 "$return_value"                             // user: %37
+// %1 "$error"
+// %2 "$0"                                        // user: %3
+bb0(%0 : $*Bool, %1 : $*Never, %2 : $*@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <String, Oops, ()>):
+  %3 = load_borrow %2                             // users: %40, %4
+  %4 = copy_value %3                              // user: %5
+  %5 = convert_function %4 to $@callee_guaranteed (@in_guaranteed String) -> (@out (), @error_indirect Oops) // user: %7
+  // function_ref thunk for @escaping @callee_guaranteed (@in_guaranteed String) -> (@out (), @error @out Oops)
+  %6 = function_ref @$eSSyt8throwing4OopsOIegnrzr_SSACIeggzo_TR : $@convention(thin) (@guaranteed String, @guaranteed @callee_guaranteed (@in_guaranteed String) -> (@out (), @error_indirect Oops)) -> @error Oops // user: %7
+  %7 = partial_apply [callee_guaranteed] %6(%5) : $@convention(thin) (@guaranteed String, @guaranteed @callee_guaranteed (@in_guaranteed String) -> (@out (), @error_indirect Oops)) -> @error Oops // users: %39, %38, %10, %8
+  debug_value %7, let, name "$0", argno 1         // id: %8
+  %9 = metatype $@thin Optional<()>.Type          // user: %35
+  %10 = begin_borrow %7                           // users: %26, %49, %11
+  %11 = copy_value %10                            // users: %25, %48, %18
+  %12 = string_literal utf8 ""                    // user: %17
+  %13 = integer_literal $Builtin.Word, 0          // user: %17
+  %14 = integer_literal $Builtin.Int1, -1         // user: %17
+  %15 = metatype $@thin String.Type               // user: %17
+  // function_ref String.init(_builtinStringLiteral:utf8CodeUnitCount:isASCII:)
+  %16 = function_ref @$eSS21_builtinStringLiteral17utf8CodeUnitCount7isASCIISSBp_BwBi1_tcfC : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String // user: %17
+  %17 = apply %16(%12, %13, %14, %15) : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String // users: %22, %19, %47
+  %18 = begin_borrow %11                          // users: %21, %19, %46
+  try_apply %18(%17) : $@callee_guaranteed (@guaranteed String) -> @error Oops, normal bb1, error bb4 // id: %19
+
+bb1(%20 : $()):                                   // Preds: bb0
+  end_borrow %18                                  // id: %21
+  destroy_value %17                               // id: %22
+  %23 = tuple ()                                  // user: %24
+  %24 = enum $Optional<()>, #Optional.some!enumelt, %23 // user: %27
+  destroy_value %11                               // id: %25
+  end_borrow %10                                  // id: %26
+  br bb2(%24)                                     // id: %27
+
+// %28                                            // user: %30
+bb2(%28 : $Optional<()>):                         // Preds: bb3 bb1
+  %29 = alloc_stack $Optional<()>                 // users: %36, %35, %30
+  store %28 to [trivial] %29                      // id: %30
+  %31 = metatype $@thin _OptionalNilComparisonType.Type // user: %33
+  // function_ref _OptionalNilComparisonType.init(nilLiteral:)
+  %32 = function_ref @$es26_OptionalNilComparisonTypeV10nilLiteralAByt_tcfC : $@convention(method) (@thin _OptionalNilComparisonType.Type) -> _OptionalNilComparisonType // user: %33
+  %33 = apply %32(%31) : $@convention(method) (@thin _OptionalNilComparisonType.Type) -> _OptionalNilComparisonType // user: %35
+  // function_ref static Optional.== infix(_:_:)
+  %34 = function_ref @$eSq2eeoiySbxSg_s26_OptionalNilComparisonTypeVtFZ : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed Optional<τ_0_0>, _OptionalNilComparisonType, @thin Optional<τ_0_0>.Type) -> Bool // user: %35
+  %35 = apply %34<()>(%29, %33, %9) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in_guaranteed Optional<τ_0_0>, _OptionalNilComparisonType, @thin Optional<τ_0_0>.Type) -> Bool // user: %37
+  dealloc_stack %29                               // id: %36
+  store %35 to [trivial] %0                       // id: %37
+  end_formal_scope %7                             // id: %38
+  destroy_value %7                                // id: %39
+  end_borrow %3                                   // id: %40
+  %41 = tuple ()                                  // user: %42
+  return %41                                      // id: %42
+
+bb3:                                              // Preds: bb4
+  %43 = enum $Optional<()>, #Optional.none!enumelt // user: %44
+  br bb2(%43)                                     // id: %44
+
+bb4(%45 : $Oops):                                 // Preds: bb0
+  end_borrow %18                                  // id: %46
+  destroy_value %17                               // id: %47
+  destroy_value %11                               // id: %48
+  end_borrow %10                                  // id: %49
+  br bb3                                          // id: %50
+} // end sil function '$e8throwing7nothingySbySSAA4OopsOYKcSgFSbySSADYKcXEfU_'
+
+// thunk for @escaping @callee_guaranteed (@in_guaranteed String) -> (@out (), @error @out Oops)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSSyt8throwing4OopsOIegnrzr_SSACIeggzo_TR : $@convention(thin) (@guaranteed String, @guaranteed @callee_guaranteed (@in_guaranteed String) -> (@out (), @error_indirect Oops)) -> @error Oops {
+// %0                                             // user: %3
+// %1                                             // user: %6
+bb0(%0 : @guaranteed $String, %1 : @guaranteed $@callee_guaranteed (@in_guaranteed String) -> (@out (), @error_indirect Oops)):
+  %2 = alloc_stack $String                        // users: %12, %18, %3
+  %3 = store_borrow %0 to %2                      // users: %11, %17, %6
+  %4 = alloc_stack $()                            // users: %10, %16, %6
+  %5 = alloc_stack $Oops                          // users: %9, %15, %14, %6
+  try_apply %1(%4, %5, %3) : $@callee_guaranteed (@in_guaranteed String) -> (@out (), @error_indirect Oops), normal bb1, error bb2 // id: %6
+
+bb1(%7 : $()):                                    // Preds: bb0
+  %8 = tuple ()                                   // user: %13
+  dealloc_stack %5                                // id: %9
+  dealloc_stack %4                                // id: %10
+  end_borrow %3                                   // id: %11
+  dealloc_stack %2                                // id: %12
+  return %8                                       // id: %13
+
+bb2:                                              // Preds: bb0
+  %14 = load [trivial] %5                         // user: %19
+  dealloc_stack %5                                // id: %15
+  dealloc_stack %4                                // id: %16
+  end_borrow %3                                   // id: %17
+  dealloc_stack %2                                // id: %18
+  throw %14                                       // id: %19
+} // end sil function '$eSSyt8throwing4OopsOIegnrzr_SSACIeggzo_TR'
+
+// implicit closure #1 in nothing(_:)
+// Isolation: nonisolated
+sil private [transparent] [ossa] @$e8throwing7nothingySbySSAA4OopsOYKcSgFSbyKXEfu_ : $@convention(thin) @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> {
+// %0 "$return_value"                             // user: %6
+bb0(%0 : $*Bool):
+  debug_value undef : $any Error, var, name "$error", argno 1 // id: %1
+  %2 = integer_literal $Builtin.Int1, 0           // user: %5
+  %3 = metatype $@thin Bool.Type                  // user: %5
+  // function_ref Bool.init(_builtinBooleanLiteral:)
+  %4 = function_ref @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %5
+  %5 = apply %4(%2, %3) : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %6
+  store %5 to [trivial] %0                        // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function '$e8throwing7nothingySbySSAA4OopsOYKcSgFSbyKXEfu_'
+
+// generic<A>(_:)
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e8throwing7genericySbs6UInt64VSixYKcSgs5ErrorRzlF : $@convention(thin) <E where E : Error> (@guaranteed Optional<@callee_guaranteed @substituted <τ_0_0> (Int) -> (UInt64, @error_indirect τ_0_0) for <E>>) -> Bool {
+// %0 "s"                                         // users: %43, %5, %1
+bb0(%0 : @guaranteed $Optional<@callee_guaranteed @substituted <τ_0_0> (Int) -> (UInt64, @error_indirect τ_0_0) for <E>>):
+  debug_value %0, let, name "s", argno 1          // id: %1
+  %2 = alloc_stack $Bool                          // users: %42, %41, %37
+  %3 = alloc_stack $Optional<Bool>                // users: %40, %31, %24
+  %4 = alloc_stack $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, E, UInt64>> // users: %30, %29, %24, %17
+  %5 = copy_value %0                              // user: %6
+  switch_enum %5, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2 // id: %6
+
+// %7                                             // user: %8
+bb1(%7 : @owned $@callee_guaranteed @substituted <τ_0_0> (Int) -> (UInt64, @error_indirect τ_0_0) for <E>): // Preds: bb0
+  %8 = convert_function %7 to $@callee_guaranteed (Int) -> (UInt64, @error_indirect E) // user: %10
+  // function_ref thunk for @escaping @callee_guaranteed (@unowned Int) -> (@unowned UInt64, @error @out A)
+  %9 = function_ref @$eSis6UInt64VxIegydzr_SiABxIegnrzr_s5ErrorRzlTR : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (UInt64, @error_indirect τ_0_0)) -> (@out UInt64, @error_indirect τ_0_0) // user: %10
+  %10 = partial_apply [callee_guaranteed] %9<E>(%8) : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (UInt64, @error_indirect τ_0_0)) -> (@out UInt64, @error_indirect τ_0_0) // user: %11
+  %11 = convert_function %10 to $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, E, UInt64> // user: %12
+  %12 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, E, UInt64>>, #Optional.some!enumelt, %11 // user: %13
+  br bb3(%12)                                     // id: %13
+
+bb2:                                              // Preds: bb0
+  %14 = enum $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, E, UInt64>>, #Optional.none!enumelt // user: %15; ownership: none
+  br bb3(%14)                                     // id: %15
+
+// %16                                            // user: %17
+bb3(%16 : @owned $Optional<@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, E, UInt64>>): // Preds: bb2 bb1
+  store %16 to [init] %4                          // id: %17
+  // function_ref closure #1 in generic<A>(_:)
+  %18 = function_ref @$e8throwing7genericySbs6UInt64VSixYKcSgs5ErrorRzlFSbADSixYKcXEfU_ : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, τ_0_0, UInt64>) -> (@out Bool, @error_indirect Never) // user: %19
+  %19 = partial_apply [callee_guaranteed] %18<E>() : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, τ_0_0, UInt64>) -> (@out Bool, @error_indirect Never) // user: %20
+  %20 = convert_function %19 to $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int) throws(E) -> UInt64, Never, Bool> // users: %28, %21
+  %21 = convert_escape_to_noescape [not_guaranteed] %20 to $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <(Int) throws(E) -> UInt64, Never, Bool> // users: %27, %24
+  // function_ref Optional.map<A, B>(_:)
+  %22 = function_ref @$eSq3mapyqd_0_Sgqd_0_xqd__YKXEqd__YKs5ErrorRd__Ri_d_0_r0_lF : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0) // user: %24
+  %23 = alloc_stack $Never                        // users: %26, %24
+  try_apply %22<(Int) throws(E) -> UInt64, Never, Bool>(%3, %23, %21, %4) : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0), normal bb4, error bb6 // id: %24
+
+bb4(%25 : $()):                                   // Preds: bb3
+  dealloc_stack %23                               // id: %26
+  destroy_value %21                               // id: %27
+  destroy_value %20                               // id: %28
+  destroy_addr %4                                 // id: %29
+  dealloc_stack %4                                // id: %30
+  %31 = load [trivial] %3                         // user: %33
+  %32 = alloc_stack $Optional<Bool>               // users: %39, %37, %33
+  store %31 to [trivial] %32                      // id: %33
+  // function_ref implicit closure #1 in generic<A>(_:)
+  %34 = function_ref @$e8throwing7genericySbs6UInt64VSixYKcSgs5ErrorRzlFSbyKXEfu_ : $@convention(thin) @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> // user: %35
+  %35 = thin_to_thick_function %34 to $@noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> // user: %37; ownership: none
+  // function_ref ?? infix<A>(_:_:)
+  %36 = function_ref @$es2qqoiyxxSgn_xyKXKtKRi_zlF : $@convention(thin) <τ_0_0 where τ_0_0 : ~Copyable> (@in Optional<τ_0_0>, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <τ_0_0>) -> (@out τ_0_0, @error any Error) // user: %37
+  try_apply %36<Bool>(%2, %32, %35) : $@convention(thin) <τ_0_0 where τ_0_0 : ~Copyable> (@in Optional<τ_0_0>, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <τ_0_0>) -> (@out τ_0_0, @error any Error), normal bb5, error bb7 // id: %37
+
+bb5(%38 : $()):                                   // Preds: bb4
+  dealloc_stack %32                               // id: %39
+  dealloc_stack %3                                // id: %40
+  %41 = load [trivial] %2                         // user: %44
+  dealloc_stack %2                                // id: %42
+  end_formal_scope %0                             // id: %43
+  return %41                                      // id: %44
+
+bb6:                                              // Preds: bb3
+  unreachable                                     // id: %45
+
+bb7(%46 : @owned $any Error):                     // Preds: bb4
+  unreachable                                     // id: %47
+} // end sil function '$e8throwing7genericySbs6UInt64VSixYKcSgs5ErrorRzlF'
+
+// thunk for @escaping @callee_guaranteed (@unowned Int) -> (@unowned UInt64, @error @out A)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSis6UInt64VxIegydzr_SiABxIegnrzr_s5ErrorRzlTR : $@convention(thin) <E where E : Error> (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (UInt64, @error_indirect E)) -> (@out UInt64, @error_indirect E) {
+// %0                                             // user: %8
+// %1                                             // user: %14
+// %2                                             // user: %4
+// %3                                             // user: %6
+bb0(%0 : $*UInt64, %1 : $*E, %2 : $*Int, %3 : @guaranteed $@callee_guaranteed (Int) -> (UInt64, @error_indirect E)):
+  %4 = load [trivial] %2                          // user: %6
+  %5 = alloc_stack $E                             // users: %10, %16, %13, %6
+  try_apply %3(%5, %4) : $@callee_guaranteed (Int) -> (UInt64, @error_indirect E), normal bb1, error bb2 // id: %6
+
+// %7                                             // user: %8
+bb1(%7 : $UInt64):                                // Preds: bb0
+  store %7 to [trivial] %0                        // id: %8
+  %9 = tuple ()                                   // user: %11
+  dealloc_stack %5                                // id: %10
+  return %9                                       // id: %11
+
+bb2:                                              // Preds: bb0
+  %12 = alloc_stack $E                            // users: %15, %14, %13
+  copy_addr [take] %5 to [init] %12               // id: %13
+  copy_addr [take] %12 to [init] %1               // id: %14
+  dealloc_stack %12                               // id: %15
+  dealloc_stack %5                                // id: %16
+  throw_addr                                      // id: %17
+} // end sil function '$eSis6UInt64VxIegydzr_SiABxIegnrzr_s5ErrorRzlTR'
+
+// closure #1 in generic<A>(_:)
+// Isolation: nonisolated
+sil private [ossa] @$e8throwing7genericySbs6UInt64VSixYKcSgs5ErrorRzlFSbADSixYKcXEfU_ : $@convention(thin) <E where E : Error> (@in_guaranteed @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, E, UInt64>) -> (@out Bool, @error_indirect Never) {
+// %0 "$return_value"                             // user: %37
+// %1 "$error"
+// %2 "$0"                                        // user: %3
+bb0(%0 : $*Bool, %1 : $*Never, %2 : $*@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, E, UInt64>):
+  %3 = load_borrow %2                             // users: %40, %4
+  %4 = copy_value %3                              // user: %5
+  %5 = convert_function %4 to $@callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect E) // user: %7
+  // function_ref thunk for @escaping @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error @out A)
+  %6 = function_ref @$eSis6UInt64VxIegnrzr_SiABxIegydzr_s5ErrorRzlTR : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect τ_0_0)) -> (UInt64, @error_indirect τ_0_0) // user: %7
+  %7 = partial_apply [callee_guaranteed] %6<E>(%5) : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect τ_0_0)) -> (UInt64, @error_indirect τ_0_0) // user: %8
+  %8 = convert_function %7 to $@callee_guaranteed @substituted <τ_0_0> (Int) -> (UInt64, @error_indirect τ_0_0) for <E> // users: %39, %38, %11, %9
+  debug_value %8, let, name "$0", argno 1         // id: %9
+  %10 = metatype $@thin Optional<UInt64>.Type     // user: %34
+  %11 = begin_borrow %8                           // users: %25, %49, %12
+  %12 = copy_value %11                            // users: %24, %48, %18
+  %13 = integer_literal $Builtin.IntLiteral, 1    // user: %16
+  %14 = metatype $@thin Int.Type                  // user: %16
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %15 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %16
+  %16 = apply %15(%13, %14) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %19
+  %17 = alloc_stack $E                            // users: %22, %19, %47, %45
+  %18 = begin_borrow %12                          // users: %21, %19, %46
+  try_apply %18(%17, %16) : $@callee_guaranteed @substituted <τ_0_0> (Int) -> (UInt64, @error_indirect τ_0_0) for <E>, normal bb1, error bb4 // id: %19
+
+// %20                                            // user: %23
+bb1(%20 : $UInt64):                               // Preds: bb0
+  end_borrow %18                                  // id: %21
+  dealloc_stack %17                               // id: %22
+  %23 = enum $Optional<UInt64>, #Optional.some!enumelt, %20 // user: %26
+  destroy_value %12                               // id: %24
+  end_borrow %11                                  // id: %25
+  br bb2(%23)                                     // id: %26
+
+// %27                                            // user: %29
+bb2(%27 : $Optional<UInt64>):                     // Preds: bb3 bb1
+  %28 = alloc_stack $Optional<UInt64>             // users: %36, %34, %29
+  store %27 to [trivial] %28                      // id: %29
+  %30 = enum $Optional<UInt64>, #Optional.none!enumelt // user: %32
+  %31 = alloc_stack $Optional<UInt64>             // users: %35, %34, %32
+  store %30 to [trivial] %31                      // id: %32
+  // function_ref static Optional<A>.== infix(_:_:)
+  %33 = function_ref @$eSqsSQRzlE2eeoiySbxSg_ABtFZ : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool // user: %34
+  %34 = apply %33<UInt64>(%28, %31, %10) : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool // user: %37
+  dealloc_stack %31                               // id: %35
+  dealloc_stack %28                               // id: %36
+  store %34 to [trivial] %0                       // id: %37
+  end_formal_scope %8                             // id: %38
+  destroy_value %8                                // id: %39
+  end_borrow %3                                   // id: %40
+  %41 = tuple ()                                  // user: %42
+  return %41                                      // id: %42
+
+bb3:                                              // Preds: bb4
+  %43 = enum $Optional<UInt64>, #Optional.none!enumelt // user: %44
+  br bb2(%43)                                     // id: %44
+
+bb4:                                              // Preds: bb0
+  destroy_addr %17                                // id: %45
+  end_borrow %18                                  // id: %46
+  dealloc_stack %17                               // id: %47
+  destroy_value %12                               // id: %48
+  end_borrow %11                                  // id: %49
+  br bb3                                          // id: %50
+} // end sil function '$e8throwing7genericySbs6UInt64VSixYKcSgs5ErrorRzlFSbADSixYKcXEfU_'
+
+// thunk for @escaping @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error @out A)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eSis6UInt64VxIegnrzr_SiABxIegydzr_s5ErrorRzlTR : $@convention(thin) <E where E : Error> (Int, @guaranteed @callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect E)) -> (UInt64, @error_indirect E) {
+// %0                                             // user: %16
+// %1                                             // user: %4
+// %2                                             // user: %7
+bb0(%0 : $*E, %1 : $Int, %2 : @guaranteed $@callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect E)):
+  %3 = alloc_stack $Int                           // users: %12, %20, %7, %4
+  store %1 to [trivial] %3                        // id: %4
+  %5 = alloc_stack $UInt64                        // users: %11, %9, %19, %7
+  %6 = alloc_stack $E                             // users: %10, %18, %15, %7
+  try_apply %2(%5, %6, %3) : $@callee_guaranteed (@in_guaranteed Int) -> (@out UInt64, @error_indirect E), normal bb1, error bb2 // id: %7
+
+bb1(%8 : $()):                                    // Preds: bb0
+  %9 = load [trivial] %5                          // user: %13
+  dealloc_stack %6                                // id: %10
+  dealloc_stack %5                                // id: %11
+  dealloc_stack %3                                // id: %12
+  return %9                                       // id: %13
+
+bb2:                                              // Preds: bb0
+  %14 = alloc_stack $E                            // users: %17, %16, %15
+  copy_addr [take] %6 to [init] %14               // id: %15
+  copy_addr [take] %14 to [init] %0               // id: %16
+  dealloc_stack %14                               // id: %17
+  dealloc_stack %6                                // id: %18
+  dealloc_stack %5                                // id: %19
+  dealloc_stack %3                                // id: %20
+  throw_addr                                      // id: %21
+} // end sil function '$eSis6UInt64VxIegnrzr_SiABxIegydzr_s5ErrorRzlTR'
+
+// static Optional<A>.== infix(_:_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$eSqsSQRzlE2eeoiySbxSg_ABtFZ : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool
+
+// implicit closure #1 in generic<A>(_:)
+// Isolation: nonisolated
+sil private [transparent] [ossa] @$e8throwing7genericySbs6UInt64VSixYKcSgs5ErrorRzlFSbyKXEfu_ : $@convention(thin) @substituted <τ_0_0> () -> (@out τ_0_0, @error any Error) for <Bool> {
+// %0 "$return_value"                             // user: %6
+bb0(%0 : $*Bool):
+  debug_value undef : $any Error, var, name "$error", argno 1 // id: %1
+  %2 = integer_literal $Builtin.Int1, 0           // user: %5
+  %3 = metatype $@thin Bool.Type                  // user: %5
+  // function_ref Bool.init(_builtinBooleanLiteral:)
+  %4 = function_ref @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %5
+  %5 = apply %4(%2, %3) : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %6
+  store %5 to [trivial] %0                        // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function '$e8throwing7genericySbs6UInt64VSixYKcSgs5ErrorRzlFSbyKXEfu_'
+
+// fields(_:_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing6fieldsySbAA6HolderVySSSiAA4OopsOYKcG_AA7ThrowerVySiAFGtF : $@convention(thin) (@guaranteed Holder<(Int) throws(Oops) -> String>, @guaranteed Thrower<Int, Oops>) -> Bool {
+// %0 "a"                                         // users: %48, %6, %2
+// %1 "b"                                         // users: %47, %39, %3
+bb0(%0 : @guaranteed $Holder<(Int) throws(Oops) -> String>, %1 : @guaranteed $Thrower<Int, Oops>):
+  debug_value %0, let, name "a", argno 1          // id: %2
+  debug_value %1, let, name "b", argno 2          // id: %3
+  %4 = metatype $@thin Bool.Type                  // user: %43
+  %5 = metatype $@thin Optional<String>.Type      // user: %34
+  %6 = struct_extract %0, #Holder.f               // user: %7
+  %7 = copy_value %6                              // users: %25, %55, %16
+  %8 = alloc_stack $String                        // users: %24, %22, %17, %54
+  %9 = integer_literal $Builtin.IntLiteral, 1     // user: %12
+  %10 = metatype $@thin Int.Type                  // user: %12
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %11 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %12
+  %12 = apply %11(%9, %10) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %14
+  %13 = alloc_stack $Int                          // users: %21, %17, %53, %14
+  store %12 to [trivial] %13                      // id: %14
+  %15 = alloc_stack $Oops                         // users: %20, %17, %52, %50
+  %16 = begin_borrow %7                           // users: %19, %17, %51
+  try_apply %16(%8, %15, %13) : $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, String>, normal bb1, error bb4 // id: %17
+
+bb1(%18 : $()):                                   // Preds: bb0
+  end_borrow %16                                  // id: %19
+  dealloc_stack %15                               // id: %20
+  dealloc_stack %13                               // id: %21
+  %22 = load [take] %8                            // user: %23
+  %23 = enum $Optional<String>, #Optional.some!enumelt, %22 // user: %26
+  dealloc_stack %8                                // id: %24
+  destroy_value %7                                // id: %25
+  br bb2(%23)                                     // id: %26
+
+// %27                                            // user: %29
+bb2(%27 : @owned $Optional<String>):              // Preds: bb4 bb1
+  %28 = alloc_stack $Optional<String>             // users: %37, %36, %34, %29
+  store %27 to [init] %28                         // id: %29
+  %30 = enum $Optional<String>, #Optional.none!enumelt // user: %32; ownership: none
+  %31 = alloc_stack $Optional<String>             // users: %35, %34, %32
+  store %30 to [trivial] %31                      // id: %32
+  // function_ref static Optional<A>.== infix(_:_:)
+  %33 = function_ref @$eSqsSQRzlE2eeoiySbxSg_ABtFZ : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool // user: %34
+  %34 = apply %33<String>(%28, %31, %5) : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool // user: %43
+  dealloc_stack %31                               // id: %35
+  destroy_addr %28                                // id: %36
+  dealloc_stack %28                               // id: %37
+  // function_ref implicit closure #1 in fields(_:_:)
+  %38 = function_ref @$e8throwing6fieldsySbAA6HolderVySSSiAA4OopsOYKcG_AA7ThrowerVySiAFGtFSbyKXEfu_ : $@convention(thin) (@guaranteed Thrower<Int, Oops>) -> (Bool, @error any Error) // user: %40
+  %39 = copy_value %1                             // user: %40
+  %40 = partial_apply [callee_guaranteed] %38(%39) : $@convention(thin) (@guaranteed Thrower<Int, Oops>) -> (Bool, @error any Error) // users: %46, %41
+  %41 = convert_escape_to_noescape [not_guaranteed] %40 to $@noescape @callee_guaranteed () -> (Bool, @error any Error) // users: %45, %43
+  // function_ref static Bool.&& infix(_:_:)
+  %42 = function_ref @$eSb2aaoiyS2b_SbyKXKtKFZ : $@convention(method) (Bool, @guaranteed @noescape @callee_guaranteed () -> (Bool, @error any Error), @thin Bool.Type) -> (Bool, @error any Error) // user: %43
+  try_apply %42(%34, %41, %4) : $@convention(method) (Bool, @guaranteed @noescape @callee_guaranteed () -> (Bool, @error any Error), @thin Bool.Type) -> (Bool, @error any Error), normal bb3, error bb5 // id: %43
+
+// %44                                            // user: %49
+bb3(%44 : $Bool):                                 // Preds: bb2
+  destroy_value %41                               // id: %45
+  destroy_value %40                               // id: %46
+  end_formal_scope %1                             // id: %47
+  end_formal_scope %0                             // id: %48
+  return %44                                      // id: %49
+
+bb4:                                              // Preds: bb0
+  destroy_addr %15                                // id: %50
+  end_borrow %16                                  // id: %51
+  dealloc_stack %15                               // id: %52
+  dealloc_stack %13                               // id: %53
+  dealloc_stack %8                                // id: %54
+  destroy_value %7                                // id: %55
+  %56 = enum $Optional<String>, #Optional.none!enumelt // user: %57; ownership: none
+  br bb2(%56)                                     // id: %57
+
+bb5(%58 : @owned $any Error):                     // Preds: bb2
+  unreachable                                     // id: %59
+} // end sil function '$e8throwing6fieldsySbAA6HolderVySSSiAA4OopsOYKcG_AA7ThrowerVySiAFGtF'
+
+// implicit closure #1 in fields(_:_:)
+// Isolation: nonisolated
+sil private [transparent] [ossa] @$e8throwing6fieldsySbAA6HolderVySSSiAA4OopsOYKcG_AA7ThrowerVySiAFGtFSbyKXEfu_ : $@convention(thin) (@guaranteed Thrower<Int, Oops>) -> (Bool, @error any Error) {
+// %0 "b"                                         // users: %35, %4, %2
+bb0(%0 : @closureCapture @guaranteed $Thrower<Int, Oops>):
+  debug_value undef : $any Error, var, name "$error", argno 1 // id: %1
+  debug_value %0, let, name "b", argno 2          // id: %2
+  %3 = metatype $@thin Optional<Int>.Type         // user: %32
+  %4 = struct_extract %0, #Thrower.f              // user: %5
+  %5 = copy_value %4                              // users: %23, %44, %14
+  %6 = alloc_stack $Int                           // users: %22, %20, %15, %43
+  %7 = integer_literal $Builtin.IntLiteral, 2     // user: %10
+  %8 = metatype $@thin Int.Type                   // user: %10
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %9 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %10
+  %10 = apply %9(%7, %8) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %12
+  %11 = alloc_stack $Int                          // users: %19, %15, %42, %12
+  store %10 to [trivial] %11                      // id: %12
+  %13 = alloc_stack $Oops                         // users: %18, %15, %41, %39
+  %14 = begin_borrow %5                           // users: %17, %15, %40
+  try_apply %14(%6, %13, %11) : $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, Int>, normal bb1, error bb4 // id: %15
+
+bb1(%16 : $()):                                   // Preds: bb0
+  end_borrow %14                                  // id: %17
+  dealloc_stack %13                               // id: %18
+  dealloc_stack %11                               // id: %19
+  %20 = load [trivial] %6                         // user: %21
+  %21 = enum $Optional<Int>, #Optional.some!enumelt, %20 // user: %24
+  dealloc_stack %6                                // id: %22
+  destroy_value %5                                // id: %23
+  br bb2(%21)                                     // id: %24
+
+// %25                                            // user: %27
+bb2(%25 : $Optional<Int>):                        // Preds: bb3 bb1
+  %26 = alloc_stack $Optional<Int>                // users: %34, %32, %27
+  store %25 to [trivial] %26                      // id: %27
+  %28 = enum $Optional<Int>, #Optional.none!enumelt // user: %30
+  %29 = alloc_stack $Optional<Int>                // users: %33, %32, %30
+  store %28 to [trivial] %29                      // id: %30
+  // function_ref static Optional<A>.== infix(_:_:)
+  %31 = function_ref @$eSqsSQRzlE2eeoiySbxSg_ABtFZ : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool // user: %32
+  %32 = apply %31<Int>(%26, %29, %3) : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool // user: %36
+  dealloc_stack %29                               // id: %33
+  dealloc_stack %26                               // id: %34
+  end_formal_scope %0                             // id: %35
+  return %32                                      // id: %36
+
+bb3:                                              // Preds: bb4
+  %37 = enum $Optional<Int>, #Optional.none!enumelt // user: %38
+  br bb2(%37)                                     // id: %38
+
+bb4:                                              // Preds: bb0
+  destroy_addr %13                                // id: %39
+  end_borrow %14                                  // id: %40
+  dealloc_stack %13                               // id: %41
+  dealloc_stack %11                               // id: %42
+  dealloc_stack %6                                // id: %43
+  destroy_value %5                                // id: %44
+  br bb3                                          // id: %45
+} // end sil function '$e8throwing6fieldsySbAA6HolderVySSSiAA4OopsOYKcG_AA7ThrowerVySiAFGtFSbyKXEfu_'
+
+// static Bool.&& infix(_:_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] [heuristic_always_inline] @$eSb2aaoiyS2b_SbyKXKtKFZ : $@convention(method) (Bool, @guaranteed @noescape @callee_guaranteed () -> (Bool, @error any Error), @thin Bool.Type) -> (Bool, @error any Error)
+
+// list()
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing4listSayS2iAA4OopsOYKcGyF : $@convention(thin) () -> @owned Array<(Int) throws(Oops) -> Int> {
+bb0:
+  %0 = integer_literal $Builtin.Word, 1           // user: %2
+  // function_ref _allocateUninitializedArray<A>(_:)
+  %1 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %2
+  %2 = apply %1<(Int) throws(Oops) -> Int>(%0) : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %3
+  (%3, %4) = destructure_tuple %2                 // users: %19, %5
+  %5 = begin_borrow %3                            // users: %17, %6
+  %6 = struct_extract %5, #Array._buffer          // user: %7
+  %7 = struct_extract %6, #_ContiguousArrayBuffer._storage // user: %8
+  %8 = ref_tail_addr %7, $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, Int> // user: %10
+  %9 = integer_literal $Builtin.Word, 0           // user: %10
+  %10 = index_addr [projection] %8, %9            // user: %16
+  // function_ref f #1 (_:) in list()
+  %11 = function_ref @$e8throwing4listSayS2iAA4OopsOYKcGyF1fL_yS2iADYKF : $@convention(thin) (Int) -> (Int, @error Oops) // user: %12
+  %12 = thin_to_thick_function %11 to $@callee_guaranteed (Int) -> (Int, @error Oops) // user: %14; ownership: none
+  // function_ref thunk for @escaping @callee_guaranteed (@unowned Int) -> (@unowned Int, @error @owned Oops)
+  %13 = function_ref @$eS2i8throwing4OopsOIegydzo_S2iACIegnrzr_TR : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (Int, @error Oops)) -> (@out Int, @error_indirect Oops) // user: %14
+  %14 = partial_apply [callee_guaranteed] %13(%12) : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (Int, @error Oops)) -> (@out Int, @error_indirect Oops) // user: %15
+  %15 = convert_function %14 to $@callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <Int, Oops, Int> // user: %16
+  store %15 to [init] %10                         // id: %16
+  end_borrow %5                                   // id: %17
+  // function_ref _finalizeUninitializedArray<A>(_:)
+  %18 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlF : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> // user: %19
+  %19 = apply %18<(Int) throws(Oops) -> Int>(%3) : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> // user: %20
+  return %19                                      // id: %20
+} // end sil function '$e8throwing4listSayS2iAA4OopsOYKcGyF'
+
+// f #1 (_:) in list()
+// Isolation: nonisolated
+sil private [ossa] @$e8throwing4listSayS2iAA4OopsOYKcGyF1fL_yS2iADYKF : $@convention(thin) (Int) -> (Int, @error Oops) {
+// %0 "x"                                         // users: %24, %27, %26, %9, %1
+bb0(%0 : $Int):
+  debug_value %0, let, name "x", argno 1          // id: %1
+  debug_value undef : $Oops, var, name "$error", argno 2 // id: %2
+  %3 = metatype $@thin Int.Type                   // user: %9
+  %4 = integer_literal $Builtin.IntLiteral, 0     // user: %7
+  %5 = metatype $@thin Int.Type                   // user: %7
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %6 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %7
+  %7 = apply %6(%4, %5) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %9
+  // function_ref static Int.== infix(_:_:)
+  %8 = function_ref @$eSi2eeoiySbSi_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %9
+  %9 = apply %8(%0, %7, %3) : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %10
+  %10 = struct_extract %9, #Bool._value           // user: %11
+  cond_br %10, bb1, bb2                           // id: %11
+
+bb1:                                              // Preds: bb0
+  %12 = metatype $@thin Oops.Type
+  %13 = integer_literal $Builtin.IntLiteral, 1    // user: %16
+  %14 = metatype $@thin Int.Type                  // user: %16
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %15 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %16
+  %16 = apply %15(%13, %14) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %17
+  %17 = enum $Oops, #Oops.bad!enumelt, %16        // user: %19
+  %18 = alloc_stack $Oops                         // users: %23, %22, %21, %19
+  store %17 to [trivial] %18                      // id: %19
+  // function_ref swift_willThrowTyped
+  %20 = function_ref @swift_willThrowTyped : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> () // user: %21
+  %21 = apply %20<Oops>(%18) : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> ()
+  %22 = load [trivial] %18                        // user: %25
+  dealloc_stack %18                               // id: %23
+  end_formal_scope %0                             // id: %24
+  throw %22                                       // id: %25
+
+bb2:                                              // Preds: bb0
+  end_formal_scope %0                             // id: %26
+  return %0                                       // id: %27
+} // end sil function '$e8throwing4listSayS2iAA4OopsOYKcGyF1fL_yS2iADYKF'
+
+// static Int.== infix(_:_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$eSi2eeoiySbSi_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Bool
+
+// swift_willThrowTyped
+// Isolation: unspecified
+sil [export_implementation] @swift_willThrowTyped : $@convention(thin) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> ()
+
+// _allocateUninitializedArray<A>(_:)
+// Isolation: unspecified
+sil [serialized] [heuristic_always_inline] [_semantics "array.uninitialized_intrinsic"] @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer)
+
+// thunk for @escaping @callee_guaranteed (@unowned Int) -> (@unowned Int, @error @owned Oops)
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [ossa] @$eS2i8throwing4OopsOIegydzo_S2iACIegnrzr_TR : $@convention(thin) (@in_guaranteed Int, @guaranteed @callee_guaranteed (Int) -> (Int, @error Oops)) -> (@out Int, @error_indirect Oops) {
+// %0                                             // user: %7
+// %1                                             // user: %11
+// %2                                             // user: %4
+// %3                                             // user: %5
+bb0(%0 : $*Int, %1 : $*Oops, %2 : $*Int, %3 : @guaranteed $@callee_guaranteed (Int) -> (Int, @error Oops)):
+  %4 = load [trivial] %2                          // user: %5
+  try_apply %3(%4) : $@callee_guaranteed (Int) -> (Int, @error Oops), normal bb1, error bb2 // id: %5
+
+// %6                                             // user: %7
+bb1(%6 : $Int):                                   // Preds: bb0
+  store %6 to [trivial] %0                        // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+
+// %10                                            // user: %11
+bb2(%10 : $Oops):                                 // Preds: bb0
+  store %10 to [trivial] %1                       // id: %11
+  throw_addr                                      // id: %12
+} // end sil function '$eS2i8throwing4OopsOIegydzo_S2iACIegnrzr_TR'
+
+// _finalizeUninitializedArray<A>(_:)
+// Isolation: unspecified
+sil hidden_external [serialized] [export_implementation] [readnone] [_semantics "array.finalize_intrinsic"] @$es27_finalizeUninitializedArrayySayxGABnlF : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> {
+[%0: escape! v** => %r.v**, escape! v**.c*.v** => %r.v**.c*.v**]
+} // end sil function '$es27_finalizeUninitializedArrayySayxGABnlF'
+
+// default argument 2 of Command.run(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing7CommandO3runyACSaySSG_SSSgSDyS2i_SitGs5UInt8VtcACmFfA1_ : $@convention(thin) () -> @owned Dictionary<Int, (Int, Int)> {
+bb0:
+  %0 = integer_literal $Builtin.Word, 1           // user: %2
+  // function_ref _allocateUninitializedArray<A>(_:)
+  %1 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %2
+  %2 = apply %1<(Int, (Int, Int))>(%0) : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %3
+  (%3, %4) = destructure_tuple %2                 // users: %32, %5
+  %5 = begin_borrow %3                            // users: %30, %6
+  %6 = struct_extract %5, #Array._buffer          // user: %7
+  %7 = struct_extract %6, #_ContiguousArrayBuffer._storage // user: %8
+  %8 = ref_tail_addr %7, $(Int, (Int, Int))       // user: %10
+  %9 = integer_literal $Builtin.Word, 0           // user: %10
+  %10 = index_addr [projection] %8, %9            // users: %12, %11
+  %11 = tuple_element_addr %10, 0                 // user: %17
+  %12 = tuple_element_addr %10, 1                 // users: %19, %18
+  %13 = integer_literal $Builtin.IntLiteral, 1    // user: %16
+  %14 = metatype $@thin Int.Type                  // user: %16
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %15 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %16
+  %16 = apply %15(%13, %14) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %17
+  store %16 to [trivial] %11                      // id: %17
+  %18 = tuple_element_addr %12, 0                 // user: %24
+  %19 = tuple_element_addr %12, 1                 // user: %29
+  %20 = integer_literal $Builtin.IntLiteral, 2    // user: %23
+  %21 = metatype $@thin Int.Type                  // user: %23
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %22 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %23
+  %23 = apply %22(%20, %21) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %24
+  store %23 to [trivial] %18                      // id: %24
+  %25 = integer_literal $Builtin.IntLiteral, 3    // user: %28
+  %26 = metatype $@thin Int.Type                  // user: %28
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %27 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %28
+  %28 = apply %27(%25, %26) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %29
+  store %28 to [trivial] %19                      // id: %29
+  end_borrow %5                                   // id: %30
+  // function_ref _finalizeUninitializedArray<A>(_:)
+  %31 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlF : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> // user: %32
+  %32 = apply %31<(Int, (Int, Int))>(%3) : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> // user: %35
+  %33 = metatype $@thin Dictionary<Int, (Int, Int)>.Type // user: %35
+  // function_ref Dictionary.init(dictionaryLiteral:)
+  %34 = function_ref @$eSD17dictionaryLiteralSDyxq_Gx_q_td_tcfC : $@convention(method) <τ_0_0, τ_0_1 where τ_0_0 : Hashable> (@owned Array<(τ_0_0, τ_0_1)>, @thin Dictionary<τ_0_0, τ_0_1>.Type) -> @owned Dictionary<τ_0_0, τ_0_1> // user: %35
+  %35 = apply %34<Int, (Int, Int)>(%32, %33) : $@convention(method) <τ_0_0, τ_0_1 where τ_0_0 : Hashable> (@owned Array<(τ_0_0, τ_0_1)>, @thin Dictionary<τ_0_0, τ_0_1>.Type) -> @owned Dictionary<τ_0_0, τ_0_1> // user: %36
+  return %35                                      // id: %36
+} // end sil function '$e8throwing7CommandO3runyACSaySSG_SSSgSDyS2i_SitGs5UInt8VtcACmFfA1_'
+
+// Dictionary.init(dictionaryLiteral:)
+// Isolation: unspecified
+sil [serialized] [_semantics "optimize.sil.specialize.generic.size.never"] @$eSD17dictionaryLiteralSDyxq_Gx_q_td_tcfC : $@convention(method) <τ_0_0, τ_0_1 where τ_0_0 : Hashable> (@owned Array<(τ_0_0, τ_0_1)>, @thin Dictionary<τ_0_0, τ_0_1>.Type) -> @owned Dictionary<τ_0_0, τ_0_1>
+
+// default argument 3 of Command.run(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing7CommandO3runyACSaySSG_SSSgSDyS2i_SitGs5UInt8VtcACmFfA2_ : $@convention(thin) () -> UInt8 {
+bb0:
+  %0 = alloc_stack $UInt8                         // users: %25, %24, %22
+  %1 = metatype $@thin UInt8.Type
+  %2 = metatype $@thick UInt8.Type                // user: %22
+  %3 = string_literal utf8 "),"                   // user: %8
+  %4 = integer_literal $Builtin.Word, 2           // user: %8
+  %5 = integer_literal $Builtin.Int1, -1          // user: %8
+  %6 = metatype $@thin String.Type                // user: %8
+  // function_ref String.init(_builtinStringLiteral:utf8CodeUnitCount:isASCII:)
+  %7 = function_ref @$eSS21_builtinStringLiteral17utf8CodeUnitCount7isASCIISSBp_BwBi1_tcfC : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String // user: %8
+  %8 = apply %7(%3, %4, %5, %6) : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String // users: %13, %9
+  %9 = begin_borrow %8                            // users: %12, %11
+  // function_ref String.utf8.getter
+  %10 = function_ref @$eSS4utf8SS8UTF8ViewVvg : $@convention(method) (@guaranteed String) -> @owned String.UTF8View // user: %11
+  %11 = apply %10(%9) : $@convention(method) (@guaranteed String) -> @owned String.UTF8View // users: %18, %14
+  end_borrow %9                                   // id: %12
+  destroy_value %8                                // id: %13
+  %14 = begin_borrow %11                          // users: %17, %16
+  // function_ref String.UTF8View.count.getter
+  %15 = function_ref @$eSS8UTF8ViewV5countSivg : $@convention(method) (@guaranteed String.UTF8View) -> Int // user: %16
+  %16 = apply %15(%14) : $@convention(method) (@guaranteed String.UTF8View) -> Int // user: %20
+  end_borrow %14                                  // id: %17
+  destroy_value %11                               // id: %18
+  %19 = alloc_stack $Int                          // users: %23, %22, %20
+  store %16 to [trivial] %19                      // id: %20
+  // function_ref UnsignedInteger<>.init<A>(_:)
+  %21 = function_ref @$eSUss17FixedWidthIntegerRzrlEyxqd__cSzRd__lufC : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger, τ_0_0 : UnsignedInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0 // user: %22
+  %22 = apply %21<UInt8, Int>(%0, %19, %2) : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger, τ_0_0 : UnsignedInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0
+  dealloc_stack %19                               // id: %23
+  %24 = load [trivial] %0                         // user: %26
+  dealloc_stack %0                                // id: %25
+  return %24                                      // id: %26
+} // end sil function '$e8throwing7CommandO3runyACSaySSG_SSSgSDyS2i_SitGs5UInt8VtcACmFfA2_'
+
+// String.utf8.getter
+// Isolation: unspecified
+sil [serialized] [heuristic_always_inline] @$eSS4utf8SS8UTF8ViewVvg : $@convention(method) (@guaranteed String) -> @owned String.UTF8View
+
+// String.UTF8View.count.getter
+// Isolation: unspecified
+sil [serialized] [heuristic_always_inline] @$eSS8UTF8ViewV5countSivg : $@convention(method) (@guaranteed String.UTF8View) -> Int
+
+// UnsignedInteger<>.init<A>(_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] [_semantics "optimize.sil.specialize.generic.partial.never"] @$eSUss17FixedWidthIntegerRzrlEyxqd__cSzRd__lufC : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger, τ_0_0 : UnsignedInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0
+
+// command(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing7commandySiAA7CommandOF : $@convention(thin) (@guaranteed Command) -> Int {
+// %0 "c"                                         // users: %75, %2, %1
+bb0(%0 : @guaranteed $Command):
+  debug_value %0, let, name "c", argno 1          // id: %1
+  switch_enum %0, case #Command.run!enumelt: bb1, case #Command.none!enumelt: bb5 // id: %2
+
+// %3                                             // user: %4
+bb1(%3 : @guaranteed $(Array<String>, stdout: Optional<String>, Dictionary<Int, (Int, Int)>, end: UInt8)): // Preds: bb0
+  (%4, %5, %6, %7) = destructure_tuple %3         // users: %8, %10, %12
+  %8 = copy_value %4                              // user: %9
+  %9 = move_value [var_decl] %8                   // users: %67, %66, %18, %13
+  %10 = copy_value %5                             // user: %11
+  %11 = move_value [var_decl] %10                 // users: %65, %64, %22, %14
+  %12 = move_value [var_decl] %7                  // users: %63, %62, %54, %15
+  debug_value %9, let, name "a"                   // id: %13
+  debug_value %11, let, name "b"                  // id: %14
+  debug_value %12, let, name "end"                // id: %15
+  %16 = metatype $@thin Int.Type                  // user: %60
+  %17 = metatype $@thin Int.Type                  // user: %48
+  %18 = begin_borrow %9                           // users: %49, %20
+  // function_ref Array.count.getter
+  %19 = function_ref @$eSa5countSivg : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int // user: %20
+  %20 = apply %19<String>(%18) : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int // user: %48
+  %21 = metatype $@thin Optional<String>.Type     // user: %29
+  %22 = begin_borrow %11                          // users: %33, %24
+  %23 = alloc_stack $Optional<String>             // users: %32, %24
+  %24 = store_borrow %22 to %23                   // users: %31, %29
+  %25 = enum $Optional<String>, #Optional.none!enumelt // user: %27; ownership: none
+  %26 = alloc_stack $Optional<String>             // users: %30, %29, %27
+  store %25 to [trivial] %26                      // id: %27
+  // function_ref static Optional<A>.== infix(_:_:)
+  %28 = function_ref @$eSqsSQRzlE2eeoiySbxSg_ABtFZ : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool // user: %29
+  %29 = apply %28<String>(%24, %26, %21) : $@convention(method) <τ_0_0 where τ_0_0 : Equatable> (@in_guaranteed Optional<τ_0_0>, @in_guaranteed Optional<τ_0_0>, @thin Optional<τ_0_0>.Type) -> Bool // user: %34
+  dealloc_stack %26                               // id: %30
+  end_borrow %24                                  // id: %31
+  dealloc_stack %23                               // id: %32
+  end_borrow %22                                  // id: %33
+  %34 = struct_extract %29, #Bool._value          // user: %35
+  cond_br %34, bb2, bb3                           // id: %35
+
+bb2:                                              // Preds: bb1
+  %36 = integer_literal $Builtin.IntLiteral, 0    // user: %39
+  %37 = metatype $@thin Int.Type                  // user: %39
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %38 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %39
+  %39 = apply %38(%36, %37) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %40
+  br bb4(%39)                                     // id: %40
+
+bb3:                                              // Preds: bb1
+  %41 = integer_literal $Builtin.IntLiteral, 1    // user: %44
+  %42 = metatype $@thin Int.Type                  // user: %44
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %43 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %44
+  %44 = apply %43(%41, %42) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %45
+  br bb4(%44)                                     // id: %45
+
+// %46                                            // user: %48
+bb4(%46 : $Int):                                  // Preds: bb3 bb2
+  // function_ref static Int.+ infix(_:_:)
+  %47 = function_ref @$eSi1poiyS2i_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %48
+  %48 = apply %47(%20, %46, %17) : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %60
+  end_borrow %18                                  // id: %49
+  %50 = alloc_stack $Int                          // users: %61, %58, %56
+  %51 = metatype $@thin Int.Type
+  %52 = metatype $@thick Int.Type                 // user: %56
+  %53 = alloc_stack $UInt8                        // users: %57, %56, %54
+  store %12 to [trivial] %53                      // id: %54
+  // function_ref SignedInteger<>.init<A>(_:)
+  %55 = function_ref @$eSZss17FixedWidthIntegerRzrlEyxqd__cSzRd__lufC : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger, τ_0_0 : SignedInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0 // user: %56
+  %56 = apply %55<Int, UInt8>(%50, %53, %52) : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger, τ_0_0 : SignedInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0
+  dealloc_stack %53                               // id: %57
+  %58 = load [trivial] %50                        // user: %60
+  // function_ref static Int.+ infix(_:_:)
+  %59 = function_ref @$eSi1poiyS2i_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %60
+  %60 = apply %59(%48, %58, %16) : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %68
+  dealloc_stack %50                               // id: %61
+  end_formal_scope %12                            // id: %62
+  extend_lifetime %12                             // id: %63
+  end_formal_scope %11                            // id: %64
+  destroy_value %11                               // id: %65
+  end_formal_scope %9                             // id: %66
+  destroy_value %9                                // id: %67
+  br bb6(%60)                                     // id: %68
+
+bb5:                                              // Preds: bb0
+  %69 = integer_literal $Builtin.IntLiteral, 0    // user: %72
+  %70 = metatype $@thin Int.Type                  // user: %72
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %71 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %72
+  %72 = apply %71(%69, %70) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %73
+  br bb6(%72)                                     // id: %73
+
+// %74                                            // user: %76
+bb6(%74 : $Int):                                  // Preds: bb5 bb4
+  end_formal_scope %0                             // id: %75
+  return %74                                      // id: %76
+} // end sil function '$e8throwing7commandySiAA7CommandOF'
+
+// Array.count.getter
+// Isolation: unspecified
+sil [serialized] [_semantics "array.get_count"] @$eSa5countSivg : $@convention(method) <τ_0_0> (@guaranteed Array<τ_0_0>) -> Int
+
+// static Int.+ infix(_:_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$eSi1poiyS2i_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Int
+
+// SignedInteger<>.init<A>(_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] [_semantics "optimize.sil.specialize.generic.partial.never"] @$eSZss17FixedWidthIntegerRzrlEyxqd__cSzRd__lufC : $@convention(method) <τ_0_0 where τ_0_0 : FixedWidthInteger, τ_0_0 : SignedInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0
+
+// run()
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing3runAA7CommandOyF : $@convention(thin) () -> @owned Command {
+bb0:
+  %0 = metatype $@thin Command.Type
+  %1 = integer_literal $Builtin.Word, 1           // user: %3
+  // function_ref _allocateUninitializedArray<A>(_:)
+  %2 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %3
+  %3 = apply %2<String>(%1) : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %4
+  (%4, %5) = destructure_tuple %3                 // users: %21, %6
+  %6 = begin_borrow %4                            // users: %19, %7
+  %7 = struct_extract %6, #Array._buffer          // user: %8
+  %8 = struct_extract %7, #_ContiguousArrayBuffer._storage // user: %9
+  %9 = ref_tail_addr %8, $String                  // user: %11
+  %10 = integer_literal $Builtin.Word, 0          // user: %11
+  %11 = index_addr [projection] %9, %10           // user: %18
+  %12 = string_literal utf8 "a"                   // user: %17
+  %13 = integer_literal $Builtin.Word, 1          // user: %17
+  %14 = integer_literal $Builtin.Int1, -1         // user: %17
+  %15 = metatype $@thin String.Type               // user: %17
+  // function_ref String.init(_builtinStringLiteral:utf8CodeUnitCount:isASCII:)
+  %16 = function_ref @$eSS21_builtinStringLiteral17utf8CodeUnitCount7isASCIISSBp_BwBi1_tcfC : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String // user: %17
+  %17 = apply %16(%12, %13, %14, %15) : $@convention(method) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, @thin String.Type) -> @owned String // user: %18
+  store %17 to [init] %11                         // id: %18
+  end_borrow %6                                   // id: %19
+  // function_ref _finalizeUninitializedArray<A>(_:)
+  %20 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlF : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> // user: %21
+  %21 = apply %20<String>(%4) : $@convention(thin) <τ_0_0> (@owned Array<τ_0_0>) -> @owned Array<τ_0_0> // user: %27
+  %22 = enum $Optional<String>, #Optional.none!enumelt // user: %27; ownership: none
+  // function_ref default argument 2 of Command.run(_:)
+  %23 = function_ref @$e8throwing7CommandO3runyACSaySSG_SSSgSDyS2i_SitGs5UInt8VtcACmFfA1_ : $@convention(thin) () -> @owned Dictionary<Int, (Int, Int)> // user: %24
+  %24 = apply %23() : $@convention(thin) () -> @owned Dictionary<Int, (Int, Int)> // user: %27
+  // function_ref default argument 3 of Command.run(_:)
+  %25 = function_ref @$e8throwing7CommandO3runyACSaySSG_SSSgSDyS2i_SitGs5UInt8VtcACmFfA2_ : $@convention(thin) () -> UInt8 // user: %26
+  %26 = apply %25() : $@convention(thin) () -> UInt8 // user: %27
+  %27 = tuple $(Array<String>, stdout: Optional<String>, Dictionary<Int, (Int, Int)>, end: UInt8) (%21, %22, %24, %26) // user: %28
+  %28 = enum $Command, #Command.run!enumelt, %27  // user: %29
+  return %28                                      // id: %29
+} // end sil function '$e8throwing3runAA7CommandOyF'
+
+// aligned(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8throwing7alignedySiAA7AlignedVF : $@convention(thin) (Aligned) -> Int {
+// %0 "a"                                         // users: %3, %2, %1
+bb0(%0 : $Aligned):
+  debug_value %0, let, name "a", argno 1          // id: %1
+  %2 = struct_extract %0, #Aligned.a              // user: %4
+  end_formal_scope %0                             // id: %3
+  return %2                                       // id: %4
+} // end sil function '$e8throwing7alignedySiAA7AlignedVF'
+
+sil_witness_table shared Oops: Error module throwing {
+  method #Error._domain!getter: <Self where Self : Error> (Self) -> () -> String : @$e8throwing4OopsOs5ErrorAAsADP7_domainSSvgTW	// protocol witness for Error._domain.getter in conformance Oops
+  method #Error._code!getter: <Self where Self : Error> (Self) -> () -> Int : @$e8throwing4OopsOs5ErrorAAsADP5_codeSivgTW	// protocol witness for Error._code.getter in conformance Oops
+}
+
+
+
+// Mappings from '#fileID' to '#filePath':
+//   'throwing/throwing.swift' => 'throwing.swift'
+
+

@@ -60,7 +60,7 @@ final class VirtioBlock: BlockDevice {
 
     func interrupt() {
         guard transport.isrStatus() & 1 != 0 else { return }
-        if dma_load16(used + 2) != queue.usedIdx, let waiter = completionWaiter { unpark(waiter) }
+        if Machine.dmaLoad16(used + 2) != queue.usedIdx, let waiter = completionWaiter { unpark(waiter) }
     }
 
     private init(name: String, transport: VirtioModern, queue: VirtQueue, sectors: UInt64, readOnly: Bool,
@@ -99,10 +99,10 @@ final class VirtioBlock: BlockDevice {
                               readOnly: v.has(VirtioBlkFeature.readOnly), canFlush: v.has(VirtioBlkFeature.flush),
                               requestPhys: requestPhys, bouncePhys: bouncePhys)
         if interruptible {
-            let flags = irq_save()
+            let flags = Machine.irqSave()
             blk.nextInterruptDevice = diskInterruptHead
             diskInterruptHead = blk
-            irq_restore(flags)
+            Machine.irqRestore(flags)
             let command = pciRead32(dev.bus, dev.device, dev.function, 4)
             pciWrite32(dev.bus, dev.device, dev.function, 4, (command & 0xFFFF) & ~(1 << 10))
             picUnmask(irq)
@@ -135,7 +135,7 @@ final class VirtioBlock: BlockDevice {
         queue.notify()
 
         let deadline = ticks + 2 * timerHz
-        let canSleep = read_rflags() & (1 << 9) != 0
+        let canSleep = Machine.readRFLAGS() & (1 << 9) != 0
         if canSleep, let me = scheduler.current, !me.isMain {
             completionWaiter = me
             parkedRequests &+= 1
@@ -153,20 +153,20 @@ final class VirtioBlock: BlockDevice {
             if completionWaiter != nil {
                 // The IRQ may already have arrived before waiter publication;
                 // recheck after publishing, and bound the wait even on lost IRQs.
-                let flags = irq_save()
+                let flags = Machine.irqSave()
                 let pending = !queue.hasUsed
-                irq_restore(flags)
+                Machine.irqRestore(flags)
                 if pending { parkUntil(min(deadline, ticks + 1)) }
             } else if canSleep {
-                let flags = irq_save()
-                if !queue.hasUsed { sti_hlt() }
-                irq_restore(flags)
-            } else { cpu_pause() }
+                let flags = Machine.irqSave()
+                if !queue.hasUsed { Machine.stiHlt() }
+                Machine.irqRestore(flags)
+            } else { Machine.pause() }
         }
         _ = queue.popUsed()
         _ = transport.isrStatus() // reading ISR status acknowledges any interrupt
         requests += 1
-        guard dma_load8(req + 16) == 0 else { throw .io }
+        guard Machine.dmaLoad8(req + 16) == 0 else { throw .io }
     }
 
     override func readSectors(_ lba: UInt64, count: Int, into buf: UnsafeMutableRawBufferPointer) throws(BlockError) {
@@ -211,20 +211,22 @@ func diskInit() {
     for dev in virtioFind([VirtioPCIID.block, VirtioPCIID.blockTransitional]) {
         let name = "vd" + String(decoding: [letter], as: UTF8.self)
         guard let blk = VirtioBlock.probe(dev, name: name) else { continue }
-        let flags = irq_save()
+        let flags = Machine.irqSave()
         blockDevices.append(blk)
-        irq_restore(flags)
+        Machine.irqRestore(flags)
         print("\(name): virtio-blk at \(dev.location), \(blk.sectorCount) sectors (\(blk.byteCount >> 20) MiB)\(blk.readOnly ? ", read-only" : "")\(blk.canFlush ? "" : ", no flush")")
         letter += 1
     }
-    // Phase Y: FAT timestamps from the CMOS clock, and vda at /disk.
+    gptScan() // SH11: partitions as vda1, vda2...
+    // Phase Y: FAT timestamps from the CMOS clock, and vda at /disk (SH11: or
+    // a GPT disk's partitions at /boot and /disk, by type).
     fatClock = {
         let t = rtcNow()
         return FATTimestamp(year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, second: t.second)
     }
-    if let vda = blockDevice(named: "vda") {
-        _ = try? vfs.mkdir("/disk")
-        print(mountLine(vda, at: "/disk", in: vfs))
+    for m in diskMounts(blockDevices) {
+        _ = try? vfs.mkdir(m.dir)
+        print(mountLine(m.dev, at: m.dir, in: vfs))
     }
 }
 
@@ -276,6 +278,11 @@ func volumeUsage(_ v: FATVolume) -> String {
 func mountPath(of dev: BlockDevice, in fs: FileSystem) -> String? {
     for m in fs.mounts {
         if let v = m.volume, v.device === dev { return fs.path(of: m) }
+    }
+    // SH11: a disk is in use while a partition of it is.
+    for d in blockDevices {
+        guard let p = d as? PartitionDevice, p.disk === dev else { continue }
+        if let at = mountPath(of: p, in: fs) { return at }
     }
     return nil
 }
@@ -371,6 +378,7 @@ extension Shell {
                 guard args.count == 1 || args.count == 2 else { sh.say("usage: mkfs <dev> [label]"); return }
                 guard let dev = blockDevice(named: args[0]) else { sh.say("mkfs: \(args[0]): no such disk"); return }
                 if let at = mountPath(of: dev, in: sh.fs) { sh.say("mkfs: \(dev.name): mounted at \(at) (umount first)"); return }
+                if isPartitioned(dev) { sh.say("mkfs: \(dev.name): has partitions (format one of those: see `disks`)"); return }
                 do throws(FATError) {
                     try FATVolume.format(dev, label: args.count == 2 ? String(args[1]) : "WIFFER")
                     let v = try FATVolume.mount(dev)
@@ -397,10 +405,7 @@ extension Shell {
                 do throws(FSError) { try sh.fs.unmount(at: String(args[0]), cwd: sh.cwd) } catch { sh.fsFail("umount", args[0], error) }
             },
             Command(name: "sync", args: "", help: "flush every mounted disk") { sh, _ in
-                for m in sh.fs.mounts {
-                    guard let v = m.volume else { continue }
-                    do throws(FATError) { try v.sync() } catch { sh.say("sync: \(sh.fs.path(of: m)): \(error.message)") }
-                }
+                for problem in sh.fs.syncDisks() { sh.say("sync: " + problem) }
             },
             Command(name: "fsck", args: "<dir>", help: "check a mounted FAT32 volume") { sh, args in
                 guard args.count == 1 else { sh.say("usage: fsck <dir>"); return }

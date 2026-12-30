@@ -92,6 +92,17 @@ enum SyscallNumber {
     /// fstat(fd, StatInfo out).
     static let fstat: UInt64 = 36
 
+    // Installing a system (SH12).
+    /// sync(): write out every mounted disk's metadata and flush the disks.
+    /// (File changes are already written through when a file is closed.)
+    static let sync: UInt64 = 37
+    /// fs_space(path, pathLen, FSSpace out): the volume `path` is on.
+    static let fsSpace: UInt64 = 38
+    /// boot_info(BootInfo out): the kernel and rootfs files the running
+    /// system was booted from. The first call hashes them (tens of MB).
+    /// -ENODEV if the bootloader didn't hand them over.
+    static let bootInfo: UInt64 = 39
+
     // Windows (6F). A window is a file descriptor: events are read from it
     // (WinEvent records, so it works with wait), and closing it, or exiting,
     // closes the window.
@@ -210,6 +221,25 @@ enum DirRecord {
     static let headerSize = 16
 }
 
+/// fs_space's result (bytes).
+struct FSSpace {
+    /// The volume's size; for the RAM filesystem, the machine's memory.
+    var total: UInt64 = 0
+    var free: UInt64 = 0
+    /// Files take whole clusters of this many bytes.
+    var clusterSize: UInt64 = 0
+    /// 1: a disk, whose files survive a reboot. 0: RAM.
+    var onDisk: UInt64 = 0
+}
+
+/// boot_info's result. The hashes are SHA-256, their 32 bytes in memory order.
+struct BootInfo {
+    var kernelSize: UInt64 = 0
+    var rootfsSize: UInt64 = 0
+    var kernelHash: (UInt64, UInt64, UInt64, UInt64) = (0, 0, 0, 0)
+    var rootfsHash: (UInt64, UInt64, UInt64, UInt64) = (0, 0, 0, 0)
+}
+
 /// WaitFD.events and revents bits.
 enum WaitEvent {
     static let readable: Int16 = 1
@@ -274,12 +304,20 @@ enum UserLayout {
     /// map() picks addresses from here up (slot 128).
     static let mapBase: UInt64 = 0x0000_4000_0000_0000
     /// The initial stack's top: the end of slot 254. Below the stack's
-    /// reserved region is an unmapped guard page.
+    /// reserved region is an unmapped guard (map() never uses it).
     static let stackTop: UInt64 = 0x0000_7F80_0000_0000
+    /// The stack a program gets, reserved whole and allocated as it is
+    /// touched. A PT_GNU_STACK header with a larger p_memsz asks for that
+    /// much instead, up to maxStackSize (lld: `-z stack-size=N`; SH11).
     static let stackSize: UInt64 = 1 << 20
-    /// Limits on spawn arguments.
-    static let maxArgs = 256
-    static let maxArgBytes = 64 * 1024
+    static let maxStackSize: UInt64 = 256 << 20
+    static let stackGuard: UInt64 = 64 * 1024
+    /// Limits on spawn arguments: how many, and their bytes with a NUL each.
+    /// They sit on the stack; past argBytesInStack the stack grows by the
+    /// excess, so a program's own share stays the same.
+    static let maxArgs = 32768
+    static let maxArgBytes = 2 << 20
+    static let argBytesInStack: UInt64 = 64 * 1024
 }
 
 // MARK: Windows (6F)

@@ -7,7 +7,7 @@
 // a torn-down WM leaves the heap where it was. Called from runSelfTests.
 
 func editorWindowTests(_ t: inout SelfTest) {
-    guard let font = PSFFont(font_data(), size: Int(font_psf_size)) else {
+    guard let font = PSFFont(font_data(), size: Int(font_size())) else {
         t.check("editor window: font", false)
         return
     }

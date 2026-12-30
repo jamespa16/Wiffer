@@ -118,6 +118,32 @@ static inline long *host_shared_counter(void) {
     *(long *)p = 0;
     return (long *)p;
 }
+/// host_run_with_stack on memory of our own. used, if it isn't NULL: how much of the stack was
+/// written to. (Looking for that touches all of it, afterwards.)
+static inline int host_run_measuring_stack(size_t bytes, void *(*fn)(void *), void *arg, size_t *used) {
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    bytes = (bytes + page - 1) / page * page;
+    char *p = (char *)mmap(NULL, bytes + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (p == (char *)MAP_FAILED) return -1;
+    pthread_attr_t a;
+    pthread_t t;
+    pthread_attr_init(&a);
+    int r = mprotect(p, page, PROT_NONE);  // the guard
+    if (r == 0) r = pthread_attr_setstack(&a, p + page, bytes);
+    if (r == 0) r = pthread_create(&t, &a, fn, arg);
+    pthread_attr_destroy(&a);
+    if (r == 0) {
+        pthread_join(t, NULL);
+        if (used) {
+            size_t k = 0;
+            const long *w = (const long *)(p + page);
+            while (k < bytes / sizeof(long) && w[k] == 0) k++;
+            *used = bytes - k * sizeof(long);
+        }
+    }
+    munmap(p, bytes + page);
+    return r == 0 ? 0 : -1;
+}
 static inline void host_shared_counter_free(long *p) { munmap(p, sizeof(long)); }
 static inline long host_counter_next(long *p) { return __atomic_fetch_add(p, 1, __ATOMIC_RELAXED); }
 static inline long host_counter_load(long *p) { return __atomic_load_n(p, __ATOMIC_RELAXED); }
@@ -150,3 +176,7 @@ void host_guard_start(void);
 void host_guard_label(const char *section);
 void host_guard_finish(void);
 long host_peak_rss_mb(void);
+
+// lib/build's tests run real files and processes through the host wbuild's
+// BuildHost (tools/wbuild/wbuild_host.swift, in lib/build/TESTSRCS).
+#include "../tools/wbuild/wbuild_host.h"

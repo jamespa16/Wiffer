@@ -388,10 +388,14 @@ struct Shell<T: Terminal> {
                 consoleFlush()
                 hcf()
             },
-            Command(name: "reboot", args: "", help: "reset via the keyboard controller") { sh, _ in
+            Command(name: "reboot", args: "[how]", help: "sync the disks, reset (how: acpi, kbd, fault)") { sh, args in
+                guard args.count <= 1, let how = RebootMethod(args.first ?? "acpi") else {
+                    sh.say("usage: reboot [acpi|kbd|fault]")
+                    return
+                }
                 sh.say("Rebooting...")
                 consoleFlush()
-                reboot()
+                reboot(how)
             },
             Command(name: "selftest", args: "", help: "run kernel self-checks (exits QEMU under --test)") { _, _ in
                 runSelfTests()
@@ -464,13 +468,6 @@ func parseInt(_ s: Substring) -> Int? {
 }
 
 // MARK: Command bodies
-
-func reboot() -> Never {
-    // Wait for the keyboard controller input buffer to drain, then pulse reset.
-    while inb(0x64) & 0x02 != 0 {}
-    outb(0x64, 0xFE)
-    hcf()
-}
 
 /// `fault <kind>`: returns only for an unknown kind.
 func raiseFault(_ kind: String) {

@@ -1,0 +1,2023 @@
+1009-1009	declref	Swift.Double | d
+1019	pattern_enum_element	main.Expr | neg
+1019	pattern_named	main.Expr | e
+1044-1059	try	Swift.Double
+1048-1048	declref	(Swift.Double.Type) -> (Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:19670
+1048-1048	dot_syntax_call	(Swift.Double) -> Swift.Double
+1048-1048	type	Swift.Double.Type
+1048-1059	prefix_unary	Swift.Double
+1049-1049	declref	main.Expr | e
+1049-1051	dot_syntax_call	([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double
+1049-1059	call	Swift.Double | throws main.EvalError
+1051-1051	declref	(main.Expr) -> ([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double | lib/swallow/tests/expr/everyday19.swift:869
+1056-1056	declref	[Swift.String : ([Swift.Double]) -> Swift.Double] | env
+1069	pattern_enum_element	main.Expr | bin
+1069	pattern_named	Swift.Character | op
+1069	pattern_named	main.Expr | l
+1069	pattern_named	main.Expr | r
+1069	pattern_tuple	(main.Expr, Swift.Character, main.Expr)
+1106	pattern_named	Swift.Double | a
+1106	pattern_named	Swift.Double | b
+1106	pattern_tuple	(Swift.Double, Swift.Double)
+1119-1152	tuple	(Swift.Double, Swift.Double)
+1120-1134	try	Swift.Double
+1124-1124	declref	main.Expr | l
+1124-1126	dot_syntax_call	([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double
+1124-1134	call	Swift.Double | throws main.EvalError
+1126-1126	declref	(main.Expr) -> ([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double | lib/swallow/tests/expr/everyday19.swift:869
+1131-1131	declref	[Swift.String : ([Swift.Double]) -> Swift.Double] | env
+1137-1151	try	Swift.Double
+1141-1141	declref	main.Expr | r
+1141-1143	dot_syntax_call	([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double
+1141-1151	call	Swift.Double | throws main.EvalError
+1143-1143	declref	(main.Expr) -> ([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double | lib/swallow/tests/expr/everyday19.swift:869
+1148-1148	declref	[Swift.String : ([Swift.Double]) -> Swift.Double] | env
+1173-1173	declref	Swift.Character | op
+1178	pattern_expr	Swift.Character
+1183-1183	binary	Swift.Bool
+1183-1183	declref	(Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Character>
+1183-1183	declref	Swift.Character | $match
+1183-1183	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+1195-1195	declref	Swift.Double | a
+1195-1199	binary	Swift.Double
+1197-1197	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:30045
+1197-1197	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Double
+1197-1197	type	Swift.Double.Type
+1199-1199	declref	Swift.Double | b
+1202	pattern_expr	Swift.Character
+1207-1207	binary	Swift.Bool
+1207-1207	declref	(Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Character>
+1207-1207	declref	Swift.Character | $match
+1207-1207	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+1219-1219	declref	Swift.Double | a
+1219-1223	binary	Swift.Double
+1221-1221	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:30176
+1221-1221	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Double
+1221-1221	type	Swift.Double.Type
+1223-1223	declref	Swift.Double | b
+1226	pattern_expr	Swift.Character
+1231-1231	binary	Swift.Bool
+1231-1231	declref	(Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Character>
+1231-1231	declref	Swift.Character | $match
+1231-1231	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+1243-1243	declref	Swift.Double | a
+1243-1247	binary	Swift.Double
+1245-1245	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:30307
+1245-1245	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Double
+1245-1245	type	Swift.Double.Type
+1247-1247	declref	Swift.Double | b
+1261	pattern_expr	Swift.Character
+1266-1266	binary	Swift.Bool
+1266-1266	declref	(Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Character>
+1266-1266	declref	Swift.Character | $match
+1266-1266	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+1276-1276	declref	Swift.Double | b
+1276-1281	binary	Swift.Bool
+1278-1278	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<Swift.Double>
+1278-1278	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Bool
+1278-1278	type	Swift.Double.Type
+1281-1281	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+1290-1290	type	main.EvalError.Type
+1290-1291	dot_syntax_call	main.EvalError
+1291-1291	declref	(main.EvalError.Type) -> main.EvalError | lib/swallow/tests/expr/everyday19.swift:1691
+1318	pattern_expr	Swift.Character
+1323-1323	binary	Swift.Bool
+1323-1323	declref	(Swift.Character, Swift.Character) -> Swift.Bool | vendor/swift-stdlib/core/Policy.swift:14343<Swift.Character>
+1323-1323	declref	Swift.Character | $match
+1323-1323	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+1335-1335	declref	Swift.Double | a
+1335-1339	binary	Swift.Double
+1337-1337	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Double | vendor/swift-stdlib/core/Double.swift:30438
+1337-1337	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Double
+1337-1337	type	Swift.Double.Type
+1339-1339	declref	Swift.Double | b
+1353	pattern_any	Swift.Character
+1368-1368	type	main.EvalError.Type
+1368-1369	dot_syntax_call	(Swift.Character) -> main.EvalError
+1368-1383	call	main.EvalError
+1369-1369	declref	(main.EvalError.Type) -> (Swift.Character) -> main.EvalError | lib/swallow/tests/expr/everyday19.swift:1707
+137-137	declref	main.Matrix<A, B> | self
+137-137	member_ref	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>> | lib/swallow/tests/expr/everyday19.swift:59<A, B> | direct
+137-181	assign	()
+1381-1381	declref	Swift.Character | op
+1395	pattern_enum_element	main.Expr | call
+1395	pattern_named	Swift.String | n
+1395	pattern_named	[main.Expr] | args
+1395	pattern_tuple	(name: Swift.String, args: [main.Expr])
+1448	pattern_named	([Swift.Double]) -> Swift.Double | f
+1448	pattern_optional_some	(([Swift.Double]) -> Swift.Double)?
+145-145	type	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>>.Type
+145-146	constructor_ref_call	(repeating: Swift.InlineArray<B, Swift.Double>) -> Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>>
+145-181	call	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>>
+146-146	declref	(Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>>.Type) -> (Swift.InlineArray<B, Swift.Double>) -> Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>> | vendor/swift-stdlib/core/InlineArray.swift:14372<A, Swift.InlineArray<B, Swift.Double>>
+1462-1462	declref	[Swift.String : ([Swift.Double]) -> Swift.Double] | env
+1462-1467	subscript	(([Swift.Double]) -> Swift.Double)? | vendor/swift-stdlib/core/Dictionary.swift:34462<Swift.String, ([Swift.Double]) -> Swift.Double>
+1466-1466	declref	Swift.String | n
+1482-1482	type	main.EvalError.Type
+1482-1492	dot_syntax_call	(Swift.String) -> main.EvalError
+1482-1501	call	main.EvalError
+1492-1492	declref	(main.EvalError.Type) -> (Swift.String) -> main.EvalError | lib/swallow/tests/expr/everyday19.swift:1731
+1500-1500	declref	Swift.String | n
+1517	pattern_named	[Swift.Double] | values
+1517	pattern_typed	[Swift.Double]
+1540-1541	array	[Swift.Double] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Double>
+1555	pattern_named	main.Expr | a
+1555-1602	for	vendor/swift-stdlib/core/Collection.swift:39951<[main.Expr]> vendor/swift-stdlib/core/Collection.swift:4676<[main.Expr]>
+1564-1564	declref	[main.Expr] | args
+1571-1571	declref	[Swift.Double] | values
+1571-1571	inout	inout [Swift.Double]
+1571-1578	dot_syntax_call	(__owned Swift.Double) -> ()
+1571-1600	call	()
+1578-1578	declref	(inout [Swift.Double]) -> (__owned Swift.Double) -> () | vendor/swift-stdlib/core/Array.swift:49072<Swift.Double>
+1585-1599	try	Swift.Double
+1589-1589	declref	main.Expr | a
+1589-1591	dot_syntax_call	([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double
+1589-1599	call	Swift.Double | throws main.EvalError
+1591-1591	declref	(main.Expr) -> ([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double | lib/swallow/tests/expr/everyday19.swift:869
+1596-1596	declref	[Swift.String : ([Swift.Double]) -> Swift.Double] | env
+162-162	type	Swift.InlineArray<B, Swift.Double>.Type
+162-163	constructor_ref_call	(repeating: Swift.Double) -> Swift.InlineArray<B, Swift.Double>
+162-180	call	Swift.InlineArray<B, Swift.Double>
+1623-1623	declref	([Swift.Double]) -> Swift.Double | f
+1623-1631	call	Swift.Double
+1625-1625	declref	[Swift.Double] | values
+1625-1625	load	[Swift.Double]
+163-163	declref	(Swift.InlineArray<B, Swift.Double>.Type) -> (Swift.Double) -> Swift.InlineArray<B, Swift.Double> | vendor/swift-stdlib/core/InlineArray.swift:14372<B, Swift.Double>
+179-179	declref	Swift.Double | v
+1820	pattern_named	A | key
+1820	pattern_typed	A
+1834	pattern_named	B | value
+1834	pattern_typed	B
+1852	pattern_named	main.LRU<A, B>.Node? | next
+1852	pattern_typed	main.LRU<A, B>.Node?
+1852-1866	nil_literal	main.LRU<A, B>.Node?
+1885	pattern_named	main.LRU<A, B>.Node? | prev
+1885	pattern_typed	main.LRU<A, B>.Node?
+1885-1899	nil_literal	main.LRU<A, B>.Node?
+1931-1931	declref	main.LRU<A, B>.Node | self
+1931-1931	member_ref	A | lib/swallow/tests/expr/everyday19.swift:1824<A, B> | direct
+1931-1937	assign	()
+1937-1937	declref	A | k
+1940-1940	declref	main.LRU<A, B>.Node | self
+1940-1940	member_ref	B | lib/swallow/tests/expr/everyday19.swift:1838<A, B> | direct
+1940-1948	assign	()
+1948-1948	declref	B | v
+1966	pattern_named	[A : main.LRU<A, B>.Node] | map
+1966	pattern_named	main.LRU<A, B>.Node? | head
+1966	pattern_named	main.LRU<A, B>.Node? | tail
+1966	pattern_typed	[A : main.LRU<A, B>.Node]
+1966	pattern_typed	main.LRU<A, B>.Node?
+1966	pattern_typed	main.LRU<A, B>.Node?
+1966-2017	nil_literal	main.LRU<A, B>.Node?
+1966-2017	nil_literal	main.LRU<A, B>.Node?
+1989-1991	dictionary	[A : main.LRU<A, B>.Node] | vendor/swift-stdlib/core/Dictionary.swift:35676<A, main.LRU<A, B>.Node>
+2023	pattern_named	Swift.Int | capacity
+2023	pattern_typed	Swift.Int
+2058	pattern_named	Swift.Int | hits
+2069-2069	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2085-2085	declref	main.LRU<A, B> | self
+2085-2085	load	Swift.Int
+2085-2085	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:2062<A, B> | direct
+2085-2092	binary	Swift.Bool
+2090-2090	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+2090-2090	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+2090-2090	type	Swift.Int.Type
+2092-2092	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2099-2099	declref	main.LRU<A, B> | self
+2099-2099	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:2062<A, B> | direct
+2099-2106	assign	()
+2106-2106	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2140-2140	declref	(@autoclosure () -> Swift.Bool, @autoclosure () -> Swift.StaticString, file: Swift.StaticString, line: Swift.UInt) -> () | vendor/swift-stdlib/core/Assert.swift:4917
+2140-2177	call	()
+2152-2152	default_argument	Swift.StaticString | vendor/swift-stdlib/core/Assert.swift:4917 | #2
+2152-2152	default_argument	Swift.UInt | vendor/swift-stdlib/core/Assert.swift:4917 | #3
+2153-2153	declref	Swift.Int | capacity
+2153-2164	autoclosure	() -> Swift.Bool
+2153-2164	binary	Swift.Bool
+2162-2162	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+2162-2162	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+2162-2162	type	Swift.Int.Type
+2164-2164	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2167-2167	autoclosure	() -> Swift.StaticString
+2167-2167	string_literal	Swift.StaticString | vendor/swift-stdlib/core/StaticString.swift:9763
+2180-2180	declref	main.LRU<A, B> | self
+2180-2185	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:2027<A, B> | direct
+2180-2196	assign	()
+2196-2196	declref	Swift.Int | capacity
+2257	pattern_named	main.LRU<A, B>.Node | n
+2257	pattern_optional_some	main.LRU<A, B>.Node?
+2271-2271	declref	main.LRU<A, B> | self
+2271-2271	inout	inout [A : main.LRU<A, B>.Node]
+2271-2271	member_ref	[A : main.LRU<A, B>.Node] | lib/swallow/tests/expr/everyday19.swift:1970<A, B>
+2271-2278	load	main.LRU<A, B>.Node?
+2271-2278	subscript	main.LRU<A, B>.Node? | vendor/swift-stdlib/core/Dictionary.swift:34462<A, main.LRU<A, B>.Node>
+2275-2275	declref	A | key
+2294-2294	nil_literal	B?
+2301-2301	declref	main.LRU<A, B> | self
+2301-2301	inout	inout Swift.Int
+2301-2301	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:2062<A, B>
+2301-2309	binary	()
+2306-2306	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+2306-2306	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+2306-2306	type	Swift.Int.Type
+2309-2309	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2312-2312	declref	(main.LRU<A, B>) -> (main.LRU<A, B>.Node) -> () | lib/swallow/tests/expr/everyday19.swift:2707<A, B>
+2312-2312	declref	main.LRU<A, B> | self
+2312-2312	dot_syntax_call	(main.LRU<A, B>.Node) -> ()
+2312-2318	call	()
+2317-2317	declref	main.LRU<A, B>.Node | n
+2328-2328	declref	main.LRU<A, B>.Node | n
+2328-2330	inject_into_optional	B?
+2328-2330	load	B
+2328-2330	member_ref	B | lib/swallow/tests/expr/everyday19.swift:1838<A, B>
+233-233	declref	main.Matrix<A, B> | self
+233-233	member_ref	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>> | lib/swallow/tests/expr/everyday19.swift:59<A, B>
+233-240	subscript	Swift.InlineArray<B, Swift.Double> | vendor/swift-stdlib/core/InlineArray.swift:17902<A, Swift.InlineArray<B, Swift.Double>>
+233-243	subscript	Swift.Double | vendor/swift-stdlib/core/InlineArray.swift:17902<B, Swift.Double>
+2364	pattern_named	B | newValue
+2364	pattern_optional_some	B?
+2371-2371	declref	B? | newValue
+2382	pattern_named	main.LRU<A, B>.Node | n
+2382	pattern_optional_some	main.LRU<A, B>.Node?
+239-239	declref	Swift.Int | r
+2393-2393	declref	main.LRU<A, B> | self
+2393-2393	inout	inout [A : main.LRU<A, B>.Node]
+2393-2393	member_ref	[A : main.LRU<A, B>.Node] | lib/swallow/tests/expr/everyday19.swift:1970<A, B>
+2393-2400	load	main.LRU<A, B>.Node?
+2393-2400	subscript	main.LRU<A, B>.Node? | vendor/swift-stdlib/core/Dictionary.swift:34462<A, main.LRU<A, B>.Node>
+2397-2397	declref	A | key
+2404-2404	declref	main.LRU<A, B>.Node | n
+2404-2406	member_ref	B | lib/swallow/tests/expr/everyday19.swift:1838<A, B>
+2404-2414	assign	()
+2414-2414	declref	B | newValue
+242-242	declref	Swift.Int | c
+2424-2424	declref	(main.LRU<A, B>) -> (main.LRU<A, B>.Node) -> () | lib/swallow/tests/expr/everyday19.swift:2707<A, B>
+2424-2424	declref	main.LRU<A, B> | self
+2424-2424	dot_syntax_call	(main.LRU<A, B>.Node) -> ()
+2424-2430	call	()
+2429-2429	declref	main.LRU<A, B>.Node | n
+2441-2441	declref	(main.LRU<A, B>) -> (main.LRU<A, B>.Node) -> () | lib/swallow/tests/expr/everyday19.swift:2572<A, B>
+2441-2441	declref	main.LRU<A, B> | self
+2441-2441	dot_syntax_call	(main.LRU<A, B>.Node) -> ()
+2441-2467	call	()
+2448-2448	constructor_ref_call	(A, B) -> main.LRU<A, B>.Node
+2448-2448	declref	(main.LRU<A, B>.Node.Type) -> (A, B) -> main.LRU<A, B>.Node | lib/swallow/tests/expr/everyday19.swift:1902<A, B>
+2448-2448	type	main.LRU<A, B>.Node.Type
+2448-2466	call	main.LRU<A, B>.Node
+2453-2453	declref	A | key
+2458-2458	declref	B | newValue
+2490	pattern_named	main.LRU<A, B>.Node | n
+2490	pattern_optional_some	main.LRU<A, B>.Node?
+2501-2501	declref	main.LRU<A, B> | self
+2501-2501	inout	inout [A : main.LRU<A, B>.Node]
+2501-2501	member_ref	[A : main.LRU<A, B>.Node] | lib/swallow/tests/expr/everyday19.swift:1970<A, B>
+2501-2505	dot_syntax_call	(forKey: A) -> main.LRU<A, B>.Node?
+2501-2528	call	main.LRU<A, B>.Node?
+2505-2505	declref	(inout [A : main.LRU<A, B>.Node]) -> (A) -> main.LRU<A, B>.Node? | vendor/swift-stdlib/core/Dictionary.swift:56751<A, main.LRU<A, B>.Node>
+2525-2525	declref	A | key
+253-253	declref	main.Matrix<A, B> | self
+253-253	inout	inout Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>>
+253-253	member_ref	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>> | lib/swallow/tests/expr/everyday19.swift:59<A, B>
+253-260	inout	inout Swift.InlineArray<B, Swift.Double>
+253-260	subscript	Swift.InlineArray<B, Swift.Double> | vendor/swift-stdlib/core/InlineArray.swift:17902<A, Swift.InlineArray<B, Swift.Double>>
+253-263	subscript	Swift.Double | vendor/swift-stdlib/core/InlineArray.swift:17902<B, Swift.Double>
+253-267	assign	()
+2532-2532	declref	(main.LRU<A, B>) -> (main.LRU<A, B>.Node) -> () | lib/swallow/tests/expr/everyday19.swift:2797<A, B>
+2532-2532	declref	main.LRU<A, B> | self
+2532-2532	dot_syntax_call	(main.LRU<A, B>.Node) -> ()
+2532-2540	call	()
+2539-2539	declref	main.LRU<A, B>.Node | n
+259-259	declref	Swift.Int | r
+2597	pattern_named	main.LRU<A, B>.Node | t
+2597	pattern_optional_some	main.LRU<A, B>.Node?
+2600-2600	declref	main.LRU<A, B> | self
+2600-2600	load	[A : main.LRU<A, B>.Node]
+2600-2600	member_ref	[A : main.LRU<A, B>.Node] | lib/swallow/tests/expr/everyday19.swift:1970<A, B>
+2600-2604	member_ref	Swift.Int | vendor/swift-stdlib/core/Dictionary.swift:32161<A, main.LRU<A, B>.Node>
+2600-2613	binary	Swift.Bool
+2610-2610	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+2610-2610	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+2610-2610	type	Swift.Int.Type
+2613-2613	declref	main.LRU<A, B> | self
+2613-2613	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:2027<A, B>
+262-262	declref	Swift.Int | c
+2631-2631	declref	main.LRU<A, B> | self
+2631-2631	load	main.LRU<A, B>.Node?
+2631-2631	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:2007<A, B>
+2638-2638	declref	main.LRU<A, B> | self
+2638-2638	inout	inout [A : main.LRU<A, B>.Node]
+2638-2638	member_ref	[A : main.LRU<A, B>.Node] | lib/swallow/tests/expr/everyday19.swift:1970<A, B>
+2638-2647	subscript	main.LRU<A, B>.Node? | vendor/swift-stdlib/core/Dictionary.swift:34462<A, main.LRU<A, B>.Node>
+2638-2651	assign	()
+2642-2642	declref	main.LRU<A, B>.Node | t
+2642-2644	member_ref	A | lib/swallow/tests/expr/everyday19.swift:1824<A, B>
+2651-2651	nil_literal	main.LRU<A, B>.Node?
+2656-2656	declref	(main.LRU<A, B>) -> (main.LRU<A, B>.Node) -> () | lib/swallow/tests/expr/everyday19.swift:2797<A, B>
+2656-2656	declref	main.LRU<A, B> | self
+2656-2656	dot_syntax_call	(main.LRU<A, B>.Node) -> ()
+2656-2664	call	()
+2663-2663	declref	main.LRU<A, B>.Node | t
+2669-2669	declref	main.LRU<A, B> | self
+2669-2669	inout	inout [A : main.LRU<A, B>.Node]
+2669-2669	member_ref	[A : main.LRU<A, B>.Node] | lib/swallow/tests/expr/everyday19.swift:1970<A, B>
+2669-2678	subscript	main.LRU<A, B>.Node? | vendor/swift-stdlib/core/Dictionary.swift:34462<A, main.LRU<A, B>.Node>
+2669-2682	assign	()
+267-267	declref	Swift.Double | newValue
+2673-2673	declref	main.LRU<A, B>.Node | n
+2673-2675	member_ref	A | lib/swallow/tests/expr/everyday19.swift:1824<A, B>
+2682-2682	declref	main.LRU<A, B>.Node | n
+2682-2682	inject_into_optional	main.LRU<A, B>.Node?
+2685-2685	declref	(main.LRU<A, B>) -> (main.LRU<A, B>.Node) -> () | lib/swallow/tests/expr/everyday19.swift:2978<A, B>
+2685-2685	declref	main.LRU<A, B> | self
+2685-2685	dot_syntax_call	(main.LRU<A, B>.Node) -> ()
+2685-2691	call	()
+2690-2690	declref	main.LRU<A, B>.Node | n
+2736-2736	bind_optional	main.LRU<A, B>.Node
+2736-2736	declref	main.LRU<A, B> | self
+2736-2736	erasure	Swift.AnyObject
+2736-2736	inject_into_optional	Swift.AnyObject?
+2736-2736	load	main.LRU<A, B>.Node?
+2736-2736	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1994<A, B>
+2736-2736	optional_evaluation	Swift.AnyObject?
+2736-2745	binary	Swift.Bool
+2741-2741	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:11420
+2745-2745	declref	main.LRU<A, B>.Node | n
+2745-2745	erasure	Swift.AnyObject
+2745-2745	inject_into_optional	Swift.AnyObject?
+2764-2764	declref	(main.LRU<A, B>) -> (main.LRU<A, B>.Node) -> () | lib/swallow/tests/expr/everyday19.swift:2797<A, B>
+2764-2764	declref	main.LRU<A, B> | self
+2764-2764	dot_syntax_call	(main.LRU<A, B>.Node) -> ()
+2764-2772	call	()
+2771-2771	declref	main.LRU<A, B>.Node | n
+2775-2775	declref	(main.LRU<A, B>) -> (main.LRU<A, B>.Node) -> () | lib/swallow/tests/expr/everyday19.swift:2978<A, B>
+2775-2775	declref	main.LRU<A, B> | self
+2775-2775	dot_syntax_call	(main.LRU<A, B>.Node) -> ()
+2775-2781	call	()
+2780-2780	declref	main.LRU<A, B>.Node | n
+2822-2822	declref	main.LRU<A, B>.Node | n
+2822-2824	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1889<A, B>
+2822-2828	bind_optional	main.LRU<A, B>.Node
+2822-2828	load	main.LRU<A, B>.Node
+2822-2830	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1856<A, B>
+2822-2839	assign	()
+2822-2839	inject_into_optional	()?
+2822-2839	optional_evaluation	()?
+2837-2837	declref	main.LRU<A, B>.Node | n
+2837-2839	load	main.LRU<A, B>.Node?
+2837-2839	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1856<A, B>
+2845-2845	declref	main.LRU<A, B>.Node | n
+2845-2847	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1856<A, B>
+2845-2851	bind_optional	main.LRU<A, B>.Node
+2845-2851	load	main.LRU<A, B>.Node
+2845-2853	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1889<A, B>
+2845-2862	assign	()
+2845-2862	inject_into_optional	()?
+2845-2862	optional_evaluation	()?
+2860-2860	declref	main.LRU<A, B>.Node | n
+2860-2862	load	main.LRU<A, B>.Node?
+2860-2862	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1889<A, B>
+2871-2871	bind_optional	main.LRU<A, B>.Node
+2871-2871	declref	main.LRU<A, B> | self
+2871-2871	erasure	Swift.AnyObject
+2871-2871	inject_into_optional	Swift.AnyObject?
+2871-2871	load	main.LRU<A, B>.Node?
+2871-2871	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1994<A, B>
+2871-2871	optional_evaluation	Swift.AnyObject?
+2871-2880	binary	Swift.Bool
+2876-2876	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+2880-2880	declref	main.LRU<A, B>.Node | n
+2880-2880	erasure	Swift.AnyObject
+2880-2880	inject_into_optional	Swift.AnyObject?
+2884-2884	declref	main.LRU<A, B> | self
+2884-2884	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1994<A, B>
+2884-2893	assign	()
+2891-2891	declref	main.LRU<A, B>.Node | n
+2891-2893	load	main.LRU<A, B>.Node?
+2891-2893	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1856<A, B>
+2904-2904	bind_optional	main.LRU<A, B>.Node
+2904-2904	declref	main.LRU<A, B> | self
+2904-2904	erasure	Swift.AnyObject
+2904-2904	inject_into_optional	Swift.AnyObject?
+2904-2904	load	main.LRU<A, B>.Node?
+2904-2904	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:2007<A, B>
+2904-2904	optional_evaluation	Swift.AnyObject?
+2904-2913	binary	Swift.Bool
+2909-2909	declref	(Swift.AnyObject?, Swift.AnyObject?) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:10727
+2913-2913	declref	main.LRU<A, B>.Node | n
+2913-2913	erasure	Swift.AnyObject
+2913-2913	inject_into_optional	Swift.AnyObject?
+2917-2917	declref	main.LRU<A, B> | self
+2917-2917	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:2007<A, B>
+2917-2926	assign	()
+2924-2924	declref	main.LRU<A, B>.Node | n
+2924-2926	load	main.LRU<A, B>.Node?
+2924-2926	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1889<A, B>
+2934-2949	tuple	(main.LRU<A, B>.Node?, main.LRU<A, B>.Node?)
+2934-2962	assign	()
+2935-2935	declref	main.LRU<A, B>.Node | n
+2935-2937	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1889<A, B>
+2943-2943	declref	main.LRU<A, B>.Node | n
+2943-2945	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1856<A, B>
+2953-2962	tuple	(main.LRU<A, B>.Node?, main.LRU<A, B>.Node?)
+2954-2954	nil_literal	main.LRU<A, B>.Node?
+2959-2959	nil_literal	main.LRU<A, B>.Node?
+3001-3001	declref	main.LRU<A, B>.Node | n
+3001-3003	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1856<A, B>
+3001-3010	assign	()
+3010-3010	declref	main.LRU<A, B> | self
+3010-3010	load	main.LRU<A, B>.Node?
+3010-3010	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1994<A, B>
+3016-3016	declref	main.LRU<A, B> | self
+3016-3016	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1994<A, B>
+3016-3020	bind_optional	main.LRU<A, B>.Node
+3016-3020	load	main.LRU<A, B>.Node
+3016-3022	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1889<A, B>
+3016-3029	assign	()
+3016-3029	inject_into_optional	()?
+3016-3029	optional_evaluation	()?
+3029-3029	declref	main.LRU<A, B>.Node | n
+3029-3029	inject_into_optional	main.LRU<A, B>.Node?
+3032-3032	declref	main.LRU<A, B> | self
+3032-3032	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:1994<A, B>
+3032-3039	assign	()
+3039-3039	declref	main.LRU<A, B>.Node | n
+3039-3039	inject_into_optional	main.LRU<A, B>.Node?
+3042-3042	declref	main.LRU<A, B> | self
+3042-3042	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:2007<A, B>
+3042-3057	assign	()
+3049-3049	declref	main.LRU<A, B> | self
+3049-3049	load	main.LRU<A, B>.Node?
+3049-3049	member_ref	main.LRU<A, B>.Node? | lib/swallow/tests/expr/everyday19.swift:2007<A, B>
+3049-3057	binary	main.LRU<A, B>.Node
+3049-3057	inject_into_optional	main.LRU<A, B>.Node?
+3054-3054	declref	(__owned main.LRU<A, B>.Node?, @autoclosure () throws -> main.LRU<A, B>.Node) throws -> main.LRU<A, B>.Node | vendor/swift-stdlib/core/Optional.swift:27625<main.LRU<A, B>.Node>
+3057-3057	autoclosure	() throws -> main.LRU<A, B>.Node
+3057-3057	declref	main.LRU<A, B>.Node | n
+3144-3144	declref	(A) -> (A.Element, (A.Element, A.Element) throws -> A.Element) throws -> A.Element | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<A, A.Element>
+3144-3144	declref	A | self
+3144-3144	dot_syntax_call	(A.Element, (A.Element, A.Element) throws -> A.Element) throws -> A.Element
+3144-3159	call	A.Element
+3151-3151	type	A.Element.Type
+3151-3152	member_ref	A.Element | vendor/swift-stdlib/core/Integers.swift:2741<A.Element>
+3158-3158	autoclosure	(A.Element, A.Element) -> A.Element
+3158-3158	call	A.Element
+3158-3158	declref	(A.Element.Type) -> (A.Element, A.Element) -> A.Element | vendor/swift-stdlib/core/Integers.swift:3457<A.Element>
+3158-3158	declref	A.Element | lhs
+3158-3158	declref	A.Element | rhs
+3158-3158	declref	A.Element.Type | $base$
+3158-3158	dot_syntax_call	(A.Element, A.Element) -> A.Element
+3158-3158	function_conversion	(A.Element, A.Element) throws -> A.Element
+317	pattern_named	Swift.Double | s
+3233-3233	declref	(from: Swift.Int, to: Swift.Int, by: Swift.Int) -> Swift.StrideTo<Swift.Int> | vendor/swift-stdlib/core/Stride.swift:18617<Swift.Int>
+3233-3265	call	Swift.StrideTo<Swift.Int>
+3233-3267	dot_syntax_call	((Swift.Int) -> A.SubSequence) -> [A.SubSequence]
+3233-3388	call	[A.SubSequence]
+3246-3246	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+325-325	float_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:18518
+3253-3253	declref	A | self
+3253-3253	member_ref	Swift.Int | vendor/swift-stdlib/core/Collection.swift:21260<A>
+3264-3264	declref	Swift.Int | n
+3267-3267	declref	(Swift.StrideTo<Swift.Int>) -> ((Swift.Int) -> A.SubSequence) -> [A.SubSequence] | vendor/swift-stdlib/core/Sequence.swift:25695<Swift.StrideTo<Swift.Int>, A.SubSequence, Swift.Never>
+3271-3388	closure	(Swift.Int) -> A.SubSequence | captures(n, self)
+3273	pattern_named	A.Index | a
+3281-3281	declref	(A) -> (A.Index, Swift.Int) -> A.Index | vendor/swift-stdlib/core/Collection.swift:23449<A>
+3281-3281	declref	A | self
+3281-3281	dot_syntax_call	(A.Index, offsetBy: Swift.Int) -> A.Index
+3281-3311	call	A.Index
+3287-3287	declref	A | self
+3287-3287	member_ref	A.Index | vendor/swift-stdlib/core/Collection.swift:14787<A>
+330	pattern_named	Swift.Int | r
+330-383	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+3309-3309	declref	Swift.Int | $0
+3321-3321	declref	A | self
+3321-3386	subscript	A.SubSequence | vendor/swift-stdlib/core/Collection.swift:18949<A>
+3326-3326	declref	A.Index | a
+3326-3385	binary	Swift.Range<A.Index>
+3327-3327	declref	(A.Index.Type) -> (A.Index, A.Index) -> Swift.Range<A.Index> | vendor/swift-stdlib/core/Range.swift:25959<A.Index>
+3327-3327	dot_syntax_call	(A.Index, A.Index) -> Swift.Range<A.Index>
+3327-3327	type	A.Index.Type
+3331-3331	declref	(A) -> (A.Index, Swift.Int, A.Index) -> A.Index? | vendor/swift-stdlib/core/Collection.swift:25425<A>
+3331-3331	declref	A | self
+3331-3331	dot_syntax_call	(A.Index, offsetBy: Swift.Int, limitedBy: A.Index) -> A.Index?
+3331-3372	call	A.Index?
+3331-3377	binary	A.Index
+3337-3337	declref	A.Index | a
+3350-3350	declref	Swift.Int | n
+3364-3364	declref	A | self
+3364-3364	member_ref	A.Index | vendor/swift-stdlib/core/Collection.swift:15524<A>
+3374-3374	declref	(__owned A.Index?, @autoclosure () throws -> A.Index) throws -> A.Index | vendor/swift-stdlib/core/Optional.swift:27625<A.Index>
+3377-3377	autoclosure	() throws -> A.Index
+3377-3377	declref	A | self
+3377-3377	member_ref	A.Index | vendor/swift-stdlib/core/Collection.swift:15524<A>
+339-339	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+339-343	binary	Swift.Range<Swift.Int>
+340-340	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Range.swift:25959<Swift.Int>
+340-340	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Range<Swift.Int>
+340-340	type	Swift.Int.Type
+343-343	type_value	Swift.Int
+3441-3441	declref	Swift.String | s
+3441-3443	dot_syntax_call	() -> Swift.String
+3441-3454	call	Swift.String
+3441-3456	dot_syntax_call	(maxSplits: Swift.Int, omittingEmptySubsequences: Swift.Bool, whereSeparator: (Swift.Character) throws -> Swift.Bool) throws -> [Swift.Substring]
+3441-3494	call	[Swift.Substring]
+3441-3496	dot_syntax_call	((Swift.Substring) -> Swift.String) -> [Swift.String]
+3441-3511	call	[Swift.String]
+3441-3513	dot_syntax_call	(into: __owned [Swift.String : Swift.Int], (inout [Swift.String : Swift.Int], Swift.String) throws -> ()) throws -> [Swift.String : Swift.Int]
+3441-3557	call	[Swift.String : Swift.Int]
+3443-3443	declref	(Swift.String) -> () -> Swift.String | vendor/swift-stdlib/core/String.swift:43526
+3456-3456	declref	(__owned Swift.String) -> (Swift.Int, Swift.Bool, (Swift.Character) throws -> Swift.Bool) throws -> [Swift.Substring] | vendor/swift-stdlib/core/Collection.swift:61285<Swift.String>
+3461-3461	default_argument	Swift.Bool | vendor/swift-stdlib/core/Collection.swift:61285<Swift.String> | #1
+3461-3461	default_argument	Swift.Int | vendor/swift-stdlib/core/Collection.swift:61285<Swift.String> | #0
+347	pattern_named	Swift.Int | c
+347-381	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+3478-3493	closure	(Swift.Character) -> Swift.Bool | captures()
+3478-3493	function_conversion	(Swift.Character) throws -> Swift.Bool
+3480-3480	declref	(Swift.Bool.Type) -> (Swift.Bool) -> Swift.Bool | vendor/swift-stdlib/core/Bool.swift:7887
+3480-3480	dot_syntax_call	(Swift.Bool) -> Swift.Bool
+3480-3480	type	Swift.Bool.Type
+3480-3484	prefix_unary	Swift.Bool
+3481-3481	declref	Swift.Character | $0
+3481-3484	member_ref	Swift.Bool | vendor/swift-stdlib/core/CharacterProperties.swift:7062
+3496-3496	declref	([Swift.Substring]) -> ((Swift.Substring) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.Substring], Swift.String, Swift.Never>
+3500-3500	dot_self	Swift.String.Type
+3500-3500	type	Swift.String.Type
+3500-3507	autoclosure	(__shared Swift.Substring) -> Swift.String
+3500-3507	call	Swift.String
+3500-3507	declref	Swift.Substring | substring
+3500-3507	dot_syntax_call	(__shared Swift.Substring) -> Swift.String
+3500-3507	function_conversion	(Swift.Substring) -> Swift.String
+3507-3507	declref	(Swift.String.Type) -> (__shared Swift.Substring) -> Swift.String | vendor/swift-stdlib/core/Substring.swift:869
+3513-3513	declref	([Swift.String]) -> (__owned [Swift.String : Swift.Int], (inout [Swift.String : Swift.Int], Swift.String) throws -> ()) throws -> [Swift.String : Swift.Int] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:28557<[Swift.String], [Swift.String : Swift.Int]>
+3526-3528	dictionary	[Swift.String : Swift.Int] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, Swift.Int>
+3531-3557	closure	(inout [Swift.String : Swift.Int], Swift.String) -> () | captures()
+3531-3557	function_conversion	(inout [Swift.String : Swift.Int], Swift.String) throws -> ()
+3533-3533	declref	[Swift.String : Swift.Int] | $0
+3533-3533	inout	inout [Swift.String : Swift.Int]
+3533-3550	inout	inout Swift.Int
+3533-3550	subscript	Swift.Int | vendor/swift-stdlib/core/Dictionary.swift:38441<Swift.String, Swift.Int>
+3533-3555	binary	()
+3536-3536	declref	Swift.String | $1
+3549-3549	autoclosure	() -> Swift.Int
+3549-3549	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3552-3552	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+3552-3552	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+3552-3552	type	Swift.Int.Type
+3555-3555	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+356-356	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+356-360	binary	Swift.Range<Swift.Int>
+357-357	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Range.swift:25959<Swift.Int>
+357-357	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Range<Swift.Int>
+357-357	type	Swift.Int.Type
+3594-3594	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+360-360	type_value	Swift.Int
+3635-3635	declref	(Swift.String) -> [Swift.String : Swift.Int] | lib/swallow/tests/expr/everyday19.swift:3394
+3635-3642	call	[Swift.String : Swift.Int]
+3635-3644	dot_syntax_call	(by: ((key: Swift.String, value: Swift.Int), (key: Swift.String, value: Swift.Int)) throws -> Swift.Bool) throws -> [(key: Swift.String, value: Swift.Int)]
+3635-3693	call	[(key: Swift.String, value: Swift.Int)]
+3635-3695	dot_syntax_call	(Swift.Int) -> Swift.ArraySlice<(key: Swift.String, value: Swift.Int)>
+3635-3703	call	Swift.ArraySlice<(key: Swift.String, value: Swift.Int)>
+3635-3705	dot_syntax_call	(((key: Swift.String, value: Swift.Int)) -> (word: Swift.String, count: Swift.Int)) -> [(word: Swift.String, count: Swift.Int)]
+3635-3743	call	[(word: Swift.String, count: Swift.Int)]
+364-364	declref	Swift.Double | s
+364-364	inout	inout Swift.Double
+364-379	binary	()
+3641-3641	declref	Swift.String | s
+3644-3644	declref	([Swift.String : Swift.Int]) -> (((key: Swift.String, value: Swift.Int), (key: Swift.String, value: Swift.Int)) throws -> Swift.Bool) throws -> [(key: Swift.String, value: Swift.Int)] | vendor/swift-stdlib/core/Sort.swift:5719<[Swift.String : Swift.Int]>
+3651-3693	closure	((key: Swift.String, value: Swift.Int), (key: Swift.String, value: Swift.Int)) -> Swift.Bool | captures()
+3651-3693	function_conversion	((key: Swift.String, value: Swift.Int), (key: Swift.String, value: Swift.Int)) throws -> Swift.Bool
+3653-3670	tuple	(Swift.Int, Swift.String)
+3653-3691	binary	Swift.Bool
+3654-3654	declref	(key: Swift.String, value: Swift.Int) | $0
+3654-3657	tuple_element	Swift.Int | .1
+366-366	declref	(Swift.Double.Type) -> (inout Swift.Double, Swift.Double) -> () | vendor/swift-stdlib/core/Double.swift:13904
+366-366	dot_syntax_call	(inout Swift.Double, Swift.Double) -> ()
+366-366	type	Swift.Double.Type
+3664-3664	declref	(key: Swift.String, value: Swift.Int) | $1
+3664-3667	tuple_element	Swift.String | .0
+3672-3672	declref	((Swift.Int, Swift.String), (Swift.Int, Swift.String)) -> Swift.Bool | vendor/swift-stdlib/core/Tuple.swift:7401<Swift.Int, Swift.String>
+3674-3691	tuple	(Swift.Int, Swift.String)
+3675-3675	declref	(key: Swift.String, value: Swift.Int) | $1
+3675-3678	tuple_element	Swift.Int | .1
+3685-3685	declref	(key: Swift.String, value: Swift.Int) | $0
+3685-3688	tuple_element	Swift.String | .0
+369-369	declref	main.Matrix<A, B> | self
+369-369	member_ref	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>> | lib/swallow/tests/expr/everyday19.swift:59<A, B>
+369-376	subscript	Swift.InlineArray<B, Swift.Double> | vendor/swift-stdlib/core/InlineArray.swift:17902<A, Swift.InlineArray<B, Swift.Double>>
+369-379	subscript	Swift.Double | vendor/swift-stdlib/core/InlineArray.swift:17902<B, Swift.Double>
+3695-3695	declref	(__owned [(key: Swift.String, value: Swift.Int)]) -> (Swift.Int) -> Swift.ArraySlice<(key: Swift.String, value: Swift.Int)> | vendor/swift-stdlib/core/Collection.swift:52054<[(key: Swift.String, value: Swift.Int)]>
+3702-3702	declref	Swift.Int | n
+3705-3705	declref	(Swift.ArraySlice<(key: Swift.String, value: Swift.Int)>) -> (((key: Swift.String, value: Swift.Int)) -> (word: Swift.String, count: Swift.Int)) -> [(word: Swift.String, count: Swift.Int)] | vendor/swift-stdlib/core/Collection.swift:47123<Swift.ArraySlice<(key: Swift.String, value: Swift.Int)>, (word: Swift.String, count: Swift.Int), Swift.Never>
+3709-3743	closure	((key: Swift.String, value: Swift.Int)) -> (word: Swift.String, count: Swift.Int) | captures()
+3711-3741	tuple	(word: Swift.String, count: Swift.Int)
+3718-3718	declref	(key: Swift.String, value: Swift.Int) | $0
+3718-3721	tuple_element	Swift.String | .0
+3733-3733	declref	(key: Swift.String, value: Swift.Int) | $0
+3733-3736	tuple_element	Swift.Int | .1
+375-375	declref	Swift.Int | r
+3774	pattern_named	main.Expr | e
+378-378	declref	Swift.Int | c
+3782-3782	type	main.Expr.Type
+3782-3787	dot_syntax_call	(main.Expr, Swift.Character, main.Expr) -> main.Expr
+3782-3856	call	main.Expr
+3787-3787	declref	(main.Expr.Type) -> (main.Expr, Swift.Character, main.Expr) -> main.Expr | lib/swallow/tests/expr/everyday19.swift:785
+3791-3791	type	main.Expr.Type
+3791-3792	dot_syntax_call	(Swift.Double) -> main.Expr
+3791-3797	call	main.Expr
+3792-3792	declref	(main.Expr.Type) -> (Swift.Double) -> main.Expr | lib/swallow/tests/expr/everyday19.swift:761
+3796-3796	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+3800-3800	string_literal	Swift.Character | vendor/swift-stdlib/core/Character.swift:5252
+3805-3805	type	main.Expr.Type
+3805-3806	dot_syntax_call	(name: Swift.String, args: [main.Expr]) -> main.Expr
+3805-3855	call	main.Expr
+3806-3806	declref	(main.Expr.Type) -> (Swift.String, [main.Expr]) -> main.Expr | lib/swallow/tests/expr/everyday19.swift:813
+3817-3817	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+3830-3854	array	[main.Expr] | vendor/swift-stdlib/core/Array.swift:34249<main.Expr>
+3831-3831	type	main.Expr.Type
+3831-3832	dot_syntax_call	(Swift.Double) -> main.Expr
+3831-3837	call	main.Expr
+3832-3832	declref	(main.Expr.Type) -> (Swift.Double) -> main.Expr | lib/swallow/tests/expr/everyday19.swift:761
+3836-3836	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+3840-3840	type	main.Expr.Type
+3840-3841	dot_syntax_call	(main.Expr) -> main.Expr
+3840-3853	call	main.Expr
+3841-3841	declref	(main.Expr.Type) -> (main.Expr) -> main.Expr | lib/swallow/tests/expr/everyday19.swift:774
+3845-3845	type	main.Expr.Type
+3845-3846	dot_syntax_call	(Swift.Double) -> main.Expr
+3845-3852	call	main.Expr
+3846-3846	declref	(main.Expr.Type) -> (Swift.Double) -> main.Expr | lib/swallow/tests/expr/everyday19.swift:761
+3850-3851	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+3862	pattern_named	Swift.Double? | v
+3870-3908	optional_try	Swift.Double?
+3875-3875	declref	main.Expr | e
+3875-3877	dot_syntax_call	([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double
+3875-3908	call	Swift.Double | throws main.EvalError
+3875-3908	inject_into_optional	Swift.Double?
+3877-3877	declref	(main.Expr) -> ([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double | lib/swallow/tests/expr/everyday19.swift:869
+3882-3907	dictionary	[Swift.String : ([Swift.Double]) -> Swift.Double] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, ([Swift.Double]) -> Swift.Double>
+3883-3883	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+3883-3906	tuple	(Swift.String, ([Swift.Double]) -> Swift.Double)
+3890-3906	closure	([Swift.Double]) -> Swift.Double | captures()
+3892-3892	declref	[Swift.Double] | $0
+3892-3895	dot_syntax_call	() -> Swift.Double?
+3892-3899	call	Swift.Double?
+3892-3904	binary	Swift.Double
+3895-3895	declref	([Swift.Double]) -> () -> Swift.Double? | vendor/swift-stdlib/core/SequenceAlgorithms.swift:8104<[Swift.Double]>
+3901-3901	declref	(__owned Swift.Double?, @autoclosure () throws -> Swift.Double) throws -> Swift.Double | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Double>
+3904-3904	autoclosure	() throws -> Swift.Double
+3904-3904	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+3914	pattern_named	Swift.Result<Swift.Double, main.EvalError> | r
+3922-3922	constructor_ref_call	(catching: () throws(main.EvalError) -> Swift.Double) -> Swift.Result<Swift.Double, main.EvalError>
+3922-3922	declref	(Swift.Result<Swift.Double, main.EvalError>.Type) -> (() throws(main.EvalError) -> Swift.Double) -> Swift.Result<Swift.Double, main.EvalError> | vendor/swift-stdlib/core/Result.swift:11544<Swift.Double, main.EvalError>
+3922-3922	type	Swift.Result<Swift.Double, main.EvalError>.Type
+3922-3978	call	Swift.Result<Swift.Double, main.EvalError>
+3929-3978	closure	() throws(main.EvalError) -> Swift.Double | captures(e)
+393-393	declref	Swift.Double | s
+393-393	load	Swift.Double
+3965-3976	try	Swift.Double
+3969-3969	declref	main.Expr | e
+3969-3971	dot_syntax_call	([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double
+3969-3976	call	Swift.Double | throws main.EvalError
+3971-3971	declref	(main.Expr) -> ([Swift.String : ([Swift.Double]) -> Swift.Double]) throws(main.EvalError) -> Swift.Double | lib/swallow/tests/expr/everyday19.swift:869
+3975-3975	default_argument	[Swift.String : ([Swift.Double]) -> Swift.Double] | lib/swallow/tests/expr/everyday19.swift:869 | #0
+3984	pattern_named	Swift.String | msg
+3994-4173	single_value_stmt	Swift.String
+4001-4001	declref	Swift.Result<Swift.Double, main.EvalError> | r
+4005	pattern_enum_element	Swift.Result<Swift.Double, main.EvalError> | success
+4005	pattern_named	Swift.Double | d
+4032-4032	declref	Swift.Double | d
+4032-4036	binary	Swift.Bool
+4034-4034	declref	(Swift.Double.Type) -> (Swift.Double, Swift.Double) -> Swift.Bool | vendor/swift-stdlib/core/Comparable.swift:7375<Swift.Double>
+4034-4034	dot_syntax_call	(Swift.Double, Swift.Double) -> Swift.Bool
+4034-4034	type	Swift.Double.Type
+4036-4036	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+4039-4039	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4039-4039	interpolated_string_literal	Swift.String
+4039-4039	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4039-4047	tap	Swift.DefaultStringInterpolation
+4040-4039	call	()
+4040-4039	dot_syntax_call	(Swift.String) -> ()
+4040-4040	declref	Swift.DefaultStringInterpolation | $interpolation
+4040-4040	inout	inout Swift.DefaultStringInterpolation
+4044-4044	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.Double) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:4574<Swift.Double>
+4044-4044	declref	Swift.DefaultStringInterpolation | $interpolation
+4044-4044	dot_syntax_call	(Swift.Double) -> ()
+4044-4044	inout	inout Swift.DefaultStringInterpolation
+4044-4046	call	()
+4045-4045	declref	Swift.Double | d
+4047-4047	call	()
+4047-4047	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4047-4047	declref	Swift.DefaultStringInterpolation | $interpolation
+4047-4047	dot_syntax_call	(Swift.String) -> ()
+4047-4047	inout	inout Swift.DefaultStringInterpolation
+4047-4047	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4050	pattern_any	Swift.Double
+4050	pattern_enum_element	Swift.Result<Swift.Double, main.EvalError> | success
+4065-4065	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4072	pattern_enum_element	Swift.Result<Swift.Double, main.EvalError> | failure
+4072	pattern_enum_element	main.EvalError | unknown
+4072	pattern_named	Swift.String | n
+4104-4104	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4104-4104	interpolated_string_literal	Swift.String
+4104-4104	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4104-4112	tap	Swift.DefaultStringInterpolation
+4105-4104	call	()
+4105-4104	dot_syntax_call	(Swift.String) -> ()
+4105-4105	declref	Swift.DefaultStringInterpolation | $interpolation
+4105-4105	inout	inout Swift.DefaultStringInterpolation
+4109-4109	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:4574<Swift.String>
+4109-4109	declref	Swift.DefaultStringInterpolation | $interpolation
+4109-4109	dot_syntax_call	(Swift.String) -> ()
+4109-4109	inout	inout Swift.DefaultStringInterpolation
+4109-4111	call	()
+4110-4110	declref	Swift.String | n
+4112-4112	call	()
+4112-4112	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4112-4112	declref	Swift.DefaultStringInterpolation | $interpolation
+4112-4112	dot_syntax_call	(Swift.String) -> ()
+4112-4112	inout	inout Swift.DefaultStringInterpolation
+4112-4112	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4115	pattern_enum_element	Swift.Result<Swift.Double, main.EvalError> | failure
+4115	pattern_named	main.EvalError | e
+4137-4137	declref	main.EvalError | e
+4137-4143	binary	Swift.Bool
+4137-4168	ternary	Swift.String
+4139-4139	declref	(main.EvalError.Type) -> (main.EvalError, main.EvalError) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:7602<main.EvalError>
+4139-4139	dot_syntax_call	(main.EvalError, main.EvalError) -> Swift.Bool
+4139-4139	type	main.EvalError.Type
+4142-4142	type	main.EvalError.Type
+4142-4143	dot_syntax_call	main.EvalError
+4143-4143	declref	(main.EvalError.Type) -> main.EvalError | lib/swallow/tests/expr/everyday19.swift:1691
+4160-4160	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4168-4168	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4179	pattern_named	main.LRU<Swift.String, Swift.Int> | c
+4187-4202	constructor_ref_call	(capacity: Swift.Int) -> main.LRU<Swift.String, Swift.Int>
+4187-4202	type	main.LRU<Swift.String, Swift.Int>.Type
+4187-4215	call	main.LRU<Swift.String, Swift.Int>
+4202-4202	declref	(main.LRU<Swift.String, Swift.Int>.Type) -> (Swift.Int) -> main.LRU<Swift.String, Swift.Int> | lib/swallow/tests/expr/everyday19.swift:2118<Swift.String, Swift.Int>
+4214-4214	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4218-4218	declref	main.LRU<Swift.String, Swift.Int> | c
+4218-4223	subscript	Swift.Int? | lib/swallow/tests/expr/everyday19.swift:2211<Swift.String, Swift.Int>
+4218-4227	assign	()
+4220-4220	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4227-4227	inject_into_optional	Swift.Int?
+4227-4227	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4230-4230	declref	main.LRU<Swift.String, Swift.Int> | c
+4230-4235	subscript	Swift.Int? | lib/swallow/tests/expr/everyday19.swift:2211<Swift.String, Swift.Int>
+4230-4239	assign	()
+4232-4232	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4239-4239	inject_into_optional	Swift.Int?
+4239-4239	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4242-4242	declref	main.LRU<Swift.String, Swift.Int> | c
+4242-4247	subscript	Swift.Int? | lib/swallow/tests/expr/everyday19.swift:2211<Swift.String, Swift.Int>
+4242-4248	bind_optional	Swift.Int
+4242-4248	inout	inout Swift.Int
+4242-4253	binary	()
+4242-4253	inject_into_optional	()?
+4242-4253	optional_evaluation	()?
+4244-4244	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4250-4250	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+4250-4250	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+4250-4250	type	Swift.Int.Type
+4253-4253	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4256-4256	declref	main.LRU<Swift.String, Swift.Int> | c
+4256-4261	subscript	Swift.Int? | lib/swallow/tests/expr/everyday19.swift:2211<Swift.String, Swift.Int>
+4256-4285	assign	()
+4258-4258	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4265-4265	declref	main.LRU<Swift.String, Swift.Int> | c
+4265-4270	load	Swift.Int?
+4265-4270	subscript	Swift.Int? | lib/swallow/tests/expr/everyday19.swift:2211<Swift.String, Swift.Int>
+4265-4272	dot_syntax_call	((Swift.Int) -> Swift.Int) -> Swift.Int?
+4265-4285	call	Swift.Int?
+4267-4267	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4272-4272	declref	(Swift.Int?) -> ((Swift.Int) -> Swift.Int) -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:7260<Swift.Int, Swift.Never, Swift.Int>
+4276-4285	closure	(Swift.Int) -> Swift.Int | captures()
+4278-4278	declref	Swift.Int | $0
+4278-4283	binary	Swift.Int
+4281-4281	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432198
+4281-4281	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+4281-4281	type	Swift.Int.Type
+4283-4283	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4291	pattern_named	main.Permissions | p
+4291	pattern_typed	main.Permissions
+4312-4318	array	main.Permissions | vendor/swift-stdlib/core/SetAlgebra.swift:25023<main.Permissions>
+4313-4313	type	main.Permissions.Type
+4313-4314	member_ref	main.Permissions | lib/swallow/tests/expr/everyday19.swift:614
+4321	pattern_named	Swift.Bool | ok
+4330-4330	declref	main.Permissions | p
+4330-4332	dot_syntax_call	(main.Permissions) -> main.Permissions
+4330-4344	call	main.Permissions
+4330-4346	dot_syntax_call	(of: main.Permissions) -> Swift.Bool
+4330-4365	call	Swift.Bool
+4330-4388	binary	Swift.Bool
+4332-4332	declref	(main.Permissions) -> (main.Permissions) -> main.Permissions | vendor/swift-stdlib/core/OptionSet.swift:6780<main.Permissions>
+4338-4338	type	main.Permissions.Type
+4338-4339	member_ref	main.Permissions | lib/swallow/tests/expr/everyday19.swift:652
+4346-4346	declref	(main.Permissions) -> (main.Permissions) -> Swift.Bool | vendor/swift-stdlib/core/SetAlgebra.swift:20248<main.Permissions>
+4361-4361	type	main.Permissions.Type
+4361-4362	member_ref	main.Permissions | lib/swallow/tests/expr/everyday19.swift:698
+4367-4367	declref	(Swift.Bool.Type) -> (Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool | vendor/swift-stdlib/core/Bool.swift:9603
+4367-4367	dot_syntax_call	(Swift.Bool, @autoclosure () throws -> Swift.Bool) throws -> Swift.Bool
+4367-4367	type	Swift.Bool.Type
+4370-4370	declref	(Swift.Bool.Type) -> (Swift.Bool) -> Swift.Bool | vendor/swift-stdlib/core/Bool.swift:7887
+4370-4370	dot_syntax_call	(Swift.Bool) -> Swift.Bool
+4370-4370	type	Swift.Bool.Type
+4370-4388	autoclosure	() throws -> Swift.Bool
+4370-4388	prefix_unary	Swift.Bool
+4371-4371	declref	main.Permissions | p
+4371-4373	dot_syntax_call	(main.Permissions) -> Swift.Bool
+4371-4388	call	Swift.Bool
+4373-4373	declref	(main.Permissions) -> (main.Permissions) -> Swift.Bool | vendor/swift-stdlib/core/OptionSet.swift:9485<main.Permissions>
+4382-4382	type	main.Permissions.Type
+4382-4383	member_ref	main.Permissions | lib/swallow/tests/expr/everyday19.swift:652
+4394	pattern_named	Swift.String | t
+4402-4402	declref	(Swift.String, Swift.Int) -> [(word: Swift.String, count: Swift.Int)] | lib/swallow/tests/expr/everyday19.swift:3561
+4402-4419	call	[(word: Swift.String, count: Swift.Int)]
+4402-4421	dot_syntax_call	(((word: Swift.String, count: Swift.Int)) -> Swift.String) -> [Swift.String]
+4402-4452	call	[Swift.String]
+4402-4454	dot_syntax_call	(separator: Swift.String) -> Swift.String
+4402-4475	call	Swift.String
+4405-4405	default_argument	Swift.Int | lib/swallow/tests/expr/everyday19.swift:3561 | #1
+4406-4406	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4421-4421	declref	([(word: Swift.String, count: Swift.Int)]) -> (((word: Swift.String, count: Swift.Int)) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<[(word: Swift.String, count: Swift.Int)], Swift.String, Swift.Never>
+4425-4452	closure	((word: Swift.String, count: Swift.Int)) -> Swift.String | captures()
+4427-4427	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4427-4427	interpolated_string_literal	Swift.String
+4427-4427	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4427-4450	tap	Swift.DefaultStringInterpolation
+4428-4427	call	()
+4428-4427	dot_syntax_call	(Swift.String) -> ()
+4428-4428	declref	Swift.DefaultStringInterpolation | $interpolation
+4428-4428	inout	inout Swift.DefaultStringInterpolation
+4429-4429	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:4574<Swift.String>
+4429-4429	declref	Swift.DefaultStringInterpolation | $interpolation
+4429-4429	dot_syntax_call	(Swift.String) -> ()
+4429-4429	inout	inout Swift.DefaultStringInterpolation
+4429-4437	call	()
+4430-4430	declref	(word: Swift.String, count: Swift.Int) | $0
+4430-4433	tuple_element	Swift.String | .0
+4438-4438	call	()
+4438-4438	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4438-4438	declref	Swift.DefaultStringInterpolation | $interpolation
+4438-4438	dot_syntax_call	(Swift.String) -> ()
+4438-4438	inout	inout Swift.DefaultStringInterpolation
+4438-4438	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4440-4440	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.Int) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:6405<Swift.Int>
+4440-4440	declref	Swift.DefaultStringInterpolation | $interpolation
+4440-4440	dot_syntax_call	(Swift.Int) -> ()
+4440-4440	inout	inout Swift.DefaultStringInterpolation
+4440-4449	call	()
+4441-4441	declref	(word: Swift.String, count: Swift.Int) | $0
+4441-4444	tuple_element	Swift.Int | .1
+4450-4450	call	()
+4450-4450	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4450-4450	declref	Swift.DefaultStringInterpolation | $interpolation
+4450-4450	dot_syntax_call	(Swift.String) -> ()
+4450-4450	inout	inout Swift.DefaultStringInterpolation
+4450-4450	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4454-4454	declref	([Swift.String]) -> (Swift.String) -> Swift.String | vendor/swift-stdlib/core/String.swift:41077<[Swift.String]>
+447	pattern_named	main.Matrix<A, B> | m
+4472-4472	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4481	pattern_named	[Swift.Int] | ch
+4490-4490	constructor_ref_call	(Swift.ClosedRange<Swift.Int>) -> [Swift.Int]
+4490-4490	declref	([Swift.Int].Type) -> (Swift.ClosedRange<Swift.Int>) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:36421<Swift.Int, Swift.ClosedRange<Swift.Int>>
+4490-4490	type	[Swift.Int].Type
+4490-4501	call	[Swift.Int]
+4490-4503	dot_syntax_call	(into: Swift.Int) -> [Swift.ArraySlice<Swift.Int>]
+4490-4518	call	[Swift.ArraySlice<Swift.Int>]
+4490-4520	dot_syntax_call	((Swift.ArraySlice<Swift.Int>) -> Swift.Int) -> [Swift.Int]
+4490-4537	call	[Swift.Int]
+4496-4496	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4496-4500	binary	Swift.ClosedRange<Swift.Int>
+4497-4497	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.ClosedRange<Swift.Int> | vendor/swift-stdlib/core/ClosedRange.swift:13334<Swift.Int>
+4497-4497	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.ClosedRange<Swift.Int>
+4497-4497	type	Swift.Int.Type
+4500-4500	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4503-4503	declref	([Swift.Int]) -> (Swift.Int) -> [Swift.ArraySlice<Swift.Int>] | lib/swallow/tests/expr/everyday19.swift:3188<[Swift.Int]>
+4517-4517	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4520-4520	declref	([Swift.ArraySlice<Swift.Int>]) -> ((Swift.ArraySlice<Swift.Int>) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.ArraySlice<Swift.Int>], Swift.Int, Swift.Never>
+4524-4537	closure	(Swift.ArraySlice<Swift.Int>) -> Swift.Int | captures()
+4526-4526	declref	Swift.ArraySlice<Swift.Int> | $0
+4526-4529	dot_syntax_call	() -> Swift.Int
+4526-4535	call	Swift.Int
+4529-4529	declref	(Swift.ArraySlice<Swift.Int>) -> () -> Swift.Int | lib/swallow/tests/expr/everyday19.swift:3118<Swift.ArraySlice<Swift.Int>>
+455-455	declref	main.Matrix<A, B> | self
+455-455	load	main.Matrix<A, B>
+4550-4550	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4550-4550	interpolated_string_literal	Swift.String
+4550-4550	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4550-4600	tap	Swift.DefaultStringInterpolation
+4551-4550	call	()
+4551-4550	dot_syntax_call	(Swift.String) -> ()
+4551-4551	declref	Swift.DefaultStringInterpolation | $interpolation
+4551-4551	inout	inout Swift.DefaultStringInterpolation
+4552-4552	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.Double) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:4574<Swift.Double>
+4552-4552	declref	Swift.DefaultStringInterpolation | $interpolation
+4552-4552	dot_syntax_call	(Swift.Double) -> ()
+4552-4552	inout	inout Swift.DefaultStringInterpolation
+4552-4560	call	()
+4553-4553	declref	Swift.Double? | v
+4553-4559	binary	Swift.Double
+4555-4555	declref	(__owned Swift.Double?, @autoclosure () throws -> Swift.Double) throws -> Swift.Double | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Double>
+4558-4559	autoclosure	() throws -> Swift.Double
+4558-4559	integer_literal	Swift.Double | vendor/swift-stdlib/core/Double.swift:17846
+4561-4561	call	()
+4561-4561	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4561-4561	declref	Swift.DefaultStringInterpolation | $interpolation
+4561-4561	dot_syntax_call	(Swift.String) -> ()
+4561-4561	inout	inout Swift.DefaultStringInterpolation
+4561-4561	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4563-4563	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:4574<Swift.String>
+4563-4563	declref	Swift.DefaultStringInterpolation | $interpolation
+4563-4563	dot_syntax_call	(Swift.String) -> ()
+4563-4563	inout	inout Swift.DefaultStringInterpolation
+4563-4567	call	()
+4564-4564	declref	Swift.String | msg
+4568-4568	call	()
+4568-4568	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4568-4568	declref	Swift.DefaultStringInterpolation | $interpolation
+4568-4568	dot_syntax_call	(Swift.String) -> ()
+4568-4568	inout	inout Swift.DefaultStringInterpolation
+4568-4568	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4570-4570	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.Int) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:6405<Swift.Int>
+4570-4570	declref	Swift.DefaultStringInterpolation | $interpolation
+4570-4570	dot_syntax_call	(Swift.Int) -> ()
+4570-4570	inout	inout Swift.DefaultStringInterpolation
+4570-4582	call	()
+4571-4571	declref	main.LRU<Swift.String, Swift.Int> | c
+4571-4576	load	Swift.Int?
+4571-4576	subscript	Swift.Int? | lib/swallow/tests/expr/everyday19.swift:2211<Swift.String, Swift.Int>
+4571-4581	binary	Swift.Int
+4573-4573	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4578-4578	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+4581-4581	autoclosure	() throws -> Swift.Int
+4581-4581	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+4583-4583	call	()
+4583-4583	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4583-4583	declref	Swift.DefaultStringInterpolation | $interpolation
+4583-4583	dot_syntax_call	(Swift.String) -> ()
+4583-4583	inout	inout Swift.DefaultStringInterpolation
+4583-4583	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4585-4585	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.Bool) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:6405<Swift.Bool>
+4585-4585	declref	Swift.DefaultStringInterpolation | $interpolation
+4585-4585	dot_syntax_call	(Swift.Bool) -> ()
+4585-4585	inout	inout Swift.DefaultStringInterpolation
+4585-4588	call	()
+4586-4586	declref	Swift.Bool | ok
+4589-4589	call	()
+4589-4589	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4589-4589	declref	Swift.DefaultStringInterpolation | $interpolation
+4589-4589	dot_syntax_call	(Swift.String) -> ()
+4589-4589	inout	inout Swift.DefaultStringInterpolation
+4589-4589	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4591-4591	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:4574<Swift.String>
+4591-4591	declref	Swift.DefaultStringInterpolation | $interpolation
+4591-4591	dot_syntax_call	(Swift.String) -> ()
+4591-4591	inout	inout Swift.DefaultStringInterpolation
+4591-4593	call	()
+4592-4592	declref	Swift.String | t
+4594-4594	call	()
+4594-4594	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4594-4594	declref	Swift.DefaultStringInterpolation | $interpolation
+4594-4594	dot_syntax_call	(Swift.String) -> ()
+4594-4594	inout	inout Swift.DefaultStringInterpolation
+4594-4594	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+4596-4596	declref	(inout Swift.DefaultStringInterpolation) -> ([Swift.Int]) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:7347<[Swift.Int]>
+4596-4596	declref	Swift.DefaultStringInterpolation | $interpolation
+4596-4596	dot_syntax_call	([Swift.Int]) -> ()
+4596-4596	inout	inout Swift.DefaultStringInterpolation
+4596-4599	call	()
+4597-4597	declref	[Swift.Int] | ch
+4600-4600	call	()
+4600-4600	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+4600-4600	declref	Swift.DefaultStringInterpolation | $interpolation
+4600-4600	dot_syntax_call	(Swift.String) -> ()
+4600-4600	inout	inout Swift.DefaultStringInterpolation
+4600-4600	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+461	pattern_named	Swift.Int | r
+461-531	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+4631	pattern_named	Swift.Int32 | fd
+4631	pattern_typed	Swift.Int32
+4673-4673	declref	Swift.Int32 | fd
+4673-4679	binary	Swift.Bool
+4676-4676	declref	(Swift.Int32.Type) -> (Swift.Int32, Swift.Int32) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:255384
+4676-4676	dot_syntax_call	(Swift.Int32, Swift.Int32) -> Swift.Bool
+4676-4676	type	Swift.Int32.Type
+4679-4679	integer_literal	Swift.Int32 | vendor/swift-stdlib/core/IntegerTypes.swift:213267
+470-470	declref	main.Matrix<A, B> | self
+470-470	load	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>>
+470-470	member_ref	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>> | lib/swallow/tests/expr/everyday19.swift:59<A, B>
+470-476	member_ref	Swift.Range<Swift.Int> | vendor/swift-stdlib/core/InlineArray.swift:16506<A, Swift.InlineArray<B, Swift.Double>>
+4702-4702	declref	main.Handle | self
+4702-4707	member_ref	Swift.Int32 | lib/swallow/tests/expr/everyday19.swift:4635 | direct
+4702-4712	assign	()
+4712-4712	declref	Swift.Int32 | fd
+4730-4730	declref	(Swift.Int32) -> () | lib/swallow/tests/expr/everyday19.swift:4937
+4730-4740	call	()
+4738-4738	declref	main.Handle | self
+4738-4738	member_ref	Swift.Int32 | lib/swallow/tests/expr/everyday19.swift:4635 | direct
+4784	pattern_named	Swift.Int32 | f
+4792-4792	declref	main.Handle | self
+4792-4792	load	main.Handle
+4792-4792	member_ref	Swift.Int32 | lib/swallow/tests/expr/everyday19.swift:4635
+4804-4804	declref	main.Handle | self
+4804-4804	load	main.Handle
+4817-4817	declref	Swift.Int32 | f
+486	pattern_named	Swift.Int | c
+486-529	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+4918-4931	try	A
+4922-4922	declref	(main.Handle) throws(B) -> A | body
+4922-4931	call	A | throws B
+4927-4927	declref	main.Handle | self
+495-495	declref	main.Matrix<A, B> | m
+495-497	inout	inout Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>>
+495-497	member_ref	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>> | lib/swallow/tests/expr/everyday19.swift:59<A, B>
+495-504	load	Swift.InlineArray<B, Swift.Double>
+495-504	subscript	Swift.InlineArray<B, Swift.Double> | vendor/swift-stdlib/core/InlineArray.swift:17902<A, Swift.InlineArray<B, Swift.Double>>
+495-506	member_ref	Swift.Range<Swift.Int> | vendor/swift-stdlib/core/InlineArray.swift:16506<B, Swift.Double>
+503-503	declref	Swift.Int | r
+5064-5072	consume	main.Slot<A>
+5072-5072	declref	main.Slot<A> | self
+5072-5072	load	main.Slot<A>
+5079	pattern_enum_element	main.Slot<A> | empty
+5092-5092	declref	main.Slot<A> | self
+5092-5100	assign	()
+5099-5099	type	main.Slot<A>.Type
+5099-5100	dot_syntax_call	main.Slot<A>
+5100-5100	declref	(main.Slot<A>.Type) -> main.Slot<A> | lib/swallow/tests/expr/everyday19.swift:5009<A>
+5114-5114	nil_literal	A?
+5119	pattern_enum_element	main.Slot<A> | full
+5119	pattern_named	A | t
+5138-5138	declref	main.Slot<A> | self
+5138-5146	assign	()
+5145-5145	type	main.Slot<A>.Type
+5145-5146	dot_syntax_call	main.Slot<A>
+5146-5146	declref	(main.Slot<A>.Type) -> main.Slot<A> | lib/swallow/tests/expr/everyday19.swift:5009<A>
+516-516	declref	main.Matrix<A, B> | m
+516-516	inout	inout main.Matrix<A, B>
+516-522	inout	inout Swift.Double
+516-522	subscript	Swift.Double | lib/swallow/tests/expr/everyday19.swift:189<A, B>
+516-527	binary	()
+5160-5160	declref	A | t
+5160-5160	inject_into_optional	A?
+518-518	declref	Swift.Int | r
+5208-5208	declref	main.Slot<A> | self
+5208-5222	assign	()
+521-521	declref	Swift.Int | c
+5215-5215	type	main.Slot<A>.Type
+5215-5216	dot_syntax_call	(A) -> main.Slot<A>
+5215-5222	call	main.Slot<A>
+5216-5216	declref	(main.Slot<A>.Type) -> (A) -> main.Slot<A> | lib/swallow/tests/expr/everyday19.swift:5016<A>
+5221-5221	declref	A | t
+5221-5221	load	A
+524-524	declref	(Swift.Double.Type) -> (inout Swift.Double, Swift.Double) -> () | vendor/swift-stdlib/core/Double.swift:14188
+524-524	dot_syntax_call	(inout Swift.Double, Swift.Double) -> ()
+524-524	type	Swift.Double.Type
+527-527	declref	Swift.Double | k
+5299	pattern_named	Swift.UnsafeMutableBufferPointer<A> | buf
+5299	pattern_typed	Swift.UnsafeMutableBufferPointer<A>
+5347	pattern_named	Swift.Int | count
+5347	pattern_named	Swift.Int | head
+5358-5358	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5369-5369	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5392-5392	declref	main.Ring<A> | self
+5392-5392	member_ref	Swift.UnsafeMutableBufferPointer<A> | lib/swallow/tests/expr/everyday19.swift:5303<A> | direct
+5392-5419	assign	()
+5398-5398	type	Swift.UnsafeMutableBufferPointer<A>.Type
+5398-5399	dot_syntax_call	(capacity: Swift.Int) -> Swift.UnsafeMutableBufferPointer<A>
+5398-5419	call	Swift.UnsafeMutableBufferPointer<A>
+5399-5399	declref	(Swift.UnsafeMutableBufferPointer<A>.Type) -> (Swift.Int) -> Swift.UnsafeMutableBufferPointer<A> | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:43663<A>
+541-541	declref	main.Matrix<A, B> | m
+541-541	load	main.Matrix<A, B>
+5418-5418	declref	Swift.Int | n
+5441-5441	declref	main.Ring<A> | self
+5441-5441	member_ref	Swift.UnsafeMutableBufferPointer<A> | lib/swallow/tests/expr/everyday19.swift:5303<A>
+5441-5445	member_ref	Swift.UnsafeMutablePointer<A>? | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:4835<A>
+5441-5457	dot_syntax_call	((Swift.UnsafeMutablePointer<A>) -> ()) -> ()?
+5441-5485	call	()?
+5457-5457	declref	(Swift.UnsafeMutablePointer<A>?) -> ((Swift.UnsafeMutablePointer<A>) -> ()) -> ()? | vendor/swift-stdlib/core/Optional.swift:7260<Swift.UnsafeMutablePointer<A>, Swift.Never, ()>
+5461-5485	closure	(Swift.UnsafeMutablePointer<A>) -> () | captures()
+5463-5472	dot_syntax_call	() -> ()
+5463-5483	call	()
+5464-5464	declref	Swift.UnsafeMutablePointer<A> | $0
+5464-5469	binary	Swift.UnsafeMutablePointer<A>
+5467-5467	declref	(Swift.UnsafeMutablePointer<A>.Type) -> (Swift.UnsafeMutablePointer<A>, Swift.Int) -> Swift.UnsafeMutablePointer<A> | vendor/swift-stdlib/core/Pointer.swift:14380<Swift.UnsafeMutablePointer<A>>
+5467-5467	dot_syntax_call	(Swift.UnsafeMutablePointer<A>, Swift.Int) -> Swift.UnsafeMutablePointer<A>
+5467-5467	type	Swift.UnsafeMutablePointer<A>.Type
+5469-5469	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5472-5472	declref	(Swift.UnsafeMutablePointer<A>) -> () -> () | vendor/swift-stdlib/core/UnsafePointer.swift:34521<A>
+55	pattern_named	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>> | cells
+55	pattern_typed	Swift.InlineArray<A, Swift.InlineArray<B, Swift.Double>>
+5536-5536	declref	main.Ring<A> | self
+5536-5536	load	Swift.Int
+5536-5536	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5361<A>
+5536-5548	binary	Swift.Bool
+5542-5542	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406901
+5542-5542	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+5542-5542	type	Swift.Int.Type
+5544-5544	declref	main.Ring<A> | self
+5544-5544	load	Swift.UnsafeMutableBufferPointer<A>
+5544-5544	member_ref	Swift.UnsafeMutableBufferPointer<A> | lib/swallow/tests/expr/everyday19.swift:5303<A>
+5544-5548	member_ref	Swift.Int | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:2071<A>
+5568-5568	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+5577-5577	declref	main.Ring<A> | self
+5577-5577	load	Swift.UnsafeMutableBufferPointer<A>
+5577-5577	member_ref	Swift.UnsafeMutableBufferPointer<A> | lib/swallow/tests/expr/everyday19.swift:5303<A>
+5577-5581	dot_syntax_call	(at: Swift.Int, to: __owned A) -> ()
+5577-5637	call	()
+5581-5581	declref	(Swift.UnsafeMutableBufferPointer<A>) -> (Swift.Int, __owned A) -> () | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:60766<A>
+5603-5625	binary	Swift.Int
+5604-5604	declref	main.Ring<A> | self
+5604-5604	load	Swift.Int
+5604-5604	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5351<A>
+5604-5612	binary	Swift.Int
+5609-5609	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:123260<Swift.Int>
+5609-5609	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5609-5609	type	Swift.Int.Type
+5612-5612	declref	main.Ring<A> | self
+5612-5612	load	Swift.Int
+5612-5612	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5361<A>
+5619-5619	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432720
+5619-5619	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5619-5619	type	Swift.Int.Type
+5621-5621	declref	main.Ring<A> | self
+5621-5621	load	Swift.UnsafeMutableBufferPointer<A>
+5621-5621	member_ref	Swift.UnsafeMutableBufferPointer<A> | lib/swallow/tests/expr/everyday19.swift:5303<A>
+5621-5625	member_ref	Swift.Int | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:2071<A>
+5636-5636	declref	A | x
+5640-5640	declref	main.Ring<A> | self
+5640-5640	inout	inout Swift.Int
+5640-5640	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5361<A>
+5640-5649	binary	()
+5646-5646	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+5646-5646	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+5646-5646	type	Swift.Int.Type
+5649-5649	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5659-5659	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+5701-5701	declref	main.Ring<A> | self
+5701-5701	load	Swift.Int
+5701-5701	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5361<A>
+5701-5710	binary	Swift.Bool
+5707-5707	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+5707-5707	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+5707-5707	type	Swift.Int.Type
+5710-5710	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5721-5721	nil_literal	A?
+5728-5728	call	()
+5728-5728	declref	() -> () | $defer<A>
+5736-5736	declref	main.Ring<A> | self
+5736-5736	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5351<A>
+5736-5760	assign	()
+5743-5760	binary	Swift.Int
+5744-5744	declref	main.Ring<A> | self
+5744-5744	load	Swift.Int
+5744-5744	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5351<A>
+5744-5751	binary	Swift.Int
+5749-5749	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+5749-5749	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5749-5749	type	Swift.Int.Type
+5751-5751	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5754-5754	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432720
+5754-5754	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5754-5754	type	Swift.Int.Type
+5756-5756	declref	main.Ring<A> | self
+5756-5756	load	Swift.UnsafeMutableBufferPointer<A>
+5756-5756	member_ref	Swift.UnsafeMutableBufferPointer<A> | lib/swallow/tests/expr/everyday19.swift:5303<A>
+5756-5760	member_ref	Swift.Int | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:2071<A>
+5767-5767	declref	main.Ring<A> | self
+5767-5767	inout	inout Swift.Int
+5767-5767	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5361<A>
+5767-5776	binary	()
+5773-5773	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407971
+5773-5773	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+5773-5773	type	Swift.Int.Type
+5776-5776	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5788-5788	declref	main.Ring<A> | self
+5788-5788	load	Swift.UnsafeMutableBufferPointer<A>
+5788-5788	member_ref	Swift.UnsafeMutableBufferPointer<A> | lib/swallow/tests/expr/everyday19.swift:5303<A>
+5788-5792	dot_syntax_call	(from: Swift.Int) -> A
+5788-5814	call	A
+5788-5814	inject_into_optional	A?
+579	pattern_named	Swift.UInt8 | rawValue
+579	pattern_typed	Swift.UInt8
+5792-5792	declref	(Swift.UnsafeMutableBufferPointer<A>) -> (Swift.Int) -> A | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:61573<A>
+5810-5810	declref	main.Ring<A> | self
+5810-5810	load	Swift.Int
+5810-5810	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:5351<A>
+5879	pattern_named	Swift.UInt32 | sum
+5879	pattern_typed	Swift.UInt32
+5897-5897	integer_literal	Swift.UInt32 | vendor/swift-stdlib/core/IntegerTypes.swift:171643
+5903	pattern_named	Swift.Int | i
+5903-6033	for	vendor/swift-stdlib/core/Stride.swift:13121<Swift.Int> vendor/swift-stdlib/core/Stride.swift:14271<Swift.Int>
+5912-5912	declref	(from: Swift.Int, to: Swift.Int, by: Swift.Int) -> Swift.StrideTo<Swift.Int> | vendor/swift-stdlib/core/Stride.swift:18617<Swift.Int>
+5912-5951	call	Swift.StrideTo<Swift.Int>
+5925-5925	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5932-5932	declref	Swift.UnsafeRawBufferPointer | p
+5932-5934	member_ref	Swift.Int | vendor/swift-stdlib/core/UnsafeRawBufferPointer.swift:73438
+5932-5943	binary	Swift.Int
+5940-5940	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:430363
+5940-5940	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+5940-5940	type	Swift.Int.Type
+5942-5942	declref	(Swift.Int.Type) -> (Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:33897<Swift.Int>
+5942-5942	dot_syntax_call	(Swift.Int) -> Swift.Int
+5942-5942	type	Swift.Int.Type
+5942-5943	prefix_unary	Swift.Int
+5943-5943	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5950-5950	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+5955-5955	declref	Swift.UInt32 | sum
+5955-5955	inout	inout Swift.UInt32
+5955-6031	binary	()
+5959-5959	declref	(Swift.UInt32.Type) -> (inout Swift.UInt32, Swift.UInt32) -> () | vendor/swift-stdlib/core/Integers.swift:124393<Swift.UInt32>
+5959-5959	dot_syntax_call	(inout Swift.UInt32, Swift.UInt32) -> ()
+5959-5959	type	Swift.UInt32.Type
+5963-5963	constructor_ref_call	(Swift.UInt16) -> Swift.UInt32
+5963-5963	declref	(Swift.UInt32.Type) -> (Swift.UInt16) -> Swift.UInt32 | vendor/swift-stdlib/core/Integers.swift:131429<Swift.UInt32, Swift.UInt16>
+5963-5963	type	Swift.UInt32.Type
+5963-6031	call	Swift.UInt32
+5970-5970	declref	Swift.UnsafeRawBufferPointer | p
+5970-5972	dot_syntax_call	(fromByteOffset: Swift.Int, as: Swift.UInt16.Type) -> Swift.UInt16
+5970-6020	call	Swift.UInt16
+5970-6022	member_ref	Swift.UInt16 | vendor/swift-stdlib/core/Integers.swift:98314<Swift.UInt16>
+5972-5972	declref	(Swift.UnsafeRawBufferPointer) -> (Swift.Int, Swift.UInt16.Type) -> Swift.UInt16 | vendor/swift-stdlib/core/UnsafeRawBufferPointer.swift:78481<Swift.UInt16>
+6002-6002	declref	Swift.Int | i
+6009-6009	type	Swift.UInt16.Type
+6009-6016	dot_self	Swift.UInt16.Type
+603	pattern_named	main.Permissions | read
+603	pattern_named	main.Permissions | write
+6042-6042	declref	Swift.UnsafeRawBufferPointer | p
+6042-6044	member_ref	Swift.Int | vendor/swift-stdlib/core/UnsafeRawBufferPointer.swift:73438
+6042-6052	binary	Swift.Int
+6042-6057	binary	Swift.Bool
+6050-6050	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:432720
+6050-6050	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6050-6050	type	Swift.Int.Type
+6052-6052	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6054-6054	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+6054-6054	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+6054-6054	type	Swift.Int.Type
+6057-6057	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6061-6061	declref	Swift.UInt32 | sum
+6061-6061	inout	inout Swift.UInt32
+6061-6095	binary	()
+6065-6065	declref	(Swift.UInt32.Type) -> (inout Swift.UInt32, Swift.UInt32) -> () | vendor/swift-stdlib/core/Integers.swift:124393<Swift.UInt32>
+6065-6065	dot_syntax_call	(inout Swift.UInt32, Swift.UInt32) -> ()
+6065-6065	type	Swift.UInt32.Type
+6069-6069	constructor_ref_call	(Swift.UInt8) -> Swift.UInt32
+6069-6069	declref	(Swift.UInt32.Type) -> (Swift.UInt8) -> Swift.UInt32 | vendor/swift-stdlib/core/Integers.swift:131429<Swift.UInt32, Swift.UInt8>
+6069-6069	type	Swift.UInt32.Type
+6069-6090	call	Swift.UInt32
+6069-6095	binary	Swift.UInt32
+6076-6076	declref	Swift.UnsafeRawBufferPointer | p
+6076-6089	subscript	Swift.UInt8 | vendor/swift-stdlib/core/UnsafeRawBufferPointer.swift:72109
+6078-6078	declref	Swift.UnsafeRawBufferPointer | p
+6078-6080	member_ref	Swift.Int | vendor/swift-stdlib/core/UnsafeRawBufferPointer.swift:73438
+6078-6088	binary	Swift.Int
+6086-6086	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+6086-6086	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+6086-6086	type	Swift.Int.Type
+6088-6088	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6092-6092	declref	(Swift.UInt32.Type) -> (Swift.UInt32, Swift.Int) -> Swift.UInt32 | vendor/swift-stdlib/core/Integers.swift:43371<Swift.UInt32, Swift.Int>
+6092-6092	dot_syntax_call	(Swift.UInt32, Swift.Int) -> Swift.UInt32
+6092-6092	type	Swift.UInt32.Type
+6095-6095	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6109-6109	declref	Swift.UInt32 | sum
+6109-6109	load	Swift.UInt32
+6109-6116	binary	Swift.UInt32
+6109-6122	binary	Swift.Bool
+6113-6113	declref	(Swift.UInt32.Type) -> (Swift.UInt32, Swift.Int) -> Swift.UInt32 | vendor/swift-stdlib/core/Integers.swift:39525<Swift.UInt32, Swift.Int>
+6113-6113	dot_syntax_call	(Swift.UInt32, Swift.Int) -> Swift.UInt32
+6113-6113	type	Swift.UInt32.Type
+6116-6116	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6119-6119	declref	(Swift.UInt32.Type) -> (Swift.UInt32, Swift.UInt32) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:211834
+6119-6119	dot_syntax_call	(Swift.UInt32, Swift.UInt32) -> Swift.Bool
+6119-6119	type	Swift.UInt32.Type
+6122-6122	integer_literal	Swift.UInt32 | vendor/swift-stdlib/core/IntegerTypes.swift:171643
+6126-6126	declref	Swift.UInt32 | sum
+6126-6159	assign	()
+6132-6159	binary	Swift.UInt32
+6133-6133	declref	Swift.UInt32 | sum
+6133-6133	load	Swift.UInt32
+6133-6139	binary	Swift.UInt32
+6137-6137	declref	(Swift.UInt32.Type) -> (Swift.UInt32, Swift.UInt32) -> Swift.UInt32 | vendor/swift-stdlib/core/IntegerTypes.swift:207935
+6137-6137	dot_syntax_call	(Swift.UInt32, Swift.UInt32) -> Swift.UInt32
+6137-6137	type	Swift.UInt32.Type
+6139-6139	integer_literal	Swift.UInt32 | vendor/swift-stdlib/core/IntegerTypes.swift:171643
+6147-6147	declref	(Swift.UInt32.Type) -> (Swift.UInt32, Swift.UInt32) -> Swift.UInt32 | vendor/swift-stdlib/core/IntegerTypes.swift:209293
+6147-6147	dot_syntax_call	(Swift.UInt32, Swift.UInt32) -> Swift.UInt32
+6147-6147	type	Swift.UInt32.Type
+6150-6150	declref	Swift.UInt32 | sum
+6150-6150	load	Swift.UInt32
+6150-6157	binary	Swift.UInt32
+6154-6154	declref	(Swift.UInt32.Type) -> (Swift.UInt32, Swift.Int) -> Swift.UInt32 | vendor/swift-stdlib/core/Integers.swift:39525<Swift.UInt32, Swift.Int>
+6154-6154	dot_syntax_call	(Swift.UInt32, Swift.Int) -> Swift.UInt32
+6154-6154	type	Swift.UInt32.Type
+6157-6157	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6174-6174	declref	(Swift.UInt16.Type) -> (Swift.UInt16) -> Swift.UInt16 | vendor/swift-stdlib/core/Integers.swift:33897<Swift.UInt16>
+6174-6174	dot_syntax_call	(Swift.UInt16) -> Swift.UInt16
+6174-6174	type	Swift.UInt16.Type
+6174-6205	prefix_unary	Swift.UInt16
+6175-6175	constructor_ref_call	(truncatingIfNeeded: Swift.UInt32) -> Swift.UInt16
+6175-6175	declref	(Swift.UInt16.Type) -> (Swift.UInt32) -> Swift.UInt16 | vendor/swift-stdlib/core/Integers.swift:121256<Swift.UInt16, Swift.UInt32>
+6175-6175	type	Swift.UInt16.Type
+6175-6205	call	Swift.UInt16
+6202-6202	declref	Swift.UInt32 | sum
+6202-6202	load	Swift.UInt32
+621-621	constructor_ref_call	(rawValue: Swift.UInt8) -> main.Permissions
+621-621	declref	(main.Permissions.Type) -> (Swift.UInt8) -> main.Permissions | implicit Permissions.init(rawValue:)
+621-621	type	main.Permissions.Type
+621-649	call	main.Permissions
+6256	pattern_named	Swift.UInt8 | m
+6256	pattern_typed	Swift.UInt8
+6271-6271	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+6274	pattern_named	Swift.Int | i
+6274-6312	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+6283-6283	declref	Swift.Span<Swift.UInt8> | s
+6283-6285	member_ref	Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Span/Span.swift:17487<Swift.UInt8>
+6295-6295	declref	Swift.UInt8 | m
+6295-6310	assign	()
+6299-6299	declref	(Swift.UInt8, Swift.UInt8) -> Swift.UInt8 | vendor/swift-stdlib/core/Algorithm.swift:1984<Swift.UInt8>
+6299-6310	call	Swift.UInt8
+6303-6303	declref	Swift.UInt8 | m
+6303-6303	load	Swift.UInt8
+6306-6306	declref	Swift.Span<Swift.UInt8> | s
+6306-6309	subscript	Swift.UInt8 | vendor/swift-stdlib/core/Span/Span.swift:18773<Swift.UInt8>
+6308-6308	declref	Swift.Int | i
+6322-6333	tuple	(Swift.UInt8, Swift.Int)
+6323-6323	declref	Swift.UInt8 | m
+6323-6323	load	Swift.UInt8
+6326-6326	declref	Swift.Span<Swift.UInt8> | s
+6326-6328	member_ref	Swift.Int | vendor/swift-stdlib/core/Span/Span.swift:17030<Swift.UInt8>
+6352	pattern_named	Swift.String | name
+6352	pattern_typed	Swift.String
+6370	pattern_named	Swift.String | kind
+6370	pattern_typed	Swift.String
+6395-6395	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+643-643	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+643-648	binary	Swift.UInt8
+6437-6437	declref	main.Animal | self
+6437-6442	member_ref	Swift.String | lib/swallow/tests/expr/everyday19.swift:6356 | direct
+6437-6449	assign	()
+6449-6449	declref	Swift.String | name
+645-645	declref	(Swift.UInt8.Type) -> (Swift.UInt8, Swift.Int) -> Swift.UInt8 | vendor/swift-stdlib/core/Integers.swift:43371<Swift.UInt8, Swift.Int>
+645-645	dot_syntax_call	(Swift.UInt8, Swift.Int) -> Swift.UInt8
+645-645	type	Swift.UInt8.Type
+648-648	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6482-6482	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+6505	pattern_named	Swift.String | tag
+6505	pattern_typed	Swift.String
+6523-6566	closure	() -> Swift.String | captures(self)
+6523-6568	call	Swift.String
+6534	pattern_named	main.Animal | self
+6534-6534	declref	main.Animal | self
+6543-6543	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+6543-6543	interpolated_string_literal	Swift.String
+6543-6543	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+6543-6564	tap	Swift.DefaultStringInterpolation
+6544-6543	call	()
+6544-6543	dot_syntax_call	(Swift.String) -> ()
+6544-6544	declref	Swift.DefaultStringInterpolation | $interpolation
+6544-6544	inout	inout Swift.DefaultStringInterpolation
+6545-6545	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:4574<Swift.String>
+6545-6545	declref	Swift.DefaultStringInterpolation | $interpolation
+6545-6545	dot_syntax_call	(Swift.String) -> ()
+6545-6545	inout	inout Swift.DefaultStringInterpolation
+6545-6555	call	()
+6546-6546	metatype_conversion	main.Animal.Type
+6546-6546	type	Self.Type
+6546-6551	member_ref	Swift.String | lib/swallow/tests/expr/everyday19.swift:6380
+6556-6556	call	()
+6556-6556	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+6556-6556	declref	Swift.DefaultStringInterpolation | $interpolation
+6556-6556	dot_syntax_call	(Swift.String) -> ()
+6556-6556	inout	inout Swift.DefaultStringInterpolation
+6556-6556	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+6558-6558	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:4574<Swift.String>
+6558-6558	declref	Swift.DefaultStringInterpolation | $interpolation
+6558-6558	dot_syntax_call	(Swift.String) -> ()
+6558-6558	inout	inout Swift.DefaultStringInterpolation
+6558-6563	call	()
+6559-6559	declref	main.Animal | self
+6559-6559	load	Swift.String
+6559-6559	member_ref	Swift.String | lib/swallow/tests/expr/everyday19.swift:6356
+6564-6564	call	()
+6564-6564	declref	(inout Swift.DefaultStringInterpolation) -> (Swift.String) -> () | vendor/swift-stdlib/core/StringInterpolation.swift:3683
+6564-6564	declref	Swift.DefaultStringInterpolation | $interpolation
+6564-6564	dot_syntax_call	(Swift.String) -> ()
+6564-6564	inout	inout Swift.DefaultStringInterpolation
+6564-6564	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+660-660	constructor_ref_call	(rawValue: Swift.UInt8) -> main.Permissions
+660-660	declref	(main.Permissions.Type) -> (Swift.UInt8) -> main.Permissions | implicit Permissions.init(rawValue:)
+660-660	type	main.Permissions.Type
+660-681	call	main.Permissions
+6601	pattern_named	Swift.String | kind
+6601	pattern_typed	Swift.String
+6626-6626	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+6669-6669	super_ref	main.Animal
+6669-6675	dot_syntax_call	() -> Swift.String
+6669-6681	call	Swift.String
+6669-6685	binary	Swift.String
+6675-6675	declref	(main.Animal) -> () -> Swift.String | lib/swallow/tests/expr/everyday19.swift:6457
+6683-6683	declref	(Swift.String.Type) -> (Swift.String, Swift.String) -> Swift.String | vendor/swift-stdlib/core/String.swift:38187
+6683-6683	dot_syntax_call	(Swift.String, Swift.String) -> Swift.String
+6683-6683	type	Swift.String.Type
+6685-6685	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+6718-6718	declref	Self | self
+6718-6718	derived_to_base	main.Dog
+6718-6723	dot_syntax_call	(name: Swift.String) -> main.Dog
+6718-6739	call	main.Dog
+6718-6739	covariant_return_conversion	Self
+6718-6739	rebind_self_in_constructor	()
+6723-6723	other_constructor_ref	(main.Dog) -> (Swift.String) -> main.Dog | lib/swallow/tests/expr/everyday19.swift:6900
+6734-6734	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+675-675	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+675-680	binary	Swift.UInt8
+6756	pattern_named	Swift.String | name
+6756	pattern_typed	Swift.String
+677-677	declref	(Swift.UInt8.Type) -> (Swift.UInt8, Swift.Int) -> Swift.UInt8 | vendor/swift-stdlib/core/Integers.swift:43371<Swift.UInt8, Swift.Int>
+677-677	dot_syntax_call	(Swift.UInt8, Swift.Int) -> Swift.UInt8
+677-677	type	Swift.UInt8.Type
+6785-6785	declref	main.Dog | self
+6785-6785	inout	inout Swift.Int
+6785-6785	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:6880
+6785-6808	binary	()
+6791-6791	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+6791-6791	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+6791-6791	type	Swift.Int.Type
+6794-6794	declref	Swift.String | newValue
+6794-6803	member_ref	Swift.String.UTF8View | vendor/swift-stdlib/core/StringUTF8View.swift:8641
+6794-6808	member_ref	Swift.Int | vendor/swift-stdlib/core/StringUTF8View.swift:10255
+680-680	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6828-6828	declref	Swift.String | oldValue
+6828-6840	binary	Swift.Bool
+6837-6837	declref	(Swift.String.Type) -> (Swift.String, Swift.String) -> Swift.Bool | vendor/swift-stdlib/core/Equatable.swift:8354<Swift.String>
+6837-6837	dot_syntax_call	(Swift.String, Swift.String) -> Swift.Bool
+6837-6837	type	Swift.String.Type
+6840-6840	declref	main.Dog | self
+6840-6840	load	Swift.String
+6840-6840	member_ref	Swift.String | lib/swallow/tests/expr/everyday19.swift:6760
+6847-6847	declref	main.Dog | self
+6847-6847	inout	inout Swift.Int
+6847-6847	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:6880
+6847-6856	binary	()
+6853-6853	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+6853-6853	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+6853-6853	type	Swift.Int.Type
+6856-6856	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+687	pattern_named	main.Permissions | all
+687	pattern_typed	main.Permissions
+6876	pattern_named	Swift.Int | count
+6888-6888	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+6921-6921	super_ref	main.Animal
+6921-6927	dot_syntax_call	(name: Swift.String) -> main.Animal
+6921-6942	call	main.Animal
+6921-6942	rebind_self_in_constructor	()
+6927-6927	other_constructor_ref	(main.Animal) -> (Swift.String) -> main.Animal | lib/swallow/tests/expr/everyday19.swift:6416
+6938-6938	declref	Swift.String | name
+7037	pattern_named	main.Tree? | left
+7037	pattern_named	main.Tree? | right
+7037	pattern_typed	main.Tree?
+7037	pattern_typed	main.Tree?
+7037-7058	nil_literal	main.Tree?
+7037-7058	nil_literal	main.Tree?
+7061	pattern_named	Swift.Int | v
+7061	pattern_typed	Swift.Int
+7101-7101	nil_literal	main.Tree?
+7119-7119	nil_literal	main.Tree?
+7126-7126	declref	main.Tree | self
+7126-7131	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:7065 | direct
+7126-7135	assign	()
+7135-7135	declref	Swift.Int | v
+7138-7138	declref	main.Tree | self
+7138-7138	member_ref	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7041 | direct
+7138-7145	assign	()
+7145-7145	declref	main.Tree? | l
+7148-7148	declref	main.Tree | self
+7148-7148	member_ref	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7047 | direct
+7148-7156	assign	()
+7156-7156	declref	main.Tree? | r
+717-731	array	main.Permissions | vendor/swift-stdlib/core/SetAlgebra.swift:25023<main.Permissions>
+718-718	type	main.Permissions.Type
+718-719	member_ref	main.Permissions | lib/swallow/tests/expr/everyday19.swift:614
+7207-7207	declref	A | v
+7207-7209	dot_syntax_call	(main.Tree) -> A.Out
+7207-7219	call	A.Out
+7209-7209	declref	(A) -> (main.Tree) -> A.Out | lib/swallow/tests/expr/everyday19.swift:6987<A>
+7215-7215	declref	main.Tree | self
+7227	pattern_named	Swift.Int | depth
+7227	pattern_typed	Swift.Int
+7244-7244	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7244-7287	binary	Swift.Int
+7246-7246	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+7246-7246	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+7246-7246	type	Swift.Int.Type
+7248-7248	declref	(Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/Algorithm.swift:1984<Swift.Int>
+7248-7287	call	Swift.Int
+725-725	type	main.Permissions.Type
+725-726	member_ref	main.Permissions | lib/swallow/tests/expr/everyday19.swift:652
+7252-7252	declref	main.Tree | self
+7252-7252	member_ref	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7041
+7252-7256	bind_optional	main.Tree
+7252-7256	load	main.Tree
+7252-7258	inject_into_optional	Swift.Int?
+7252-7258	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:7231
+7252-7258	optional_evaluation	Swift.Int?
+7252-7267	binary	Swift.Int
+7264-7264	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+7267-7267	autoclosure	() throws -> Swift.Int
+7267-7267	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7270-7270	declref	main.Tree | self
+7270-7270	member_ref	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7047
+7270-7275	bind_optional	main.Tree
+7270-7275	load	main.Tree
+7270-7277	inject_into_optional	Swift.Int?
+7270-7277	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:7231
+7270-7277	optional_evaluation	Swift.Int?
+7270-7286	binary	Swift.Int
+7283-7283	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+7286-7286	autoclosure	() throws -> Swift.Int
+7286-7286	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7346-7346	declref	main.Tree | n
+7346-7348	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:7065
+7346-7378	binary	Swift.Int
+7346-7419	binary	Swift.Int
+7350-7350	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+7350-7350	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+7350-7350	type	Swift.Int.Type
+7353-7353	declref	main.Tree | n
+7353-7355	member_ref	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7041
+7353-7359	bind_optional	main.Tree
+7353-7359	load	main.Tree
+7353-7361	dot_syntax_call	(main.Sum) -> Swift.Int
+7353-7372	call	Swift.Int
+7353-7372	inject_into_optional	Swift.Int?
+7353-7372	optional_evaluation	Swift.Int?
+7353-7377	binary	Swift.Int
+7361-7361	declref	(main.Tree) -> (main.Sum) -> Swift.Int | lib/swallow/tests/expr/everyday19.swift:7164<main.Sum>
+7368-7368	declref	main.Sum | self
+7374-7374	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+7377-7377	autoclosure	() throws -> Swift.Int
+7377-7377	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7380-7380	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+7380-7380	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+7380-7380	type	Swift.Int.Type
+7383-7383	declref	main.Tree | n
+7383-7385	load	main.Tree?
+7383-7385	member_ref	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7047
+7383-7391	dot_syntax_call	((main.Tree) -> Swift.Int) -> Swift.Int?
+7383-7413	call	Swift.Int?
+7383-7418	binary	Swift.Int
+7391-7391	declref	(main.Tree?) -> ((main.Tree) -> Swift.Int) -> Swift.Int? | vendor/swift-stdlib/core/Optional.swift:7260<main.Tree, Swift.Never, Swift.Int>
+7395-7413	closure	(main.Tree) -> Swift.Int | captures(self)
+7397-7397	declref	main.Tree | $0
+7397-7400	dot_syntax_call	(main.Sum) -> Swift.Int
+7397-7411	call	Swift.Int
+7400-7400	declref	(main.Tree) -> (main.Sum) -> Swift.Int | lib/swallow/tests/expr/everyday19.swift:7164<main.Sum>
+7407-7407	declref	main.Sum | self
+7415-7415	declref	(__owned Swift.Int?, @autoclosure () throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/Optional.swift:27625<Swift.Int>
+7418-7418	autoclosure	() throws -> Swift.Int
+7418-7418	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7507-7539	binary	[Swift.Int]
+7507-7568	binary	[Swift.Int]
+7508-7508	declref	main.Tree | n
+7508-7510	load	main.Tree?
+7508-7510	member_ref	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7041
+7508-7515	dot_syntax_call	((main.Tree) -> [Swift.Int]) -> [Swift.Int]?
+7508-7524	call	[Swift.Int]?
+7508-7530	binary	[Swift.Int]
+7515-7515	declref	(main.Tree?) -> ((main.Tree) -> [Swift.Int]) -> [Swift.Int]? | vendor/swift-stdlib/core/Optional.swift:7260<main.Tree, Swift.Never, [Swift.Int]>
+7519-7519	autoclosure	(main.Flatten) -> (main.Tree) -> [Swift.Int]
+7519-7519	autoclosure	(main.Tree) -> [Swift.Int]
+7519-7519	call	[Swift.Int]
+7519-7519	declref	(main.Flatten) -> (main.Tree) -> [Swift.Int] | lib/swallow/tests/expr/everyday19.swift:7474
+7519-7519	declref	main.Flatten | self
+7519-7519	declref	main.Flatten | self
+7519-7519	declref	main.Tree | n
+7519-7519	dot_syntax_call	(main.Tree) -> [Swift.Int]
+7519-7519	dot_syntax_call	(main.Tree) -> [Swift.Int]
+7519-7519	function_conversion	(main.Tree) -> [Swift.Int]
+7526-7526	declref	(__owned [Swift.Int]?, @autoclosure () throws -> [Swift.Int]) throws -> [Swift.Int] | vendor/swift-stdlib/core/Optional.swift:27625<[Swift.Int]>
+7529-7530	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+7529-7530	autoclosure	() throws -> [Swift.Int]
+7533-7533	declref	([Swift.Int].Type) -> ([Swift.Int], [Swift.Int]) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:58522<Swift.Int>
+7533-7533	dot_syntax_call	([Swift.Int], [Swift.Int]) -> [Swift.Int]
+7533-7533	type	[Swift.Int].Type
+7535-7539	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+7536-7536	declref	main.Tree | n
+7536-7538	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:7065
+7541-7541	declref	([Swift.Int].Type) -> ([Swift.Int], [Swift.Int]) -> [Swift.Int] | vendor/swift-stdlib/core/Array.swift:58522<Swift.Int>
+7541-7541	dot_syntax_call	([Swift.Int], [Swift.Int]) -> [Swift.Int]
+7541-7541	type	[Swift.Int].Type
+7544-7544	declref	main.Tree | n
+7544-7546	load	main.Tree?
+7544-7546	member_ref	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7047
+7544-7552	dot_syntax_call	((main.Tree) -> [Swift.Int]) -> [Swift.Int]?
+7544-7561	call	[Swift.Int]?
+7544-7567	binary	[Swift.Int]
+7552-7552	declref	(main.Tree?) -> ((main.Tree) -> [Swift.Int]) -> [Swift.Int]? | vendor/swift-stdlib/core/Optional.swift:7260<main.Tree, Swift.Never, [Swift.Int]>
+7556-7556	autoclosure	(main.Flatten) -> (main.Tree) -> [Swift.Int]
+7556-7556	autoclosure	(main.Tree) -> [Swift.Int]
+7556-7556	call	[Swift.Int]
+7556-7556	declref	(main.Flatten) -> (main.Tree) -> [Swift.Int] | lib/swallow/tests/expr/everyday19.swift:7474
+7556-7556	declref	main.Flatten | self
+7556-7556	declref	main.Flatten | self
+7556-7556	declref	main.Tree | n
+7556-7556	dot_syntax_call	(main.Tree) -> [Swift.Int]
+7556-7556	dot_syntax_call	(main.Tree) -> [Swift.Int]
+7556-7556	function_conversion	(main.Tree) -> [Swift.Int]
+7563-7563	declref	(__owned [Swift.Int]?, @autoclosure () throws -> [Swift.Int]) throws -> [Swift.Int] | vendor/swift-stdlib/core/Optional.swift:27625<[Swift.Int]>
+7566-7567	array	[Swift.Int] | vendor/swift-stdlib/core/Array.swift:34249<Swift.Int>
+7566-7567	autoclosure	() throws -> [Swift.Int]
+7623-7623	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+7626-7626	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+7633-7633	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+7639-7639	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+7682-7682	declref	main.Reg.Type | self
+7682-7682	member_ref	[main.Reg] | implicit Reg.allCases
+7682-7691	member_ref	Swift.Range<Swift.Int> | vendor/swift-stdlib/core/RandomAccessCollection.swift:11905<[main.Reg]>
+7682-7699	dot_syntax_call	(Swift.Int) -> Swift.Bool
+7682-7709	call	Swift.Bool
+7682-7727	ternary	main.Reg?
+7699-7699	declref	(Swift.Range<Swift.Int>) -> (Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Range.swift:7656<Swift.Int>
+7708-7708	declref	Swift.Int | i
+7713-7713	declref	main.Reg.Type | self
+7713-7713	member_ref	[main.Reg] | implicit Reg.allCases
+7713-7723	inject_into_optional	main.Reg?
+7713-7723	subscript	main.Reg | vendor/swift-stdlib/core/Array.swift:29911<main.Reg>
+7722-7722	declref	Swift.Int | i
+7727-7727	nil_literal	main.Reg?
+7737	pattern_named	main.Reg | next
+7737	pattern_typed	main.Reg
+7753-7753	constructor_ref_call	(rawValue: Swift.UInt8) -> main.Reg?
+7753-7753	declref	(main.Reg.Type) -> (Swift.UInt8) -> main.Reg? | implicit Reg.init(rawValue:)
+7753-7753	type	main.Reg.Type
+7753-7781	call	main.Reg?
+7753-7787	binary	main.Reg
+7768-7768	declref	main.Reg | self
+7768-7768	member_ref	Swift.UInt8 | implicit Reg.rawValue
+7768-7780	binary	Swift.UInt8
+7777-7777	declref	(Swift.UInt8.Type) -> (Swift.UInt8, Swift.UInt8) -> Swift.UInt8 | vendor/swift-stdlib/core/Integers.swift:123260<Swift.UInt8>
+7777-7777	dot_syntax_call	(Swift.UInt8, Swift.UInt8) -> Swift.UInt8
+7777-7777	type	Swift.UInt8.Type
+7780-7780	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+7783-7783	declref	(__owned main.Reg?, @autoclosure () throws -> main.Reg) throws -> main.Reg | vendor/swift-stdlib/core/Optional.swift:27625<main.Reg>
+7786-7786	type	main.Reg.Type
+7786-7787	autoclosure	() throws -> main.Reg
+7786-7787	dot_syntax_call	main.Reg
+7787-7787	declref	(main.Reg.Type) -> main.Reg | lib/swallow/tests/expr/everyday19.swift:7619
+7863	pattern_named	Swift.String | s
+7871-7871	constructor_ref_call	(A, radix: Swift.Int, uppercase: Swift.Bool) -> Swift.String
+7871-7871	declref	(Swift.String.Type) -> (A, Swift.Int, Swift.Bool) -> Swift.String | vendor/swift-stdlib/core/StringLegacy.swift:7245<A>
+7871-7871	type	Swift.String.Type
+7871-7889	call	Swift.String
+7877-7877	default_argument	Swift.Bool | vendor/swift-stdlib/core/StringLegacy.swift:7245<A> | #2
+7878-7878	declref	A | x
+7888-7888	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+7899-7899	constructor_ref_call	(repeating: Swift.String, count: Swift.Int) -> Swift.String
+7899-7899	declref	(Swift.String.Type) -> (Swift.String, Swift.Int) -> Swift.String | vendor/swift-stdlib/core/StringLegacy.swift:1075
+7899-7899	type	Swift.String.Type
+7899-7949	call	Swift.String
+7899-7953	binary	Swift.String
+7917-7917	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+7929-7929	type	A.Type
+7929-7931	member_ref	Swift.Int | vendor/swift-stdlib/core/Integers.swift:81179<A>
+7929-7944	binary	Swift.Int
+7940-7940	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431937
+7940-7940	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+7940-7940	type	Swift.Int.Type
+7942-7942	declref	Swift.String | s
+7942-7944	member_ref	Swift.Int | vendor/swift-stdlib/core/StringCharacterView.swift:1563
+7951-7951	declref	(Swift.String.Type) -> (Swift.String, Swift.String) -> Swift.String | vendor/swift-stdlib/core/String.swift:38187
+7951-7951	dot_syntax_call	(Swift.String, Swift.String) -> Swift.String
+7951-7951	type	Swift.String.Type
+7953-7953	declref	Swift.String | s
+8031-8031	declref	[A] | a
+8031-8031	load	[A]
+8031-8033	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<A>
+8031-8041	binary	Swift.Bool
+8039-8039	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+8039-8039	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+8039-8039	type	Swift.Int.Type
+8041-8041	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8060	pattern_named	Swift.Int | i
+8060-8154	for	vendor/swift-stdlib/core/Collection.swift:39951<Swift.Range<Swift.Int>> vendor/swift-stdlib/core/Collection.swift:4676<Swift.Range<Swift.Int>>
+8069-8069	declref	[A] | a
+8069-8069	load	[A]
+8069-8071	member_ref	Swift.Range<Swift.Int> | vendor/swift-stdlib/core/RandomAccessCollection.swift:11905<[A]>
+8069-8079	dot_syntax_call	(Swift.Int) -> Swift.Range<Swift.Int>
+8069-8088	call	Swift.Range<Swift.Int>
+8079-8079	declref	(__owned Swift.Range<Swift.Int>) -> (Swift.Int) -> Swift.Range<Swift.Int> | vendor/swift-stdlib/core/Collection.swift:50030<Swift.Range<Swift.Int>>
+8087-8087	default_argument	Swift.Int | vendor/swift-stdlib/core/Collection.swift:50030<Swift.Range<Swift.Int>> | #0
+8092-8092	declref	[A] | a
+8092-8092	inout	inout [A]
+8092-8094	dot_syntax_call	((inout Swift.UnsafeMutableBufferPointer<A>) -> ()) -> ()
+8092-8152	call	()
+8094-8094	declref	(inout [A]) -> ((inout Swift.UnsafeMutableBufferPointer<A>) -> ()) -> () | vendor/swift-stdlib/core/Array.swift:72286<A, (), Swift.Never>
+8125-8152	closure	(inout Swift.UnsafeMutableBufferPointer<A>) -> () | captures(f, i)
+8132-8132	declref	(inout A, inout A) -> () | f
+8132-8150	call	()
+8134-8138	inout	inout A
+8135-8135	declref	Swift.UnsafeMutableBufferPointer<A> | p
+8135-8135	load	Swift.UnsafeMutableBufferPointer<A>
+8135-8138	subscript	A | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:33408<A>
+8137-8137	declref	Swift.Int | i
+8141-8149	inout	inout A
+8142-8142	declref	Swift.UnsafeMutableBufferPointer<A> | p
+8142-8142	load	Swift.UnsafeMutableBufferPointer<A>
+8142-8149	subscript	A | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:33408<A>
+8144-8144	declref	Swift.Int | i
+8144-8148	binary	Swift.Int
+8146-8146	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+8146-8146	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+8146-8146	type	Swift.Int.Type
+8148-8148	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8158	pattern_named	(n: Swift.Int, last: Swift.String?) | counter
+8158	pattern_typed	(n: Swift.Int, last: Swift.String?)
+8197-8204	tuple	(n: Swift.Int, last: Swift.String?)
+8198-8198	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8201-8201	nil_literal	Swift.String?
+8263	pattern_named	Swift.Int | x
+8263	pattern_optional_some	Swift.Int?
+8263-8420	for	vendor/swift-stdlib/core/Collection.swift:39951<[Swift.Int?]> vendor/swift-stdlib/core/Collection.swift:4676<[Swift.Int?]>
+8289-8289	declref	[Swift.Int?] | xs
+8298-8298	declref	Swift.Int | x
+8298-8302	binary	Swift.Bool
+8300-8300	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+8300-8300	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+8300-8300	type	Swift.Int.Type
+8302-8302	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8306	pattern_named	Swift.String | k
+8306	pattern_named	[Swift.Int] | v
+8306	pattern_tuple	(Swift.String, [Swift.Int])
+8306-8418	for	vendor/swift-stdlib/core/Dictionary.swift:26900<Swift.String, [Swift.Int]> vendor/swift-stdlib/core/Dictionary.swift:80003<Swift.String, [Swift.Int]>
+8320-8320	declref	[Swift.String : [Swift.Int]] | d
+8327-8327	declref	[Swift.Int] | v
+8327-8329	dot_syntax_call	(Swift.Int) -> Swift.Bool
+8327-8339	call	Swift.Bool
+8329-8329	declref	([Swift.Int]) -> (Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/SequenceAlgorithms.swift:22042<[Swift.Int]>
+8338-8338	declref	Swift.Int | x
+8343-8343	declref	(n: Swift.Int, last: Swift.String?) | lib/swallow/tests/expr/everyday19.swift:8162
+8343-8370	assign	()
+8353-8370	tuple	(n: Swift.Int, last: Swift.String?)
+8354-8354	declref	(n: Swift.Int, last: Swift.String?) | lib/swallow/tests/expr/everyday19.swift:8162
+8354-8362	load	Swift.Int
+8354-8362	tuple_element	Swift.Int | .0
+8354-8366	binary	Swift.Int
+8364-8364	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+8364-8364	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+8364-8364	type	Swift.Int.Type
+8366-8366	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8369-8369	declref	Swift.String | k
+8369-8369	inject_into_optional	Swift.String?
+8394-8394	declref	Swift.Int | x
+8394-8398	binary	Swift.Bool
+8396-8396	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:434472
+8396-8396	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+8396-8396	type	Swift.Int.Type
+8398-8398	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8426	pattern_named	[main.Animal] | dogs
+8426	pattern_typed	[main.Animal]
+8447-8472	array	[main.Animal] | vendor/swift-stdlib/core/Array.swift:34249<main.Animal>
+8448-8448	constructor_ref_call	() -> main.Dog
+8448-8448	declref	(main.Dog.Type) -> () -> main.Dog | lib/swallow/tests/expr/everyday19.swift:6709
+8448-8448	type	main.Dog.Type
+8448-8452	call	main.Dog
+8448-8452	derived_to_base	main.Animal
+8455-8455	constructor_ref_call	(name: Swift.String) -> main.Animal
+8455-8455	declref	(main.Animal.Type) -> (Swift.String) -> main.Animal | lib/swallow/tests/expr/everyday19.swift:6416
+8455-8455	type	main.Animal.Type
+8455-8471	call	main.Animal
+8468-8468	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+8475	pattern_named	Swift.String | s
+8483-8483	declref	[main.Animal] | dogs
+8483-8488	dot_syntax_call	((main.Animal) throws -> Swift.String?) throws -> [Swift.String]
+8483-8523	call	[Swift.String]
+8483-8525	member_ref	Swift.String? | vendor/swift-stdlib/core/Collection.swift:43681<[Swift.String]>
+8483-8542	binary	Swift.String
+8488-8488	declref	([main.Animal]) -> ((main.Animal) throws -> Swift.String?) throws -> [Swift.String] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:32576<[main.Animal], Swift.String>
+8499-8523	closure	(main.Animal) -> Swift.String? | captures()
+8499-8523	function_conversion	(main.Animal) throws -> Swift.String?
+8501-8513	bind_optional	main.Dog
+8501-8515	dot_syntax_call	() -> Swift.String
+8501-8521	call	Swift.String
+8501-8521	inject_into_optional	Swift.String?
+8501-8521	optional_evaluation	Swift.String?
+8502-8502	declref	main.Animal | $0
+8502-8509	conditional_checked_cast	main.Dog?
+8515-8515	declref	(main.Dog) -> () -> Swift.String | lib/swallow/tests/expr/everyday19.swift:6644
+8531-8531	declref	(__owned Swift.String?, @autoclosure () throws -> Swift.String) throws -> Swift.String | vendor/swift-stdlib/core/Optional.swift:27625<Swift.String>
+8534-8534	declref	[main.Animal] | dogs
+8534-8540	subscript	main.Animal | vendor/swift-stdlib/core/Array.swift:29911<main.Animal>
+8534-8542	autoclosure	() throws -> Swift.String
+8534-8542	load	Swift.String
+8534-8542	member_ref	Swift.String | lib/swallow/tests/expr/everyday19.swift:6509
+8539-8539	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8550	pattern_named	main.Tree | t
+8558-8558	constructor_ref_call	(Swift.Int, main.Tree?, main.Tree?) -> main.Tree
+8558-8558	declref	(main.Tree.Type) -> (Swift.Int, main.Tree?, main.Tree?) -> main.Tree | lib/swallow/tests/expr/everyday19.swift:7073
+8558-8558	type	main.Tree.Type
+8558-8596	call	main.Tree
+8563-8563	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8566-8566	constructor_ref_call	(Swift.Int, main.Tree?, main.Tree?) -> main.Tree
+8566-8566	declref	(main.Tree.Type) -> (Swift.Int, main.Tree?, main.Tree?) -> main.Tree | lib/swallow/tests/expr/everyday19.swift:7073
+8566-8566	type	main.Tree.Type
+8566-8572	call	main.Tree
+8566-8572	inject_into_optional	main.Tree?
+8570-8570	default_argument	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7073 | #1
+8570-8570	default_argument	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7073 | #2
+8571-8571	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8575-8575	constructor_ref_call	(Swift.Int, main.Tree?, main.Tree?) -> main.Tree
+8575-8575	declref	(main.Tree.Type) -> (Swift.Int, main.Tree?, main.Tree?) -> main.Tree | lib/swallow/tests/expr/everyday19.swift:7073
+8575-8575	type	main.Tree.Type
+8575-8595	call	main.Tree
+8575-8595	inject_into_optional	main.Tree?
+8580-8580	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8583-8583	nil_literal	main.Tree?
+8588-8588	constructor_ref_call	(Swift.Int, main.Tree?, main.Tree?) -> main.Tree
+8588-8588	declref	(main.Tree.Type) -> (Swift.Int, main.Tree?, main.Tree?) -> main.Tree | lib/swallow/tests/expr/everyday19.swift:7073
+8588-8588	type	main.Tree.Type
+8588-8594	call	main.Tree
+8588-8594	inject_into_optional	main.Tree?
+8592-8592	default_argument	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7073 | #1
+8592-8592	default_argument	main.Tree? | lib/swallow/tests/expr/everyday19.swift:7073 | #2
+8593-8593	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8599	pattern_named	Swift.Int | n
+8599	pattern_named	[Swift.Int] | f
+8607-8607	declref	main.Tree | t
+8607-8609	dot_syntax_call	(main.Flatten) -> [Swift.Int]
+8607-8625	call	[Swift.Int]
+8609-8609	declref	(main.Tree) -> (main.Flatten) -> [Swift.Int] | lib/swallow/tests/expr/everyday19.swift:7164<main.Flatten>
+8616-8616	constructor_ref_call	() -> main.Flatten
+8616-8616	declref	(main.Flatten.Type) -> () -> main.Flatten | implicit Flatten.init()
+8616-8616	type	main.Flatten.Type
+8616-8624	call	main.Flatten
+8632-8632	declref	main.Tree | t
+8632-8634	dot_syntax_call	(main.Sum) -> Swift.Int
+8632-8646	call	Swift.Int
+8634-8634	declref	(main.Tree) -> (main.Sum) -> Swift.Int | lib/swallow/tests/expr/everyday19.swift:7164<main.Sum>
+8641-8641	constructor_ref_call	() -> main.Sum
+8641-8641	declref	(main.Sum.Type) -> () -> main.Sum | implicit Sum.init()
+8641-8641	type	main.Sum.Type
+8641-8645	call	main.Sum
+8652	pattern_named	[Swift.Int] | ys
+8661-8661	declref	[Swift.Int] | f
+8664-8664	declref	(inout [Swift.Int], by: (inout Swift.Int, inout Swift.Int) -> ()) -> () | lib/swallow/tests/expr/everyday19.swift:7957<Swift.Int>
+8664-8703	call	()
+8672-8673	inout	inout [Swift.Int]
+8673-8673	declref	[Swift.Int] | ys
+8677-8703	closure	(inout Swift.Int, inout Swift.Int) -> () | captures()
+8687-8692	tuple	(Swift.Int, Swift.Int)
+8687-8701	assign	()
+8688-8688	declref	Swift.Int | a
+8691-8691	declref	Swift.Int | b
+8696-8701	tuple	(Swift.Int, Swift.Int)
+8697-8697	declref	Swift.Int | b
+8697-8697	load	Swift.Int
+8700-8700	declref	Swift.Int | a
+8700-8700	load	Swift.Int
+8709	pattern_named	Swift.UInt16 | sum
+8719-8719	declref	(of: Swift.UInt32, (Swift.UnsafeRawBufferPointer) -> Swift.UInt16) -> Swift.UInt16 | vendor/swift-stdlib/core/UnsafeRawBufferPointer.swift:110245<Swift.UInt32, Swift.Never, Swift.UInt16>
+8719-8777	call	Swift.UInt16
+8739-8739	integer_literal	Swift.UInt32 | vendor/swift-stdlib/core/IntegerTypes.swift:171643
+8739-8754	coerce	Swift.UInt32
+8762-8777	closure	(Swift.UnsafeRawBufferPointer) -> Swift.UInt16 | captures()
+8764-8764	declref	(Swift.UnsafeRawBufferPointer) -> Swift.UInt16 | lib/swallow/tests/expr/everyday19.swift:5820
+8764-8775	call	Swift.UInt16
+8773-8773	declref	Swift.UnsafeRawBufferPointer | $0
+8783	pattern_named	main.Handle? | h
+8791-8791	constructor_ref_call	(Swift.Int32) -> main.Handle?
+8791-8791	declref	(main.Handle.Type) -> (Swift.Int32) -> main.Handle? | lib/swallow/tests/expr/everyday19.swift:4646
+8791-8791	type	main.Handle.Type
+8791-8799	call	main.Handle?
+8798-8798	integer_literal	Swift.Int32 | vendor/swift-stdlib/core/IntegerTypes.swift:213267
+8802	pattern_named	Swift.Int32 | fd
+8811-8882	single_value_stmt	Swift.Int32
+8818-8826	consume	main.Handle?
+8826-8826	declref	main.Handle? | h
+8830	pattern_enum_element	main.Handle? | some
+8830	pattern_named	main.Handle | h
+8849-8849	declref	main.Handle | h
+8849-8851	dot_syntax_call	() -> Swift.Int32
+8849-8859	call	Swift.Int32
+8851-8851	declref	(__owned main.Handle) -> () -> Swift.Int32 | lib/swallow/tests/expr/everyday19.swift:4758
+8862	pattern_enum_element	main.Handle? | none
+8872-8880	coerce	Swift.Int32
+8878-8879	integer_literal	Swift.Int32 | vendor/swift-stdlib/core/IntegerTypes.swift:213267
+8888	pattern_named	Swift.String | name
+8888	pattern_named	Swift.UInt8 | r
+8896-8896	type	main.Reg.Type
+8896-8901	subscript	main.Reg? | lib/swallow/tests/expr/everyday19.swift:7652
+8896-8902	bind_optional	main.Reg
+8896-8904	member_ref	main.Reg | lib/swallow/tests/expr/everyday19.swift:7741
+8896-8909	inject_into_optional	Swift.UInt8?
+8896-8909	member_ref	Swift.UInt8 | implicit Reg.rawValue
+8896-8909	optional_evaluation	Swift.UInt8?
+8896-8921	binary	Swift.UInt8
+8900-8900	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8918-8918	declref	(__owned Swift.UInt8?, @autoclosure () throws -> Swift.UInt8) throws -> Swift.UInt8 | vendor/swift-stdlib/core/Optional.swift:27625<Swift.UInt8>
+8921-8921	autoclosure	() throws -> Swift.UInt8
+8921-8921	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+8931-8947	metatype	main.Animal.Type
+8931-8949	member_ref	Swift.String | lib/swallow/tests/expr/everyday19.swift:6380
+8940-8940	declref	[main.Animal] | dogs
+8940-8946	subscript	main.Animal | vendor/swift-stdlib/core/Array.swift:29911<main.Animal>
+8945-8945	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+8958	pattern_named	<<opaque return type of w>>.0 | w
+8958	pattern_typed	<<opaque return type of w>>.0
+8988-8988	declref	[Swift.Int] | ys
+8988-8988	load	[Swift.Int]
+8988-8991	member_ref	Swift.LazySequence<[Swift.Int]> | vendor/swift-stdlib/core/LazySequence.swift:8599<[Swift.Int]>
+8988-8996	dot_syntax_call	((Swift.Int) -> Swift.Int) -> Swift.LazyMapSequence<[Swift.Int], Swift.Int>
+8988-9009	call	Swift.LazyMapSequence<[Swift.Int], Swift.Int>
+8988-9009	underlying_to_opaque	<<opaque return type of w>>.0
+8996-8996	declref	(Swift.LazySequence<[Swift.Int]>) -> ((Swift.Int) -> Swift.Int) -> Swift.LazyMapSequence<[Swift.Int], Swift.Int> | vendor/swift-stdlib/core/Map.swift:6500<Swift.LazySequence<[Swift.Int]>, Swift.Int>
+9000-9009	closure	(Swift.Int) -> Swift.Int | captures()
+9002-9002	declref	Swift.Int | $0
+9002-9007	binary	Swift.Int
+9005-9005	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9005-9005	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9005-9005	type	Swift.Int.Type
+9007-9007	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9022-9022	declref	Swift.String | s
+9022-9024	member_ref	Swift.Int | vendor/swift-stdlib/core/StringCharacterView.swift:1563
+9022-9032	binary	Swift.Int
+9022-9040	binary	Swift.Int
+9022-9051	binary	Swift.Int
+9022-9061	binary	Swift.Int
+9022-9070	binary	Swift.Int
+9022-9079	binary	Swift.Int
+9022-9109	binary	Swift.Int
+9022-9130	binary	Swift.Int
+9022-9140	binary	Swift.Int
+9030-9030	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9030-9030	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9030-9030	type	Swift.Int.Type
+9032-9032	declref	Swift.Int | n
+9034-9034	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9034-9034	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9034-9034	type	Swift.Int.Type
+9036-9036	declref	[Swift.Int] | ys
+9036-9036	inout	inout [Swift.Int]
+9036-9040	load	Swift.Int
+9036-9040	subscript	Swift.Int | vendor/swift-stdlib/core/Array.swift:29911<Swift.Int>
+9039-9039	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9042-9042	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9042-9042	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9042-9042	type	Swift.Int.Type
+9044-9044	constructor_ref_call	(Swift.UInt16) -> Swift.Int
+9044-9044	declref	(Swift.Int.Type) -> (Swift.UInt16) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:140382<Swift.Int, Swift.UInt16>
+9044-9044	type	Swift.Int.Type
+9044-9051	call	Swift.Int
+9048-9048	declref	Swift.UInt16 | sum
+9053-9053	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9053-9053	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9053-9053	type	Swift.Int.Type
+9055-9055	constructor_ref_call	(Swift.Int32) -> Swift.Int
+9055-9055	declref	(Swift.Int.Type) -> (Swift.Int32) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:140382<Swift.Int, Swift.Int32>
+9055-9055	type	Swift.Int.Type
+9055-9061	call	Swift.Int
+9059-9059	declref	Swift.Int32 | fd
+9063-9063	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9063-9063	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9063-9063	type	Swift.Int.Type
+9065-9065	constructor_ref_call	(Swift.UInt8) -> Swift.Int
+9065-9065	declref	(Swift.Int.Type) -> (Swift.UInt8) -> Swift.Int | vendor/swift-stdlib/core/Integers.swift:140382<Swift.Int, Swift.UInt8>
+9065-9065	type	Swift.Int.Type
+9065-9070	call	Swift.Int
+9069-9069	declref	Swift.UInt8 | r
+9072-9072	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9072-9072	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9072-9072	type	Swift.Int.Type
+9074-9074	declref	Swift.String | name
+9074-9079	member_ref	Swift.Int | vendor/swift-stdlib/core/StringCharacterView.swift:1563
+9085-9085	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9085-9085	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9085-9085	type	Swift.Int.Type
+9087-9087	declref	<<opaque return type of w>>.0 | w
+9087-9089	dot_syntax_call	(Swift.Int, (Swift.Int, Swift.Int) throws -> Swift.Int) throws -> Swift.Int
+9087-9109	call	Swift.Int
+9089-9089	declref	(<<opaque return type of w>>.0) -> (Swift.Int, (Swift.Int, Swift.Int) throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<<<opaque return type of w>>.0, Swift.Int>
+9096-9096	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+9099-9109	closure	(Swift.Int, Swift.Int) -> Swift.Int | captures()
+9099-9109	function_conversion	(Swift.Int, Swift.Int) throws -> Swift.Int
+9101-9101	declref	Swift.Int | $0
+9101-9106	binary	Swift.Int
+9104-9104	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:430885
+9104-9104	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9104-9104	type	Swift.Int.Type
+9106-9106	declref	Swift.Int | $1
+9111-9111	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9111-9111	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9111-9111	type	Swift.Int.Type
+9113-9113	declref	(Swift.UInt8) -> Swift.String | lib/swallow/tests/expr/everyday19.swift:7793<Swift.UInt8>
+9113-9128	call	Swift.String
+9113-9130	member_ref	Swift.Int | vendor/swift-stdlib/core/StringCharacterView.swift:1563
+9118-9118	integer_literal	Swift.UInt8 | vendor/swift-stdlib/core/IntegerTypes.swift:1767
+9118-9123	coerce	Swift.UInt8
+9136-9136	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+9136-9136	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+9136-9136	type	Swift.Int.Type
+9138-9138	declref	main.Tree | t
+9138-9140	member_ref	Swift.Int | lib/swallow/tests/expr/everyday19.swift:7231
+919-921	dictionary	[Swift.String : ([Swift.Double]) -> Swift.Double] | vendor/swift-stdlib/core/Dictionary.swift:35676<Swift.String, ([Swift.Double]) -> Swift.Double>
+969-969	declref	main.Expr | self
+984	pattern_enum_element	main.Expr | num
+984	pattern_named	Swift.Double | d

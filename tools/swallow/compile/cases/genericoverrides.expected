@@ -1,0 +1,14 @@
+1007 21002 21012
+bytes: 1 7 1 40 7 nil 1 3 7 7 7 7 thrown 7 bad 5
+bytes: 21 2 7 41 14 nil 107 6 58 8 6 8 8 worse bytes 9
+bytes: 21 12 7 41 14 nil 107 6 58 8 6 8 8 worse bytes 9
+names: 1 four a 40 four nil a 3 four four four four thrown four bad 5
+names: 4 a! foura 40 nil none foura 3 <four.> four. 6four. four? four? four worse four
+pairs: 1 20/xyz 1/a 40 20/xyz nil 1/a 3 20/xyz 20/xyz 20/xyz 20/xyz thrown 20/xyz bad 5
+pairs: 23 2/a+ 1/a 40 nil 0/zero 21/xyz 3 20/xyz 20/xyz 20/xyz 20/xyzok 20/xyzok 20/xyz bad 5
+words: 1 300 1 40 300 nil 1 3 300 300 300 300 thrown 300 bad 5
+words: 305 1 1 40 300 nil 1 3 300 300 300 300 thrown 300 bad 5
+words: 305 999 1 40 300 nil 1 3 300 300 300 300 thrown 300 bad 5
+12 -12 4
+ empty b?
+c 77 cok

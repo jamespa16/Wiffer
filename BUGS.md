@@ -117,7 +117,8 @@ available memory, and make large allocations in syscall paths fail with
 
 **Fixed.** Files are capped at a quarter of RAM, at most 1 GiB (`ENOSPC`).
 Program-sized allocations leave a reserve of 1/16 of RAM, at least 8 MiB, and
-fail with `ENOMEM`. One process may own at most 3/4 of the rest. If the kernel
+fail with `ENOMEM`. One process may own the rest but a quarter of
+it, at most 1 GiB. If the kernel
 heap still runs out, it prints `KERNEL OUT OF MEMORY` and halts. The halt was
 reproduced before the fix. A very large mapping did not halt the old kernel in
 five runs.
@@ -296,6 +297,18 @@ as source, aren't rejected.
 **Fixed.** Packets from the network with a `127.x` source or destination, or
 with the machine's own address as source, are dropped. A LAN host using the same
 address as this machine is now ignored.
+
+---
+
+### 13. FAT32: a removed file's clusters can be freed before its entry is
+
+**Low.** `fat32.swift` (`remove`). Found on 2026-12-21 by SH12's power-cut test, not
+part of the review above. **Open.**
+
+`remove` marks the directory entry deleted and then frees the clusters, with no flush
+between the two. On a drive that reorders writes between flushes, a power cut can leave
+an entry that points at free clusters. `wbuild install` still leaves a bootable entry
+then, but fsck reports the file, and running the install again may not work.
 
 ---
 

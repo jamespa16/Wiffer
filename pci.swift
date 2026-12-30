@@ -56,13 +56,13 @@ enum PCIConfig {
 }
 
 func pciRead32(_ bus: UInt8, _ device: UInt8, _ function: UInt8, _ offset: UInt8) -> UInt32 {
-    outl(PCIConfig.address, pciAddress(bus, device, function, offset))
-    return inl(PCIConfig.data)
+    Machine.outl(PCIConfig.address, pciAddress(bus, device, function, offset))
+    return Machine.inl(PCIConfig.data)
 }
 
 func pciWrite32(_ bus: UInt8, _ device: UInt8, _ function: UInt8, _ offset: UInt8, _ value: UInt32) {
-    outl(PCIConfig.address, pciAddress(bus, device, function, offset))
-    outl(PCIConfig.data, value)
+    Machine.outl(PCIConfig.address, pciAddress(bus, device, function, offset))
+    Machine.outl(PCIConfig.data, value)
 }
 
 private func pciAddress(_ bus: UInt8, _ device: UInt8, _ function: UInt8, _ offset: UInt8) -> UInt32 {
@@ -116,7 +116,7 @@ private func pciProbe(_ bus: UInt8, _ device: UInt8, _ function: UInt8) -> PCIDe
 /// and so are interrupts on this CPU, to keep that window short.
 private func pciSizeBars(_ dev: PCIDevice, count: Int) -> [PCIBar] {
     var bars = [PCIBar](repeating: PCIBar(), count: count)
-    let flags = irq_save()
+    let flags = Machine.irqSave()
     let command = dev.read32(0x04) & 0xFFFF
     dev.write32(0x04, command & ~3)
     var i = 0
@@ -155,7 +155,7 @@ private func pciSizeBars(_ dev: PCIDevice, count: Int) -> [PCIBar] {
         i += bar.is64 ? 2 : 1
     }
     dev.write32(0x04, command)
-    irq_restore(flags)
+    Machine.irqRestore(flags)
     return bars
 }
 
@@ -230,12 +230,12 @@ func pciEnableMSIX(_ dev: PCIDevice, vector: UInt8, apicID: UInt32) -> Bool {
     dev.write32(cap, (header & 0xFFFF) | ((header >> 16) | 0xC000) << 16)
     for i in 0..<tableSize {
         let e = table + 16 * i
-        mmio_write32(e, UInt32(0xFEE0_0000) | apicID << 12)
-        mmio_write32(e + 4, 0)
-        mmio_write32(e + 8, UInt32(vector))
-        mmio_write32(e + 12, i == 0 ? 0 : 1) // only entry 0 unmasked
+        Machine.mmioWrite32(e, UInt32(0xFEE0_0000) | apicID << 12)
+        Machine.mmioWrite32(e + 4, 0)
+        Machine.mmioWrite32(e + 8, UInt32(vector))
+        Machine.mmioWrite32(e + 12, i == 0 ? 0 : 1) // only entry 0 unmasked
     }
-    dma_fence()
+    Machine.dmaFence()
     // INTx off (command bit 10), then enable with the function unmasked.
     dev.write32(0x04, (dev.read32(0x04) & 0xFFFF) | 0x400)
     dev.write32(cap, (header & 0xFFFF) | (((header >> 16) & ~0x4000) | 0x8000) << 16)

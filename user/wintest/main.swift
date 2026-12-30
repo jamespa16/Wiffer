@@ -79,7 +79,10 @@ if args.count > 1 && args[1] == "sharechild" {
     }
     expect("child present", syscall(SyscallNumber.winPresent, 0, 0, 0, 1, 1), Errno.EPERM)
     expect("child title", syscall(SyscallNumber.winSetTitle, 0, title, 1), Errno.EPERM)
-    Process.exit(Int32(failed)) // the last close of the window, if the parent closed its fd
+    // "hold": fd 1 is a pipe that ends once the parent has closed its window fd,
+    // so that the exit is the last close.
+    if args.count > 2 && args[2] == "hold" { _ = try? File(fd: 1).readAll() }
+    Process.exit(Int32(failed))
 }
 if args.count > 1 && args[1] == "share" {
     // A window fd passed to a child: the child can't use it on the buffer,
@@ -95,8 +98,17 @@ if args.count > 1 && args[1] == "share" {
     for i in 0..<n { px[i] = UInt32(truncatingIfNeeded: i &* 2654435761) }
     func child(closeFirst: Bool) {
         do throws(SysError) {
-            let pid = try Process.spawn("/bin/wintest", args: ["wintest", "sharechild"], stdio: (w.fd, 1, 2))
-            if closeFirst { w.close() }
+            let pid: Int
+            if closeFirst {
+                // Were the child's close first, ours would unmap the buffer.
+                let hold = try File.pipe()
+                defer { hold.write.close() }
+                pid = try Process.spawn("/bin/wintest", args: ["wintest", "sharechild", "hold"], stdio: (w.fd, hold.read.fd, 2))
+                hold.read.close()
+                w.close()
+            } else {
+                pid = try Process.spawn("/bin/wintest", args: ["wintest", "sharechild"], stdio: (w.fd, 1, 2))
+            }
             let r = try Process.waitpid(pid)
             if r.status != 0 { debugPrint("share: FAIL child status \(r.status)\n"); failed += 1 }
         } catch {

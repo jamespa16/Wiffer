@@ -1,0 +1,9 @@
+# field<TAB>regex over the printed mismatch<TAB>reason (oracle.py diff --allow)
+conforms	conforms Swift.Sendable(Metatype)?\n    swiftc:  synthesized	Sendable is not derived: Wiffer has no concurrency
+type	SubSequence\n    swiftc:  .*Slice<(Swift.)?(LazyDropWhile|LazyPrefixWhile|Flatten)Collection<	upstream prints the typealias (LazyDropWhileCollection), we the type
+type	Indices\n    swiftc:  (Swift.)?Range<.*\.Index>\n    swallow: (Swift.)?Range<(Swift.)?Int>	upstream prints the typealias (X.Index), we the type
+type	EncodedScalar\n    swiftc:  (Swift.)?CollectionOfOne<(Swift.)?Unicode.ASCII.CodeUnit>	upstream prints the typealias (CodeUnit), we the type
+params	didSet	params\n    swiftc:  \(_: .*\)\n    swallow: \(\)$	whether a didSet uses oldValue is in its body, which swiftc skipped
+type	swiftc:  some .*\n    swallow: <<opaque return type of	upstream's debugging output names an opaque type by its constraint
+type	swiftc:  .*[A-Za-z]\.(Element|Index)>	upstream prints the typealias (X.Index), we the type
+type	swiftc:  \(some [^()]*\)\.(\w+)\n    swallow: <<opaque return type of [^\n]*>>\.\d+\.\1$	upstream's debugging output names an opaque type by its constraint

@@ -1,0 +1,9 @@
+repo:    https://github.com/swiftlang/swift-syntax
+tag:     swift-DEVELOPMENT-SNAPSHOT-2026-11-01-a (tag object 65f7440e47fb1d801c1d18dc38244207d83c8f42)
+commit:  248dea4192dc22a6097dba4ac8b39334288d83f6
+date:    2026-11-01
+from:    Sources/{SwiftSyntax,SwiftParser,SwiftOperators,SwiftDiagnostics,SwiftBasicFormat,SwiftParserDiagnostics,SwiftIfConfig,SwiftLexicalLookup,_SwiftSyntaxCShims}, Tests/SwiftParserTest, Package.swift (as Package.swift.upstream)
+support: Tests/Support is Sources/_SwiftSyntaxTestSupport/{IncrementalParseTestUtils,LocationMarkers,Syntax+Assertions,SyntaxComparison}.swift, Sources/_SwiftSyntaxGenericTestSupport/{AssertEqualWithDiff,String+TrimmingTrailingWhitespace}.swift, Sources/SwiftIDEUtils/FixItApplier.swift and Sources/SwiftSyntaxBuilder/{ListBuilder,ResultBuilderExtensions,ConvenienceInitializers,generated/ResultBuilders,generated/BuildableNodes}.swift, for the parser tests only
+skipped: SwiftSyntaxBuilder, macros, plugin, IDEUtils, Refactor, WarningControl, other test targets, .docc and CMake files
+license: Apache 2.0 with Runtime Library Exception (LICENSE.txt)
+fetched: 2026-12-21 by tools/swallow/vendor.sh

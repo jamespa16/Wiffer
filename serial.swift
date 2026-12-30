@@ -3,13 +3,13 @@
 let com1: UInt16 = 0x3F8
 
 func serialInit() {
-    outb(com1 + 1, 0x00) // disable interrupts
-    outb(com1 + 3, 0x80) // enable DLAB
-    outb(com1 + 0, 0x03) // divisor 3 -> 38400 baud
-    outb(com1 + 1, 0x00)
-    outb(com1 + 3, 0x03) // 8N1
-    outb(com1 + 2, 0xC7) // enable FIFO
-    outb(com1 + 4, 0x0B) // RTS/DSR
+    Machine.outb(com1 + 1, 0x00) // disable interrupts
+    Machine.outb(com1 + 3, 0x80) // enable DLAB
+    Machine.outb(com1 + 0, 0x03) // divisor 3 -> 38400 baud
+    Machine.outb(com1 + 1, 0x00)
+    Machine.outb(com1 + 3, 0x03) // 8N1
+    Machine.outb(com1 + 2, 0xC7) // enable FIFO
+    Machine.outb(com1 + 4, 0x0B) // RTS/DSR
 }
 
 /// Wait for a byte (line status bit 0), then read it. The UART stays polled:
@@ -17,11 +17,11 @@ func serialInit() {
 /// Before waiting, pending console output (e.g. the echo of the last key)
 /// is drawn on the screen.
 func getc() -> UInt8 {
-    if inb(com1 + 5) & 0x01 == 0 { consoleFlush() }
-    while inb(com1 + 5) & 0x01 == 0 {
-        if interruptsEnabled { hlt() } // hlt with IF=0 would never wake
+    if Machine.inb(com1 + 5) & 0x01 == 0 { consoleFlush() }
+    while Machine.inb(com1 + 5) & 0x01 == 0 {
+        if interruptsEnabled { Machine.hlt() } // hlt with IF=0 would never wake
     }
-    return inb(com1)
+    return Machine.inb(com1)
 }
 
 /// Write a byte to COM1 and mirror it to the framebuffer console.
@@ -42,8 +42,8 @@ private func putcUnlocked(_ byte: UInt8) {
 
 /// Spin until the transmit holding register is empty (bit 5), then write.
 func serialPutc(_ byte: UInt8) {
-    while inb(com1 + 5) & 0x20 == 0 {}
-    outb(com1, byte)
+    while Machine.inb(com1 + 5) & 0x20 == 0 {}
+    Machine.outb(com1, byte)
 }
 
 /// Write a static string, translating `\n` to `\r\n` for the terminal.

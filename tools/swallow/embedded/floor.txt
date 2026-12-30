@@ -1,0 +1,211 @@
+# 146 pass, 14 fail, 50 other: tools/swallow/embedded/run.py --update
+TBD/specializations  pass
+accessors  pass
+anyobject  pass
+anysequence  pass
+array-builtins-exec  pass
+array-to-pointer  pass
+arrays  pass
+arrays-enums  pass
+bridge-object-retain-returns-argument  pass
+c-varargs  other swiftc's build: CHECK line 41: no "[direct] 1.5 and 2.5" after: [direct] [printf: unknown conversion] and [printf: unknown conversion] | [mixed] count=3 str=hello | done
+class-func  pass
+classes  pass
+classes-arrays  pass
+classes-generic-methods-cross-module  pass
+classes-multi-module  pass
+classes-optional  pass
+classes-stack-promotion  pass
+closures-heap  pass
+collection  pass
+collection-difference  fail not lowered: unchecked_inplace_enum_data_addr: changing a payload in place that shares its bits with the tag   e.g. @$es20CollectionDifferenceV17_validatedChangesAByxGqd___tcSlRd__AB6ChangeOyx_G7ElementRtd__lufCSi
+compeval-print  pass
+compeval-print2  pass
+concurrency-actors  other concurrency: async functions are not a goal
+concurrency-async-let  other concurrency: async functions are not a goal
+concurrency-continuations  other concurrency: async functions are not a goal
+concurrency-currenttask  other concurrency: async functions are not a goal
+concurrency-deleted-method  other concurrency: async functions are not a goal
+concurrency-discardingtaskgroup  other concurrency: async functions are not a goal
+concurrency-dynamic-isolation-link  other concurrency: async functions are not a goal
+concurrency-leaks  other concurrency: async functions are not a goal
+concurrency-modules  other concurrency: async functions are not a goal
+concurrency-simple  other concurrency: async functions are not a goal
+concurrency-stream  other concurrency: async functions are not a goal
+concurrency-stream-throwing  other concurrency: async functions are not a goal
+concurrency-taskgroup  other concurrency: async functions are not a goal
+concurrency-tasklocal  other concurrency: async functions are not a goal
+concurrency-throwing-task  other concurrency: async functions are not a goal
+concurrency-typed-throws  other concurrency: async functions are not a goal
+coroutine_accessor_deleted_method  other swiftc: unable to load standard library for target 'x86_64-unknown-none-elf'
+custom-executor  other concurrency: async functions are not a goal
+custom-print  pass
+cxx-move-only  other C++ interoperability is not a goal
+cxx-std-vector  other C++ interoperability is not a goal
+darwin  other swiftc: no such module 'Darwin'
+darwin-bridging-header  other swiftc: 'unistd.h' file not found
+dealloc-size-alignment  other swiftc's build: CHECK line 50: no "alloc" after: deinit Small | noWeakRefs done | noWeakRefsLarge
+deinit-cross-module-value-witness  pass
+deinit-existential-local-exec  pass
+deinit-noncopyable  pass
+deinit-release  pass
+deinit-release2  pass
+deinit-self-escape-traps  pass
+deinit-self-no-escape  pass
+deinit-specialization-aggregates-exec  pass
+deinit-specialization-exec  pass
+deinit-specialization-tuple  pass
+dependencies  pass
+dependencies-concurrency  other concurrency: async functions are not a goal
+dependencies-concurrency-custom-executor  other concurrency: async functions are not a goal
+dependencies-concurrency-custom-executor2  other concurrency: async functions are not a goal
+dependencies-no-allocations  pass
+dependencies-print  pass
+dependencies-random  pass
+deserialize-vtables  pass
+devirt_deinits  pass
+dict-init  pass
+dictionary-runtime  pass
+dynamic-cast  pass
+dynamic-cast-test  pass
+embedded-platform-allocation-arguments  other clang: no such file or directory: '%embedded-stdlib'
+embedded-platform-multi-threaded-darwin-mutex  pass
+embedded-platform-multi-threaded-posix-mutex  pass
+embedded-platform-multi-threaded-posix-tls  other link: wld: error: undefined symbol: pthread_create
+embedded-platform-single-threaded-mutex  other swiftc's build: traps: main/embedded-platform-single-threaded-mutex.swift:53: Fatal error: unexpected s
+embedded-platform-single-threaded-tls  pass
+embedded-platform-version  other swiftc: generate-pch command failed with exit code 1 (use -v to see invocation)
+empty-box  pass
+exclusivity_runtime  other concurrency: async functions are not a goal
+existential  pass
+existential-class-bound1  fail not lowered: a generic function type: @convention(method) <τ_0_0, τ_1_0 where τ_0_0 : ClassBound, τ_1_0 : ClassBound> (@guaranteed τ_1_0, @guaranteed τ_0_0) -> Bool   e.g. @$e6simple10ClassBoundPAAE6isSameySbqd__A
+existential-class-bound2  pass
+existential-class-bound3  pass
+existential-class-bound4  pass
+existential-class-bound6  pass
+existential-class-bound9  pass
+existential-default-method  pass
+existential_cast_fails  pass
+existential_foreign  fail not lowered: apply: the layout of SomeCStruct is not known   e.g. @$e6simple4MainV4mainyyFZ
+floatingpoint  pass
+general-existentials1  pass
+generic-classes  pass
+generic-classes-debuginfo  pass
+generic-classes2  pass
+generic-specialization  pass
+hello  pass
+import-vtables  pass
+init-failable  pass
+init-failable-generic  pass
+init-throwing  pass
+integer-literal-to-float  pass
+keypath-internal-property-multi-module  pass
+keypaths  pass
+keypaths-capability  pass
+keypaths-captures  pass
+keypaths-cross-module  pass
+keypaths-exclusivity  fail not lowered: no such function in EmbeddedShims.h or bridge.h   e.g. @_swift_stdlib_get_return_address
+keypaths-exec  fail not lowered: keypath: the layout of the local type in #<top level code>H.c is not known   e.g. @main
+keypaths-generic-context  pass
+keypaths-hashable  pass
+keypaths-offset  pass
+keypaths-optional  pass
+keypaths-static  pass
+keypaths2  pass
+keypaths3  pass
+lazy-collections  pass
+linkage-mergeable  pass
+linkage-mergeable-dead-strip  pass
+linkage-mergeable2  pass
+linkage-mergeable3  pass
+linkage-mergeable4  pass
+linkage/c  other no program is run here (only IR, SIL or symbols are checked)
+linkage/cxx  other C++ interoperability is not a goal
+linkage/cxx-exceptions  other C++ interoperability is not a goal
+linkage/diamond  pass
+linkage/diamond_embedded_exist  pass
+linkage/export_interface_types_exec  fail not lowered: witness_method: no witness table of the protocol Greeter   e.g. @$e11Application22callThroughExistentialyy7Library7Greeter_pF
+linkage/extern_c_body_in_other_module  pass
+linkage/interface_model_serialization  other RUN: @sil-opt
+linkage/specialized_exported_declaration_exec  pass
+linkage/specialized_exported_exec  pass
+linkage/specialized_exported_types_exec  pass
+linkage/weak_linkage_bug  fail CHECK no output [vtable slots come from the class declaration upstream, and the SIL text of the module has only the sil_vtable]
+lto  pass
+lto-multiple-object-files  pass
+maccatalyst  other swiftc: no such module 'Darwin'
+managed-buffer2  other swiftc's build: traps: simple/managed-buffer2.swift:49: Precondition failed
+metatype-type-hint  pass
+metatype-type-hint2  other no program is run here (only IR, SIL or symbols are checked)
+metatypes-run  other concurrency: async functions are not a goal
+modules-class-bound-existential  pass
+modules-classes  pass
+modules-empty-object  pass
+modules-globals-exec  pass
+modules-print-exec  pass
+modules-subclasses  pass
+modules-used  other link: wld: error: undefined symbol: section$start$__DATA$__mysection
+modules-used2  pass
+multi-module-deserialization-crash  other run.py: IndexError: list index out of range
+nested-opaque-associated-conformance  fail not lowered: NativeSIL has no type attribute @_opaqueReturnTypeOf   e.g. @$e4main12IndependentQV5makeBQryF
+non-copyable-deinit  pass
+noncopyable-captures-exec  pass
+noncopyable-deinits  pass
+observation  other concurrency: async functions are not a goal
+once  pass
+once-dependent  pass
+once-multithreaded  other link: wld: error: undefined symbol: usleep
+opaque-associated-conformance-exec  fail not lowered: NativeSIL has no type attribute @_opaqueReturnTypeOf   e.g. @$e4main11OpaquePlainC4makeQryF
+opaque-return-multi-module-crash  fail link: wld: error: undefined symbol: $e8MyModule10makeOpaqueQryF
+optionset  pass
+refcount-overflow  pass
+refcounting-leak  pass
+runtime  pass
+runtime-release  pass
+sensitive  fail traps: simple/sensitive.swift:26: Precondition failed [@sensitive is not honoured: the stack is not cleared]
+set-runtime  pass
+simd  fail not lowered: builtin: insertelement_Vec4xFPIEEE32_FPIEEE32_Int32: not supported   e.g. @$e4main4MainVAAyyFZ
+specialize-attrs  pass
+specialize-attrs2  pass
+specialized-associated-conformance  pass
+static-object  pass
+static-string-interpolation  pass
+stdlib-parsing  pass
+stdlib-strings-append  pass
+stdlib-strings-datatables  pass
+stdlib-strings-interpolation  pass
+stdlib-strings-interpolation2  pass
+stdlib-strings-lossless-convertible  other swiftc: unexpected input file: %embedded-unicode-tables
+stdlib-strings-osize  pass
+stdlib-strings-print  pass
+stdlib-strings-unicode  pass
+string-deconstruction  pass
+string-interpolation-types  pass
+string-switch  pass
+string-switch2  pass
+string-to-pointer  pass
+synchronization  pass
+synchronization-mutex  pass
+synchronization-mutex-single-threaded  pass
+throw-get-code  pass
+throw-typed  pass
+traps-fatalerror-exec  pass
+traps-fatalerror-exec2  pass
+traps-precondition-exec  pass
+traps-preconditionfailure-exec  pass
+traps-unique  other no program is run here (only IR, SIL or symbols are checked)
+unowned-basic  pass
+unowned-task-executor  other concurrency: async functions are not a goal
+untyped-throws-class-hierarchy-exec  pass
+untyped-throws-exec  pass
+volatile-exec  pass
+wasm/classes  other RUN: vendor/swift-tests/embedded/wasm/classes.swiftwift
+wasm/concurrency-implicit-import  other concurrency: async functions are not a goal
+wasm/libc_functions  other swiftc: Unsupported libc
+wasm/mutex  pass
+weak-basic  fail CHECK line 94: no "deinit 3" after: deinit 4 | dead -1 | dead->live 5 [the order of two releases: LLVM's Swift ARC passes move them upstream; swiftc with -disable-swift-specific-llvm-optzns releases as we do]
+weak-box-ops  fail CHECK line 99: no "deinit 4" after: moved 5 | deinit 5 | movedDead -1 [the order of two releases: LLVM's Swift ARC passes move them upstream; swiftc with -disable-swift-specific-llvm-optzns releases as we do]
+weak-unowned-dealloc  pass
+weak-unowned-immortal  pass
+weak-unowned-traps  pass
+without-actually-escaping  pass

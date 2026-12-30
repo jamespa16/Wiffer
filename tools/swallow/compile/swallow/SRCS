@@ -1,0 +1,2 @@
+tools/swallow/compile/*.swift tools/swallow/silroute/check.swift
+tools/swallow/silroute/silopt/outline.swift

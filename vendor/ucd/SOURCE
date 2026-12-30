@@ -1,0 +1,9 @@
+repo:    https://github.com/swiftlang/swift
+commit:  2b0c27dbdd76ed8b7b5b82bc52980f13bcb8a85d
+date:    2026-10-31
+from:    utils/gen-unicode-data/Data/17 (Unicode 17 UCD files the stdlib's tables are generated from, plus Apple/ extras),
+         utils/gen-unicode-data/Sources + README.md (upstream's generator, a reference for ours),
+         utils/UnicodeData/{GraphemeBreakTest.txt,COPYRIGHT.txt}
+license: Apache 2.0 with Runtime Library Exception for the Swift files (LICENSE.txt);
+         the Unicode data files carry the Unicode License (see the headers and COPYRIGHT.txt)
+fetched: 2026-12-21 by tools/swallow/vendor.sh

@@ -207,7 +207,7 @@ extension XHCIController {
         slot.slotState = 0
         slot.deviceAddress = 0
         xhciWriteContext(slot.dwords, to: input, offset: layout.inputSlotOffset, contextSize: layout.contextSize)
-        dma_fence()
+        Machine.dmaFence()
         do throws(USBError) {
             _ = try runCommand(XHCITRB.configureEndpoint(slot: dev.slot, inputContext: UInt64(dev.inputPhys)), "Configure Endpoint")
         } catch {

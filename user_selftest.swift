@@ -29,7 +29,7 @@ func runToExit(_ p: Process, during: (() -> Void)? = nil) -> BlobRun {
         while p.state != .zombie {
             if ticks != last { last = ticks; during() }
             yield()
-            cpu_pause()
+            Machine.pause()
         }
     }
     var bytes: [UInt8] = []
@@ -70,17 +70,17 @@ func runProgramForTest(_ argv: [String]) -> BlobRun {
 func gsBalanced(on cpu: Int) -> Bool {
     var result: UInt64 = 2
     let slot = withUnsafeMutablePointer(to: &result) { $0 }
-    let freedBefore = withUnsafeMutablePointer(to: &tasksFreed) { atomic_load64($0) }
+    let freedBefore = withUnsafeMutablePointer(to: &tasksFreed) { Machine.atomicLoad64($0) }
     guard spawn("gscheck", affinity: .cpu(cpu), {
-        let ok = rdmsr(msrGSBase) == perCPUAddress(cpu) && rdmsr(msrKernelGSBase) == 0
-        atomic_store64(slot, ok ? 1 : 0)
+        let ok = Machine.rdmsr(msrGSBase) == perCPUAddress(cpu) && Machine.rdmsr(msrKernelGSBase) == 0
+        Machine.atomicStore64(slot, ok ? 1 : 0)
     }) != nil else { return false }
     var spins = 0
-    while atomic_load64(slot) == 2 && spins < 100_000 { yield(); cpu_pause(); spins += 1 }
-    while withUnsafeMutablePointer(to: &tasksFreed, { atomic_load64($0) }) == freedBefore && spins < 200_000 {
+    while Machine.atomicLoad64(slot) == 2 && spins < 100_000 { yield(); Machine.pause(); spins += 1 }
+    while withUnsafeMutablePointer(to: &tasksFreed, { Machine.atomicLoad64($0) }) == freedBefore && spins < 200_000 {
         yield(); spins += 1
     }
-    return atomic_load64(slot) == 1
+    return Machine.atomicLoad64(slot) == 1
 }
 
 let base = UInt64(UserLayout.imageBase)
@@ -96,8 +96,8 @@ func has(_ text: String, _ sub: String) -> Bool {
 
 func ringThreeTests(_ t: inout SelfTest) {
     t.check("6B: PerCPU offsets match cpu.S", perCPUOffsetsOK())
-    t.check("6B: EFER.SCE, LSTAR, STAR set", rdmsr(msrEFER) & 1 == 1 && rdmsr(msrLSTAR) == syscall_entry_address
-            && rdmsr(msrSTAR) >> 32 == sysretSelectorBase << 16 | UInt64(Selector.kernelCode))
+    t.check("6B: EFER.SCE, LSTAR, STAR set", Machine.rdmsr(msrEFER) & 1 == 1 && Machine.rdmsr(msrLSTAR) == syscall_entry_address()
+            && Machine.rdmsr(msrSTAR) >> 32 == sysretSelectorBase << 16 | UInt64(Selector.kernelCode))
     t.check("6B: #BP gate is DPL3, others DPL0", (idt[3 * 2] >> 45) & 3 == 3 && (idt[13 * 2] >> 45) & 3 == 0)
     // exit(42). (Run once first so the tables' arrays have grown.)
     let exit42 = [0xBF] + imm32(42) + blobSyscall(SyscallNumber.exit) + [0x0F, 0x0B]
@@ -151,10 +151,10 @@ func ringThreeTests(_ t: inout SelfTest) {
     // count is over in less than a tick under KVM, before any interrupt.
     let n: UInt32 = 4_000_000
     let t0 = ticks
-    while ticks == t0 { cpu_pause() }
-    let c0 = rdtsc(), t1 = ticks
-    while ticks < t1 + 2 { cpu_pause() }
-    let tscPerTick = (rdtsc() &- c0) / 2
+    while ticks == t0 { Machine.pause() }
+    let c0 = Machine.rdtsc(), t1 = ticks
+    while ticks < t1 + 2 { Machine.pause() }
+    let tscPerTick = (Machine.rdtsc() &- c0) / 2
     let minTSC = min(3 * tscPerTick, 1 << 40) // a broken TSC: bounded
     let rdtscRDX: [UInt8] = [0x0F, 0x31, 0x48, 0xC1, 0xE2, 0x20, 0x48, 0x09, 0xC2] // rdx = tsc
     let outer: [UInt8] = [0xB9] + imm32(n) + [0x31, 0xC0, 0xBB] + imm32(1)
@@ -189,7 +189,7 @@ func ringThreeTests(_ t: inout SelfTest) {
     t.check("6B: GS_BASE / KERNEL_GS_BASE balanced on every CPU", allGS)
     // SYSRET's SS and CS come from STAR[63:48] (+8, +16). AMD doesn't force
     // RPL 3 into SS, so the base must carry it (the user selectors exactly).
-    let star = rdmsr(msrSTAR) >> 48
+    let star = Machine.rdmsr(msrSTAR) >> 48
     t.check("6B: STAR sysret base yields user SS 0x1B and CS 0x23",
             star + 8 == UInt64(Selector.userData) && star + 16 == UInt64(Selector.userCode))
 
@@ -218,6 +218,48 @@ func heapWithin(_ before: HeapUsage) -> Bool {
     return now.blocks == before.blocks && now.largeFrames == before.largeFrames
 }
 
+/// SH11: .bss and stack sizes from the ELF headers of `file` (its program
+/// headers at `ph`), and the arguments' place on the stack.
+func elfLimitTests(_ t: inout SelfTest, _ file: [UInt8], _ ph: Int) {
+    func load(_ f: [UInt8]) -> (image: LoadedImage, frames: Int)? {
+        guard let space = AddressSpace(), let image = try? loadELF(f, into: space) else { return nil }
+        return (image, space.ownedFrames)
+    }
+    func put64(_ f: inout [UInt8], _ o: Int, _ v: UInt64) { f.put(o, imm64(v)) }
+    var data = -1, stack = -1
+    for k in 0..<Int(le(file, 56, 2)) {
+        let h = ph + 56 * k
+        if le(file, h, 4) == 1 && le(file, h + 4, 4) == 6 { data = h }
+        if le(file, h, 4) == elfGNUStack { stack = h }
+    }
+    guard data >= 0, stack >= 0, let plain = load(file) else {
+        t.check("SH11: hello has a data segment and a PT_GNU_STACK", false)
+        return
+    }
+    var bss = file
+    put64(&bss, data + 40, 300 << 20)
+    t.check("SH11: a 300 MiB .bss reserves its region and no frames",
+            load(bss).map { $0.frames == plain.frames && $0.image.regions.contains { $0.end - $0.start >= 300 << 20 } } == true)
+    put64(&bss, data + 40, 1 << 40)
+    t.check("SH11: a .bss bigger than memory is refused", load(bss) == nil)
+    var high = file
+    put64(&high, data + 16, UserLayout.stackTop - 8192 + UInt64(le(file, data + 16, 8)) % 4096)
+    t.check("SH11: a segment where the stack goes is refused", load(high) == nil)
+    func stackSize(_ v: UInt64) -> UInt64? {
+        var f = file
+        put64(&f, stack + 40, v)
+        return load(f)?.image.stackSize
+    }
+    t.check("SH11: PT_GNU_STACK sizes the stack, within limits", plain.image.stackSize == UserLayout.stackSize
+            && stackSize(32 << 20) == 32 << 20 && stackSize((8 << 20) + 1) == (8 << 20) + 4096
+            && stackSize(4096) == UserLayout.stackSize && stackSize(.max) == UserLayout.maxStackSize)
+    // Arguments past 64 KiB don't cut into the program's stack.
+    let few = stackRegionFor(plain.image, sp: UserLayout.stackTop - 4096)
+    let many = stackRegionFor(plain.image, sp: UserLayout.stackTop - (1 << 20))
+    t.check("SH11: big arguments grow the stack's region", few.end - few.start == UInt(UserLayout.stackSize)
+            && many.end - many.start == UInt(2 << 20) - UInt(UserLayout.argBytesInStack) && many.end == few.end)
+}
+
 func processTests(_ t: inout SelfTest) {
     guard (try? vfs.lookup("/bin/hello")) != nil else {
         t.check("6C: /bin/hello in the rootfs", false)
@@ -229,7 +271,7 @@ func processTests(_ t: inout SelfTest) {
     t.check("6C: args sees argc and argv", args.output == "argc=3\nargv[0]=args\nargv[1]=one\nargv[2]=two words\n")
     let alloc = runProgramForTest(["alloc"])
     t.check("6C: alloc: Array, String, Dictionary in ring 3", alloc.status == .exited(0)
-            && alloc.output == "alloc: checksum 67415360436\n")
+            && alloc.output == "alloc: text true false 2 27 27 2 true\nalloc: checksum 67415360436\n")
 
     let kinds: [(String, ExitStatus, String)] = [
         ("null", .faulted(14), "page fault at 0x8,"), ("write", .faulted(14), "page fault at 0x100_0000_"),
@@ -279,6 +321,8 @@ func processTests(_ t: inout SelfTest) {
     let hp = runBlob("hugeprot", hugeProtect)
     t.check("6C: a huge protect returns and applies", hp.status == .faulted(14) && has(hp.output, "page fault at 0x4000_0000_0000,"))
 
+    regionTests(&t)
+
     // Bad ELF files are refused without leaking.
     if let file = try? vfs.read("/bin/hello") {
         func refused(_ f: [UInt8]) -> Bool {
@@ -299,6 +343,7 @@ func processTests(_ t: inout SelfTest) {
         t.check("6C: ELF loader refuses bad files", refused(noMagic) && refused(dyn) && refused(rwx) && refused(high)
                 && refused(outside) && refused(short) && refused([]))
         t.check("6C: refused ELF files leak nothing", pmm.freeFrames == frames)
+        elfLimitTests(&t, file, ph)
     }
 
     // kill: a spinning process on another CPU is stopped (IPI).
@@ -307,7 +352,7 @@ func processTests(_ t: inout SelfTest) {
             let p = try spawnProcess(path: "/bin/spin", argv: ["spin"], output: ConsoleChannel(reader: me), waiter: me,
                                      affinity: .cpu(1))
             let start = ticks
-            while ticks - start < 10 { yield(); cpu_pause() }
+            while ticks - start < 10 { yield(); Machine.pause() }
             let listed = psLines().contains { $0.hasSuffix("spin") && has($0, "running") }
             killProcess(p.pid)
             let r = runToExit(p)
@@ -330,4 +375,40 @@ func processTests(_ t: inout SelfTest) {
     if leaked != 0 { print("  pmm: \(leaked) frames leaked over 100 spawns") }
     t.check("6C: pmm back to baseline after 100 spawns", leaked == 0)
     t.check("6C: heap back to baseline after 100 spawns", HeapUsage() == heap0 || heapWithin(heap0))
+}
+
+/// A process's regions against a list of pages: random maps, unmaps and protects. Neighbours with
+/// the same rights are one region.
+func regionTests(_ t: inout SelfTest) {
+    let p = Process(pid: 0, parent: 0, name: "regions"), base = UInt(UserLayout.mapBase), pages = 64
+    let rw = MapProt.read | MapProt.write
+    var model = [UInt64](repeating: 0, count: pages), seed: UInt32 = 1, isGood = true
+    func random(_ n: Int) -> Int { seed = seed &* 1_103_515_245 &+ 12345; return Int(seed >> 16) % n }
+    for _ in 0..<2000 {
+        let at = random(pages), n = min(1 + random(8), pages - at), prot = random(2) == 0 ? rw : MapProt.read
+        let start = base + UInt(at) * pageSize, end = start + UInt(n) * pageSize
+        if random(3) == 0 {
+            p.dropRegions(start, end)
+            for k in at..<(at + n) { model[k] = 0 }
+        } else if (at..<(at + n)).allSatisfy({ model[$0] == 0 }) {
+            if p.mapAnonymous(hint: start, length: UInt64(end - start), prot: prot) != Int(start) { isGood = false }
+            for k in at..<(at + n) { model[k] = prot }
+        } else if p.rangeIsFree(start, end) { isGood = false }
+        for k in 0..<pages {
+            let i = p.region(containing: base + UInt(k) * pageSize + 5)
+            if (i.map { p.regions[$0].prot } ?? 0) != model[k] { isGood = false }
+        }
+        for i in p.regions.indices.dropFirst() where p.regions[i - 1].end > p.regions[i].start { isGood = false }
+    }
+    t.check("6C: regions agree with a list of pages, in order", isGood)
+    p.regions = []
+    // First fit: into the hole, and past it where the hole is too small.
+    let maps = [4, 4, 4].map { p.mapAnonymous(hint: 0, length: UInt64($0) * UInt64(pageSize), prot: rw) }
+    t.check("6C: neighbouring maps are one region", p.regions == [MemoryRegion(start: base, end: base + 12 * pageSize, prot: rw)]
+            && maps == [0, 4, 8].map { Int(base + $0 * pageSize) })
+    p.dropRegions(base + 4 * pageSize, base + 8 * pageSize)
+    let large = p.mapAnonymous(hint: 0, length: 5 * UInt64(pageSize), prot: rw)
+    let small = p.mapAnonymous(hint: 0, length: 3 * UInt64(pageSize), prot: rw)
+    t.check("6C: map takes the first hole that is large enough", large == Int(base + 12 * pageSize) && small == Int(base + 4 * pageSize)
+            && p.regions.count == 2)
 }
