@@ -8,8 +8,10 @@
 # OUT: another folder than build/silgen, to go on with that one meanwhile. ONLY=middle: no silgen.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-O=${OUT:-build/silgen}; T=tools/swallow/silgen; H=(${HEAVY:-}); SDK="$(xcrun --show-sdk-path)"
-FLAGS=(-wmo -parse-as-library -package-name swallow -swift-version 5 -sdk "$SDK" -I "$O")
+O=${OUT:-build/silgen}; T=tools/swallow/silgen; H=(${HEAVY:-})
+# Only macOS has an SDK to name.
+SDK=(); if command -v xcrun > /dev/null; then SDK=(-sdk "$(xcrun --show-sdk-path)"); fi
+FLAGS=(-wmo -parse-as-library -package-name swallow -swift-version 5 ${SDK[@]+"${SDK[@]}"} -I "$O")
 mkdir -p $O
 # stale OUT OPTIONS INPUT...: whether OUT was made from something else. By content, like build.sh's
 # cache: after `git archive` or `cp -p` the times say nothing. `made OUT` notes what `stale` saw.

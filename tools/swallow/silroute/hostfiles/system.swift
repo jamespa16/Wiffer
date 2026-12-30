@@ -7,15 +7,7 @@ func hostSetting(_ name: String) -> String? { getenv(name).map { String(cString:
 func hostMicros() -> Int { Int(clock()) }
 
 /// The most memory so far, in bytes.
-func hostPeakMemory() -> Int {
-    var u = rusage()
-    getrusage(RUSAGE_SELF, &u)
-    #if os(Linux)
-    return Int(u.ru_maxrss) << 10
-    #else
-    return Int(u.ru_maxrss)
-    #endif
-}
+func hostPeakMemory() -> Int { host_peak_memory() }
 
 /// Messages so far are out, even if the process dies now.
 func hostFlush() { fflush(nil) }

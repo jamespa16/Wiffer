@@ -9,9 +9,11 @@
 # (-Onone -g) for the checker with SIL, the optimizer with the code generator, and the rest.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-O=${OUT:-build/silgen}; T=tools/swallow/compile; H=(${HEAVY:-}); SDK="$(xcrun --show-sdk-path)"
+O=${OUT:-build/silgen}; T=tools/swallow/compile; H=(${HEAVY:-})
+# Only macOS has an SDK to name.
+SDK=(); if command -v xcrun > /dev/null; then SDK=(-sdk "$(xcrun --show-sdk-path)"); fi
 OUT=$O ONLY=middle bash tools/swallow/silgen/build.sh
-FLAGS=(-wmo -parse-as-library -package-name swallow -swift-version 5 -sdk "$SDK" -I "$O")
+FLAGS=(-wmo -parse-as-library -package-name swallow -swift-version 5 ${SDK[@]+"${SDK[@]}"} -I "$O")
 # For --stdlib: what `git ls-files` lists, in the same order, but without git.
 find vendor/swift-stdlib -name '*.swift' | LC_ALL=C sort > "$O/stdlib.list"
 # stale OUT OPTIONS INPUT...: whether OUT was made from something else. By content, like build.sh's

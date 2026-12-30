@@ -14,7 +14,7 @@
 
 private let memorySize = 256 << 20, stackSize = 1 << 20
 
-private func say(_ s: String, _ to: UnsafeMutablePointer<FILE>? = slwStdout()) { var b = Array(s.utf8); b.append(10); _ = b.withUnsafeBytes { fwrite($0.baseAddress, 1, b.count, to) } }
+private func say(_ s: String, _ to: UnsafeMutablePointer<FILE>? = slwStdout()) { guard let to else { return }; var b = Array(s.utf8); b.append(10); _ = b.withUnsafeBytes { fwrite($0.baseAddress, 1, b.count, to) } }
 
 @_cdecl("main")
 func slwRunMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {

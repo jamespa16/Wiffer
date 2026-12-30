@@ -231,7 +231,8 @@ struct BuildCommands {
         [.run(["swiftc", "-enable-experimental-feature", "Embedded", "-wmo", "-parse-as-library", "-Osize",
                "-Xfrontend", "-disable-swift-specific-llvm-optzns", "-import-objc-header", "hosttest/host.h"]
               + sources + ["hosttest/runtime.swift", paths.hostEmbedded + "/libswiftUnicodeDataTables.a",
-                           paths.hostEmbedded + "/libswiftEmbeddedPlatformPOSIX.a", "-o", "build/tools/wiffer-as"])]
+                           paths.hostEmbedded + "/libswiftEmbeddedPlatformPOSIX.a"]
+              + (paths.hostEmbedded.hasSuffix("-apple-macos") ? [] : ["-lm"]) + ["-o", "build/tools/wiffer-as"])]
     }
 
     func kernel(sources: [String]) -> [BuildStep] {

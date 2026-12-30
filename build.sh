@@ -133,14 +133,15 @@ case "$ASM_MODE" in
       unstamp build/cache/wiffer-as
       HOST_RES="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
       HOST_TRIPLE="$(swiftc -print-target-info | sed -n 's/.*"unversionedTriple": "\(.*\)".*/\1/p' | head -1)"
+      HOST_LINK=()
       case "$HOST_TRIPLE" in
         *apple*) HOST_EMB="$HOST_RES/embedded/$(echo "$HOST_TRIPLE" | sed 's/-apple-.*/-apple-macos/')" ;;
-        *) HOST_EMB="$HOST_RES/embedded/$HOST_TRIPLE" ;;
+        *) HOST_EMB="$HOST_RES/embedded/$HOST_TRIPLE" HOST_LINK=(-lm) ;; # libm is a library of its own on Linux
       esac
       run swiftc -enable-experimental-feature Embedded -wmo -parse-as-library -Osize \
         -Xfrontend -disable-swift-specific-llvm-optzns -import-objc-header hosttest/host.h \
         lib/asm/*.swift tools/asm/*.swift hosttest/runtime.swift \
-        "$HOST_EMB/libswiftUnicodeDataTables.a" "$HOST_EMB/libswiftEmbeddedPlatformPOSIX.a" \
+        "$HOST_EMB/libswiftUnicodeDataTables.a" "$HOST_EMB/libswiftEmbeddedPlatformPOSIX.a" ${HOST_LINK[@]+"${HOST_LINK[@]}"} \
         -o build/tools/wiffer-as
       stamp build/cache/wiffer-as "$asm_key"
       say "OK: build/tools/wiffer-as"

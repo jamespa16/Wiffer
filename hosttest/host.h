@@ -12,6 +12,7 @@
 // Only the host runner uses these; libraries never do their own I/O.
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <sys/resource.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -50,6 +51,17 @@ static inline long host_send(int fd, const void *p, long n) {
 static inline long host_recv(int fd, void *p, long n) { return (long)recv(fd, p, (size_t)n, 0); }
 
 static inline void host_close(int fd) { close(fd); }
+
+/// The most memory this process has had, in bytes (Linux counts in KiB).
+static inline long host_peak_memory(void) {
+    struct rusage u;
+    if (getrusage(RUSAGE_SELF, &u) != 0) return 0;
+#ifdef __linux__
+    return u.ru_maxrss * 1024;
+#else
+    return u.ru_maxrss;
+#endif
+}
 
 // Child processes for live tests (Swift marks these unavailable on Darwin;
 // C wrappers are fine in the host runner).

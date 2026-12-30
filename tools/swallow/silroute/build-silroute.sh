@@ -19,7 +19,7 @@ case "$TRIPLE" in
   *apple*) EMB="$RES/embedded/$(echo "$TRIPLE" | sed 's/-apple-.*/-apple-macos/')"
     # Otherwise dyld binds every weak symbol, and each swift_retain goes through a stub.
     LINK=(-Xlinker -no_exported_symbols) ;;
-  *) EMB="$RES/embedded/$TRIPLE" ;;
+  *) EMB="$RES/embedded/$TRIPLE" LINK=(-lm) ;; # libm is a library of its own on Linux
 esac
 SRCS=()
 for l in "${LIBS[@]}"; do
