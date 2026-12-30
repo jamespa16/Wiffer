@@ -28,7 +28,7 @@ done
 if (( ! emit )); then exec "\$REAL" "\$@"; fi
 name="\$(basename "\$out" .ll)"; name="\${name%.raw}"
 s=\$(date +%s)
-/usr/bin/time -l -o "\$W/\$name.time" "\$REAL" "\$@"; rc=\$?
+"$PWD/tools/swallow/timed.sh" "\$W/\$name.time" "\$REAL" "\$@"; rc=\$?
 e=\$(date +%s)
 rss=\$(awk '/maximum resident/{print \$1}' "\$W/\$name.time" 2>/dev/null)
 printf '%s\t%s\t%s\n' "\$name" "\$((e-s))" "\${rss:-0}" >> "\$W/baseline.tsv"

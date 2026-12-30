@@ -14,6 +14,8 @@ OUT=build/silcorpus; DIR=vendor/swift-tests/SILOptimizer; NAME=Upstream
 while getopts d:n: o; do case $o in d) DIR="$OPTARG" ;; n) NAME="$OPTARG" ;; *) exit 2 ;; esac; done
 mkdir -p "$OUT/$NAME" "$OUT/${NAME}Loc"
 SDK="$(xcrun --show-sdk-path 2>/dev/null || true)"
+# Only macOS's toolchain has the standard library for macOS; elsewhere it is the host's.
+TARGET=""; [[ "$(uname -s)" != Darwin ]] || TARGET=arm64-apple-macos15
 one() {
   local f="$1" name flags form extra why
   name="$(basename "$f" .sil)"
@@ -24,7 +26,7 @@ one() {
     extra=""; [[ $form == *Loc ]] && extra="-Xllvm -sil-print-debuginfo"
     # shellcheck disable=SC2086
     if swiftc -frontend -parse-sil -emit-silgen "$f" -module-name "t_${name//[^a-zA-Z0-9]/_}" ${SDK:+-sdk "$SDK"} \
-         -target arm64-apple-macos15 -I "$DIR/Inputs" -disable-objc-attr-requires-foundation-module \
+         ${TARGET:+-target "$TARGET"} -I "$DIR/Inputs" -disable-objc-attr-requires-foundation-module \
          $flags $extra -o "$OUT/$form/$name.sil" 2>"$OUT/$form/$name.err"; then
       zstd -q -f --rm "$OUT/$form/$name.sil"; rm -f "$OUT/$form/$name.err"
     else
@@ -34,7 +36,7 @@ one() {
     fi
   done
 }
-export -f one; export OUT SDK DIR NAME
+export -f one; export OUT SDK TARGET DIR NAME
 find "$DIR" -name '*.sil' | sort | xargs -P "${JOBS:-4}" -I{} bash -c 'one {}' | sort > "$OUT/$NAME-failed.txt"
 echo "$(ls "$OUT/$NAME" | wc -l) printed, $(wc -l < "$OUT/$NAME-failed.txt") failed"
 sed 's/^[^:]*: //; s/'"'[^']*'"'/X/g' "$OUT/$NAME-failed.txt" | sort | uniq -c | sort -rn | head -40

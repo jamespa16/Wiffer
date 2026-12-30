@@ -9,10 +9,14 @@ prints it. An argument is a directory of .sil files or a program with its swiftc
 A .sil file that upstream rejects is left out; of one where it stops half way, the last
 function is. sil-opt doesn't read raw SIL of a program, so there the frontend runs the same
 two passes, in place of its optimizer, on what SILGen made.
+
+The file that is checked in is made on macOS: elsewhere swiftc rejects the tests that need
+Objective-C, a tenth of the functions. The rules of the others are the same.
 """
 import collections, os, re, subprocess, sys, tempfile
 
-FLAGS = ("-target arm64-apple-macosx14 -enable-experimental-move-only "
+# Only macOS's toolchain has the standard library for macOS; elsewhere it is the host's.
+FLAGS = (("-target arm64-apple-macosx14 " if sys.platform == "darwin" else "") + "-enable-experimental-move-only "
          "-enable-experimental-feature Lifetimes -enable-experimental-feature AddressableTypes").split()
 MEMORY = {"None": "n", "MayRead": "r", "MayWrite": "w", "MayReadWrite": "b", "MayHaveSideEffects": "s"}
 KIND = {"any": "a", "none": "n", "guaranteed": "g", "owned": "o", "unowned": "u"}

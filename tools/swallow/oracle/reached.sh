@@ -5,6 +5,7 @@
 # LISTDIR has a `<program>.list` with the source files of each program (kernel.list is
 # module `main`) and Swift.list with the stdlib's.
 set -euo pipefail
+export LC_ALL=C # comm wants the order that sort made
 cd "$(dirname "$0")/../../.."
 tool="$1"; lists="$2"; out="$(mktemp)"; trap 'rm -f "$out"' EXIT
 for list in "$lists"/*.list; do

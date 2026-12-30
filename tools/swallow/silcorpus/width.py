@@ -4,8 +4,11 @@ each character when it aligns a comment (LLVM's columnWidthUTF8). Measured: the
 pinned swiftc prints one instruction per code point. A few seconds."""
 import os
 import subprocess
+import sys
 import tempfile
 
+# Only macOS's toolchain has the standard library for macOS. The columns are the same for every target.
+TARGET = ["-target", "arm64-apple-macos15"] if sys.platform == "darwin" else []
 HEAD = "sil_stage raw\nimport Builtin\nimport Swift\nsil @f : $@convention(thin) (Builtin.Int1) -> () {\nbb0(%0 : $Builtin.Int1):\n"
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.."))
 points = [c for c in range(0x80, 0x110000) if not 0xD800 <= c < 0xE000]
@@ -16,7 +19,7 @@ with tempfile.TemporaryDirectory() as d:
         with open(d + "/w.sil", "w", encoding="utf-8") as f:
             f.write(HEAD + "".join(f'  cond_fail %0, "{chr(c)}"\n' for c in part) + "  %1 = tuple ()\n  return %1 : $()\n}\n")
         subprocess.run(["swiftc", "-frontend", "-parse-sil", "-emit-silgen", d + "/w.sil", "-module-name", "w",
-                        "-target", "arm64-apple-macos15", "-o", d + "/w.out"], check=True, capture_output=True)
+                        *TARGET, "-o", d + "/w.out"], check=True, capture_output=True)
         with open(d + "/w.out", encoding="utf-8", newline="\n") as f:
             lines = [l for l in f.read().split("\n") if l.startswith("  cond_fail")]
         assert len(lines) == len(part)

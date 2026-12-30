@@ -82,7 +82,7 @@ TOOL
 chmod +x bin/tool
 for t in swallow wiffer-as wld swiftc clang ld.lld llvm-nm llvm-objdump bsdtar xorriso limine; do ln -s tool "bin/$t"; done
 printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/wld/build-wld.sh; chmod +x tools/wld/build-wld.sh
-printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/swallow/silroute/build-silroute.sh
+printf '#!/bin/sh\nfor out; do :; done\ncp "$FIXTURE/bin/tool" "$out"\n' > tools/swallow/silroute/build-silroute.sh # after --silopt
 # (wbuild's own commands name their output first, or alone after an option.)
 cat > tools/wbuild/build-wbuild.sh <<'TOOL'
 #!/bin/sh

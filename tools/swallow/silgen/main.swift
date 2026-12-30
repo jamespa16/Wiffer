@@ -10,8 +10,6 @@
 // --symbols prints the mangled name of everything a symbol can be made for, with what
 // it is. A development tool for the host: it isn't Embedded, unlike what it calls.
 
-import Darwin
-
 func readAll(_ path: String) -> [UInt8]? {
     guard let f = fopen(path, "rb") else { return nil }
     defer { fclose(f) }
@@ -23,22 +21,13 @@ func readAll(_ path: String) -> [UInt8]? {
         out.append(contentsOf: buf[0..<n])
     }
 }
-func seconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9 }
-func megabytes() -> Int {
-    var usage = rusage()
-    getrusage(RUSAGE_SELF, &usage)
-    return usage.ru_maxrss >> 20
-}
+func seconds() -> Double { host_monotonic_ms() / 1000 }
+func megabytes() -> Int { host_peak_memory() >> 20 }
 
 @main struct Main {
     static func main() {
         // The checker's recursion is bounded by requests, not by the host's 8 MB.
-        var attr = pthread_attr_t()
-        pthread_attr_init(&attr)
-        pthread_attr_setstacksize(&attr, 512 << 20)
-        var thread: pthread_t?
-        pthread_create(&thread, &attr, { _ in Main.run(); return nil }, nil)
-        pthread_join(thread!, nil)
+        guard host_run_with_stack(512 << 20, { _ in Main.run(); return nil }, nil) == 0 else { fatalError("no such stack") }
     }
 
     static func run() {

@@ -10,8 +10,6 @@
 //
 // A development tool for the host: it isn't Embedded, unlike everything it calls.
 
-import Darwin
-
 func readAll(_ path: String) -> [UInt8]? {
     guard let f = fopen(path, "rb") else { return nil }
     defer { fclose(f) }
@@ -24,12 +22,8 @@ func readAll(_ path: String) -> [UInt8]? {
     }
 }
 
-func seconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9 }
-func megabytes() -> Int {
-    var usage = rusage()
-    getrusage(RUSAGE_SELF, &usage)
-    return usage.ru_maxrss >> 20
-}
+func seconds() -> Double { host_monotonic_ms() / 1000 }
+func megabytes() -> Int { host_peak_memory() >> 20 }
 
 @main struct Facts {
     static func main() {
@@ -37,12 +31,7 @@ func megabytes() -> Int {
         // --stack takes another size, or with 0 the main thread's own.
         let given = CommandLine.arguments.firstIndex(of: "--stack").flatMap { Int(CommandLine.arguments[$0 + 1]) }
         if given == 0 { return run() }
-        var attr = pthread_attr_t()
-        pthread_attr_init(&attr)
-        pthread_attr_setstacksize(&attr, (given ?? 512) << 20)
-        var thread: pthread_t?
-        pthread_create(&thread, &attr, { _ in Facts.run(); return nil }, nil)
-        pthread_join(thread!, nil)
+        guard host_run_with_stack((given ?? 512) << 20, { _ in Facts.run(); return nil }, nil) == 0 else { fatalError("no such stack") }
     }
 
     static func run() {

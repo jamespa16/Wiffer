@@ -10,6 +10,7 @@
 # STDLIB_SIL: the standard library's functions for that (lib/silopt/README.md, SILOPT_STDLIB).
 # HEAVY: a command in front of the optimizing compiles.
 set -uo pipefail
+export LC_ALL=C # comm wants the order that sort made
 cd "$(dirname "$0")/../../.."
 DECLS="$1" W="$2"; shift 2
 PROGRAMS=("$@")

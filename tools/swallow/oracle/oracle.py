@@ -18,7 +18,13 @@ gone when the script ends, except the facts.
 """
 import collections, json, os, re, shutil, subprocess, sys, tempfile
 
-TOOLCHAIN = os.path.expanduser('~/Library/Developer/Toolchains/swift-DEVELOPMENT-SNAPSHOT-2026-11-01-a.xctoolchain/usr/bin/')
+def toolchain():
+    """The pinned toolchain's programs, with a slash behind: where macOS has it, or else that of the swiftc on PATH."""
+    pinned = os.path.expanduser('~/Library/Developer/Toolchains/swift-DEVELOPMENT-SNAPSHOT-2026-11-01-a.xctoolchain/usr/bin/')
+    if os.path.isdir(pinned): return pinned
+    info = subprocess.run(['swiftc', '-print-target-info'], capture_output=True, text=True, check=True).stdout
+    return os.path.normpath(os.path.join(json.loads(info)['paths']['runtimeResourcePath'], '../../bin')) + '/'
+TOOLCHAIN = toolchain()
 FEATURES = ['Embedded', 'Extern', 'SymbolLinkageMarkers']
 STDLIB_FEATURES = '''Macros FreestandingMacros BitwiseCopyable ValueGenerics AddressableParameters
 AddressableTypes AllowUnsafeAttribute SuppressedAssociatedTypesWithDefaults Reparenting Lifetimes

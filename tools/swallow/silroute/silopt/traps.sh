@@ -25,7 +25,7 @@ for shape in ${SHAPES:-$(seq 0 42)}; do
         "$W/slwrun" ${z[@]+"${z[@]}"} "$W/bounds/$o.elf" $a > "$T/$o" 2> /dev/null
       done
       if grep -q '^\[error\|^\[too long\|^\[system call\|^\[stopped\|no such shape' "$T/Onone.up" "$T/Ours.our" "$T/Ours.up"; then
-        echo "BAD  $a: $(tail -1 "$T/Onone.up" "$T/Ours.our" "$T/Ours.up" | tr '\n' ' ')"; bad=$((bad + 1)); continue
+        echo "BAD  $a: $(tail -n 1 "$T/Onone.up" "$T/Ours.our" "$T/Ours.up" | tr '\n' ' ')"; bad=$((bad + 1)); continue
       fi
       want="$(cat "$T/Onone.up")" our="$(cat "$T/Ours.our")" up="$(cat "$T/Ours.up")"
       if [[ "$want" == "$our" ]]; then

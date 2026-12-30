@@ -40,7 +40,7 @@ func slrOptimize(_ p: SlrProgram, silgen: String? = nil, watchesCalls: Bool) -> 
     }
     let m = SoptPassManager(module, o)
     m.watchesCalls = watchesCalls
-    var start = clock()
+    var start = Int(clock())
     if let library {
         // Mandatory passes run on every function.
         p.loader.declaresVariables = true
@@ -74,7 +74,7 @@ func slrOptimize(_ p: SlrProgram, silgen: String? = nil, watchesCalls: Bool) -> 
             if isChanged { show(n, f) }
         }
     }
-    start = clock()
+    start = Int(clock())
     // The passes' errors are the program's: there is no object then, as with swiftc. Which of the
     // warnings are for the user depends on the source, which isn't here.
     var isError = false
@@ -104,9 +104,9 @@ func slrOptimize(_ p: SlrProgram, silgen: String? = nil, watchesCalls: Bool) -> 
 }
 
 /// Instructions without debug_value, calls, and reference counting.
-private func slrCount(_ title: String, _ m: NsilModule, _ start: UInt) {
+private func slrCount(_ title: String, _ m: NsilModule, _ start: Int) {
     var functions = 0, instructions = 0, calls = 0, counting = 0
-    let micros = clock() - start
+    let micros = Int(clock()) - start
     for f in m.functions where f.isDefinition {
         functions += 1
         for i in f.instructions {

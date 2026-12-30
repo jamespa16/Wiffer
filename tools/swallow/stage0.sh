@@ -17,20 +17,21 @@ SRCS=(lib/swallow/swl_cshims.swift lib/swallow/swl_parser_limits.swift $(grep -E
 
 RES="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
 TRIPLE="$(swiftc -print-target-info | sed -n 's/.*"unversionedTriple": "\(.*\)".*/\1/p' | head -1)"
+LINK=()
 case "$TRIPLE" in
   *apple*) EMB="$RES/embedded/$(echo "$TRIPLE" | sed 's/-apple-.*/-apple-macos/')" ;;
-  *) EMB="$RES/embedded/$TRIPLE" ;;
+  *) EMB="$RES/embedded/$TRIPLE" LINK=(-lm) ;; # libm is a library of its own on Linux
 esac
 
 START=$(date +%s)
-/usr/bin/time -l swiftc -enable-experimental-feature Embedded -wmo -Osize \
+tools/swallow/timed.sh "$OUT/time" swiftc -enable-experimental-feature Embedded -wmo -Osize \
   -Xfrontend -disable-swift-specific-llvm-optzns \
   -module-name Stage0 $(cat lib/swallow/FLAGS) \
   -import-objc-header tools/swallow/stage0/stage0.h \
   "${SRCS[@]}" tools/swallow/stage0/main.swift \
-  "$EMB/libswiftUnicodeDataTables.a" "$EMB/libswiftEmbeddedPlatformPOSIX.a" \
+  "$EMB/libswiftUnicodeDataTables.a" "$EMB/libswiftEmbeddedPlatformPOSIX.a" ${LINK[@]+"${LINK[@]}"} \
   -o "$OUT/stage0" 2> "$OUT/build.log" || { tail -40 "$OUT/build.log"; echo "FAIL swallow-stage0: build"; exit 1; }
-echo "stage0 compile: $(( $(date +%s) - START )) s; $(grep 'maximum resident' "$OUT/build.log" | awk '{printf "%.1f GB", $1/1073741824}') peak RSS"
+echo "stage0 compile: $(( $(date +%s) - START )) s; $(grep 'maximum resident' "$OUT/time" | awk '{printf "%.1f GB", $1/1073741824}') peak RSS"
 
 # The tree's Swift files and the vendored stdlib.
 { git ls-files '*.swift' | grep -v '^vendor/'; find vendor/swift-stdlib -name '*.swift'; } | sort -u > "$OUT/files.txt"

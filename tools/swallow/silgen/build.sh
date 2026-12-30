@@ -49,6 +49,6 @@ if stale $O/libSwlMiddle.a "${MIDDLE:-}" $(ls lib/swallow/swl_{sema,expr,stmt}*.
 fi
 if [[ "${ONLY:-}" != middle ]] && stale $O/silgen "" lib/silgen/*.swift $T/main.swift $O/libSwlMiddle.a; then
   copy $O/src3 "$FRONT@testable import SwlMiddle; " lib/silgen/*.swift $T/main.swift
-  swiftc "${FLAGS[@]}" -Onone -g -module-name silgen $O/src3/*.swift $O/libSwlMiddle.a $O/libSwlFront.a -o $O/silgen 2> $O/silgen.log || { grep error: $O/silgen.log; exit 1; }
+  swiftc "${FLAGS[@]}" -Onone -g -module-name silgen -import-objc-header hosttest/host.h $O/src3/*.swift $O/libSwlMiddle.a $O/libSwlFront.a -o $O/silgen 2> $O/silgen.log || { grep error: $O/silgen.log; exit 1; }
   made $O/silgen
 fi

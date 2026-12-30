@@ -93,7 +93,7 @@ emit() { # <form> <binary>
     to="$C/$form.$p.sil"
     [[ " ${a[*]} " == *" -module-name "* ]] || a+=(-module-name main)
   fi
-  if ! { ${run[@]+"${run[@]}"} /usr/bin/time -l -o "$C/time.$form.$p" swiftc "${a[@]}" "${mode[@]}" ${SILCORPUS_FLAGS:-} -o "$to" \
+  if ! { ${run[@]+"${run[@]}"} tools/swallow/timed.sh "$C/time.$form.$p" swiftc "${a[@]}" "${mode[@]}" ${SILCORPUS_FLAGS:-} -o "$to" \
            2> "$C/err.$form.$p" && { [[ "$to" == - ]] || { cat "$to" && rm -f "$to"; }; }; } |
        tee >(wc -lc > "$C/wc.$form.$p") | zstd -q -3 -f -o "$out.tmp"; then
     echo "FAIL $form/$p: see $C/err.$form.$p" >&2; rm -f "$out.tmp"; return 1
@@ -106,7 +106,7 @@ emit() { # <form> <binary>
   [[ -s "$C/wc.$form.$p" ]] && (( $(awk '{print $2}' "$C/wc.$form.$p") > 0 )) || { echo "FAIL $form/$p: no output" >&2; rm -f "$out"; return 1; }
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$form" "$p" "$(awk '{print $2}' "$C/wc.$form.$p")" "$(wc -c < "$out" | tr -d ' ')" \
     "$(awk '{print $1}' "$C/wc.$form.$p")" "$(awk '/ real/{printf "%d", $1+0.5; exit}' "$C/time.$form.$p")" \
-    "$(awk '/maximum resident/{r=$1; if (r>1e7) r/=1048576; else r/=1024; printf "%d", r}' "$C/time.$form.$p")" | tee -a "$C/corpus.tsv"
+    "$(awk '/maximum resident/{printf "%d", $1/1048576}' "$C/time.$form.$p")" | tee -a "$C/corpus.tsv"
   rm -f "$C/wc.$form.$p" "$C/time.$form.$p" "$C/err.$form.$p"
 }
 status=0

@@ -21,7 +21,7 @@ CONDITIONS=(-D SWIFT_USE_EMBEDDED_SWIFT_PLATFORM -D SWIFT_STDLIB_HAS_STDIN)
 F=(); for f in Macros FreestandingMacros Extern BitwiseCopyable ValueGenerics AddressableParameters AddressableTypes \
     AllowUnsafeAttribute SuppressedAssociatedTypesWithDefaults Reparenting Lifetimes BorrowAndMutateAccessors BorrowInout RawLayout; do
   F+=(-enable-experimental-feature $f); done
-/usr/bin/time -l -o "$D/time" swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -wmo -parse-stdlib \
+tools/swallow/timed.sh "$D/time" swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -wmo -parse-stdlib \
   -module-name Swift -nostdimport -parse-as-library -enforce-exclusivity=unchecked "${CONDITIONS[@]}" "${F[@]}" "${AV[@]}" -Xcc -ffreestanding \
   -suppress-warnings -emit-silgen -o "$D/Swift.sil" "${FILES[@]}"
 # The declarations end where the first SIL item (or its comment) begins.

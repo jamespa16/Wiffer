@@ -23,6 +23,8 @@ cd "$(dirname "$0")/../../.."
 O=build/oracle; T=tools/swallow/oracle; CMD="${SILCORPUS:-build/silcorpus}/cmd"
 CONDITIONS=(-D SWIFT_USE_EMBEDDED_SWIFT_PLATFORM -D SWIFT_STDLIB_HAS_STDIN)
 SWIFT=swiftc
+# Only macOS has an SDK to name.
+SDK=(); if command -v xcrun > /dev/null; then SDK=(-sdk "$(xcrun --show-sdk-path)"); fi
 mkdir -p $O/src $O/cases
 
 # The front end as a library of its own, optimised, then the checker, not.
@@ -34,14 +36,14 @@ if [[ ! -f $O/libSwlFront.a || -n "$(find lib/swallow/*.swift vendor/swift-synta
     sed 's/#if !hasFeature(Embedded)/#if false/; s/#if hasFeature(Embedded)/#if true/' "$f" > "$O/src/$(basename "$f")"
   done
   "$SWIFT" -O -Xfrontend -sil-verify-none -Xllvm -sil-disable-pass=copy-propagation -wmo -parse-as-library -enable-testing \
-    -module-name SwlFront -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" -emit-module \
+    -module-name SwlFront -package-name swallow -swift-version 5 ${SDK[@]+"${SDK[@]}"} -emit-module \
     -emit-module-path $O/SwlFront.swiftmodule -emit-library -static -o $O/libSwlFront.a $O/src/*.swift 2> $O/front.log
 fi
 # The checker is built again only if it changed.
 if [[ ! -f $O/swallow-facts || -n "$(find $O/libSwlFront.a $T/facts_main.swift lib/swallow/swl_sema*.swift lib/swallow/swl_expr*.swift lib/swallow/swl_stmt*.swift -newer $O/swallow-facts | head -1)" ]]; then
 rm -rf $O/src $O/swallow-facts; mkdir -p $O/src
 for f in $(ls lib/swallow/*.swift | grep 'swl_\(sema\|expr\|stmt\)') $T/facts_main.swift; do { printf '@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) @_spi(Compiler) @testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
-"$SWIFT" -Onone -D SWL_TRACE -wmo -parse-as-library -module-name SwlFacts -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" \
+"$SWIFT" -Onone -D SWL_TRACE -wmo -parse-as-library -module-name SwlFacts -package-name swallow -import-objc-header hosttest/host.h -swift-version 5 ${SDK[@]+"${SDK[@]}"} \
   -I $O $O/src/*.swift $O/libSwlFront.a -o $O/swallow-facts 2> $O/facts.log || { grep error: $O/facts.log; exit 1; }
 fi
 

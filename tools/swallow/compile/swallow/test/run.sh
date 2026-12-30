@@ -6,9 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../../../../.."
 D=${1:-build/swallow-platform} T=tools/swallow/compile/swallow
 mkdir -p "$D"
+# Only macOS has an SDK to name.
+SDK=(); if command -v xcrun > /dev/null; then SDK=(-sdk "$(xcrun --show-sdk-path)"); fi
 [[ -x "$D/slwrun" ]] || tools/swallow/silroute/run/build-run.sh "$D/slwrun"
 [[ -x "$D/wld" ]] || tools/wld/build-wld.sh "$D/wld"
-swiftc -O -wmo -D HOST -enable-experimental-feature Extern -import-objc-header hosttest/host.h -sdk "$(xcrun --show-sdk-path 2>/dev/null || echo /)" \
+swiftc -O -wmo -D HOST -enable-experimental-feature Extern -import-objc-header hosttest/host.h ${SDK[@]+"${SDK[@]}"} \
   -module-name platform $T/test/main.swift tools/swallow/silroute/hostfiles/*.swift -o "$D/host"
 RESOURCES="$(swiftc -print-target-info -target x86_64-unknown-none-elf | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
 swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
