@@ -98,7 +98,8 @@ final class CgModule {
     private(set) lazy var compiler = CgCompiler(self)
     private(set) lazy var optimizer = CgOptimizer(self)
     /// References that went away because the optimizer proved that the code with them is
-    /// never reached; whoever checks an object against its source needs them.
+    /// never reached, or because the inliner found that the function they were passed to
+    /// doesn't use them; whoever checks an object against its source needs them.
     var unreached: [CgReference] = []
     private(set) lazy var inliner = CgInliner(self)
     private lazy var merger = CgStoreMerger()

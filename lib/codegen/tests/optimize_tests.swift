@@ -214,7 +214,8 @@ private func temporaryTests(_ t: Tests) {
     }
 }
 
-/// CgModule.unreached: only what went away with a branch that was decided.
+/// CgModule.unreached: only what went away with a branch that was decided. (And what an
+/// inlined function ignores: inline_tests.swift.)
 private func unreachedTests(_ t: Tests) {
     t.section("calls that are never reached")
     func check(_ name: String, _ want: [String], _ build: (CgModule, CgFunction, Int32) throws(CgError) -> Void) {

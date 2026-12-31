@@ -45,6 +45,8 @@ final class CgInliner {
     /// object, but a linker that collects garbage may leave them out.
     private(set) var unused: [Int32] = []
     private(set) var inlined = 0
+    /// Symbols whose address a call passed to a parameter that the function in its place doesn't use.
+    private var ignored: [Int32] = []
 
     init(_ m: CgModule) { module = m }
 
@@ -171,6 +173,7 @@ final class CgInliner {
         r.values.append(f.values.base, f.values.count)
         r.slots.append(f.slots.base, f.slots.count)
         for k in 0..<f.blocks.count { r.blocks.append(f.blocks[k]) }
+        ignored.removeAll()
         // The slots of functions that are inlined one after the other can be the same.
         var shared: [Int32] = []
         for k in 0..<Int32(f.blocks.count) {
@@ -184,6 +187,7 @@ final class CgInliner {
                     if bodies[g].calls == 0 { bodies[g].isDropped = true }
                     // Its calls are there twice now, unless it goes away.
                     let from = bodies[g].f
+                    noteIgnored(from, x, of: f)
                     if !(bodies[g].calls == 0 && isPrivate(g)) { for j in 0..<from.insts.count where from.insts[j].op == .call { if let c = bodyOf[from.insts[j].sym] { bodies[c].calls += 1 } } }
                     current = paste(from, x, of: f, r, current, &shared)
                 } else { append(transplant(x, f, r, { $0 }, { $0 }, { $0 }), r, current) }
@@ -196,7 +200,29 @@ final class CgInliner {
         bodies[b].f = p
         bodies[b].size = CgInliner.size(p)
         bodies[b].isOK = isOK(p)
+        reportIgnored(p)
         module.stats.inlinedCalls = inlined
+    }
+    /// The addresses that f's call x passes to parameters which `g` has no use for: they go
+    /// away with the call, and nothing that the program does is lost with them.
+    private func noteIgnored(_ g: CgFunction, _ x: CgInst, of f: CgFunction) {
+        func address(_ k: Int) -> Int32? {
+            let d = f.values[f.pool[x.poolStart + Int32(k)]].def
+            guard d >= 0, f.insts[d].op == .symaddr || f.insts[d].op == .symabs else { return nil }
+            return f.insts[d].sym
+        }
+        let n = g.signature.params.count
+        guard (0..<n).contains(where: { address($0) != nil }) else { return }
+        var used = [Bool](repeating: false, count: n)
+        for i in 0..<g.insts.count { g.forEachUse(g.insts[i]) { if $0 < Int32(n) { used[Int($0)] = true } } }
+        for k in 0..<n where !used[k] { if let s = address(k) { ignored.append(s) } }
+    }
+    /// Those that `f` doesn't refer to any more go to `module.unreached`.
+    private func reportIgnored(_ f: CgFunction) {
+        if ignored.isEmpty { return }
+        var left: Set<Int32> = []
+        for i in 0..<f.insts.count where f.insts[i].sym >= 0 { left.insert(f.insts[i].sym) }
+        for s in ignored where left.insert(s).inserted { module.unreached.append(CgReference(from: f.symbol, to: s)) }
     }
     private func append(_ x: CgInst, _ r: CgFunction, _ block: Int32) {
         for k in 0..<Int32(x.resultCount) { r.values[x.result + k].def = Int32(r.insts.count) }

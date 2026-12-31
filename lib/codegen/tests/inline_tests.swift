@@ -50,6 +50,29 @@ func inlineTests(_ t: Tests) {
         return f
     }
 
+    // CgModule.unreached: the address of `f` passed to `g`, which is inlined.
+    func ignored(_ name: String, _ want: [String], callee: (CgFunction) -> Void, caller: (CgFunction, Int32) -> Int32) {
+        var o = CgOptions(check: true)
+        o.inline = true
+        let m = CgModule(o), two = CgSignature(.swallow, [CgParam(.i64), CgParam(.i64)], [.i64])
+        do throws(CgError) {
+            let f = try function(m, "f", one)
+            f.ret([f.arg(0)]); try m.compile(f)
+            let g = try function(m, "g", two)
+            callee(g); try m.compile(g)
+            let h = try function(m, "top", one, .external), a = h.symaddr(m.symbol("f", .internal))
+            let r = h.call(m.symbol("g", .internal), try m.signature(two), [a, h.arg(0)])
+            h.ret([h.bin(.add, r, caller(h, a))]); try m.compile(h)
+            _ = try m.finish()
+            t.check(m.inliner.dropped.contains(m.symbol("g", .internal)), "\(name): g is inlined")
+            let got = m.unreached.map { m.symbols[Int($0.from)].name + " " + m.symbols[Int($0.to)].name }
+            t.check(got == want, name, "\(got), want \(want)")
+        } catch { t.check(false, name, error.message) }
+    }
+    ignored("an address that the inlined function doesn't use", ["top f"], callee: { $0.ret([$0.arg(1)]) }, caller: { f, _ in f.arg(0) })
+    ignored("one that it does", [], callee: { $0.ret([$0.bin(.add, $0.arg(0), $0.arg(1))]) }, caller: { f, _ in f.arg(0) })
+    ignored("one that the caller uses, too", [], callee: { $0.ret([$0.arg(1)]) }, caller: { _, a in a })
+
     check("a function that calls itself", stay: ["rec"]) { m, add throws(CgError) in
         try add(try countdown(m, "rec", "rec", base: 7, add: 3)); try add(try adder(m, ["rec"]))
     }

@@ -188,7 +188,8 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
         for l in list.split(separator: 10) { inlined.insert(String(decoding: l, as: UTF8.self)) }
     }
     // "caller<tab>callee": what a function referred to only in code that was proven
-    // unreachable, by whoever removed that code. Anything else that is missing was lost.
+    // unreachable, by whoever removed that code, or passed to an inlined function that
+    // doesn't use it. Anything else that is missing was lost.
     var unreached: Set<String> = [], excused = 0
     if let list = hostReadFile(object + ".unreached") {
         for l in list.split(separator: 10) { unreached.insert(String(decoding: l, as: UTF8.self)) }

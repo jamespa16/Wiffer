@@ -2278,7 +2278,7 @@ try m.compile(f); let elf = try m.finish()      // m.trapSites, m.stats; throws(
   stores), `mergeTails` (equal ends of blocks), `mergeFunctions` (equal functions share one
   address), `frameBaseUses`; `inline` with `inlineLimits`, which compiles nothing before
   `finish()`: off here, on in `SlwOptions(optimized: true)`, the default there. Checks for
-  overflow and comparisons that ranges prove needless go (`ranges.swift`). `m.unreached` lists the references that were proved unreachable.
+  overflow and comparisons that ranges prove needless go (`ranges.swift`). `m.unreached` lists the references that were proved unreachable, and the addresses passed to inlined functions that don't use them.
 - Hints for it: `f.store(..., padding: n)` may also write the `n` bytes behind (nobody may
   read them until they are written again), `f.assumeNonNegative(v)`,
   `f.slot(..., temporary: true)`.
