@@ -120,16 +120,22 @@ class Machine:
     def run(self, command):
         return self.s.command(command, self.timeout).replace("\r\n", "\n")
 
+    def throttle(self, writes):
+        """At most so many writes a second to the disk, until QEMU ends."""
+        self.s.monitor(f"block_set_io_throttle vd0 0 0 0 0 0 {writes}")
+
     def cut(self, line, wait=0.0, slow=False):
         """Start an install, and pull the plug `wait` seconds after it says
-        `line`. `slow`: with a disk that takes 10 writes a second from the
-        copy of the old kernel on, to hit a short step."""
+        `line`. The disk takes 200 writes a second, or with KVM the whole
+        install is over in one, and the cut comes after it. `slow`: 10 a
+        second from the copy of the old kernel on, to hit a short step."""
+        self.throttle(200)
         self.s.send("wbuild install")
         if slow:
             self.s.read_until(b"install: write kernel.elf.prev", self.timeout)
             self.s.read_until(b"\n", self.timeout)
             # (That file is about 40 requests, so the next steps are 4 s away.)
-            self.s.monitor("block_set_io_throttle vd0 0 0 0 0 0 10")
+            self.throttle(10)
         got = self.s.read_until(line.encode(), self.timeout)
         ok = line.encode() in got
         time.sleep(wait)

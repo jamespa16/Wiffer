@@ -31,14 +31,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ISO = os.path.join(ROOT, "build", "wiffer.iso")  # boots into the desktop
 NODESKTOP_ISO = os.path.join(ROOT, "build", "wiffer-nodesktop.iso")  # cmdline `nodesktop`
 # WIFFER_UEFI=1 boots through OVMF instead of SeaBIOS: WIFFER_OVMF (run.sh sets
-# it), else Homebrew qemu's edk2.
+# it), else Homebrew qemu's edk2, or without brew the ovmf package's (as run.sh).
 def ovmf_path() -> str:
     if os.environ.get("WIFFER_OVMF"):
         return os.environ["WIFFER_OVMF"]
     try:
         prefix = subprocess.run(["brew", "--prefix", "qemu"], capture_output=True, text=True).stdout.strip()
     except OSError:
-        return ""
+        found = ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/ovmf/OVMF.fd")
+        return next((f for f in found if os.path.isfile(f)), "")
     return f"{prefix}/share/qemu/edk2-x86_64-code.fd"
 
 def firmware_args(uefi: bool) -> list:

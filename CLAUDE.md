@@ -36,7 +36,7 @@ python3 tests/live_sites.py [url...]          # browse live sites, report errors
 ./run.sh --selfhost              # boot the GPT disk with the checkout on it (8G RAM; UEFI if OVMF is found, or --bios); --test --selfhost adds its harness sections
 WIFFER_STAGE1=1 ./build.sh       # also /bin/swallow and build/reference.sha256: what a --selfhost machine needs to build Wiffer (~13 min more, 6 GB)
 WIFFER_STAGE1=1 ./run.sh --test --selfhost  # Wiffer also builds hello (with KVM fetch, too), compared with the host's
-tools/selfhost/rebuild.py hello  # Wiffer builds it in QEMU, compared with the host's bytes; also kernel, all, swallow, --install, --edit hello, --harness (slow: `all swallow` 4 h without KVM)
+tools/selfhost/rebuild.py hello  # Wiffer builds it in QEMU, compared with the host's bytes; also kernel, all, swallow, --install, --edit hello, --harness (slow: `all swallow` 15 min with WIFFER_KVM=1, 4 h without KVM)
 WIFFER_COMPILER=upstream ./build.sh  # all by swiftc: is a failure our compiler's? The same variable works with ./run.sh --test; swallow-programs: only the kernel by swiftc. A new program must be listed in tools/swallow/compile/PROGRAMS
 WIFFER_COMPILER=sil-route ./build.sh  # swiftc's SIL through our back end (SH6; needs zstd); the same variable works with ./run.sh --test; WIFFER_SILOPT=all: with our optimizer passes (SH5)
 WIFFER_PRINT_COMMANDS=1 ./build.sh  # print every build command, run nothing; `--hosttest build` compares it with wbuild

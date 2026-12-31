@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-29): Wiffer builds itself, with the host's bytes (SH13). SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5 and SH9 in progress; SH10 is done: Swallow is the default compiler since 2026-12-28; SH13 and SH14 are done but for KVM and real hardware.** Decided so far: no libc
+**Status (2026-12-29): Wiffer builds itself, with the host's bytes (SH13). SH0 to SH4 done (see their "As built" notes); SH7, SH8, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5 and SH9 in progress; SH10 is done: Swallow is the default compiler since 2026-12-28; SH13 and SH14 are done, on KVM too (2026-12-30), but for real hardware.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; Swallow is the default compiler (see SH10 and Decisions).
 
@@ -1649,7 +1649,7 @@ first build of a checkout included.
   `WIFFER_LINKER=wld` say otherwise.
 - **The image** grew from 30.7 to 32.1 MB. `/bin/swallow` (21.9 MB) isn't in it, only in the
   `--selfhost` one of `WIFFER_STAGE1=1`.
-- **Risks:** nothing here ran on x86-64 hardware or KVM; objects may be freed at other moments than with
+- **Risks:** nothing here ran on real x86-64 hardware (on KVM since 2026-12-30: SH13); objects may be freed at other moments than with
   `swiftc` (the `unowned(unsafe)` references, see Risks); wrong-code bugs that all suites had passed were
   found by reading before; the checker's known wrong trees (`lib/swallow/README.md`); a mistake
   in our compiler now reaches everybody's build, and `WIFFER_COMPILER=upstream` has to be tested to stay
@@ -1712,7 +1712,7 @@ file on an 8 GiB volume reads without 8 GiB of RAM. The default
   a 128 MiB .bss, 32 MiB of recursion, 5,000 and 30,000 arguments, and a 1 GiB
   file on the 8 GiB volume read in about 32 s with 6 GiB and with 1 GiB of RAM
   (TCG).
-- **Not tested:** KVM (no KVM host here), and speed against the old FAT32 code.
+- **Not tested:** speed against the old FAT32 code. (KVM: since 2026-12-30, see SH13; the 1 GiB file takes 12 s there.)
 - An Embedded Swift class whose failable `init?` returns nil leaks the object at
   this snapshot; `ExecFile.open` is a static function for that reason.
 
@@ -1786,7 +1786,7 @@ old one.
   one file.
 - `--test --selfhost` has `selfhost-install` sections for BIOS and UEFI
   (`serial_session.py --install-only`).
-- **Not tested:** KVM, real hardware, and a kernel that Wiffer built itself (that came with SH13).
+- **Not tested:** real hardware. (KVM and a kernel that Wiffer built itself came with SH13.)
 - Two selftest timing checks (`6D`: a sleeper per CPU, the APs' timer rate) failed
   now and then at a host load of 25 to 115 while this was tested. The sleeper check
   passed 8 of 8 on both kernels at a lower load; the timer check failed once in 8 on
@@ -1914,8 +1914,27 @@ With up to 4 jobs the same tree took 1 h 29 min (above). A rebuild after an edit
 `hello`, 15.1 min for the kernel. There one compile and the rootfs follow each other, so that `-j` changes nothing, and it
 wasn't measured by itself.
 
-**Not run:** the compiler's own compile in Wiffer since 81c34985 (its sources have changed since then); `rebuild.py --uefi`;
-KVM and real hardware.
+**On KVM (2026-12-30, 65ef6598 and two fixes to the tests): all of it passes.** Linux host, AMD Ryzen 9 9950X 16-Core Processor; 8 GiB,
+4 CPUs, up to 4 jobs. No product ever differed.
+
+| `rebuild.py` | | first | second |
+|---|---|---|---|
+| `--install all swallow` | 36 products, the compiler too | 15.2 min | 15.2 min |
+| of it: `kernel.elf` | | 161 s | 161 s |
+| of it: `js`, `browse` | | 154 and 151 s | 155 and 147 s |
+| of it: the compiler, alone | 5,798 MiB | 550 s | 549 s |
+| `--uefi --install all` | 35 products | 384 s | 390 s |
+| `--edit hello` | the edit, then its undoing | 4 s | 4 s |
+| `--edit kernel` | the edit, then its undoing | 63 s | 63 s |
+
+Then `rebuild.py --harness`: `./run.sh --test --selfhost` without a failure, on the hashes of a system of which Wiffer had
+made all 35 products. So the compiler's own compile has been run again since 81c34985, and `--uefi` for the first time.
+
+- **Two bugs in the tests, none in Wiffer.** On KVM a whole `wbuild install` takes about a second, so the BIOS power cuts came after
+  it was over; the disk is now held to 200 writes a second for them. And without `run.sh`, `serial_session.py` and
+  `rebuild.py` didn't find Linux's OVMF: the UEFI install section was skipped, and `rebuild.py --uefi` didn't start.
+
+**Not run:** real hardware; `-j1` on KVM.
 
 ---
 
@@ -1942,7 +1961,8 @@ KVM and real hardware.
 **Done when:** the section is green on a KVM host and `SKIP`s cleanly
 elsewhere, and the docs describe what was built.
 
-**As built (2026-12-29).** All, CLAUDE.md too, but a run on a KVM host, which wasn't there.
+**As built (2026-12-29).** All, CLAUDE.md too. The run on a KVM host came on 2026-12-30 and is green: `hello` in 5 s,
+`fetch` in 15 s, the section 27 s.
 
 - **`selfhost-build`** runs `tools/selfhost/rebuild.py --no-build hello`; there is no second implementation, and so
   no `--selfhost-full` either. The plan was KVM only. But `hello` takes 73 s without it, and the section 88 s,
